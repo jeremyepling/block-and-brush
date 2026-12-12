@@ -6,6 +6,7 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Set;
+import net.j40climb.mallet.brush.Pigments;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -38,6 +39,16 @@ final class ReachPlaytest {
             if (p.getInventory().getSelectedSlot() != 0) return false;
             for (var pos : BlockPos.betweenClosed(6, 100, -27, 8, 100, -25))
                 p.level().setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
+            // Undo can return the wool to any open slot. Re-equip that stack before filling slot 1.
+            if (p.getOffhandItem().isEmpty()) {
+                for (int slot = 1; slot < 36; slot++) {
+                    if (!p.getInventory().getItem(slot).is(Blocks.RED_WOOL.asItem())) continue;
+                    p.setItemInHand(InteractionHand.OFF_HAND, p.getInventory().removeItem(slot, 20));
+                    break;
+                }
+            }
+            require(p.getOffhandItem().is(Blocks.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20
+                    && p.getInventory().getItem(1).isEmpty(), "Could not re-equip the refunded wool");
             var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
             p.getInventory().setItem(1, new ItemStack(mallet));
             p.inventoryMenu.broadcastChanges();
@@ -98,7 +109,15 @@ final class ReachPlaytest {
             return true;
         });
         test.click("inspect suggested neighbors for red wool", 20, 59);
-        test.frame("16-creative-red-suggestions", ReachPlaytest::suggestions);
+        // Page through the actual picker if new materials have pushed all the wide hues down.
+        var neighbors = Set.of("minecraft:spruce_planks", "minecraft:oak_planks",
+                "minecraft:yellow_terracotta", "minecraft:magenta_wool");
+        var suggestions = Pigments.creativeSuggestions("minecraft:red_wool", Set.of());
+        int capacity = BrushLayout.pickerRows(360) * 7;
+        int index = neighbors.stream().mapToInt(suggestions::indexOf).filter(i -> i >= 0).min().orElse(-1);
+        for (int page = 0; page < index / capacity; page++)
+            test.click("next page of red suggestions", 151, 360 - BrushLayout.PAGER + 8);
+        test.frame("16-creative-red-suggestions", image -> suggestedNeighbor(image, neighbors));
         test.click("clear the Creative sample", 36, -15);
         test.client("Workshop reach complete", mc -> mc.screen == null && BrushTerrain.current() == null);
     }
@@ -159,12 +178,13 @@ final class ReachPlaytest {
         });
     }
 
-    private static boolean suggestions(NativeImage image) {
-        // The white corner marks a suggestion. Oak planks are outside the old narrow red hue range.
+    private static boolean suggestedNeighbor(NativeImage image, Set<String> neighbors) {
+        // Check the white suggestion marker and the material's color stripe in the same swatch.
         for (int i = 0; i < BrushLayout.pickerRows(360) * 7; i++) {
             int x = 6 + i % 7 * 24, y = 76 + i / 7 * 23;
-            if ((image.getPixel(2 * (x + 1), 2 * (y + 1)) & 0xffffff) == 0xf5f5f5
-                    && (image.getPixel(2 * (x + 10), 2 * (y + 19)) & 0xffffff) == 0xa58651) return true;
+            if ((image.getPixel(2 * (x + 1), 2 * (y + 1)) & 0xffffff) != 0xf5f5f5) continue;
+            int color = image.getPixel(2 * (x + 10), 2 * (y + 19)) & 0xffffff;
+            for (String id : neighbors) if (color == Pigments.rgb(id)) return true;
         }
         return false;
     }
