@@ -3,6 +3,7 @@ package net.j40climb.mallet.edit;
 import net.j40climb.mallet.storage.Materials;
 
 import java.util.*;
+import net.j40climb.mallet.brush.BrushSettings;
 
 import static net.j40climb.mallet.edit.Plan.*;
 import static net.j40climb.mallet.edit.Journal.*;
@@ -56,17 +57,24 @@ public final class Engine {
     }
 
     public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan) {
-        execute(player, creative, world, stock, Action.APPLY, plan);
+        apply(player,creative,world,stock,plan,Map.of());
+    }
+
+    public BrushSettings treatment(UUID id) { return state.treatments().get(id); }
+
+    public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan,
+                      Map<UUID,BrushSettings> treatments) {
+        execute(player, creative, world, stock, Action.APPLY, plan, treatments);
     }
 
     public void replay(UUID player, boolean creative, World world, Materials stock, boolean forward) {
         Entry entry = state.timeline(player).top(forward);
         if (creative != entry.creative()) throw new IllegalStateException("Return to the original game mode first");
         execute(player, creative, world, stock, forward ? Action.REDO : Action.UNDO,
-                forward ? entry.plan() : entry.plan().inverse());
+                forward ? entry.plan() : entry.plan().inverse(), Map.of());
     }
 
-    private void execute(UUID player, boolean creative, World world, Materials stock, Action action, Plan plan) {
+    private void execute(UUID player, boolean creative, World world, Materials stock, Action action, Plan plan, Map<UUID,BrushSettings> treatments) {
         if (faulted || busy) throw new IllegalStateException("World edit unavailable");
         busy = true;
         try {
@@ -74,7 +82,7 @@ public final class Engine {
                 check(world, change);
                 world.validate(change);
             }
-            Journal next = state.advance(player, creative, action, plan);
+            Journal next = state.advance(player, creative, action, plan, treatments);
             // Only the engine decides whether to charge. A creative replay can never mint items.
             if (creative) {
                 commit(world, plan, next);

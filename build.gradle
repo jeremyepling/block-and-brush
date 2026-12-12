@@ -1,3 +1,4 @@
+import java.time.Duration
 
 plugins {
     id 'java-library'
@@ -8,12 +9,33 @@ plugins {
 ext.loader = 'neoforge'
 apply from: rootProject.file('gradle/shared.gradle')
 
+def brushPlaytest = minecraft_version == '26.1.2' ? providers.gradleProperty('brushPlaytest').orNull : null
+if (minecraft_version == '26.1.2') {
+    sourceSets.create('playtest') {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    tasks.named('check') { dependsOn 'compilePlaytestJava' }
+    if (brushPlaytest && !(brushPlaytest ==~ /[a-f0-9]{32}/)) {
+        throw new GradleException('Use scripts/test_brush.ps1 to prepare a disposable playtest.')
+    }
+}
+
 neoForge {
     version = neo_version
     runs {
         client {
             client()
             gameDirectory = file('run/client')
+        }
+        if (brushPlaytest) {
+            brushStudio {
+                client()
+                def directory = rootProject.file(".tmp/brush-studio/${brushPlaytest}")
+                gameDirectory = directory
+                programArguments.addAll '--width', '1280', '--height', '720'
+                systemProperty 'builders_workshop.playtest', directory.absolutePath
+            }
         }
         server {
             server()
@@ -35,9 +57,11 @@ neoForge {
     mods {
         builders_workshop {
             sourceSet sourceSets.main
+            if (brushPlaytest) sourceSet sourceSets.playtest
         }
     }
 }
+tasks.matching { it.name == 'runBrushStudio' }.configureEach { timeout = Duration.ofMinutes(4) }
 
 processResources {
     def metadata = [version: project.version, minecraft_version_range: minecraft_version_range, neo_version_range: neo_version_range]

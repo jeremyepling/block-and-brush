@@ -16,6 +16,7 @@ import java.util.ArrayList;
 public final class FabricTools implements ModInitializer {
     @Override
     public void onInitialize() {
+        BrushTransport.init();
         var items = new ArrayList<ToolItem>();
         ToolItem.register((path, factory) -> {
             var key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, path));

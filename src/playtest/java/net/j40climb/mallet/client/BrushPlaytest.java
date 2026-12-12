@@ -1,0 +1,342 @@
+package net.j40climb.mallet.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.logging.LogUtils;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.edit.Plan.Point;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import org.slf4j.Logger;
+
+/** 26.1.2 NeoForge only. Runs in a fresh game directory, never included in the mod jar. */
+@EventBusSubscriber(modid = ToolItem.MOD_ID, value = Dist.CLIENT)
+public final class BrushPlaytest {
+    private static final Logger LOG = LogUtils.getLogger();
+    private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
+    private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool";
+    private static final BlockPos AIM = new BlockPos(7, 102, 4);
+    private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
+    private static BrushPlaytest active;
+
+    private record Step(String name, Function<Minecraft, CompletableFuture<Boolean>> action) {}
+    private final ArrayDeque<Step> steps = new ArrayDeque<>();
+    private final Path game;
+    private CompletableFuture<Boolean> pending;
+    private long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
+    private boolean finished;
+    private BrushPreview sampled;
+
+    private BrushPlaytest(Path game) {
+        this.game = game;
+        client("create a disposable Survival world", mc -> {
+            if (!(mc.screen instanceof TitleScreen title) || mc.getOverlay() != null) return false;
+            require(game.equals(mc.gameDirectory.toPath().toAbsolutePath().normalize()), "Unexpected game directory");
+            var settings = new LevelSettings("Brush Studio", GameType.SURVIVAL,
+                    LevelSettings.DifficultySettings.DEFAULT, false, WorldDataConfiguration.DEFAULT);
+            mc.createWorldOpenFlows().createFreshLevel("studio", settings, new WorldOptions(81, false, false),
+                    registries -> registries.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                            .value().createWorldDimensions(), title);
+            return true;
+        });
+        server("build a five by four white wool test wall", BrushPlaytest::prepare);
+        client("aim at the wall and right-click the brush", mc -> {
+            if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)
+                    || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
+                    || !wall(mc.level, Blocks.WHITE_WOOL)) return false;
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
+            return true;
+        });
+        client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
+        frame("01-preview", true);
+        click("decrease intensity", 14, 95);
+        client("receive 95% from the server", mc -> editor(mc).preview().settings().intensity() == 95);
+        click("increase intensity", 160, 95);
+        client("restore the full preview", BrushPlaytest::preview);
+        client("hold Space to compare", mc -> editor(mc).keyPressed(SPACE) && BrushTerrain.current() == null);
+        frame("02-compare", false);
+        client("release Space", mc -> editor(mc).keyReleased(SPACE));
+        client("restore the same wall", BrushPlaytest::preview);
+        client("close the sidebar without dropping the selection", mc -> {
+            require(editor(mc).keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)), "Ignored Escape");
+            require(mc.screen == null && BrushTerrain.current() != null, "Escape lost the selection");
+            return true;
+        });
+        client("press the default J binding", mc -> {
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            return true;
+        });
+        client("reopen the locked surface", BrushPlaytest::preview);
+        click("inspect the material list", 90, -67);
+        frame("03-materials", true);
+        server("preview left the world and inventory untouched", p -> {
+            require(state(p, false), "World changed or materials spent before Apply");
+            return true;
+        });
+        click("apply the preview", 122, -14);
+        server("spend 20 red and return 20 white", p -> state(p, true));
+        client("see the wall with no preview", mc -> mc.screen == null && BrushTerrain.current() == null
+                && wall(mc.level, Blocks.RED_WOOL));
+        frame("04-applied", true);
+        client("send /mallet undo", mc -> {
+            mc.getConnection().sendCommand("mallet undo");
+            return true;
+        });
+        server("restore all blocks and materials", p -> state(p, false));
+        client("receive the restored white wall", mc -> wall(mc.level, Blocks.WHITE_WOOL));
+        frame("05-undo", false);
+        mixedPreview();
+    }
+
+    private void mixedPreview() {
+        client("middle-click the restored wall", mc -> {
+            if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)) return false;
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
+            return true;
+        });
+        client("sample white wool and two related shades", mc -> {
+            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            sampled = screen.preview();
+            var settings = sampled.settings();
+            require(settings.mode().equals("texture") && settings.pattern().equals("patches")
+                    && settings.intensity() == 45 && settings.mix().size() == 3
+                    && settings.mix().getFirst().equals(WHITE), "Wrong sample: " + settings);
+            return true;
+        });
+        click("edit the third shade", 74, 54);
+        click("choose the only stocked shade, red wool", 17, 86);
+        client("receive red in slot three", mc -> editor(mc).preview().settings().mix().get(2).equals(RED));
+        click("edit the first shade", 19, 54);
+        click("swap red and white", 17, 86);
+        client("preserve the middle shade and both endpoints", mc -> editor(mc).preview().settings().mix()
+                .equals(java.util.List.of(RED, sampled.settings().mix().get(1), WHITE)));
+        click("open the style picker", 44, 151);
+        click("select a vertical gradient", 44, 92);
+        client("receive vertical gradient", mc -> editor(mc).preview().settings().pattern().equals("vertical"));
+        for (int amount = 50; amount <= 100; amount += 5) {
+            int expected = amount;
+            click("increase gradient intensity", 160, 95);
+            client("receive " + expected + "% intensity", mc -> editor(mc).preview().settings().intensity() == expected);
+        }
+        click("shuffle the gradient", 123, 151);
+        client("keep the gradient and refresh the seed", mc -> {
+            var result = editor(mc).preview();
+            var settings = result.settings();
+            if (settings.seed() != sampled.settings().seed() + 1) return false;
+            require(settings.mode().equals("gradient") && settings.pattern().equals("vertical")
+                    && settings.intensity() == 100 && settings.mix().equals(java.util.List.of(
+                            RED, sampled.settings().mix().get(1), WHITE)), "Shuffle changed the style");
+            for (int x = 5; x <= 9; x++) {
+                require(RED.equals(result.blocks().get(new Point(x, 101, 4))), "Missing red base");
+                require(!result.blocks().containsKey(new Point(x, 104, 4)), "White top should not be replaced");
+            }
+            return true;
+        });
+        frame("06-gradient", image -> wallRendered(image, false, 8, 16) && wallRendered(image, true, 68, 75));
+        click("clear the gradient without spending", 36, -14);
+        client("close the sidebar and remove the preview", mc -> mc.screen == null && BrushTerrain.current() == null);
+        server("clear preserved all materials", p -> {
+            require(state(p, false), "Clear spent materials or changed blocks");
+            return true;
+        });
+        client("ignore a delayed sample after switching away from the brush", mc -> {
+            mc.player.getInventory().setSelectedSlot(8);
+            require(!BrushClient.receive(sampled), "Accepted a late sample with no brush");
+            require(mc.screen == null && BrushTerrain.current() == null, "Late sample resurrected the selection");
+            return true;
+        });
+    }
+
+    private static Iterable<BlockPos> positions() {
+        return BlockPos.betweenClosed(AIM.offset(-2, -1, 0), AIM.offset(2, 2, 0));
+    }
+
+    private static boolean prepare(ServerPlayer player) {
+        if (!player.connection.hasClientLoaded()) return false;
+        var level = player.level();
+        for (var pos : BlockPos.betweenClosed(4, 100, 0, 10, 100, 5))
+            level.setBlock(pos, Blocks.OAK_PLANKS.defaultBlockState(), Block.UPDATE_CLIENTS);
+        for (var pos : positions()) level.setBlock(pos, Blocks.WHITE_WOOL.defaultBlockState(), Block.UPDATE_CLIENTS);
+        player.getInventory().clearContent();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(BRUSH).orElseThrow()));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.RED_WOOL, 20));
+        player.teleportTo(level, 7.5, 101, .5, Set.of(), 0, 0, true);
+        player.inventoryMenu.broadcastChanges();
+        return true;
+    }
+
+    private static boolean wall(Level level, Block block) {
+        for (var pos : positions()) if (!level.getBlockState(pos).is(block)) return false;
+        return true;
+    }
+
+    private static boolean state(ServerPlayer player, boolean applied) {
+        var inventory = player.getInventory();
+        return !player.isCreative() && wall(player.level(), applied ? Blocks.RED_WOOL : Blocks.WHITE_WOOL)
+                && inventory.countItem(Blocks.RED_WOOL.asItem()) == (applied ? 0 : 20)
+                && inventory.countItem(Blocks.WHITE_WOOL.asItem()) == (applied ? 20 : 0);
+    }
+
+    private static boolean preview(Minecraft mc) {
+        if (!(mc.screen instanceof BrushScreen screen) || screen.preview().settings().intensity() != 100) return false;
+        var preview = screen.preview();
+        require(!preview.creative() && preview.message().isBlank(), "Unexpected preview: " + preview);
+        require(preview.costs().equals(Map.of(RED, 20, WHITE, -20)) && preview.stock().getOrDefault(RED, 0) == 20,
+                "Unexpected cost or stock: " + preview);
+        require(preview.blocks().size() == 20 && wall(mc.level, Blocks.WHITE_WOOL), "Expected an unchanged wall");
+        for (var pos : positions()) {
+            var point = new Point(pos.getX(), pos.getY(), pos.getZ());
+            require(RED.equals(preview.blocks().get(point)), "Wrong preview at " + point);
+        }
+        return BrushTerrain.current() != null && BrushTerrain.current().size() == 20;
+    }
+
+    private static BrushScreen editor(Minecraft mc) {
+        require(mc.screen instanceof BrushScreen, "Expected the sidebar, found " + mc.screen);
+        return (BrushScreen) mc.screen;
+    }
+
+    private void click(String name, int x, int y) {
+        client(name, mc -> {
+            var screen = editor(mc);
+            var click = new MouseButtonEvent(x * screen.scale(), (y < 0 ? screen.panelHeight() + y : y) * screen.scale(),
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+            if (!screen.mouseClicked(click, false)) return false; // Hit regions are refreshed on the next frame.
+            screen.mouseReleased(click);
+            return true;
+        });
+    }
+
+    private void client(String name, Predicate<Minecraft> test) {
+        steps.add(new Step(name, mc -> CompletableFuture.completedFuture(test.test(mc))));
+    }
+
+    private void server(String name, Predicate<ServerPlayer> test) {
+        steps.add(new Step(name, mc -> {
+            var server = mc.getSingleplayerServer();
+            if (server == null || mc.player == null) return CompletableFuture.completedFuture(false);
+            var id = mc.player.getUUID();
+            return server.submit(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                return player != null && test.test(player);
+            });
+        }));
+    }
+
+    private void frame(String name, boolean red) {
+        frame(name, image -> wallRendered(image, red, 40, 60));
+    }
+
+    private void frame(String name, Predicate<NativeImage> rendered) {
+        steps.add(new Step("capture " + name, mc -> {
+            var ready = new CompletableFuture<Boolean>();
+            Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
+                try (image) {
+                    var dir = Files.createDirectories(game.resolve("screenshots"));
+                    image.writeToFile(dir.resolve(name + ".png"));
+                    ready.complete(rendered.test(image));
+                } catch (IOException | RuntimeException e) {
+                    ready.completeExceptionally(e);
+                }
+            });
+            return ready;
+        }));
+    }
+
+    // Wait for the actual chunk mesh. The server reply and the render worker finish on different frames.
+    private static boolean wallRendered(NativeImage image, boolean red, int top, int bottom) {
+        int matching = 0, total = 0;
+        for (int x = image.getWidth() * 43 / 100; x < image.getWidth() * 57 / 100; x += 3) {
+            for (int y = image.getHeight() * top / 100; y < image.getHeight() * bottom / 100; y += 3) {
+                int pixel = image.getPixel(x, y);
+                int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
+                if (red ? r > 2 * g && r > 2 * b : r > 80 && Math.abs(r - g) < 25 && Math.abs(r - b) < 35)
+                    matching++;
+                total++;
+            }
+        }
+        return matching * 5 > total * 4;
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        String directory = System.getProperty("builders_workshop.playtest");
+        if (directory == null) return;
+        if (active == null) active = new BrushPlaytest(Path.of(directory).toAbsolutePath().normalize());
+        if (!active.finished) active.advance(Minecraft.getInstance());
+    }
+
+    private void advance(Minecraft mc) {
+        var step = steps.peek();
+        if (step == null) {
+            finish(mc, "PASS");
+            return;
+        }
+        try {
+            require(System.nanoTime() < deadline, "Timeout on screen " + mc.screen);
+            if (pending == null) pending = step.action.apply(mc);
+            if (!pending.isDone()) return;
+            if (pending.join()) {
+                LOG.info("Brush Studio OK: {}", step.name);
+                steps.remove();
+                deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
+            }
+            pending = null;
+        } catch (AssertionError | RuntimeException e) {
+            LOG.error("Brush Studio failed at {}", step.name, e);
+            finish(mc, "FAIL " + step.name + ": " + e);
+        }
+    }
+
+    private void finish(Minecraft mc, String result) {
+        finished = true;
+        LOG.info("Brush Studio: {}", result);
+        try {
+            Files.writeString(game.resolve("brush-studio.result"), result);
+        } catch (IOException e) {
+            LOG.error("Cannot write result", e);
+        } finally {
+            mc.stop();
+        }
+    }
+}

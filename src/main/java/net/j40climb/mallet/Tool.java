@@ -5,7 +5,7 @@ import java.util.List;
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
     MALLET("mallet", "wall", "roof", "break", "opening", "single", "floor"),
-    BRUSH("paintbrush", "paint", "texture", "weather", "single"),
+    BRUSH("paintbrush", "paint", "texture", "gradient", "weather", "depth", "sample", "single"),
     SHEARS("gardening_shears", "grow");
 
     public enum Tier {

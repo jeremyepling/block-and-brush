@@ -33,19 +33,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Run JUnit and assemble
         run: ./gradlew ":$TARGET:test" ":$TARGET:assemble" -PskipPlaytestSync
-      - name: Check survival structure history on the headless server
+      - name: Compile the scripted Brush Studio client
+        if: matrix.loader == 'neoforge' && matrix.minecraft == '26.1.2'
+        run: ./gradlew :26.1.2-neoforge:compilePlaytestJava -PskipPlaytestSync
+      - name: Check survival structure history and Brush Studio on the headless server
         if: matrix.loader == 'neoforge' && startsWith(matrix.minecraft, '26.')
-        env:
-          SCENARIO: builders_workshop:survival_structure_history
         run: |
-          ./gradlew ":$TARGET:runGameTestServer" "-PgameTestFilter=$SCENARIO" -PskipPlaytestSync
+          ./gradlew ":$TARGET:runGameTestServer" '-PgameTestFilter=builders_workshop:survival_*' -PskipPlaytestSync
           python3 -I - <<'PY'
           import os
           import xml.etree.ElementTree as ET
           report = ET.parse(f"versions/{os.environ['TARGET']}/run/gameTestServer/gametest.xml")
           cases = report.findall(".//testcase")
-          if [case.get("name") for case in cases] != [os.environ["SCENARIO"]]:
-              raise SystemExit("Expected exactly the selected survival history GameTest")
+          expected = ["builders_workshop:survival_brush_studio", "builders_workshop:survival_structure_history"]
+          names = sorted(case.get("name", "") for case in cases)
+          if names != expected:
+              raise SystemExit(f"Expected {expected}, got {names}")
           if any(report.findall(f".//{tag}") for tag in ("failure", "error", "skipped")):
-              raise SystemExit(ET.tostring(cases[0], encoding="unicode"))
+              raise SystemExit(ET.tostring(report.getroot(), encoding="unicode"))
           PY

@@ -22,6 +22,7 @@ public final class NeoForgeTools {
             }
         });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> ToolItem.commands(event.getDispatcher()));
+        BrushTransport.init(bus);
         MalletTests.register(bus);
         if (FMLLoader.getCurrent().getDist().isClient()) NeoForgeClient.init(bus);
     }

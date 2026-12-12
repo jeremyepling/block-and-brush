@@ -5,18 +5,18 @@ import java.nio.charset.StandardCharsets;
 import net.j40climb.mallet.edit.*;
 import net.j40climb.mallet.storage.PlayerMaterials;
 import net.minecraft.core.*;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import static net.j40climb.mallet.edit.Plan.*;
 
 public final class BuildService {
     private static final Map<ServerLevel,Engine> WORLDS = new WeakHashMap<>();
-    private static final Map<String,Block> MATERIALS = new HashMap<>();
 
-    private static Engine engine(ServerLevel level) {
+    static Engine engine(ServerLevel level) {
         return WORLDS.computeIfAbsent(level, l -> {
             String dimension = l.dimension().identifier().toString();
             var path = l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(ToolItem.MOD_ID)
@@ -25,38 +25,17 @@ public final class BuildService {
         });
     }
 
-    // Explicit vanilla allowlist. No tile data, drops, arbitrary block state conversion or gravity.
-    private static String material(Block block) {
-        String id = BuiltInRegistries.BLOCK.getKey(block).toString();
-        if (!id.matches("minecraft:(air|[a-z_]+_(wool|planks|concrete|terracotta)|terracotta|dirt|cobblestone|bricks|stone_bricks|mud_bricks|moss_block|polished_andesite|polished_diorite|polished_granite|cobbled_deepslate|deepslate_bricks|deepslate_tiles)"))
-                throw new IllegalStateException("Unsupported material " + id);
-        if (block != Blocks.AIR && (!block.defaultBlockState().getProperties().isEmpty()
-                || block.defaultBlockState().hasBlockEntity()
-                || !(block.asItem() instanceof net.minecraft.world.item.BlockItem item) || item.getBlock() != block
-                || !BuiltInRegistries.ITEM.getKey(item).toString().equals(id)))
-            throw new IllegalStateException("This block cannot be exchanged safely: " + id);
-        MATERIALS.put(id,block);
-        return id;
+    static String material(Block block) {
+        if (WorkshopStates.kind(block) != 0) throw new IllegalStateException("Select a full block");
+        return WorkshopStates.encode(block.defaultBlockState());
     }
 
-    private record World(ServerLevel level, ServerPlayer player) implements Engine.World {
+    record World(ServerLevel level, ServerPlayer player) implements Engine.World {
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
-        static Block resolve(String id) {
-            if (id.equals(AIR)) return Blocks.AIR;
-            if (!MATERIALS.containsKey(id)) {
-                for (Block b : BuiltInRegistries.BLOCK)
-                    if (BuiltInRegistries.BLOCK.getKey(b).toString().equals(id)) material(b);
-            }
-            if (!MATERIALS.containsKey(id)) throw new IllegalStateException("Missing block " + id);
-            return MATERIALS.get(id);
-        }
         public String block(Point point) {
             BlockPos p = pos(point);
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)) throw new IllegalStateException("Outside loaded world");
-            var state = level.getBlockState(p);
-            if (state != state.getBlock().defaultBlockState() || state.hasBlockEntity())
-                throw new IllegalStateException("Unsupported block state at " + p);
-            return material(state.getBlock());
+            return WorkshopStates.encode(level.getBlockState(p));
         }
         public void validate(Change change) {
             var p = pos(change.point());
@@ -65,23 +44,77 @@ public final class BuildService {
                     || player.blockActionRestricted(level, p, player.gameMode.getGameModeForPlayer())
                     || p.distSqr(player.blockPosition()) > 32*32)
                 throw new IllegalStateException("Protected or distant block " + p);
-            resolve(change.after().block());
-            if (change.before().equals(EMPTY) && !level.getEntities(player,new AABB(p)).isEmpty())
-                throw new IllegalStateException("Occupied at " + p);
-            if (change.before().equals(EMPTY) && player.getBoundingBox().intersects(new AABB(p)))
-                throw new IllegalStateException("Step out of the build");
-            if (change.after().equals(EMPTY)) {
-                for (Direction d : Direction.values()) {
-                    var neighbor = p.relative(d);
-                    if (!level.hasChunkAt(neighbor)) throw new IllegalStateException("Unloaded neighbor");
-                    var state = level.getBlockState(neighbor);
-                    if (!state.isAir() && (!state.isSolidRender() || state.getBlock() instanceof FallingBlock))
-                        throw new IllegalStateException("Remove adjacent attachments or unstable blocks first");
+            var before = WorkshopStates.decode(change.before().block());
+            var after = WorkshopStates.decode(change.after().block());
+            boolean sameGeometry = !before.isAir() && !after.isAir()
+                    && WorkshopStates.kind(before.getBlock()) == WorkshopStates.kind(after.getBlock())
+                    && after.getBlock().withPropertiesOf(before) == after;
+            if (sameGeometry) {
+                // Equal collision shapes can have different planting rules. Changing the soil could
+                // uproot an adjacent plant and create a drop outside the transaction.
+                if (before.getBlock() != after.getBlock() && (soil(before) || soil(after))) {
+                    var above = p.above();
+                    if (!level.hasChunkAt(above)) throw new IllegalStateException("Unloaded neighbor");
+                    var supported = level.getBlockState(above);
+                    if (!supported.isAir() && !supported.isCollisionShapeFullBlock(level,above)
+                            && WorkshopStates.kind(supported.getBlock()) == 0)
+                        throw new IllegalStateException("Remove the supported plant or attachment above " + p);
                 }
+                return;
             }
+            if (!after.isAir()) {
+                var bounds = new AABB(p);
+                if (after.getBlock() instanceof WallBlock) bounds = bounds.expandTowards(0, .5, 0);
+                if (!level.getEntities(player, bounds).isEmpty()) throw new IllegalStateException("Occupied at " + p);
+                if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
+            }
+            if (!stable(level, p, before, after))
+                throw new IllegalStateException("Check attachments, backing and nearby shapes at " + p);
+        }
+
+        private static boolean soil(BlockState state) {
+            return state.is(Blocks.DIRT) || state.is(Blocks.MOSS_BLOCK)
+                    || state.is(Blocks.MUD) || state.is(Blocks.GRASS_BLOCK);
+        }
+
+        // Only allow changes whose neighbors will keep their recorded states during sequential writes.
+        static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after) {
+            for (Direction d : Direction.values()) {
+                var neighbor = p.relative(d);
+                if (!level.hasChunkAt(neighbor)) return false;
+                var state = level.getBlockState(neighbor);
+                if (!compatible(before, after, state, d)) return false;
+                if (!state.isAir() && WorkshopStates.kind(state.getBlock()) == 0
+                        && (state.getBlock() instanceof FallingBlock || !state.isSolidRender())
+                        && !before.isAir()) return false;
+            }
+            return Block.updateFromNeighbourShapes(before, level, p) == before
+                    && Block.updateFromNeighbourShapes(after, level, p) == after;
+        }
+
+        static boolean compatible(BlockState before, BlockState after, BlockState neighbor, Direction direction) {
+            if (WorkshopStates.kind(neighbor.getBlock()) == 0) return true;
+            if (!neighbor.getFluidState().isEmpty()) return false;
+            if (neighbor.getBlock() instanceof WallBlock) {
+                if (direction.getAxis() == Direction.Axis.Y) return direction == Direction.UP;
+                // Horizontal wall connections are unchanged by replacing a cube with another wall.
+                return connects(before) && connects(after);
+            }
+            if (neighbor.getBlock() instanceof StairBlock && direction.getAxis() != Direction.Axis.Y) {
+                var stair = before.getBlock() instanceof StairBlock ? before : after;
+                if (stair.getBlock() instanceof StairBlock)
+                    return stair.getValue(StairBlock.SHAPE) == StairsShape.STRAIGHT
+                            && neighbor.getValue(StairBlock.SHAPE) == StairsShape.STRAIGHT
+                            && stair.getValue(StairBlock.FACING).getAxis() == neighbor.getValue(StairBlock.FACING).getAxis();
+            }
+            return true;
+        }
+
+        private static boolean connects(BlockState state) {
+            return !state.isAir() && (WorkshopStates.kind(state.getBlock()) == 0 || state.getBlock() instanceof WallBlock);
         }
         public void set(Point point, String id) {
-            if (!level.setBlock(pos(point),resolve(id).defaultBlockState(),Block.UPDATE_ALL))
+            if (!level.setBlock(pos(point),WorkshopStates.decode(id),Block.UPDATE_ALL))
                 throw new IllegalStateException("Rejected at " + point);
         }
     }
@@ -101,6 +134,7 @@ public final class BuildService {
                 return "OK";
             }
             Tool tool = held.tool;
+            if (tool == Tool.BRUSH) throw new IllegalStateException("Confirm the Paintbrush preview first");
             tool.select(action,action);
             Point p = new Point(origin.getX(),origin.getY(),origin.getZ());
             int dx = facing.getStepX(), dz = facing.getStepZ();
@@ -113,9 +147,7 @@ public final class BuildService {
                 String id = material(item.getBlock());
                 if (tool == Tool.SHEARS && !id.equals("minecraft:moss_block"))
                     throw new IllegalStateException("Hold moss blocks in your offhand");
-                plan = tool == Tool.BRUSH
-                        ? Planner.paint(action,p,engine.members(world,p),id,level.getGameTime(),q -> engine.read(world,q))
-                        : Planner.build(action,p,dx,dz,id,held.tier,q -> engine.read(world,q));
+                plan = Planner.build(action,p,dx,dz,id,held.tier,q -> engine.read(world,q));
             }
             held.tier.check(plan.changes().size());
             engine.apply(owner,player.isCreative(),world,stock,plan);

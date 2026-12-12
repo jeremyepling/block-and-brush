@@ -1,0 +1,64 @@
+package net.j40climb.mallet.client;
+
+import java.util.List;
+import java.util.Map;
+import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.BrushSettings;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class BrushDraftTest {
+    private static final String WOOL = "minecraft:white_wool", RED = "minecraft:red_wool";
+    private static final BrushSettings START = BrushSettings.defaults("texture", List.of(WOOL, RED), 9182);
+
+    @Test
+    void swapAddReplaceAndRemoveDoNotChangeThePreviousRevision() {
+        var draft = new BrushDraft(START);
+        assertEquals(START, draft.settings());
+        draft.choose(0, RED);
+        var swapped = draft.settings();
+        assertEquals(List.of(RED, WOOL), swapped.mix());
+        assertEquals(List.of(WOOL, RED), START.mix());
+        draft.choose(2, WOOL);
+        assertEquals(swapped, draft.settings());
+        draft.choose(2, "minecraft:stone");
+        draft.choose(1, "minecraft:andesite");
+        assertEquals(List.of(RED, "minecraft:andesite", "minecraft:stone"), draft.settings().mix());
+        draft.remove(2);
+        draft.remove(1);
+        draft.remove(0);
+        assertEquals(List.of(RED), draft.settings().mix());
+        assertEquals(List.of(RED, WOOL), swapped.mix());
+    }
+
+    @Test
+    void maximumMixAndDepthOverridesSurviveAShuffle() {
+        var draft = new BrushDraft(START);
+        for (var id : List.of("stone", "andesite", "granite", "diorite"))
+            draft.choose(draft.mix.size(), "minecraft:" + id);
+        assertEquals(5, draft.settings().mix().size());
+        draft.preset(35, 3);
+        draft.overrides[0] = "minecraft:stone_stairs";
+        draft.overrides[1] = "minecraft:cobblestone_wall";
+        draft.similar = true;
+        draft.seed++;
+        var result = draft.settings();
+        assertEquals(9183, result.seed());
+        assertEquals(35, result.depth());
+        assertEquals(3, result.mask());
+        assertEquals("minecraft:stone_stairs", result.stairs());
+        assertEquals("minecraft:cobblestone_wall", result.walls());
+        assertTrue(result.similar());
+    }
+
+    @Test
+    void refundsNeverMaskShortagesAndCreativeNeedsNoMaterials() {
+        var cost = Map.of(WOOL, -20, RED, 14, "minecraft:stone", 6);
+        var stock = Map.of(RED, 11);
+        var survival = new BrushPreview(3, "Wall", START, Map.of(), cost, stock, false, "", true);
+        assertEquals(9, BrushDraft.missing(survival));
+        assertEquals(0, BrushDraft.missing(survival, WOOL));
+        assertEquals(3, BrushDraft.missing(survival, RED));
+        assertEquals(0, BrushDraft.missing(new BrushPreview(4, "Wall", START, Map.of(), cost, stock, true, "", true)));
+    }
+}

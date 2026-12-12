@@ -42,8 +42,12 @@ public final class ToolItem extends Item {
         throw new IllegalStateException("Hold a Mallet or Paintbrush in your main hand");
     }
 
-    private String mode(ServerPlayer player) {
+    String mode(ServerPlayer player) {
         return MODES.getOrDefault(player,Map.of()).getOrDefault(tool, tool.modes.getFirst());
+    }
+
+    static void rememberMode(ServerPlayer player, String mode) {
+        MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(Tool.BRUSH,mode);
     }
 
     private static void tell(ServerPlayer p, String text) {
@@ -68,6 +72,10 @@ public final class ToolItem extends Item {
             String selected = mode(p);
             boolean existing = tool == Tool.BRUSH || selected.equals("break") || selected.equals("opening");
             BlockPos origin = existing ? ctx.getClickedPos() : ctx.getClickedPos().relative(ctx.getClickedFace());
+            if (tool == Tool.BRUSH) {
+                BrushService.click(p,origin,ctx.getClickedFace());
+                return InteractionResult.SUCCESS;
+            }
             String result = BuildService.perform(p,selected,origin,p.getDirection());
             if (!"OK".equals(result)) tell(p,result);
         }
@@ -79,6 +87,7 @@ public final class ToolItem extends Item {
         for (String command : List.of("undo","redo")) {
             root.then(Commands.literal(command).executes(ctx -> {
                 var player = ctx.getSource().getPlayerOrException();
+                BrushService.clear(player);
                 String result = BuildService.perform(player,command,player.blockPosition(),player.getDirection());
                 tell(player,command+" · "+result);
                 return "OK".equals(result) ? 1 : 0;
@@ -94,6 +103,7 @@ public final class ToolItem extends Item {
                     var item = held(player);
                     String value = item.tool.select(item.mode(player), choice);
                     MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(item.tool, value);
+                    if (item.tool == Tool.BRUSH) BrushService.clear(player);
                     tell(player, item.tool.id + " · " + value);
                     return 1;
                 } catch (IllegalStateException e) {

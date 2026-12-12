@@ -1,18 +1,26 @@
 package net.j40climb.mallet.edit;
 
 import java.util.*;
+import net.j40climb.mallet.brush.BrushSettings;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** One dimension, separate timelines per player. Membership outlives history eviction. */
-public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timelines) {
+public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timelines,
+                      Map<UUID,BrushSettings> treatments) {
     public record Member(Point point, Cell cell) {
         public Member {
             Objects.requireNonNull(point);
             Objects.requireNonNull(cell.piece());
         }
     }
-    public record Entry(boolean creative, Plan plan) {
-        public Entry { Objects.requireNonNull(plan); }
+    public record Treatment(UUID id, BrushSettings before, BrushSettings after) {
+        public Treatment { Objects.requireNonNull(id); Objects.requireNonNull(after); }
+    }
+    public record Entry(boolean creative, Plan plan, List<Treatment> strokes) {
+        public Entry {
+            Objects.requireNonNull(plan);
+            strokes = strokes == null ? List.of() : List.copyOf(strokes);
+        }
     }
     public record Timeline(List<Entry> undo, List<Entry> redo) {
         public Timeline { undo = List.copyOf(undo); redo = List.copyOf(redo); }
@@ -42,13 +50,33 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
         if (schema != 1) throw new IllegalArgumentException("Unknown journal version");
         members = List.copyOf(members);
         timelines = Map.copyOf(timelines);
+        // Schema 1 journals written before brush treatments omit these fields.
+        treatments = treatments == null ? Map.of() : Map.copyOf(treatments);
     }
-    public Journal() { this(1, List.of(), Map.of()); }
+    public Journal() { this(1, List.of(), Map.of(), Map.of()); }
     Timeline timeline(UUID player) { return timelines.getOrDefault(player,new Timeline()); }
 
-    Journal advance(UUID player, boolean creative, Action action, Plan executed) {
+    Journal advance(UUID player, boolean creative, Action action, Plan executed, Map<UUID,BrushSettings> updates) {
         var edits = new HashMap<>(timelines);
-        edits.put(player, timeline(player).advance(action, new Entry(creative,executed)));
+        var memory = new HashMap<>(treatments);
+        Entry entry;
+        if (action == Action.APPLY) {
+            var strokes = new ArrayList<Treatment>();
+            updates.forEach((id,treatment) -> strokes.add(new Treatment(id,memory.get(id),treatment)));
+            entry = new Entry(creative, executed, strokes);
+        } else {
+            entry = timeline(player).top(action == Action.REDO);
+        }
+        for (Treatment stroke : entry.strokes()) {
+            boolean back = action == Action.UNDO;
+            BrushSettings expected = back ? stroke.after() : stroke.before();
+            if (!Objects.equals(memory.get(stroke.id()), expected))
+                throw new IllegalStateException("A later treatment changed this piece");
+            BrushSettings next = back ? stroke.before() : stroke.after();
+            if (next == null) memory.remove(stroke.id());
+            else memory.put(stroke.id(),next);
+        }
+        edits.put(player, timeline(player).advance(action, entry));
         var changed = new HashSet<Point>();
         var result = new ArrayList<Member>();
         for (var c : executed.changes()) {
@@ -56,6 +84,6 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
             if (c.after().piece() != null) result.add(new Member(c.point(), c.after()));
         }
         for (var m : members) if (!changed.contains(m.point())) result.add(m);
-        return new Journal(schema, result, edits);
+        return new Journal(schema, result, edits, memory);
     }
 }

@@ -1,0 +1,63 @@
+package net.j40climb.mallet.client;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.BrushSettings;
+
+/** Mutable only inside one editor. A server revision must match the draft before confirmation. */
+final class BrushDraft {
+    String mode, pattern;
+    final List<String> mix;
+    boolean darker, similar;
+    int intensity, size, reach, depth, mask;
+    long seed;
+    final String[] overrides;
+
+    BrushDraft(BrushSettings value) {
+        mode = value.mode();
+        pattern = value.pattern();
+        mix = new ArrayList<>(value.mix());
+        darker = value.darker();
+        intensity = value.intensity();
+        size = value.size();
+        reach = value.reach();
+        depth = value.depth();
+        seed = value.seed();
+        mask = value.mask();
+        similar = value.similar();
+        overrides = new String[] { value.stairs(), value.walls(), value.slabs() };
+    }
+
+    BrushSettings settings() {
+        return new BrushSettings(mode, pattern, mix, darker, intensity, size, reach, seed, depth, mask,
+                similar, overrides[0], overrides[1], overrides[2]);
+    }
+
+    void choose(int index, String material) {
+        int existing = mix.indexOf(material);
+        if (index == mix.size()) {
+            if (existing < 0 && index < 5) mix.add(material);
+        } else if (existing >= 0) Collections.swap(mix, index, existing);
+        else mix.set(index, material);
+    }
+
+    void remove(int index) {
+        if (mix.size() > 1) mix.remove(index);
+    }
+
+    void preset(int amount, int kinds) {
+        depth = amount;
+        mask = kinds;
+    }
+
+    static int missing(BrushPreview preview, String id) {
+        if (preview.creative()) return 0;
+        return Math.max(0, preview.costs().getOrDefault(id, 0) - preview.stock().getOrDefault(id, 0));
+    }
+
+    static int missing(BrushPreview preview) {
+        return preview.costs().keySet().stream().mapToInt(id -> missing(preview, id)).sum();
+    }
+}

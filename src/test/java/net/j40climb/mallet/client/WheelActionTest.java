@@ -17,7 +17,8 @@ class WheelActionTest {
 
     @Test
     void brushWheelHasNoConstructionModes() {
-        assertEquals(List.of("mallet mode paint", "mallet mode texture", "mallet mode weather",
+        assertEquals(List.of("mallet mode paint", "mallet mode texture", "mallet mode gradient",
+                        "mallet mode weather", "mallet mode depth", "mallet mode sample",
                         "mallet mode single", "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.BRUSH).stream().map(WheelAction::command).toList());
         assertTrue(WheelAction.forTool(Tool.SHEARS).isEmpty());

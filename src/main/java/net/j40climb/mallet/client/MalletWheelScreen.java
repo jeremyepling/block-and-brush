@@ -49,6 +49,9 @@ final class MalletWheelScreen extends Screen {
             case "opening" -> Items.OAK_DOOR;
             case "floor" -> Items.OAK_PLANKS;
             case "paint" -> Items.BRUSH;
+            case "sample" -> Items.SPYGLASS;
+            case "gradient" -> Items.AMETHYST_SHARD;
+            case "depth" -> Items.STONE_BRICK_STAIRS;
             case "texture" -> Items.CHISELED_STONE_BRICKS;
             case "weather" -> Items.MOSSY_COBBLESTONE;
             case "undo" -> Items.CLOCK;

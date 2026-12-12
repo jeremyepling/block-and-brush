@@ -1,6 +1,6 @@
 # Builder’s Workshop
 
-Build a white wool wall and a white wool roof that touch. Paint the wall red with one click. The roof stays white because the Mallet remembers which blocks belong to each piece.
+Build a white wool wall and a white wool roof that touch. Preview a red wall and apply it. The roof stays white because the Mallet remembers which blocks belong to each piece.
 
 Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge on **1.21.1, 26.1.2, 26.3 and 26.4**. Install the matching mod on the server and client. Fabric also requires Fabric API. Hammer and Building Wands are optional and run separately.
 
@@ -9,10 +9,10 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 1. Hold a **Mallet** in your main hand and 45 white wool in your offhand. Face the direction you want the roof to run.
 2. Select **Wall**. Right-click the ground under the middle of the wall. Leave two clear blocks to each side and four above the ground.
 3. Select **Roof**. Right-click the top face of the center block of the wall. The gable spans five blocks and extends five rows in the direction you face. The ridge sits two blocks above the eaves.
-4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Use **Paint** on the wall. You get 20 white wool back.
+4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Choose **Paint** and right-click the wall. Check the preview and click **Apply**. You get 20 white wool back.
 5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
 
-Edits take effect on right-click. Start in a test world. This first version has no in-world ghost preview.
+Mallet edits take effect immediately. The Paintbrush previews the change first. Start in a test world.
 
 ## Controls
 
@@ -23,9 +23,20 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 | Tool | Modes |
 | --- | --- |
 | Mallet | **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** cuts a 3×2 hole from its bottom center. Use the tool’s right-click modes for removal. |
-| Paintbrush | **Paint** replaces a piece. **Texture** adds patches. **Weather** favors the base of a wall or the eaves of a roof. **Single** changes just the targeted block. On an unmarked surface the brush targets a single block. |
+| Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
-The brush keeps piece membership through material changes. Use one offhand material per pass. Gardening Shears are planned. Color-to-material mapping, the Building Wands sidebar and external storage integrations are outside this version.
+## Paintbrush
+
+Right-click a wall, floor or roof to lock the whole piece and open the editor. On a build made without the Mallet, the brush follows the exposed, connected face of the same material. **Select** lets you choose a single block, a surface, a piece or two corners on one plane. A rectangle can cross a window while leaving its opening intact. Choose **Add surface** or middle-click with a locked selection to include another face in the same edit.
+
+- **Mix** lets you click a swatch to swap it, add up to five materials, or remove one. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
+- **Style** offers solid paint, organic patches, random scatter, blending, both gradient directions, ground weathering, shadows and runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Darker** favors darker patch tones. **Shuffle** changes the pattern while keeping the mix.
+- **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
+- **Sample** or middle-click without a selection recalls a piece’s last treatment or suggests a mix based on the targeted block. **Use mix** saves the current settings to the held brush. **Reset** clears its preset. **Recall** retrieves the last applied treatment on the selected Mallet piece.
+
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Click the change count to see material costs and refunds. **Esc** leaves the preview locked. Press **J** to reopen it, right-click a block to confirm it, or use **Clear** to discard it. A changed selection requires a fresh preview.
+
+Gardening Shears, color-to-material mapping and external storage integrations are planned separately.
 
 ## Crafting and progression
 
@@ -41,7 +52,7 @@ Upgrade either tool at a crafting table. Put it in the center with four gold ing
 
 ## Survival and history
 
-The offhand selects the material. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. Supported materials include wool, planks, concrete, terracotta, cobblestone, stone bricks, bricks, dirt and moss blocks. Containers, ores, gravity blocks and blocks with special state are excluded.
+The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. Supported materials include wool, planks, concrete, terracotta, cobblestone, stone bricks, bricks, dirt and moss blocks. Depth uses dry stairs, single slabs and walls from supported families. Use the exact shaped items for Survival. Containers, ores, gravity blocks, waterlogged and double slabs are excluded.
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. A failed undo stays available. Starting a new successful edit clears redo.
 
@@ -56,4 +67,4 @@ Read [the edit engine design](ARCHITECTURE.md) for the storage contract, failure
 ./gradlew.bat :26.1.2-neoforge:runGameTestServer "-PgameTestFilter=builders_workshop:survival_structure_history"
 ```
 
-The JUnit suite runs without a game window. The NeoForge GameTest exercises the server edit service with a Survival player. It bypasses mouse input and rendering.
+The JUnit suite runs without a game window. The 26.x NeoForge server tests exercise the edit service and brush request handler with a Survival player. Run both with `-PgameTestFilter=builders_workshop:survival_*`. For the 26.1.2 NeoForge client, use the Minecraft workspace launcher with `-Kind ScriptedClient` and `-Run { ./scripts/test_brush.ps1 }`. It creates a disposable world and saves framebuffer captures under `.tmp/brush-studio`. Pass `-SodiumJar <path>` to the same script to test a 26.1.2 NeoForge Sodium jar. The script copies it into the disposable instance and checks the loaded version.

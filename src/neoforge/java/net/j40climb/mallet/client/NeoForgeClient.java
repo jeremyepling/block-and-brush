@@ -11,6 +11,7 @@ import net.neoforged.neoforge.common.NeoForge;
 
 public final class NeoForgeClient {
     public static void init(IEventBus bus) {
+        net.j40climb.mallet.BrushNetwork.initClient(bus);
         //? if >=26.1 {
         var category = new KeyMapping.Category(MalletWheelInput.CATEGORY_ID);
         //?} else {
@@ -23,14 +24,18 @@ public final class NeoForgeClient {
         *///?}
         var key = new KeyMapping(MalletWheelInput.KEY_NAME, KeyConflictContext.IN_GAME, type,
                 MalletWheelInput.DEFAULT_KEY, category);
+        var edit = new KeyMapping(BrushClient.EDIT, KeyConflictContext.IN_GAME, type,
+                BrushClient.DEFAULT_EDIT, category);
         bus.addListener((RegisterKeyMappingsEvent event) -> {
             //? if >=26.1 {
             event.registerCategory(category);
             //?}
             event.register(key);
+            event.register(edit);
         });
         var wheel = new MalletWheelInput(key);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> wheel.tick(Minecraft.getInstance()));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> BrushClient.tick(Minecraft.getInstance(), edit));
     }
 
     private NeoForgeClient() {}

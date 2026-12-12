@@ -63,7 +63,7 @@ final class MalletWheelInput {
         if (connection != null) connection.sendCommand(command);
     }
 
-    private static Screen screen(Minecraft client) {
+    static Screen screen(Minecraft client) {
         //? if <26.3 {
         return client.screen;
         //?} else {

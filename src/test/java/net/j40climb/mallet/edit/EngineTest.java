@@ -1,6 +1,9 @@
 package net.j40climb.mallet.edit;
 
 import net.j40climb.mallet.Tool;
+import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushSelection;
+import net.j40climb.mallet.brush.Patterns;
 import net.j40climb.mallet.storage.InventorySource;
 import net.j40climb.mallet.storage.Materials;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,47 @@ class EngineTest {
     private final Function<Point, Cell> read = p -> engine.read(world, p);
 
     @Test
+    void depthExchangesPlainItemsAndChecksExactStateAcrossReload(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("depth.json"));
+        engine = new Engine(file);
+        String stair = "minecraft:oak_stairs";
+        String east = stair + "[facing=east,half=top,shape=straight,waterlogged=false]";
+        String west = east.replace("east", "west");
+        bag.items.put(WHITE, 1);
+        apply(Planner.build("single", START, 0, 1, WHITE, read));
+        Cell before = read.apply(START);
+        var plan = new Plan("depth", List.of(new Change(START, before, before.painted(east))));
+        assertEquals(Map.of(WHITE, -1, stair, 1), plan.costs());
+        assertTrue(new Plan("turn", List.of(new Change(START, before.painted(east), before.painted(west))))
+                .costs().isEmpty());
+        assertThrows(IllegalStateException.class, () -> apply(plan));
+        assertEquals(before, read.apply(START));
+        assertEquals(0, bag.count(WHITE));
+
+        bag.items.put(stair, 1);
+        apply(plan);
+        assertEquals(1, bag.count(WHITE));
+        assertEquals(0, bag.count(stair));
+        engine = new Engine(file);
+        assertEquals(before.painted(east), read.apply(START));
+        world.blocks.put(START, west);
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(west, world.block(START));
+        assertEquals(1, bag.count(WHITE));
+        assertEquals(0, bag.count(stair));
+        world.blocks.put(START, east);
+        undo();
+        assertEquals(before, read.apply(START));
+        assertEquals(0, bag.count(WHITE));
+        assertEquals(1, bag.count(stair));
+        engine = new Engine(file);
+        redo();
+        assertEquals(before.painted(east), read.apply(START));
+        assertEquals(1, bag.count(WHITE));
+        assertEquals(0, bag.count(stair));
+    }
+
+    @Test
     void wallAndRoofOfIdenticalMaterialKeepSeparateIdentitiesThroughBreakPaintAndReload(@TempDir Path dir) {
         var file = new FileStore(dir.resolve("history.json"));
         engine = new Engine(file);
@@ -59,7 +103,7 @@ class EngineTest {
 
         var wall = engine.members(world, START);
         assertEquals(20, wall.size());
-        apply(Planner.paint("paint", START, wall, RED, 17, read));
+        apply(stroke("paint",wall,17));
         assertEquals(20, bag.count(WHITE));
         assertEquals(0, bag.count(RED));
         assertTrue(wall.stream().allMatch(p -> read.apply(p).equals(new Cell(RED, wallId))));
@@ -161,7 +205,7 @@ class EngineTest {
         bag.items.put(WHITE, 40);
         bag.items.put(RED, 20);
         apply(Planner.build("wall", START, 1, 0, WHITE, read));
-        apply(Planner.paint("texture", START, engine.members(world, START), RED, 45, read));
+        apply(stroke("texture",engine.members(world, START),45));
         var painted = Map.copyOf(world.blocks);
         var inventory = Map.copyOf(bag.items);
         undo();
@@ -220,7 +264,7 @@ class EngineTest {
         assertEquals(WHITE, world.block(START));
         assertEquals(4096, bag.count(RED));
         assertEquals(4096, pack.count(RED));
-        apply(Planner.paint("single", START, List.of(START), RED, 0, read));
+        apply(stroke("single",List.of(START),0));
         assertEquals(RED, world.block(START));
         assertEquals(1, bag.count(WHITE));
         assertEquals(4095, bag.count(RED));
@@ -269,6 +313,64 @@ class EngineTest {
             }
             assertThrows(IllegalStateException.class, () -> tier.check(tier.limit + 1));
         }
+    }
+
+    @Test void combinedTreatmentAndSeedReplayAcrossReloadWhileMissingStockBlocksTheWholeUndo(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("treatments.json"));
+        engine = new Engine(file);
+        bag.items.put(WHITE,2);
+        bag.items.put(RED,2);
+        var second = START.offset(2,0,0);
+        for (Point p : List.of(START,second)) apply(Planner.build("single",p,0,1,WHITE,read));
+        var a = read.apply(START).piece().id();
+        var b = read.apply(second).piece().id();
+        var value = BrushSettings.defaults("texture", List.of(RED,WHITE), 847362);
+        var changes = List.of(START,second).stream()
+                .map(p -> new Change(p,read.apply(p),read.apply(p).painted(RED))).toList();
+        engine.apply(OWNER,false,world,materials,new Plan("texture",changes),Map.of(a,value,b,value));
+        engine = new Engine(file);
+        assertEquals(value,engine.treatment(a));
+        assertEquals(value,engine.treatment(b));
+        bag.items.put(WHITE,1);
+        assertThrows(IllegalStateException.class,this::undo);
+        assertEquals(value,engine.treatment(b));
+        assertEquals(RED,world.block(START));
+        bag.items.put(WHITE,2);
+        undo();
+        assertNull(engine.treatment(a));
+        assertNull(engine.treatment(b));
+        assertEquals(2,bag.count(RED));
+        engine = new Engine(file);
+        redo();
+        assertEquals(value,engine.treatment(a));
+        assertEquals(value,engine.treatment(b));
+        assertEquals(0,bag.count(RED));
+        assertEquals(RED,world.block(second));
+    }
+
+    @Test void previousJournalWithoutTreatmentFieldsIsStillReversible(@TempDir Path dir) throws Exception {
+        var path = dir.resolve("old.json");
+        var file = new FileStore(path);
+        engine = new Engine(file);
+        bag.items.put(WHITE,1);
+        apply(Planner.build("single", START, 0, 1, WHITE, read));
+        String old = java.nio.file.Files.readString(path)
+                .replace(",\"treatments\":{}","").replace(",\"strokes\":[]","");
+        assertFalse(old.contains("strokes"));
+        assertFalse(old.contains("treatments"));
+        java.nio.file.Files.writeString(path,old);
+        engine = new Engine(file);
+        undo();
+        assertEquals(1,bag.count(WHITE));
+        redo();
+        assertEquals(WHITE,world.block(START));
+    }
+
+    private Plan stroke(String mode,List<Point> points,long seed) {
+        var selection = BrushSelection.of(points,new Point(0,0,1),read,"Wall");
+        var colors = Patterns.paint(selection.cells(),selection.normals(),
+                BrushSettings.defaults(mode,List.of(RED),seed),p -> false);
+        return Planner.paint(mode,selection.cells(),colors).orElseThrow();
     }
 
     private void apply(Plan plan) { engine.apply(OWNER, false, world, materials, plan); }

@@ -34,6 +34,22 @@ public final class PlayerMaterials {
         return Materials.fromSources(sources);
     }
 
+    /** The preview counts exactly the ordinary stacks the transaction can spend. */
+    public static Map<String,Integer> stock(ServerPlayer player) {
+        Map<String,Integer> result = new HashMap<>();
+        var inventory = player.getInventory();
+        for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
+            var stack = inventory.getItem(InventoryDraft.slot(i));
+            if (!stack.isEmpty() && stack.getItem() instanceof BlockItem item
+                    && ItemStack.isSameItemSameComponents(stack,new ItemStack(item))) {
+                String id = BuiltInRegistries.ITEM.getKey(item).toString();
+                if (id.startsWith("minecraft:") && id.length() <= 80)
+                    result.merge(id,stack.getCount(),Integer::sum);
+            }
+        }
+        return result;
+    }
+
     private record PlayerInventory(Inventory inventory) implements InventorySource {
         @Override
         public Object identity() {

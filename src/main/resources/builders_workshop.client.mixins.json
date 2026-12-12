@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "net.j40climb.mallet.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["BrushPickMixin", "BrushRegionMixin", "BrushSliceMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

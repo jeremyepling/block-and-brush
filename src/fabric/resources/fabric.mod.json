@@ -9,6 +9,7 @@
   ],
   "license": "MIT",
   "environment": "*",
+  "mixins": ["builders_workshop.client.mixins.json"],
   "entrypoints": {
     "client": ["net.j40climb.mallet.client.FabricClient"],
     "main": [

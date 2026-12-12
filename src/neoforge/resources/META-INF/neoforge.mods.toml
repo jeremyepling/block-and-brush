@@ -7,6 +7,9 @@ displayName="Builder's Workshop"
 authors="j40climb"
 description="Structural building and painting tools."
 
+[[mixins]]
+config="builders_workshop.client.mixins.json"
+
 [[dependencies.builders_workshop]]
 modId="neoforge"
 type="required"

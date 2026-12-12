@@ -67,29 +67,13 @@ public final class Planner {
         if (Math.abs(dx) + Math.abs(dz) != 1) throw new IllegalStateException("Choose a horizontal facing");
     }
 
-    public static Plan paint(String style, Point start, Collection<Point> members, String block,
-                             long seed, Function<Point,Cell> read) {
+    /** Keep the structural identity of every selected cell, including additive selections. */
+    public static Optional<Plan> paint(String style, Map<Point,Cell> cells, Map<Point,String> proposed) {
         var changes = new ArrayList<Change>();
-        var piece = read.apply(start).piece();
-        var targets = piece == null || style.equals("single") ? List.of(start) : members;
-        int base = targets.stream().mapToInt(Point::y).min()
-                .orElseThrow(() -> new IllegalStateException("Structure changed"));
-        for (Point p : targets) {
-            var cell = read.apply(p);
-            if (!Objects.equals(piece,cell.piece()) || cell.equals(EMPTY))
-                throw new IllegalStateException("Structure changed");
-            // Two-block patches are stable across iteration order and across negative coordinates.
-            long patch = Objects.hash(seed, Math.floorDiv(p.x(),2), Math.floorDiv(p.y(),2), Math.floorDiv(p.z(),2));
-            double amount = switch (style) {
-                case "paint", "single" -> 1;
-                case "texture" -> 0.45;
-                case "weather" -> piece != null && piece.role() == Role.ROOF
-                        ? (p.y() == base ? 1 : 0.15) : 0.85 / (1+p.y()-base);
-                default -> throw new IllegalArgumentException("Unknown brush style");
-            };
-            if (!cell.block().equals(block) && new SplittableRandom(patch).nextDouble() < amount)
-                changes.add(new Change(p, cell, cell.painted(block)));
-        }
-        return new Plan(style, changes);
+        cells.forEach((p,before) -> {
+            String next = proposed.getOrDefault(p,before.block());
+            if (!before.block().equals(next)) changes.add(new Change(p,before,before.painted(next)));
+        });
+        return changes.isEmpty() ? Optional.empty() : Optional.of(new Plan(style,changes));
     }
 }

@@ -14,6 +14,11 @@ public record Plan(String operation, List<Change> changes) {
         public Point offset(int dx, int dy, int dz) { return new Point(x+dx, y+dy, z+dz); }
     }
     public static final String AIR = "minecraft:air";
+    /** The inventory trades items. A state-only change, such as turning a stair, costs nothing. */
+    public static String item(String block) {
+        int properties = block.indexOf('[');
+        return properties < 0 ? block : block.substring(0, properties);
+    }
     public record Cell(String block, Piece piece) {
         public Cell {
             Objects.requireNonNull(block);
@@ -45,8 +50,8 @@ public record Plan(String operation, List<Change> changes) {
     public Map<String,Integer> costs() {
         var result = new TreeMap<String,Integer>();
         for (var c : changes) {
-            result.merge(c.after.block, 1, Integer::sum);
-            result.merge(c.before.block, -1, Integer::sum);
+            result.merge(item(c.after.block), 1, Integer::sum);
+            result.merge(item(c.before.block), -1, Integer::sum);
         }
         result.remove(AIR);
         result.values().removeIf(n -> n == 0);

@@ -1,0 +1,135 @@
+package net.j40climb.mallet.brush;
+
+import java.util.*;
+import java.util.function.Predicate;
+import org.junit.jupiter.api.Test;
+import static net.j40climb.mallet.edit.Plan.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PatternsTest {
+    private static final String BASE = "minecraft:stone_bricks";
+    private static final String DARK = "minecraft:deepslate_tiles";
+    private static final String LIGHT = "minecraft:diorite";
+    private static final List<String> MIX = List.of(BASE, LIGHT, DARK);
+    private static final Point UP = new Point(0,1,0);
+
+    private static LinkedHashMap<Point,Cell> wall(int width, int height) {
+        var cells = new LinkedHashMap<Point,Cell>();
+        var piece = Piece.create(Role.WALL);
+        for (int x = 0; x < width; x++) for (int y = 0; y < height; y++) {
+            cells.put(new Point(x - width / 2, y, 0), new Cell(BASE, piece));
+        }
+        return cells;
+    }
+
+    private static BrushSettings settings(String pattern, List<String> mix, int intensity, boolean darker, long seed) {
+        return new BrushSettings("texture", pattern, mix, darker, intensity, 4, 3, seed, 0, 7, false, "", "", "");
+    }
+
+    private static Map<Point,String> paint(Map<Point,Cell> cells, BrushSettings s) {
+        return Patterns.paint(cells, Map.of(), s, p -> false);
+    }
+
+    @Test void patchesGrowMonotonicallyAndDarkerOnlyChangesTones() {
+        var cells = wall(24, 24);
+        var low = paint(cells, settings("patches", MIX, 35, false, 17));
+        var high = paint(cells.reversed(), settings("patches", MIX, 70, false, 17));
+        var dark = paint(cells, settings("patches", MIX, 35, true, 17));
+        assertEquals(Set.copyOf(MIX), new HashSet<>(low.values()));
+        assertNotEquals(low, dark);
+        assertEquals(low, paint(cells.reversed(), settings("patches", List.of(BASE, DARK, LIGHT), 35, false, 17)));
+        assertNotEquals(low, paint(cells, settings("patches", MIX, 35, false, 18)));
+        for (Point p : cells.keySet()) {
+            if (!low.get(p).equals(BASE)) assertEquals(low.get(p), high.get(p));
+            assertEquals(low.get(p).equals(BASE), dark.get(p).equals(BASE));
+            assertTrue(Pigments.lightness(dark.get(p)) <= Pigments.lightness(low.get(p)));
+        }
+        assertFalse(paint(cells, settings("patches", MIX, 100, false, 17)).containsValue(BASE));
+        assertEquals(Set.of(BASE), new HashSet<>(paint(cells, settings("patches", MIX, 0, false, 17)).values()));
+    }
+
+    @Test void blendClustersMoreThanRandomAndUsesEveryShade() {
+        var cells = wall(64, 32);
+        var mix = Pigments.mix(BASE, Set.of(), cells.size());
+        var random = paint(cells, settings("random", mix, 100, false, 12));
+        var blend = paint(cells, settings("blend", mix, 100, false, 12));
+        assertEquals(Set.copyOf(mix), new HashSet<>(random.values()));
+        assertEquals(Set.copyOf(mix), new HashSet<>(blend.values()));
+        assertTrue(transitions(blend) < transitions(random) * .8);
+    }
+
+    private static long transitions(Map<Point,String> grid) {
+        return grid.keySet().stream().filter(p -> !grid.get(p).equals(grid.get(p.offset(1,0,0)))).count();
+    }
+
+    @Test void gradientsKeepTheEndpointsAndFollowTheFace() {
+        var cells = wall(11, 9);
+        var side = settings("horizontal", MIX, 100, false, 42);
+        var north = paint(cells, side);
+        var vertical = paint(cells, settings("vertical", MIX, 100, false, 42));
+        for (int y = 0; y < 9; y++) {
+            assertEquals(BASE, north.get(new Point(5,y,0)));
+            assertEquals(DARK, north.get(new Point(-5,y,0)));
+        }
+        for (int x = -5; x <= 5; x++) {
+            assertEquals(BASE, vertical.get(new Point(x,0,0)));
+            assertEquals(DARK, vertical.get(new Point(x,8,0)));
+        }
+        var floor = new LinkedHashMap<Point,Cell>();
+        var normals = new HashMap<Point,Point>();
+        for (var p : cells.keySet()) {
+            Point q = new Point(p.x(),0,p.y());
+            floor.put(q, new Cell(BASE, null));
+            normals.put(q, UP);
+        }
+        var east = Patterns.paint(floor, normals, side, p -> false);
+        assertEquals(BASE, east.get(new Point(-5,0,4)));
+        assertEquals(DARK, east.get(new Point(5,0,4)));
+    }
+
+    @Test void outdoorGroundFollowsSlopesAndSkipsDecksAndIndoors() {
+        var cells = wall(7, 6);
+        Predicate<Point> solid = p -> p.y() <= (p.z() == -1 ? -1 : 0) && (p.x() != 1 || p.y() >= -1);
+        Predicate<Point> terrain = p -> solid.test(p) && p.x() != 2;
+        Predicate<Point> openSky = p -> p.z() == -3 && p.x() != 3 && p.y() == 1;
+        var weather = Patterns.paint(cells, Map.of(), settings("ground", MIX, 100, false, 2),
+                solid, terrain, openSky);
+        for (Point p : cells.keySet()) {
+            assertEquals(p.x() > 0 || p.y() >= 3, weather.get(p).equals(BASE), p.toString());
+        }
+    }
+
+    @Test void runoffStopsAtAnOpeningButShadowFallsBeyondIt() {
+        var cells = wall(11, 6);
+        cells.remove(new Point(-3, 4, 0));
+        Predicate<Point> lip = p -> p.y() == 6 && p.z() == -1 && Math.abs(p.x()) <= 3;
+        var shadow = Patterns.paint(cells, Map.of(), settings("shadow", MIX, 100, false, 17), lip);
+        var runoff = Patterns.paint(cells, Map.of(), settings("runoff", MIX, 100, false, 17), lip);
+        assertNotEquals(BASE, runoff.get(new Point(-3,5,0)));
+        assertEquals(BASE, runoff.get(new Point(-3,3,0)));
+        assertNotEquals(BASE, shadow.get(new Point(-3,3,0)));
+        for (int y = 0; y < 6; y++) {
+            assertEquals(y < 3, runoff.get(new Point(3,y,0)).equals(BASE));
+            assertEquals(BASE, shadow.get(new Point(4,y,0)));
+        }
+        assertTrue(runoff.values().stream().filter(BASE::equals).count()
+                > shadow.values().stream().filter(BASE::equals).count());
+    }
+
+    @Test void separateRoofEavesUseEachPiecesOwnHeightAndKeepUnchangedShapes() {
+        var cells = new LinkedHashMap<Point,Cell>();
+        var normals = new HashMap<Point,Point>();
+        String stair = "minecraft:stone_brick_stairs[facing=east,half=bottom]";
+        for (int y : List.of(4, 12)) {
+            var roof = Piece.create(Role.ROOF);
+            for (int x = 0; x < 5; x++) {
+                var p = new Point(x,y+x,0);
+                cells.put(p, new Cell(stair, roof));
+                normals.put(p, UP);
+            }
+        }
+        var result = Patterns.paint(cells, normals, settings("ground", MIX, 100, false, 8), p -> false);
+        for (Point p : cells.keySet()) assertEquals(p.x() >= 3, result.get(p).equals(stair));
+        assertEquals(Set.of(stair), new HashSet<>(paint(cells, BrushSettings.defaults("depth", MIX, 6)).values()));
+    }
+}
