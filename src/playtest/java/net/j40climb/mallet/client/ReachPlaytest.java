@@ -5,7 +5,10 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
+import java.util.List;
 import java.util.Set;
+import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.brush.Pigments;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
@@ -121,6 +124,72 @@ final class ReachPlaytest {
         test.click("clear the Creative sample", 36, -15);
         test.client("release the Creative sample", mc -> mc.screen == null && BrushTerrain.current() == null);
         distantRoof();
+        toolIcons();
+    }
+
+    private void toolIcons() {
+        var tools = List.of("paintbrush", "mallet", "reinforced_paintbrush", "reinforced_mallet",
+                "masterwork_paintbrush", "masterwork_mallet");
+        test.server("equip all six Workshop tools in the hotbar", p -> {
+            p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            for (int slot = 0; slot < tools.size(); slot++) {
+                var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, tools.get(slot));
+                p.getInventory().setItem(slot, new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow()));
+            }
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        int[][] icons = new int[tools.size()][];
+        test.client("match the first-person hotbar to the six item textures", mc -> {
+            if (!mc.options.getCameraType().isFirstPerson() || !mc.player.getOffhandItem().isEmpty()) return false;
+            for (int slot = 0; slot < tools.size(); slot++) {
+                var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, tools.get(slot));
+                var held = mc.player.getInventory().getItem(slot);
+                if (!BuiltInRegistries.ITEM.getKey(held.getItem()).equals(id)) return false;
+            }
+            for (int slot = 0; slot < tools.size(); slot++) {
+                var texture = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "textures/item/" + tools.get(slot) + ".png");
+                try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
+                    require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16x16 icon " + texture);
+                    icons[slot] = image.getPixels();
+                } catch (IOException e) {
+                    throw new AssertionError("Cannot read " + texture, e);
+                }
+            }
+            return true;
+        });
+        select(0);
+        test.frame("17-held-paintbrush-hotbar", image -> toolFrame(image, icons, true));
+        select(1);
+        test.frame("18-held-mallet-hotbar", image -> toolFrame(image, icons, false));
+    }
+
+    private static boolean toolFrame(NativeImage image, int[][] icons, boolean brush) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        // Wait until the raised first-person model shows the cyan brush tip or wooden Mallet head.
+        int visible = 0;
+        for (int x = 960; x < 1150; x += 4) for (int y = 410; y < 444; y += 4) {
+            int pixel = image.getPixel(x, y);
+            int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
+            if (brush ? r < 45 && b > 50 && g > 2 * r : r >= 50 && g > 30 && b < 75 && r > g && g > b)
+                visible++;
+        }
+        if (visible < 300) return false;
+        // At GUI scale two each 16x16 icon starts 88 GUI units left of center plus 20 per slot.
+        for (int slot = 0; slot < icons.length; slot++) {
+            int opaque = 0, matches = 0;
+            for (int i = 0; i < icons[slot].length; i++) {
+                int expected = icons[slot][i];
+                if ((expected >>> 24) != 255) continue;
+                opaque++;
+                int actual = image.getPixel(640 + 2 * (20 * slot - 88 + i % 16), 720 - 2 * (19 - i / 16));
+                if (Math.abs((expected >> 16 & 255) - (actual >> 16 & 255)) <= 5
+                        && Math.abs((expected >> 8 & 255) - (actual >> 8 & 255)) <= 5
+                        && Math.abs((expected & 255) - (actual & 255)) <= 5) matches++;
+            }
+            if (opaque == 0 || matches * 10 < opaque * 9) return false;
+        }
+        return true;
     }
 
     private void distantRoof() {
