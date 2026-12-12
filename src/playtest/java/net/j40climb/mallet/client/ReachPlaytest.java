@@ -1,0 +1,171 @@
+package net.j40climb.mallet.client;
+
+import static net.j40climb.mallet.client.BrushPlaytest.AIM;
+import static net.j40climb.mallet.client.BrushPlaytest.require;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.NativeImage;
+import java.util.Set;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import org.lwjgl.glfw.GLFW;
+
+/** Exercise Minecraft's normal Use and Pick bindings from both sides of the reach limit. */
+final class ReachPlaytest {
+    private final BrushPlaytest test;
+
+    ReachPlaytest(BrushPlaytest test) {
+        this.test = test;
+    }
+
+    void steps() {
+        test.client("restore the wide view and reselect the brush", mc -> {
+            GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280, 720);
+            mc.resizeGui();
+            mc.player.getInventory().setSelectedSlot(0);
+            return true;
+        });
+        test.server("prepare a distant platform and equip the second slot", p -> {
+            if (p.getInventory().getSelectedSlot() != 0) return false;
+            for (var pos : BlockPos.betweenClosed(6, 100, -27, 8, 100, -25))
+                p.level().setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
+            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
+            p.getInventory().setItem(1, new ItemStack(mallet));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        aim(30);
+        outline("13-survival-brush-30", true);
+        click("right-click the distant wall in Survival", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.client("preview all 20 distant blocks and their Survival costs", BrushPlaytest::preview);
+        test.click("clear the distant preview", 36, -15);
+        test.client("wait for the server to release the preview", mc -> mc.screen == null && BrushTerrain.current() == null);
+
+        test.server("enter Creative with all 20 red wool still available", p -> {
+            require(p.getOffhandItem().is(Blocks.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20,
+                    "Preview spent red wool");
+            p.setGameMode(GameType.CREATIVE);
+            return true;
+        });
+        select(1);
+        aim(30.5);
+        test.client("hide the target beyond 30 blocks", mc -> WorkshopTarget.lines().isEmpty());
+        click("try the Mallet beyond 30 blocks", InputConstants.MOUSE_BUTTON_RIGHT);
+        // The server receives this slot change after the Use packet on the same connection.
+        select(0);
+        test.server("reject the distant placement", p -> {
+            require(p.level().isEmptyBlock(AIM.north()), "Mallet placed a wall beyond 30 blocks");
+            return true;
+        });
+        select(1);
+        aim(29.5);
+        outline("14-creative-mallet-29", false);
+        click("build a wall 29.5 blocks away with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.server("place the 5 by 4 red wall without spending Creative stock", p -> {
+            if (!p.level().getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
+            for (var pos : BrushPlaytest.positions()) {
+                require(p.level().getBlockState(pos).is(Blocks.WHITE_WOOL)
+                        && p.level().getBlockState(pos.north().above()).is(Blocks.RED_WOOL),
+                        "Wrong wall at " + pos);
+            }
+            require(p.isCreative() && p.getOffhandItem().is(Blocks.RED_WOOL.asItem())
+                    && p.getOffhandItem().getCount() == 20, "Creative build consumed wool");
+            p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.WHITE_WOOL));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        select(0);
+        test.client("face the new red wall with white wool in the offhand", mc ->
+                mc.player.getOffhandItem().is(Blocks.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
+        outline("15-creative-brush-28", true);
+        click("middle-click the new wall in Creative", InputConstants.MOUSE_BUTTON_MIDDLE);
+        test.client("sample three shades from the target instead of the offhand", mc -> {
+            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            var preview = screen.preview();
+            var settings = preview.settings();
+            require(preview.creative() && preview.label().endsWith("20 blocks") && settings.mode().equals("texture")
+                    && settings.mix().size() == 3 && settings.mix().getFirst().equals("minecraft:red_wool"),
+                    "Unexpected Creative sample: " + preview);
+            return true;
+        });
+        test.click("inspect suggested neighbors for red wool", 20, 59);
+        test.frame("16-creative-red-suggestions", ReachPlaytest::suggestions);
+        test.click("clear the Creative sample", 36, -15);
+        test.client("Workshop reach complete", mc -> mc.screen == null && BrushTerrain.current() == null);
+    }
+
+    private void select(int slot) {
+        test.client("select slot " + slot, mc -> {
+            mc.player.getInventory().setSelectedSlot(slot);
+            return true;
+        });
+        test.server("confirm slot " + slot, p -> p.getInventory().getSelectedSlot() == slot);
+    }
+
+    private void aim(double distance) {
+        test.server("stand " + distance + " blocks from the white wall", p -> {
+            p.teleportTo(p.level(), 7.5, 101, AIM.getZ() - distance, Set.of(), 0, 0, true);
+            return true;
+        });
+        test.client("settle the client camera at " + distance, mc -> mc.screen == null && aimed(mc.player, AIM, distance));
+        test.server("confirm the same server aim at " + distance, p -> aimed(p, AIM, distance));
+    }
+
+    private static boolean aimed(Player player, BlockPos target, double distance) {
+        // Independently probe the fixture even when the tool should see no target. Never set mc.hitResult.
+        return player.pick(31, 1, false) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                && hit.getBlockPos().equals(target)
+                && Math.abs(player.getEyePosition().distanceTo(hit.getLocation()) - distance) < .01;
+    }
+
+    private void click(String name, int button) {
+        test.client(name, mc -> {
+            require(mc.screen == null, "Unexpected screen " + mc.screen);
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(button));
+            return true;
+        });
+    }
+
+    private void outline(String name, boolean surface) {
+        test.client("outline " + (surface ? "the whole wall" : "one block"), mc -> {
+            var lines = WorkshopTarget.lines();
+            if (lines.isEmpty()) return false;
+            double left = lines.stream().mapToDouble(l -> Math.min(l.x1(), l.x2())).min().orElseThrow();
+            double right = lines.stream().mapToDouble(l -> Math.max(l.x1(), l.x2())).max().orElseThrow();
+            return Math.abs(left - (surface ? 5 : 7)) < .1 && Math.abs(right - (surface ? 10 : 8)) < .1;
+        });
+        test.frame(name, image -> {
+            if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+            // Count cyan on both sides of the crosshair. A one-block cursor cannot pass as a surface.
+            int left = 0, right = 0;
+            int offset = surface ? 25 : 4;
+            for (int x = 575; x < 705; x++) for (int y = 285; y < 400; y++) {
+                int pixel = image.getPixel(x, y);
+                if ((pixel >> 16 & 255) < 100 && (pixel >> 8 & 255) > 170 && (pixel & 255) > 180) {
+                    if (x < 640 - offset) left++;
+                    if (x > 640 + offset) right++;
+                }
+            }
+            return left >= 10 && right >= 10;
+        });
+    }
+
+    private static boolean suggestions(NativeImage image) {
+        // The white corner marks a suggestion. Oak planks are outside the old narrow red hue range.
+        for (int i = 0; i < BrushLayout.pickerRows(360) * 7; i++) {
+            int x = 6 + i % 7 * 24, y = 76 + i / 7 * 23;
+            if ((image.getPixel(2 * (x + 1), 2 * (y + 1)) & 0xffffff) == 0xf5f5f5
+                    && (image.getPixel(2 * (x + 10), 2 * (y + 19)) & 0xffffff) == 0xa58651) return true;
+        }
+        return false;
+    }
+}

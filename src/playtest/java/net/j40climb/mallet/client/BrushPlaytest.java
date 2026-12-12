@@ -14,7 +14,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -80,6 +82,13 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
+        server("resolve every Creative shade against Minecraft's block registry", p -> {
+            for (String id : Pigments.catalog(true)) {
+                var block = WorkshopStates.decode(id).getBlock();
+                require(BuiltInRegistries.BLOCK.getKey(block).toString().equals(id), "Wrong block for " + id);
+            }
+            return true;
+        });
         if (Boolean.getBoolean("builders_workshop.ecosystem")) {
             new EcosystemPlaytest(this).steps();
             return;
@@ -117,6 +126,7 @@ public final class BrushPlaytest {
         });
         applyAndUndo();
         mixedPreview();
+        new ReachPlaytest(this).steps();
     }
 
     void openPreview() {
