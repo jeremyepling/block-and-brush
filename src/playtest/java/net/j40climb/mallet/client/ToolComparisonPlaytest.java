@@ -120,15 +120,16 @@ final class ToolComparisonPlaytest {
 
     private static boolean heldToolVisible(NativeImage image, boolean brush, boolean offhand) {
         // Mirror the same sky region for the offhand, outside the hotbar and below toasts.
-        int wood = 0, cyan = 0;
+        int wood = 0, bristles = 0;
         for (int x = 832; x < image.getWidth(); x += 4) for (int y = 144; y < image.getHeight(); y += 4) {
             int pixel = image.getPixel(offhand ? image.getWidth() - 1 - x : x, y);
             int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-            if (r > g + 10 && g > b + 5) wood++;
-            if (g > 35 && 2 * g > 3 * r && 2 * b > 3 * r) cyan++;
+            // Shaded honey bristles retain nearly as much green as red, unlike the darker wood.
+            if (r >= 70 && r > g && 8 * g >= 7 * r && g >= b + 4) bristles++;
+            else if (r > g + 10 && g > b + 5) wood++;
         }
         // Allow a narrow diagonal handle or tip anywhere in the vanilla handheld pose.
-        return wood >= 32 && (!brush || cyan >= 32);
+        return wood >= 32 && (!brush || bristles >= 32);
     }
 
     private static boolean matchesIcon(NativeImage image, int slot, int[] icon) {

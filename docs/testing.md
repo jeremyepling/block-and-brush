@@ -11,7 +11,7 @@ The standalone case finishes with a first-person comparison at 1280×720. Compar
 | Frames | Comparison |
 | --- | --- |
 | 17–24 | Main hand, empty offhand. Paintbrush and Mallet at base, reinforced and masterwork tiers, then vanilla iron pickaxe and iron axe. Every opaque pixel of each Workshop hotbar icon must match its source RGB color. |
-| 25–28 | The same camera after pressing F to move the base Paintbrush, Mallet, iron pickaxe and iron axe into the offhand in turn. The main hand must be empty. Both hand checks wait for the swap to settle and look for wood on the held side and cyan on each brush. |
+| 25–28 | The same camera after pressing F to move the base Paintbrush, Mallet, iron pickaxe and iron axe into the offhand in turn. The main hand must be empty. Both hand checks wait for the swap to settle and look for wood on the held side and pale bristles on each brush. |
 | 29–32 | The four tools from the offhand comparison, left to right in the same order. Inspect the silhouette, scale, bob and rotation across all four frames. |
 
 For the ground view the player drops each tool with Q onto white concrete. The server checks that one intact stack landed and none stayed in inventory. It lines up those same entities 0.8 blocks apart, two blocks ahead. The camera looks down 33° at 44° FOV with the HUD hidden. Minecraft chooses each starting angle independently. Frames about 16 ticks apart sample roughly 45° of rotation per step. The case checks for a visible silhouette in each quarter of the frame and verifies that the same four entities remain.
