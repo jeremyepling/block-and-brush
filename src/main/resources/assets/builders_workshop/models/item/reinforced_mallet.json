@@ -1,6 +1,6 @@
 {
-  "parent": "builders_workshop:item/mallet",
+  "parent": "minecraft:item/handheld",
   "textures": {
-    "band": "minecraft:block/gold_block"
+    "layer0": "builders_workshop:item/reinforced_mallet"
   }
 }

@@ -301,6 +301,14 @@ public final class BrushPlaytest {
         return (BrushScreen) mc.screen;
     }
 
+    void select(int slot) {
+        client("select slot " + slot, mc -> {
+            mc.player.getInventory().setSelectedSlot(slot);
+            return true;
+        });
+        server("confirm slot " + slot, p -> p.getInventory().getSelectedSlot() == slot);
+    }
+
     void click(String name, int x, int y) {
         client(name, mc -> {
             var screen = editor(mc);

@@ -15,10 +15,7 @@ public final class NeoForgeClient {
         //? if >=26.1 {
         var category = new KeyMapping.Category(MalletWheelInput.CATEGORY_ID);
         //?} else {
-        /*bus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) ->
-                LegacyToolIcons.MODELS.values().forEach(id -> event.register(
-                        net.minecraft.client.resources.model.ModelResourceLocation.standalone(id))));
-        var category = MalletWheelInput.LEGACY_CATEGORY;
+        /*var category = MalletWheelInput.LEGACY_CATEGORY;
         *///?}
         //? if <26.3 {
         var type = InputConstants.Type.KEYSYM;
@@ -40,13 +37,6 @@ public final class NeoForgeClient {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> wheel.tick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> BrushClient.tick(Minecraft.getInstance(), edit));
     }
-
-    //? if <26.1 {
-    /*public static net.minecraft.client.resources.model.BakedModel toolIcon(net.minecraft.resources.Identifier id) {
-        return Minecraft.getInstance().getModelManager().getModel(
-                net.minecraft.client.resources.model.ModelResourceLocation.standalone(id));
-    }
-    *///?}
 
     private NeoForgeClient() {}
 }

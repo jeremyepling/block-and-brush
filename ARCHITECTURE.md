@@ -12,7 +12,7 @@ All tools share `Tool.Tier` and limits of 64, 512 and 4,096 changed cells. Shape
 
 ## Tool visuals
 
-On 26.x each item definition selects the generated `<id>_gui` icon only in the GUI display context. All other contexts use the original 3D model. On 1.21.1 each loader registers those same icons during model loading and a client-only mixin swaps the baked model in the GUI renderer before lighting. Keep the sprite’s tier band and silhouette consistent with its held model.
+All six tools inherit `minecraft:item/handheld` directly. As with vanilla pickaxes, Minecraft generates two flat faces and a thin rim from the 16×16 sprite. Use the inherited first-person, third-person and ground transforms on each version. Differences in the visible crop come from sprite shape and padding. Inventory, hotbar and world views share one sprite per tier. `ToolModelTest` checks model routing and prevents extra cuboids.
 
 ## Targeting and outlines
 

@@ -14,7 +14,7 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 
 Mallet edits take effect immediately. The Paintbrush previews the change first. Start in a test world.
 
-The inventory and hotbar use 16×16 icons for each tool and tier. Tools keep their 3D models in hand, on the ground and in item frames.
+The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
 
 ## Controls
 

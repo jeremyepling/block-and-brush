@@ -37,9 +37,6 @@ if (minecraft_version == '26.1.2') {
 tasks.named('processResources') {
     if (minecraft_version == '1.21.1') {
         filesMatching('fabric.mod.json') { filter { it.replace('>=25', '>=21') } }
-        filesMatching('builders_workshop.client.mixins.json') {
-            filter { it.replace('"client": [', '"client": ["LegacyToolIconMixin", ') }
-        }
         // Legacy shaped recipes wrap each single-letter ingredient in an item or tag object.
         filesMatching('data/builders_workshop/recipe/*.json') {
             filter { line ->

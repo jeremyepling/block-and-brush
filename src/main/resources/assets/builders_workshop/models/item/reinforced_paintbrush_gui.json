@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "builders_workshop:item/reinforced_paintbrush"
-  }
-}

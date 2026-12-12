@@ -6,6 +6,16 @@ Use `./scripts/test_brush.ps1 -Loader NeoForge -Ecosystem` and repeat with Fabri
 
 The standalone case uses real Use and Pick bindings. It checks a Survival face at exactly 30 blocks, a miss at 30.5, a Creative Mallet anchor at 29.5, a three-color sample with a contrasting offhand, and a wide suggestion in the picker. It also builds and undoes a roof from 30 blocks away. Inspect frames 13–16 for the cyan surface boundary, single-block outline and marked swatches. `PigmentsTest` checks every Creative anchor at the 64/65 and 143/144 transitions. `OutlineEdgesTest` checks seams and openings.
 
-Frames 17 and 18 compare all six hotbar icons with the source texture pixels while the player holds a 3D Paintbrush and Mallet in turn. The NeoForge brush GameTest also round-trips the Creative materials and rotated pillars and checks Survival refuses Creative-only swatches.
+The standalone case finishes with a first-person comparison at 1280×720. Compare the head and handle at the screen edges, grip angle and visible faces with the vanilla tools.
+
+| Frames | Comparison |
+| --- | --- |
+| 17–24 | Main hand, empty offhand. Paintbrush and Mallet at base, reinforced and masterwork tiers, then vanilla iron pickaxe and iron axe. Every opaque pixel of each Workshop hotbar icon must match its source RGB color. |
+| 25–28 | The same camera after pressing F to move the base Paintbrush, Mallet, iron pickaxe and iron axe into the offhand in turn. The main hand must be empty. Both hand checks wait for the swap to settle and look for wood on the held side and cyan on each brush. |
+| 29–32 | The four tools from the offhand comparison, left to right in the same order. Inspect the silhouette, scale, bob and rotation across all four frames. |
+
+For the ground view the player drops each tool with Q onto white concrete. The server checks that one intact stack landed and none stayed in inventory. It lines up those same entities 0.8 blocks apart, two blocks ahead. The camera looks down 33° at 44° FOV with the HUD hidden. Minecraft chooses each starting angle independently. Frames about 16 ticks apart sample roughly 45° of rotation per step. The case checks for a visible silhouette in each quarter of the frame and verifies that the same four entities remain.
+
+The NeoForge brush GameTest also round-trips the Creative materials and rotated pillars and checks Survival refuses Creative-only swatches.
 
 [Integration contracts](../INTEGRATIONS.md) · [Workspace verification](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/testing.md)
