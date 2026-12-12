@@ -10,7 +10,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 //?}
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 /** Clicks act immediately. Releasing the opening key or mouse button only dismisses the wheel. */
 final class MalletWheelScreen extends Screen {
@@ -39,27 +38,8 @@ final class MalletWheelScreen extends Screen {
             var action = actions.get(i);
             var wedge = wheel.wedge(i, actions.size());
             var label = Component.translatable("wheel.builders_workshop." + action.id());
-            addRenderableWidget(new RadialButton(wedge, label, icon(action.id()), palette, ignored -> choose(action)));
+            addRenderableWidget(new RadialButton(wedge, label, action, palette, ignored -> choose(action)));
         }
-    }
-
-    private static ItemStack icon(String action) {
-        return new ItemStack(switch (action) {
-            case "wall" -> Items.BRICKS;
-            case "roof" -> Items.OAK_STAIRS;
-            case "break" -> Items.IRON_PICKAXE;
-            case "opening" -> Items.OAK_DOOR;
-            case "floor" -> Items.OAK_PLANKS;
-            case "paint" -> Items.BRUSH;
-            case "sample" -> Items.SPYGLASS;
-            case "gradient" -> Items.AMETHYST_SHARD;
-            case "depth" -> Items.STONE_BRICK_STAIRS;
-            case "texture" -> Items.CHISELED_STONE_BRICKS;
-            case "weather" -> Items.MOSSY_COBBLESTONE;
-            case "undo" -> Items.CLOCK;
-            case "redo" -> Items.COMPASS;
-            default -> Items.STONE;
-        });
     }
 
     private boolean valid() {
@@ -80,7 +60,9 @@ final class MalletWheelScreen extends Screen {
         super.extractRenderState(g);
     *///?}
         int cx = width / 2, cy = height / 2;
-        g.item(held, cx - 8, cy - 8);
+        RadialButton.push(g, cx, cy, outer >= 120 ? 2 : 1.5f);
+        g.item(held, -8, -8);
+        RadialButton.pop(g);
         g.centeredText(font, getTitle(), cx, cy - outer - 16, palette.metal());
         g.centeredText(font, hint, cx, cy + outer + 8, WheelPalette.LABEL);
     }

@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,22 +27,46 @@ class ToolModelTest {
         }
     }
 
+    private static List<Integer> sprite(String path) throws IOException {
+        try (var in = asset(path)) {
+            var image = ImageIO.read(in);
+            assertEquals(16, image.getWidth(), path);
+            assertEquals(16, image.getHeight(), path);
+            return Arrays.stream(image.getRGB(0, 0, 16, 16, null, 0, 16)).boxed().toList();
+        }
+    }
+
     @Test void wheelAccentsMatchTheHeldTools() throws IOException {
         var prefixes = Map.of(Tool.Tier.BASIC, "", Tool.Tier.REINFORCED, "reinforced_",
                 Tool.Tier.MASTERWORK, "masterwork_");
         for (var tier : Tool.Tier.values()) {
             for (String tool : List.of("mallet", "paintbrush")) {
                 String id = prefixes.get(tier) + tool;
-                try (var in = asset("textures/item/" + id + ".png")) {
-                    var image = ImageIO.read(in);
-                    var pixels = java.util.Arrays.stream(image.getRGB(0, 0, 16, 16, null, 0, 16)).boxed().toList();
-                    assertTrue(pixels.contains(WheelPalette.forTier(tier).metal()), id);
-                    if (tool.equals("paintbrush")) {
-                        assertTrue(pixels.contains(WheelPalette.HONEY), id);
-                        assertTrue(pixels.contains(WheelPalette.LABEL), id);
-                    }
+                var pixels = sprite("textures/item/" + id + ".png");
+                assertTrue(pixels.contains(WheelPalette.forTier(tier).metal()), id);
+                if (tool.equals("paintbrush")) {
+                    assertTrue(pixels.contains(WheelPalette.HONEY), id);
+                    assertTrue(pixels.contains(WheelPalette.LABEL), id);
                 }
             }
+        }
+    }
+
+    @Test void eachWheelActionHasDistinctArtInTheWorkshopPalette() throws IOException {
+        var palette = new HashSet<Integer>();
+        for (String tool : List.of("mallet", "paintbrush")) {
+            for (String prefix : List.of("", "reinforced_", "masterwork_")) {
+                palette.addAll(sprite("textures/item/" + prefix + tool + ".png"));
+            }
+        }
+        var icons = new HashSet<List<Integer>>();
+        var actions = List.of(Tool.MALLET, Tool.BRUSH).stream()
+                .flatMap(tool -> WheelAction.forTool(tool).stream()).distinct().toList();
+        for (var action : actions) {
+            var pixels = sprite(action.iconPath());
+            assertTrue(pixels.contains(0) && pixels.stream().anyMatch(pixel -> pixel != 0), action.id());
+            assertTrue(palette.containsAll(pixels), action.id());
+            assertTrue(icons.add(pixels), "Duplicate wheel art for " + action.id());
         }
     }
 
@@ -58,11 +84,6 @@ class ToolModelTest {
                     var entry = JsonParser.parseReader(in).getAsJsonObject().getAsJsonObject("model");
                     assertEquals("minecraft:model", entry.get("type").getAsString());
                     assertEquals("builders_workshop:item/" + id, entry.get("model").getAsString());
-                }
-                try (var in = asset("textures/item/" + id + ".png")) {
-                    var image = ImageIO.read(in);
-                    assertEquals(16, image.getWidth());
-                    assertEquals(16, image.getHeight());
                 }
             }
         }

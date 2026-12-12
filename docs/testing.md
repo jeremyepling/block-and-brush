@@ -4,6 +4,8 @@ Use JDK 25 and the local wrapper. Run `./gradlew :26.1.2-neoforge:test :26.1.2-n
 
 Use `./scripts/test_brush.ps1 -Loader NeoForge -Ecosystem` and repeat with Fabric. Supply -ModsDir or -ModJars for isolated builds. Confirm all five loaded IDs, the held tool’s response to C and J, preview rejection after an external edit and material counts around apply and undo. Run the standalone brush case without -Ecosystem. Filter the NeoForge server tests with `-PgameTestFilter=builders_workshop:survival_*`.
 
+Inspect the Mallet and Paintbrush captures from the ecosystem run. Check that the held tool sits in the center and each icon and label fits inside its wedge. Single, Undo and Redo share their art across both wheels. `ToolModelTest` checks that each distinct action has a unique transparent 16×16 sprite drawn from the six Workshop item textures.
+
 The standalone case uses real Use and Pick bindings. It checks a Survival face at exactly 30 blocks, a miss at 30.5, a Creative Mallet anchor at 29.5, a three-color sample with a contrasting offhand, and a wide suggestion in the picker. It also builds and undoes a roof from 30 blocks away. Inspect frames 13–16 for the cyan surface boundary, single-block outline and marked swatches. `PigmentsTest` checks every Creative anchor at the 64/65 and 143/144 transitions. `OutlineEdgesTest` checks seams and openings.
 
 The standalone case finishes with a first-person comparison at 1280×720. Compare the head and handle at the screen edges, grip angle and visible faces with the vanilla tools.

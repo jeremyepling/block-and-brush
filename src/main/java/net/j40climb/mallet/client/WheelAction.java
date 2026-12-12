@@ -6,6 +6,10 @@ import net.j40climb.mallet.Tool;
 
 /** Mode selection is server-authoritative. History actions are never part of mode cycling. */
 record WheelAction(String id, String command) {
+    String iconPath() {
+        return "textures/gui/wheel/" + id + ".png";
+    }
+
     static WheelAction mode(String id) {
         return new WheelAction(id, "mallet mode " + id);
     }
