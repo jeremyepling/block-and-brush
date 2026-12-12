@@ -62,7 +62,7 @@ In Creative, middle-click a fresh surface to sample its material. The first swat
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
 
-Open a swatch to see matching shades followed by neighboring colors from the wider Building Wands range. A white corner marks each suggestion, including those on later pages. Creative includes more reversible blocks such as logs, hay and bone blocks. Survival retains its usual material list.
+Open a swatch to see matching shades followed by neighboring colors from the wider Building Wands range. Creative includes more reversible blocks such as logs, hay and bone blocks. Survival retains its usual material list.
 
 - In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. Swatches show the targeted block face. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Darker** favors darker patch tones. **Shuffle** changes the pattern while keeping the mix.

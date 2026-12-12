@@ -527,13 +527,10 @@ final class ReachPlaytest {
 
     private static boolean suggestedNeighbor(NativeImage image, int slot, int[] face) {
         int left = 2 * (6 + slot % 7 * 24 + 1), top = 2 * (76 + slot / 7 * 23 + 1);
-        if ((image.getPixel(left, top) & 0xffffff) != 0xf5f5f5) return false;
-        // Sample each texel in the 40×40 framebuffer square, including the former tone strip.
-        // Only the white suggestion marker may obscure the upper-left corner.
+        // Compare all 256 texel centers in the 40×40 framebuffer square, including the upper-left corner.
         for (int i = 0; i < face.length; i++) {
             int x = (int) ((i % 16 + .5) * 40 / 16);
             int y = (int) ((i / 16 + .5) * 40 / 16);
-            if (x < 6 && y < 6) continue;
             if ((image.getPixel(left + x, top + y) & 0xffffff) != (face[i] & 0xffffff)) return false;
         }
         return true;

@@ -423,7 +423,6 @@ final class BrushScreen extends Screen {
             boolean inMix = shape < 0 ? draft.mix.contains(id) : draft.overrides[shape].equals(id);
             boolean disabled = shape < 0 && inMix && editing == draft.mix.size();
             if (swatch(g, id, x, y, 22, inMix, disabled ? null : () -> choose(id))) underPointer = id;
-            if (start + i < suggestions) g.fill(x, y, x + 4, y + 4, TEXT);
         }
         hover(awaiting == 0 ? underPointer : null);
     }

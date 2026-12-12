@@ -65,7 +65,7 @@
   "brush.builders_workshop.inventory": "Inventory",
   "brush.builders_workshop.remove": "Remove",
   "brush.builders_workshop.empty": "No matches in inventory",
-  "brush.builders_workshop.suggestions": "White dots mark similar shades",
+  "brush.builders_workshop.suggestions": "Similar shades first",
   "brush.builders_workshop.shades": "Shades · Light to dark",
   "brush.builders_workshop.creative": "Creative · No cost",
   "brush.builders_workshop.spend": "Need / held",
