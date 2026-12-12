@@ -8,15 +8,35 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.Level;
 
 /** Only settings and one aim point ever travel upstream. The server owns the block list. */
 public final class BrushPackets {
     private BrushPackets() {}
 
-    public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face)
-            implements CustomPacketPayload {
-        static final Type<Request> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush"));
-        static final StreamCodec<RegistryFriendlyByteBuf,Request> CODEC = StreamCodec.of(
+    // The sending level is captured on the game thread, before encoding or delivery can be delayed.
+    record Scoped<T>(Type<Scoped<T>> type, Identifier dimension, T body) implements CustomPacketPayload {
+        boolean matches(Level level) {
+            return level != null && dimension.equals(level.dimension().identifier());
+        }
+    }
+
+    static <T> Scoped<T> in(Level level, CustomPacketPayload.Type<Scoped<T>> type, T body) {
+        return new Scoped<>(type, level.dimension().identifier(), body);
+    }
+
+    private static <T> StreamCodec<RegistryFriendlyByteBuf,Scoped<T>> scoped(
+            CustomPacketPayload.Type<Scoped<T>> type, StreamCodec<RegistryFriendlyByteBuf,T> codec) {
+        return StreamCodec.of((b,packet) -> {
+            Identifier.STREAM_CODEC.encode(b,packet.dimension());
+            codec.encode(b,packet.body());
+        }, b -> new Scoped<>(type,Identifier.STREAM_CODEC.decode(b),codec.decode(b)));
+    }
+
+    public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face) {
+        static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v5"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
                     b.writeLong(r.id);
@@ -34,15 +54,15 @@ public final class BrushPackets {
                     boolean hit = b.readBoolean();
                     return new Request(action,id,settings,hit ? b.readBlockPos() : null,
                             hit ? b.readEnum(Direction.class) : null);
-                });
-        @Override public Type<Request> type() { return TYPE; }
+                }));
     }
 
     /** Positive aim IDs are transient hover replies. A zero ID updates the edit session.
      * Outline membership includes unchanged cells in sparse patterns. */
-    public record Result(BrushPreview preview, long aim, List<BlockPos> outline) implements CustomPacketPayload {
-        static final Type<Result> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v2"));
-        static final StreamCodec<RegistryFriendlyByteBuf,Result> CODEC = StreamCodec.of(
+    public record Result(BrushPreview preview, long aim, List<BlockPos> outline) {
+        static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v5"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
                     b.writeVarInt(r.outline.size());
@@ -85,8 +105,7 @@ public final class BrushPackets {
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,counts(b),counts(b),
                             b.readBoolean(),b.readUtf(1024),b.readBoolean()),aim,outline);
-                });
-        @Override public Type<Result> type() { return TYPE; }
+                }));
     }
 
     /** Keep the order of direction changes, modifiers and presets, including at size limits. */
@@ -98,15 +117,15 @@ public final class BrushPackets {
     }
 
     /** An empty batch requests a hover. The server always owns the plan. */
-    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps)
-            implements CustomPacketPayload {
+    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps) {
         public static final int LIMIT = 32;
         public Adjust {
             steps = List.copyOf(steps);
             if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
         }
-        static final Type<Adjust> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v2"));
-        static final StreamCodec<RegistryFriendlyByteBuf,Adjust> CODEC = StreamCodec.of(
+        static final CustomPacketPayload.Type<Scoped<Adjust>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v5"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Adjust>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
                     b.writeBlockPos(r.target);
@@ -123,22 +142,22 @@ public final class BrushPackets {
                     var steps = new ArrayList<Step>();
                     for (int i=count(b,LIMIT); i>0; i--) steps.add(new Step(b.readUtf(12),b.readVarInt()));
                     return new Adjust(id,target,face,steps);
-                });
-        @Override public Type<Adjust> type() { return TYPE; }
+                }));
     }
 
     /** An outline pass has shown this revision. Zero withdraws the current preview. */
-    public record Seen(long id) implements CustomPacketPayload {
-        static final Type<Seen> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen"));
-        static final StreamCodec<RegistryFriendlyByteBuf,Seen> CODEC = StreamCodec.of(
-                (b,r) -> b.writeVarLong(r.id), b -> new Seen(b.readVarLong()));
-        @Override public Type<Seen> type() { return TYPE; }
+    public record Seen(long id) {
+        static final CustomPacketPayload.Type<Scoped<Seen>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v5"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Seen>> CODEC = scoped(TYPE,StreamCodec.of(
+                (b,r) -> b.writeVarLong(r.id), b -> new Seen(b.readVarLong())));
     }
 
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
-    public record Ghost(long id, MalletPreview preview) implements CustomPacketPayload {
-        static final Type<Ghost> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v2"));
-        static final StreamCodec<RegistryFriendlyByteBuf,Ghost> CODEC = StreamCodec.of(
+    public record Ghost(long id, MalletPreview preview) {
+        static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v5"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
                     // A positive ID with no preview means the batch was not processed. Retry on the same aim.
@@ -170,8 +189,7 @@ public final class BrushPackets {
                             b.readVarInt(), b.readVarInt(), b.readVarInt(),
                             positions(b), positions(b), positions(b), counts(b), counts(b),
                             b.readBoolean(), b.readUtf(1024)));
-                });
-        @Override public Type<Ghost> type() { return TYPE; }
+                }));
     }
 
     private static void positions(RegistryFriendlyByteBuf b, List<BlockPos> positions) {

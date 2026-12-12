@@ -355,8 +355,15 @@ public final class MalletTests {
         helper.assertTrue(!"OK".equals(MalletService.use(player, b, up)), "An adjustment reused a stale preview");
         assertState(helper, player, Blocks.AIR, Blocks.AIR, false, 40, 0, "stale clicks");
         var narrow = MalletService.offer(player, 6, b, up, List.of());
-        helper.assertTrue(narrow.footprint().size() == 12 && MalletService.accept(player, 6)
-                        && "OK".equals(MalletService.use(player, b, up)) && !MalletService.accept(player, 6),
+        // Same ID, position and face, but delivered after leaving the originating level.
+        var other = Identifier.parse("minecraft:the_nether");
+        BrushNetwork.receive(player, new BrushPackets.Scoped<>(BrushPackets.Seen.TYPE, other, new BrushPackets.Seen(6)));
+        helper.assertTrue(narrow.footprint().size() == 12 && MalletService.accept(player, 6),
+                "A foreign acknowledgement consumed our offer");
+        BrushNetwork.receive(player, new BrushPackets.Scoped<>(BrushPackets.Seen.TYPE, other, new BrushPackets.Seen(0)));
+        BrushNetwork.receive(player, new BrushPackets.Scoped<>(BrushPackets.Adjust.TYPE, other,
+                new BrushPackets.Adjust(7, b, up, List.of(new BrushPackets.Step("width", 2)))));
+        helper.assertTrue("OK".equals(MalletService.use(player, b, up)) && !MalletService.accept(player, 6),
                 "Expected one accepted three-column wall: " + narrow);
         for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
             helper.assertBlockPresent(Blocks.AIR, WALL.offset(x, y, 0));
@@ -423,6 +430,13 @@ public final class MalletTests {
         var settings = BrushSettings.defaults("paint", List.of(RED), 91827);
         var kept = test.change("keep", test.aim("click", BREAK, Direction.SOUTH), settings);
         helper.assertTrue(kept.blocks().size() == 1 && kept.message().isEmpty(), "Missing saved stroke: " + kept);
+        var other = Identifier.parse("minecraft:the_nether");
+        for (String action : List.of("apply", "cancel")) {
+            BrushNetwork.receive(player, new BrushPackets.Scoped<>(Request.TYPE, other,
+                    new Request(action, kept.id(), null, null, null)));
+            helper.assertTrue(!BrushService.outline(player).isEmpty(), "Foreign " + action + " consumed the lock");
+            helper.assertBlockPresent(block(COBBLE), BREAK);
+        }
         // Exercise the registered dimension hooks without generating a second test world.
         NeoForge.EVENT_BUS.post(new PlayerChangedDimensionEvent(player, Level.OVERWORLD, Level.NETHER));
         NeoForge.EVENT_BUS.post(new PlayerChangedDimensionEvent(player, Level.NETHER, Level.OVERWORLD));

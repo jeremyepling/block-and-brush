@@ -25,8 +25,7 @@ public final class BrushTerrain {
     }
 
     public static Long2ObjectMap<BlockState> current() {
-        var shown = visible;
-        return shown == null ? null : shown.blocks;
+        return snapshot(net.minecraft.client.Minecraft.getInstance().level);
     }
 
     static void show(ClientLevel level, BrushPreview preview) {

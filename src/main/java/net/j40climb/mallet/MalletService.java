@@ -52,7 +52,7 @@ final class MalletService {
         var session = SESSIONS.get(player);
         if (session == null) return;
         session.offered = session.displayed = null;
-        if (session.networked) BrushTransport.reply(player,new BrushPackets.Ghost(0,null));
+        if (session.networked) BrushNetwork.reply(player,new BrushPackets.Ghost(0,null));
     }
 
     static void packet(ServerPlayer player, BrushPackets.Adjust request) {
@@ -66,7 +66,7 @@ final class MalletService {
         } else {
             session.offered = session.displayed = null;
         }
-        BrushTransport.reply(player,new BrushPackets.Ghost(request.id(),view));
+        BrushNetwork.reply(player,new BrushPackets.Ghost(request.id(),view));
     }
 
     private static boolean aimed(ServerPlayer player, BlockPos pos, Direction face) {

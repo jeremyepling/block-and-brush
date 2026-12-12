@@ -76,6 +76,9 @@ try {
     if (!$Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
         throw "Missing Workshop reach assertions in $log"
     }
+    if (!$Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
+        throw "Missing dimension transfer and refund assertions in $log"
+    }
     if ($SodiumJar) {
         # Match the NeoForge mod list, never the optional Sodium mixin warning.
         $loaded = Select-String -LiteralPath $log -Pattern '^\s*Sodium\s+\d\S*\s+\(sodium\)\s*$' | Select-Object -First 1

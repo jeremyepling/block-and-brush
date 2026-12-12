@@ -21,11 +21,11 @@ final class BrushTransport {
         PayloadTypeRegistry.playC2S().register(Seen.TYPE,Seen.CODEC);
         *///?}
         ServerPlayNetworking.registerGlobalReceiver(Adjust.TYPE,
-                (packet,context) -> MalletService.packet(context.player(),packet));
+                (packet,context) -> BrushNetwork.receive(context.player(),packet));
         ServerPlayNetworking.registerGlobalReceiver(Seen.TYPE,
-                (packet,context) -> MalletService.accept(context.player(),packet.id()));
+                (packet,context) -> BrushNetwork.receive(context.player(),packet));
         ServerPlayNetworking.registerGlobalReceiver(Request.TYPE,
-                (packet,context) -> BrushService.packet(context.player(),packet));
+                (packet,context) -> BrushNetwork.receive(context.player(),packet));
     }
 
     static void initClient() {
@@ -35,6 +35,6 @@ final class BrushTransport {
                 (packet,context) -> BrushNetwork.receive(packet));
     }
 
-    static void send(net.minecraft.network.protocol.common.custom.CustomPacketPayload packet) { ClientPlayNetworking.send(packet); }
-    static void reply(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload packet) { ServerPlayNetworking.send(player,packet); }
+    static void send(Scoped<?> packet) { ClientPlayNetworking.send(packet); }
+    static void reply(ServerPlayer player, Scoped<?> packet) { ServerPlayNetworking.send(player,packet); }
 }

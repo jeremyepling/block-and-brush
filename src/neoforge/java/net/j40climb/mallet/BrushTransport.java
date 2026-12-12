@@ -9,13 +9,13 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 final class BrushTransport {
     static void init(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
-            var registrar = event.registrar("4");
+            var registrar = event.registrar("5");
             registrar.playToServer(Adjust.TYPE,Adjust.CODEC,
-                    (packet,ctx) -> MalletService.packet((ServerPlayer) ctx.player(),packet));
+                    (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
             registrar.playToServer(Seen.TYPE,Seen.CODEC,
-                    (packet,ctx) -> MalletService.accept((ServerPlayer) ctx.player(),packet.id()));
+                    (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
             registrar.playToServer(Request.TYPE,Request.CODEC,
-                    (packet,ctx) -> BrushService.packet((ServerPlayer) ctx.player(),packet));
+                    (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
             //? if >=26.1 {
             registrar.playToClient(Result.TYPE,Result.CODEC);
             registrar.playToClient(Ghost.TYPE,Ghost.CODEC);
@@ -37,12 +37,12 @@ final class BrushTransport {
         //?}
     }
 
-    static void send(net.minecraft.network.protocol.common.custom.CustomPacketPayload packet) {
+    static void send(Scoped<?> packet) {
         //? if >=26.1 {
         net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(packet);
         //?} else {
         /*PacketDistributor.sendToServer(packet);
         *///?}
     }
-    static void reply(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload packet) { PacketDistributor.sendToPlayer(player,packet); }
+    static void reply(ServerPlayer player, Scoped<?> packet) { PacketDistributor.sendToPlayer(player,packet); }
 }

@@ -127,6 +127,7 @@ public final class BrushPlaytest {
         applyAndUndo();
         mixedPreview();
         new ReachPlaytest(this).steps();
+        new DimensionPlaytest(this).steps();
     }
 
     void openPreview() {

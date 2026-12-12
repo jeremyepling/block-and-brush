@@ -1,0 +1,262 @@
+package net.j40climb.mallet.client;
+
+import static net.j40climb.mallet.client.BrushPlaytest.require;
+
+import java.util.List;
+import java.util.Set;
+import net.j40climb.mallet.DimensionProbe;
+import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.ToolTarget;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+
+/** Same player, pose, stack and target in two dimensions of the disposable world. */
+final class DimensionPlaytest {
+    private static final BlockPos TARGET = new BlockPos(7, 180, 7);
+    private static final BlockPos WALL = TARGET.north();
+    private final BrushPlaytest test;
+    private long revision;
+
+    DimensionPlaytest(BrushPlaytest test) {
+        this.test = test;
+    }
+
+    void steps() {
+        test.client("restore the HUD after the dropped-tool comparison", mc -> {
+            mc.options.hideGui = false;
+            mc.options.fov().set(70);
+            return true;
+        });
+        test.select(0);
+        test.server("prepare identical Survival targets above the Nether roof and in the Overworld", p -> {
+            for (var key : Set.of(Level.OVERWORLD, Level.NETHER)) {
+                var level = level(p, key);
+                level.getChunkAt(TARGET);
+                level.setBlockAndUpdate(TARGET, Blocks.WHITE_WOOL.defaultBlockState());
+                level.setBlockAndUpdate(TARGET.offset(0, -2, -6), Blocks.STONE.defaultBlockState());
+            }
+            teleport(p, Level.OVERWORLD);
+            p.setGameMode(GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            p.setItemInHand(InteractionHand.MAIN_HAND, tool("paintbrush"));
+            p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.RED_WOOL, 64));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        arrive(Level.OVERWORLD, "paintbrush", TARGET);
+        // Do not send an Apply, cancel or selection request in the Nether. Creating a session
+        // there could hide a stale Overworld selection that reappears only on the return trip.
+        openBrush();
+        test.minimize();
+        test.server("take the locked selection to the Nether without using the brush there", p -> {
+            DimensionProbe.brushLocked(p, TARGET);
+            teleport(p, Level.NETHER);
+            DimensionProbe.brushCleared(p);
+            return true;
+        });
+        arrive(Level.NETHER, "paintbrush", TARGET);
+        test.server("return with the same brush to the same unpainted target", p -> {
+            teleport(p, Level.OVERWORLD);
+            DimensionProbe.brushCleared(p);
+            return true;
+        });
+        arrive(Level.OVERWORLD, "paintbrush", TARGET);
+        for (var destination : List.of(Level.NETHER, Level.OVERWORLD)) {
+            openBrush();
+            test.minimize();
+            test.server("cross with a locked brush and reject its old Apply in " + destination, p -> {
+                DimensionProbe.brushLocked(p, TARGET);
+                long stale = destination == Level.NETHER ? revision : DimensionProbe.pendingBrush(p, revision);
+                teleport(p, destination);
+                DimensionProbe.refuseOldApply(p, stale);
+                require(walls(p, 0, 0), "Travel changed the brush target or player stock");
+                return true;
+            });
+            arrive(destination, "paintbrush", TARGET);
+        }
+        openBrush();
+        test.click("clear the fresh Overworld selection", 36, -15);
+        test.client("release the brush selection", mc -> mc.screen == null && BrushTerrain.current() == null);
+        test.server("hold the same Mallet through the remaining crossings", p -> {
+            p.setItemInHand(InteractionHand.MAIN_HAND, tool("mallet"));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        arrive(Level.OVERWORLD, "mallet", TARGET);
+        command("mode wall");
+        crossWithDraft(Level.NETHER, 3);
+        crossWithDraft(Level.OVERWORLD, 4);
+
+        // The two real walls share a center and color. Each level must remember its own width and undo stack.
+        use("build five columns in the Overworld");
+        waitForWalls(5, 0);
+        cross(Level.NETHER, TARGET);
+        resize(3);
+        use("build three columns at the same coordinates in the Nether");
+        waitForWalls(5, 3);
+        cross(Level.OVERWORLD, WALL);
+        command("mode edit");
+        remembered(5);
+        test.server("ignore a delayed Nether undo after returning to the Overworld", p -> {
+            require(p.level().dimension() == Level.OVERWORLD && walls(p, 5, 3), "Missing walls before delayed undo");
+            DimensionProbe.delayedNetherUndo(p);
+            require(walls(p, 5, 3), "Wrong-dimension undo changed a wall or refunded wool");
+            return true;
+        });
+        undoBoth();
+        command("redo");
+        waitForWalls(0, 3);
+        cross(Level.OVERWORLD, TARGET);
+        command("redo");
+        waitForWalls(5, 3);
+        undoBoth();
+        cross(Level.OVERWORLD, TARGET);
+        test.server("dimension travel complete with both histories undone and all 64 wool restored",
+                p -> walls(p, 0, 0));
+    }
+
+    private void undoBoth() {
+        command("undo");
+        waitForWalls(0, 3);
+        cross(Level.NETHER, WALL);
+        remembered(3);
+        command("undo");
+        waitForWalls(0, 0);
+    }
+
+    private void openBrush() {
+        use("right-click a fresh surface instead of applying a previous selection");
+        test.client("receive a new one-block stroke with no carried revision", mc -> {
+            if (!(mc.screen instanceof BrushScreen editor)) return false;
+            var preview = editor.preview();
+            require(preview.id() > revision && preview.blocks().size() == 1 && preview.message().isEmpty()
+                            && BrushTerrain.current() != null && BrushTerrain.current().containsKey(TARGET.asLong()),
+                    "Wrong brush selection after travel: " + preview);
+            revision = preview.id();
+            return true;
+        });
+    }
+
+    private void crossWithDraft(ResourceKey<Level> destination, int width) {
+        resize(width);
+        test.server("travel to " + destination + " with a rendered wall and an unacknowledged refresh", p -> {
+            DimensionProbe.pendingRefresh(p, TARGET, width);
+            teleport(p, destination);
+            DimensionProbe.malletCleared(p, TARGET);
+            require(walls(p, 0, 0), "Travel placed a wall or spent wool");
+            return true;
+        });
+        arrive(destination, "mallet", TARGET);
+        wallPreview(5);
+    }
+
+    private void resize(int width) {
+        wallPreview(5);
+        test.client("scroll to " + width + " columns", mc -> WorkshopTarget.scroll(width - 5, false, false, false));
+        wallPreview(width);
+    }
+
+    private void wallPreview(int width) {
+        test.client("render and acknowledge a " + width + "-column wall", mc -> {
+            var view = WorkshopTarget.preview();
+            if (view == null || !view.mode().equals("wall") || view.width() != width) return false;
+            require(view.message().isEmpty() && view.footprint().size() == 4 * width && view.footprint().contains(WALL),
+                    "Invalid wall draft " + view);
+            return !WorkshopTarget.waitingForPreview();
+        });
+    }
+
+    private void remembered(int width) {
+        test.client("Edit remembers exactly " + width + " columns in this dimension", mc -> {
+            var view = WorkshopTarget.preview();
+            if (view == null || !view.mode().equals("edit")) return false;
+            require(view.shape().equals("wall") && view.width() == width && view.footprint().size() == 4 * width,
+                    "Mixed structure records: " + view);
+            return true;
+        });
+    }
+
+    private void use(String name) {
+        test.client(name, mc -> {
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+    }
+
+    private void command(String action) {
+        test.client("send Mallet wheel action " + action, mc -> {
+            MalletWheelInput.send(mc, "mallet " + action);
+            return true;
+        });
+    }
+
+    private void cross(ResourceKey<Level> destination, BlockPos aim) {
+        test.server("transfer to " + destination, p -> {
+            teleport(p, destination);
+            return true;
+        });
+        arrive(destination, "mallet", aim);
+    }
+
+    private void arrive(ResourceKey<Level> destination, String held, BlockPos aim) {
+        test.client("settle the same camera and " + held + " in " + destination, mc -> {
+            if (mc.level == null || mc.level.dimension() != destination || mc.player == null || mc.screen != null
+                    || !ItemStack.matches(mc.player.getMainHandItem(), tool(held))) return false;
+            var hit = ToolTarget.pick(mc.player);
+            if (hit == null || hit.getDirection() != Direction.NORTH || !hit.getBlockPos().equals(aim)) return false;
+            require(BrushTerrain.current() == null && mc.player.getInventory().getSelectedSlot() == 0,
+                    "Carried the previous brush terrain or switched slots");
+            return true;
+        });
+        test.server("confirm player and chunks loaded in " + destination, p ->
+                p.level().dimension() == destination && p.connection.hasClientLoaded());
+    }
+
+    private static void teleport(ServerPlayer p, ResourceKey<Level> destination) {
+        var to = level(p, destination);
+        to.getChunkAt(TARGET);
+        require(p.teleportTo(to, 7.5, 179, 1.5, Set.of(), 0, 0, true) && p.level() == to,
+                "Failed transfer to " + destination);
+    }
+
+    private static ServerLevel level(ServerPlayer p, ResourceKey<Level> dimension) {
+        return p.level().getServer().getLevel(dimension);
+    }
+
+    private static ItemStack tool(String name) {
+        var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, name);
+        return new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow());
+    }
+
+    private void waitForWalls(int overworld, int nether) {
+        test.server("check independent wall widths Overworld " + overworld + ", Nether " + nether,
+                p -> walls(p, overworld, nether));
+    }
+
+    private static boolean walls(ServerPlayer p, int overworld, int nether) {
+        for (var key : Set.of(Level.OVERWORLD, Level.NETHER)) {
+            var world = level(p, key);
+            int width = key == Level.OVERWORLD ? overworld : nether;
+            require(world.getBlockState(TARGET).is(Blocks.WHITE_WOOL), "Travel painted the support in " + key);
+            for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
+                var expected = Math.abs(x) * 2 < width ? Blocks.RED_WOOL : Blocks.AIR;
+                if (!world.getBlockState(WALL.offset(x, y, 0)).is(expected)) return false;
+            }
+        }
+        require(p.getInventory().countItem(Blocks.RED_WOOL.asItem()) == 64 - 4 * (overworld + nether)
+                        && p.getInventory().countItem(Blocks.WHITE_WOOL.asItem()) == 0,
+                "Wrong Survival material balance after travel");
+        return true;
+    }
+}

@@ -46,7 +46,7 @@ final class BrushService {
     }
 
     static void clear(ServerPlayer player) {
-        if (leaveLevel(player)) BrushNetwork.reply(player,null);
+        if (leaveLevel(player)) BrushNetwork.preview(player,null);
     }
 
     static void click(ServerPlayer player, BlockPos hit, Direction face) {
@@ -92,7 +92,7 @@ final class BrushService {
             // Unsupported or oversized surfaces retain the local block cursor.
             cells = List.of();
         }
-        BrushTransport.reply(player,new BrushPackets.Result(null,request.id(),cells));
+        BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),cells));
     }
 
     static void packet(ServerPlayer player, Request request) {
@@ -118,7 +118,7 @@ final class BrushService {
                 if (s != null && request.id() == s.revision) s.seen = request.id();
                 return;
             }
-            BrushNetwork.reply(player,respond(player,request));
+            BrushNetwork.preview(player,respond(player,request));
         } catch (IllegalStateException | IllegalArgumentException error) {
             player.sendSystemMessage(Component.literal(Objects.toString(error.getMessage(),"Invalid brush request")));
             clear(player);

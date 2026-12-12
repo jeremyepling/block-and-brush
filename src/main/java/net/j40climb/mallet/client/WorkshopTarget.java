@@ -196,6 +196,8 @@ public final class WorkshopTarget {
 
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
         if (next == null || !next.equals(owner) || mc.level != level) {
+            // The server already withdrew the old level's offer. Never send its withdrawal in the new level.
+            if (level != mc.level) acknowledged = false;
             level = mc.level;
             owner = next;
             locked = List.of();

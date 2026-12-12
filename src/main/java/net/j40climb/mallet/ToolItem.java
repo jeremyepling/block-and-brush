@@ -124,16 +124,18 @@ public final class ToolItem extends Item {
         }
     }
 
+    static int history(ServerPlayer player, String command) {
+        BrushService.clear(player);
+        String result = BuildService.replay(player,command.equals("redo"));
+        tell(player,command+" · "+result);
+        return "OK".equals(result) ? 1 : 0;
+    }
+
     public static void commands(CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = Commands.literal("mallet");
         for (String command : List.of("undo","redo")) {
-            root.then(Commands.literal(command).executes(ctx -> {
-                var player = ctx.getSource().getPlayerOrException();
-                BrushService.clear(player);
-                String result = BuildService.replay(player,command.equals("redo"));
-                tell(player,command+" · "+result);
-                return "OK".equals(result) ? 1 : 0;
-            }));
+            root.then(Commands.literal(command).executes(ctx ->
+                    history(ctx.getSource().getPlayerOrException(),command)));
         }
         var mode = Commands.literal("mode");
         var choices = new LinkedHashSet<>(List.of("next"));

@@ -3,32 +3,76 @@ package net.j40climb.mallet;
 import net.j40climb.mallet.brush.*;
 import net.j40climb.mallet.BrushPackets.*;
 import net.minecraft.core.*;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class BrushNetwork {
     private BrushNetwork() {}
+
+    private static Level clientLevel() {
+        return net.minecraft.client.Minecraft.getInstance().level;
+    }
+
+    private static <T> void send(CustomPacketPayload.Type<Scoped<T>> type, T body) {
+        Level level = clientLevel();
+        if (level != null) BrushTransport.send(BrushPackets.in(level,type,body));
+    }
+
+    static void receive(ServerPlayer player, Scoped<?> packet) {
+        if (!packet.matches(player.level())) return;
+        switch (packet.body()) {
+            case Request request -> {
+                switch (request.action()) {
+                    case "undo", "redo" -> ToolItem.history(player,request.action());
+                    default -> BrushService.packet(player,request);
+                }
+            }
+            case Adjust adjust -> MalletService.packet(player,adjust);
+            case Seen seen -> MalletService.accept(player,seen.id());
+            default -> throw new IllegalArgumentException("Invalid Workshop request");
+        }
+    }
+
+    static void receive(Scoped<?> packet) {
+        if (!packet.matches(clientLevel())) return;
+        switch (packet.body()) {
+            case Ghost ghost -> receive(ghost);
+            case Result result -> receive(result);
+            default -> throw new IllegalArgumentException("Invalid Workshop reply");
+        }
+    }
+
+    static void reply(ServerPlayer player, Ghost ghost) {
+        BrushTransport.reply(player,BrushPackets.in(player.level(),Ghost.TYPE,ghost));
+    }
+
+    static void reply(ServerPlayer player, Result result) {
+        BrushTransport.reply(player,BrushPackets.in(player.level(),Result.TYPE,result));
+    }
+
     public static void send(String action, long id, BrushSettings settings) {
-        BrushTransport.send(new Request(action,id,settings,null,null));
+        send(Request.TYPE,new Request(action,id,settings,null,null));
     }
 
     public static void target(String action, long id, BlockPos pos, Direction face) {
-        BrushTransport.send(new Request(action,id,null,pos,face));
+        send(Request.TYPE,new Request(action,id,null,pos,face));
     }
 
     public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps) {
-        BrushTransport.send(new Adjust(id,pos,side,steps));
+        send(Adjust.TYPE,new Adjust(id,pos,side,steps));
     }
 
     public static void seen(long id) {
-        BrushTransport.send(new Seen(id));
+        send(Seen.TYPE,new Seen(id));
     }
 
-    static void receive(Ghost result) {
+    private static void receive(Ghost result) {
         if (result.id() == 0) net.j40climb.mallet.client.WorkshopTarget.invalidateMallet();
         else net.j40climb.mallet.client.WorkshopTarget.receive(result.id(),result.preview());
     }
 
-    static void receive(Result result) {
+    private static void receive(Result result) {
         if (result.aim() != 0) {
             net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline());
             return;
@@ -39,8 +83,8 @@ public final class BrushNetwork {
         if (preview != null) send(accepted ? "seen" : "cancel",preview.id(),null);
     }
 
-    static void reply(ServerPlayer player, BrushPreview preview) {
-        BrushTransport.reply(player,new Result(preview,0,BrushService.outline(player)));
+    static void preview(ServerPlayer player, BrushPreview preview) {
+        reply(player,new Result(preview,0,BrushService.outline(player)));
     }
 
     //? if fabric {

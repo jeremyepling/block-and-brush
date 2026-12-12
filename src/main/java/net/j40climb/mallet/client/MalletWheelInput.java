@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.internal.toolkit.input.TapHoldGesture;
@@ -60,7 +61,13 @@ final class MalletWheelInput {
 
     static void send(Minecraft client, String command) {
         var connection = client.getConnection();
-        if (connection != null) connection.sendCommand(command);
+        if (connection == null) return;
+        // History belongs to the level where the wheel was clicked. Modes travel with the player.
+        switch (command) {
+            case "mallet undo" -> BrushNetwork.send("undo", 0, null);
+            case "mallet redo" -> BrushNetwork.send("redo", 0, null);
+            default -> connection.sendCommand(command);
+        }
     }
 
     static Screen screen(Minecraft client) {
@@ -79,15 +86,15 @@ final class MalletWheelInput {
         *///?}
     }
 
-    record Context(LocalPlayer player, int slot, ToolItem item) {
+    record Context(LocalPlayer player, net.minecraft.world.level.Level level, int slot, ToolItem item) {
         static Context capture(LocalPlayer player) {
             if (player == null || !player.isAlive() || player.isSpectator()) return null;
             if (!(player.getMainHandItem().getItem() instanceof ToolItem item)
                     || (item.tool != Tool.MALLET && item.tool != Tool.BRUSH)) return null;
             //? if >=26.1 {
-            return new Context(player, player.getInventory().getSelectedSlot(), item);
+            return new Context(player, player.level(), player.getInventory().getSelectedSlot(), item);
             //?} else {
-            /*return new Context(player, player.getInventory().selected, item);
+            /*return new Context(player, player.level(), player.getInventory().selected, item);
             *///?}
         }
     }
