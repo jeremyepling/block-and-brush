@@ -97,6 +97,8 @@ final class BrushService {
 
     static void packet(ServerPlayer player, Request request) {
         if (request.action().equals("click")) return;
+        // Adding is an aimed Pick Block gesture. A miss must never arm the next right-click.
+        if (request.action().equals("add") && request.target() == null) return;
         if (request.action().equals("cancel")) {
             Session current = SESSIONS.get(player);
             if (current == null || request.id() < current.start || request.id() > current.revision) return;
@@ -211,12 +213,12 @@ final class BrushService {
             return select(request);
         }
         switch (action) {
-            case "rectangle", "piece", "surface", "single", "add", "sample" -> {
+            case "rectangle", "piece", "surface", "single", "sample" -> {
                 session.next = action;
                 session.corner = null;
                 String prompt = switch (action) {
                     case "rectangle" -> "Mark the first corner";
-                    case "add" -> "Select another surface";
+                    case "piece" -> "Right-click to select a Mallet build";
                     default -> "Right-click to select · " + action;
                 };
                 player.sendSystemMessage(Component.literal(prompt));

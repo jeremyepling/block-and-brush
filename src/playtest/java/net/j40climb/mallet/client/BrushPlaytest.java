@@ -132,7 +132,25 @@ public final class BrushPlaytest {
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
             return true;
         });
-        client("reopen the locked surface", BrushPlaytest::preview);
+        client("reopen the locked surface", mc -> {
+            if (!preview(mc)) return false;
+            lockedPaint = editor(mc).preview();
+            return true;
+        });
+        minimize();
+        client("middle-click the same locked wall", mc -> {
+            if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)) return false;
+            require(mc.screen == null && terrain(Blocks.RED_WOOL), "Lost the lock before middle-click");
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
+            return true;
+        });
+        client("adding the same surface preserves the stroke and charges for only 20 blocks", mc -> {
+            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            var added = screen.preview();
+            require(added.id() > lockedPaint.id() && added.label().equals("Multiple surfaces · 20 blocks")
+                    && added.settings().equals(lockedPaint.settings()), "Expected a merged selection: " + added);
+            return preview(mc);
+        });
         click("open Depth", Tab.DEPTH.x, 32);
         click("increase depth", 161, 76);
         client("receive 5% depth", mc -> editor(mc).preview().settings().depth() == 5);

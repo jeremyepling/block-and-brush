@@ -309,14 +309,16 @@ final class BrushScreen extends Screen {
     }
 
     private void select(GuiGraphicsExtractor g) {
-        var actions = List.of("piece", "surface", "rectangle", "single", "add", "sample", "recall");
+        var actions = List.of("piece", "surface", "rectangle", "single", "sample", "recall");
         for (int i = 0; i < actions.size(); i++) {
             String action = actions.get(i);
-            if (button(g, EDGE + i % 2 * 84, 47 + i / 2 * 22, action.equals("recall") ? WIDTH : 82,
+            if (button(g, EDGE + i % 2 * 84, 47 + i / 2 * 22, 82,
                     19, label(action), false, awaiting > 0 ? null : () -> command(action))) {
                 tip = label("select_" + action);
             }
         }
+        String pick = minecraft.options.keyPickItem.getTranslatedKeyMessage().getString();
+        center(g, fit(label("extend", pick), WIDTH), EDGE + WIDTH / 2, 117, QUIET);
     }
 
     private void picker(int index, int override) {

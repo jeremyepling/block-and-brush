@@ -119,7 +119,7 @@ public final class BrushClient {
         var hit = ToolTarget.pick(client.player);
         if (hit != null) {
             BrushNetwork.target(action, id, hit.getBlockPos(), hit.getDirection());
-        } else BrushNetwork.send(action, id, null);
+        } else if (!action.equals("add")) BrushNetwork.send(action, id, null);
     }
 
     static void compare(boolean original) {

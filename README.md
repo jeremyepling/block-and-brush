@@ -56,7 +56,7 @@ An edit keeps the piece’s identity, paint and openings on surviving cells. New
 
 A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** on the wheel for patches or **Paint** for a **Solid** fill using the first shade. A saved mix keeps its pattern.
 
-Right-click a wall, floor or roof to lock the whole piece and open the editor. On a build made without the Mallet, the brush follows the exposed, connected face of the same material. **Select** lets you choose a single block, a surface, a piece or two corners on one plane. A rectangle can cross a window while leaving its opening intact. Choose **Add surface** or middle-click with a locked selection to include another face in the same edit.
+Right-click a wall, floor or roof to lock the whole piece and open the editor. On a build made without the Mallet, the brush follows the exposed, connected face of the same material. **Select** offers **Mallet** for a whole remembered piece, **Surface** for a connected face, **Single** for one block and **Rectangle** for two corners on one plane. A rectangle can cross a window while leaving its opening intact. Press **Esc** to keep the selection locked, then middle-click another surface to include it in the same edit.
 
 In Creative, middle-click a fresh surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
 

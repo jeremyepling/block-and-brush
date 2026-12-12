@@ -683,15 +683,15 @@ public final class MalletTests {
                 Map.of(POST, 1, COBBLE, -1));
         helper.assertBlockPresent(Blocks.STONE, post.north());
 
-        // Pressing J before aiming at the next surface returns to the original editable selection.
+        // Pressing J after choosing Surface but before the next click restores the original stroke.
         var detail = new BlockPos(4, 2, 3);
         helper.setBlock(detail, block(COBBLE));
         var color = test.change("update", test.aim("click", detail, Direction.SOUTH),
                 BrushSettings.defaults("paint", List.of(RED), 23));
-        var pending = test.change("add", color, null);
+        var pending = test.change("surface", color, null);
         var reopened = test.change("edit", pending, null);
         helper.assertTrue(!pending.open() && reopened.open() && reopened.settings().equals(color.settings()),
-                "Reopening the editor while adding a surface lost the original stroke");
+                "Reopening the editor with Surface pending lost the original stroke");
         test.roundTrip(reopened, Map.of(detail, RED_WOOL.defaultBlockState()),
                 Map.of(COBBLE, 33, RED, 45), Map.of(RED, 1, COBBLE, -1));
 
