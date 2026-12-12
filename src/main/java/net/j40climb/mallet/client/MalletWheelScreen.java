@@ -18,12 +18,14 @@ final class MalletWheelScreen extends Screen {
     private final MalletWheelInput.Context context;
     private final ItemStack held;
     private final Component hint;
+    private final WheelPalette palette;
     private int outer;
 
     MalletWheelScreen(KeyMapping binding, MalletWheelInput.Context context) {
         super(context.player().getMainHandItem().getHoverName());
         this.binding = binding;
         this.context = context;
+        palette = WheelPalette.forTier(context.item().tier);
         held = context.player().getMainHandItem().copy();
         hint = Component.translatable("wheel.builders_workshop.hint", binding.getTranslatedKeyMessage());
     }
@@ -37,7 +39,7 @@ final class MalletWheelScreen extends Screen {
             var action = actions.get(i);
             var wedge = wheel.wedge(i, actions.size());
             var label = Component.translatable("wheel.builders_workshop." + action.id());
-            addRenderableWidget(new RadialButton(wedge, label, icon(action.id()), ignored -> choose(action)));
+            addRenderableWidget(new RadialButton(wedge, label, icon(action.id()), palette, ignored -> choose(action)));
         }
     }
 
@@ -79,8 +81,8 @@ final class MalletWheelScreen extends Screen {
     *///?}
         int cx = width / 2, cy = height / 2;
         g.item(held, cx - 8, cy - 8);
-        g.centeredText(font, getTitle(), cx, cy - outer - 16, 0xffffdf94);
-        g.centeredText(font, hint, cx, cy + outer + 8, 0xfffaf3ff);
+        g.centeredText(font, getTitle(), cx, cy - outer - 16, palette.metal());
+        g.centeredText(font, hint, cx, cy + outer + 8, WheelPalette.LABEL);
     }
 
     @Override

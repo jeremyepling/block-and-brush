@@ -22,6 +22,8 @@ Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The c
 
 Hold **C** and click a wedge to choose a mode. Release **C** to close. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
+The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
+
 Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand. Undo and redo on the wheel act immediately.
 
 | Tool | Modes |

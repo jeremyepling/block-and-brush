@@ -12,12 +12,14 @@ import net.minecraft.world.item.ItemStack;
 final class RadialButton extends Button {
     private final RadialWedge wedge;
     private final ItemStack icon;
+    private final WheelPalette palette;
     private final List<RadialWedge.Span> spans;
 
-    RadialButton(RadialWedge wedge, Component label, ItemStack icon, OnPress press) {
+    RadialButton(RadialWedge wedge, Component label, ItemStack icon, WheelPalette palette, OnPress press) {
         super(wedge.labelX() - 8, wedge.labelY() - 8, 16, 16, label, press, DEFAULT_NARRATION);
         this.wedge = wedge;
         this.icon = icon;
+        this.palette = palette;
         this.spans = wedge.spans();
     }
 
@@ -42,14 +44,14 @@ final class RadialButton extends Button {
     *///?}
         isHovered = wedge.contains(mouseX, mouseY);
         boolean highlighted = isHovered || isFocused();
-        int face = highlighted ? 0xfc563c6d : 0xee302836;
-        int rim = highlighted ? 0xffffcc72 : 0xff9683a8;
+        int face = highlighted ? WheelPalette.HIGHLIGHT : WheelPalette.FACE;
+        int rim = highlighted ? palette.metal() : WheelPalette.RIM;
         for (var span : spans) {
             g.fill(span.x(), span.y(), span.end(), span.y() + 1, span.rim() ? rim : face);
         }
         var font = Minecraft.getInstance().font;
         int x = wedge.labelX(), y = wedge.labelY();
         g.item(icon, x - 8, y - 13);
-        g.centeredText(font, getMessage(), x, y + 6, highlighted ? 0xffffdf94 : 0xfffaf3ff);
+        g.centeredText(font, getMessage(), x, y + 6, highlighted ? WheelPalette.HONEY : WheelPalette.LABEL);
     }
 }
