@@ -48,6 +48,10 @@ public final class BrushClient {
         if (!comparing) BrushTerrain.show(level, locked);
         if (screen instanceof BrushScreen editor) editor.refresh(preview);
         else if (preview.open() && (screen == null || screen instanceof MalletWheelScreen)) {
+            if (reminded) {
+                overlay(client,Component.empty());
+                reminded = false;
+            }
             MalletWheelInput.setScreen(client, new BrushScreen(preview));
         }
         return true;

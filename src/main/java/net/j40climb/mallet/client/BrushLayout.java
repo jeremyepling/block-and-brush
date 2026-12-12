@@ -1,0 +1,30 @@
+package net.j40climb.mallet.client;
+
+/** Dimensions in sidebar coordinates, before the narrow-screen scale is applied. */
+final class BrushLayout {
+    static final int WIDTH = 178, MIN_HEIGHT = 240, FOOTER = 74, PAGER = FOOTER + 20;
+
+    private BrushLayout() {}
+
+    static float scale(int width, int height) {
+        return Math.min(1f, Math.min((width / 2f - 8) / WIDTH, height / (float) MIN_HEIGHT));
+    }
+
+    static int pickerRows(int height) {
+        return (height - PAGER - 76) / 23;
+    }
+
+    static int costRows(int height, int contentEnd, boolean paged) {
+        // The full list starts below Back and ends above the pager. Inline rows
+        // grow up from the footer, leaving a rule and heading below the controls.
+        return paged ? (height - PAGER - 80) / 18 : Math.max(0, (height - FOOTER - contentEnd - 23) / 18);
+    }
+
+    static boolean canShuffle(BrushDraft draft) {
+        // Depth uses the same seed for position and shape, even at full coverage.
+        if (draft.depth > 0 && draft.mask != 0) return true;
+        if (draft.mode.equals("depth") || draft.intensity == 0) return false;
+        if (draft.intensity < 100) return true;
+        return !draft.mode.equals("paint") && !draft.mode.equals("single") && draft.mix.size() > 1;
+    }
+}
