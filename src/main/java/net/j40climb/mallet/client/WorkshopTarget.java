@@ -33,6 +33,9 @@ public final class WorkshopTarget {
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
     private static boolean moving;
+    private static String mode;
+    private static boolean rendered, acknowledged, waitForRelease;
+    private static long unseen;
     private static final double PAD = .003;
 
     private WorkshopTarget() {}
@@ -46,22 +49,49 @@ public final class WorkshopTarget {
         return locked.isEmpty() ? hover : locked;
     }
 
+    /** Only the outline pass can mark a ghost as drawn. A network reply or HUD read is insufficient. */
+    public static List<Line> renderLines() {
+        var result = lines();
+        if (preview != null && !result.isEmpty()) rendered = true;
+        return result;
+    }
+
+    private static void acknowledge() {
+        if (rendered && unseen != 0) {
+            BrushNetwork.seen(unseen);
+            acknowledged = true;
+            unseen = 0;
+        }
+    }
+
     private static void resetAim() {
         aim = null;
         pending = 0;
         hover = List.of();
         age = 0;
         requested = false;
+        controls.clear();
+        clearPreview();
+    }
+
+    private static void clearPreview() {
+        // Switching tools, losing aim or starting an adjustment withdraws the previous Use permission.
+        if (acknowledged && Minecraft.getInstance().getConnection() != null) BrushNetwork.seen(0);
+        acknowledged = false;
         preview = null;
+        unseen = 0;
+        rendered = false;
         faces = List.of();
-        controls.reset();
+        if (aim != null) hover = blockLines(aim);
     }
 
     public static void invalidateMallet() {
         if (owner != null && owner.item().tool == Tool.MALLET) {
+            acknowledged = false;
             resetAim();
             delay = 0;
             moving = false;
+            mode = null;
         }
     }
 
@@ -77,35 +107,58 @@ public final class WorkshopTarget {
     }
 
     public static void receive(long id, MalletPreview value) {
-        if (id == 0 || pending != id || aim == null || owner.item().tool != Tool.MALLET) return;
-        pending = 0;
-        if (!value.mode().equals("edit")) moving = false;
-        if (value.equals(preview)) return;
-        preview = value;
-        var ghost = MalletGhost.build(value);
-        hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
-        faces = ghost.faces();
+        if (!aimingMallet() || !controls.complete(id, value != null)) return;
+        if (value == null) {
+            // The server still has an older ray or was busy. Only retry a rejected batch.
+            clearPreview();
+            delay = 1;
+            return;
+        }
+        mode = value.mode();
+        if (!mode.equals("edit")) moving = false;
+        if (controls.adjusting()) return;
+        if (!value.equals(preview)) {
+            preview = value;
+            rendered = false;
+            var ghost = MalletGhost.build(value);
+            hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
+            faces = ghost.faces();
+        }
+        unseen = id;
     }
 
     static boolean moving() { return moving; }
 
-    private static boolean stillAiming() {
-        if (preview() == null) return false;
-        var hit = ToolTarget.pick(owner.player());
-        return hit != null && aim.pos.equals(hit.getBlockPos()) && aim.side == hit.getDirection()
-                && facing == owner.player().getDirection();
+    /** Input may arrive after the ray changed and before the next client tick. */
+    private static boolean aimingMallet() {
+        Minecraft mc = Minecraft.getInstance();
+        var next = MalletWheelInput.Context.capture(mc.player);
+        if (next == null || next.item().tool != Tool.MALLET || MalletWheelInput.screen(mc) != null) return false;
+        updateAim(mc, next);
+        return aim != null;
+    }
+
+    public static boolean waitingForPreview() {
+        if (!aimingMallet()) return false;
+        // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
+        // silently turn into a build when the reply arrives on a later frame.
+        if (waitForRelease) return true;
+        if (controls.adjusting() || !rendered) {
+            waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
+            return true;
+        }
+        acknowledge();
+        return false;
     }
 
     public static boolean toggleMove() {
-        if (!stillAiming() || !preview.mode().equals("edit") || !MalletControls.adjustable(preview.shape()))
-            return false;
+        if (!aimingMallet() || mode != null && !mode.equals("edit")) return false;
         controls.reset();
         moving = !moving;
         return true;
     }
 
     public static boolean scroll(double delta) {
-        if (preview == null) return false;
         //? if >=26.1 {
         Minecraft mc = Minecraft.getInstance();
         return scroll(delta, mc.hasShiftDown(), mc.hasControlDown(), mc.hasAltDown());
@@ -116,15 +169,14 @@ public final class WorkshopTarget {
     }
 
     static boolean scroll(double delta, boolean shift, boolean control, boolean alt) {
-        if (delta == 0 || !stillAiming()) return false;
-        String axis = MalletControls.axis(preview.shape(), moving, shift, control, alt);
+        if (delta == 0 || !aimingMallet()) return false;
+        // Until the new piece is known the server resolves Alt as rise on roofs and width elsewhere.
+        String shape = preview == null ? mode : preview.shape();
+        if ("edit".equals(shape)) shape = null;
+        String axis = MalletControls.axis(shape, moving, shift, control, alt);
         if (axis.isEmpty()) return false;
-        int steps = controls.steps(axis, delta);
-        if (steps != 0) {
-            age = 0;
-            pending = ++serial;
-            BrushNetwork.mallet(pending, aim.pos, aim.side, axis, steps);
-        }
+        controls.enqueue(axis, delta);
+        if (controls.adjusting() && preview != null) clearPreview();
         return true;
     }
 
@@ -142,17 +194,16 @@ public final class WorkshopTarget {
         hover = blocks.size() > 1 ? linesFor(blocks) : blockLines(aim);
     }
 
-    static void tick(Minecraft mc) {
-        var next = MalletWheelInput.Context.capture(mc.player);
+    private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
         if (next == null || !next.equals(owner) || mc.level != level) {
             level = mc.level;
             owner = next;
             locked = List.of();
             moving = false;
+            mode = null;
             resetAim();
         }
         if (owner == null || level == null || !locked.isEmpty()) return;
-        if (delay > 0) delay--;
         var hit = ToolTarget.pick(mc.player);
         if (hit == null || MalletWheelInput.screen(mc) != null) {
             resetAim();
@@ -171,15 +222,29 @@ public final class WorkshopTarget {
                 facing = mc.player.getDirection();
             }
         }
-        // Wait for a stable pick. Retry a missed reply, and recheck stationary targets for world edits.
+    }
+
+    static void tick(Minecraft mc) {
+        if (!mc.options.keyUse.isDown()) waitForRelease = false;
+        updateAim(mc, MalletWheelInput.Context.capture(mc.player));
+        if (aim == null) return;
+        if (delay > 0) delay--;
         age++;
-        if (delay == 0 && age >= (!requested ? (mallet ? 1 : 2) : pending != 0 ? 7 : mallet ? 10 : 22)) {
+        if (owner.item().tool == Tool.MALLET) {
+            acknowledge();
+            // No hover may replace a pending adjustment. A stream of detents costs at most one batch per tick.
+            if (!controls.pending() && (controls.adjusting() || delay == 0 && (preview == null || rendered && age >= 10))) {
+                long id = ++serial;
+                BrushNetwork.mallet(id,aim.pos,aim.side,controls.begin(id));
+                delay = 2;
+                age = 0;
+            }
+        } else if (delay == 0 && age >= (!requested ? 2 : pending != 0 ? 7 : 22)) {
             requested = true;
             if (pending == 0) pending = ++serial;
-            delay = mallet ? 2 : 3;
+            delay = 3;
             age = 0;
-            if (mallet) BrushNetwork.mallet(pending,pos,current.side,"hover",0);
-            else BrushNetwork.target("hover",pending,pos,current.side);
+            BrushNetwork.target("hover",pending,aim.pos,aim.side);
         }
     }
 

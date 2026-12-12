@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
-final class InventoryExchange implements Materials {
+final class InventoryExchange implements Materials.Resolved {
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     private final List<InventorySource> sources;
@@ -28,8 +28,22 @@ final class InventoryExchange implements Materials {
         run(costs, Objects.requireNonNull(worldEdit));
     }
 
+    @Override
+    public Map<String,Integer> stock() {
+        var result = new TreeMap<String,Integer>();
+        for (var source : sources) {
+            source.stock().forEach((id,n) -> {
+                if (n < 0 || !ITEM_ID.matcher(id).matches())
+                    throw new IllegalStateException("Invalid material balance for " + id);
+                if (n > 0) result.merge(id,n,(a,b) -> (int) Math.min(Integer.MAX_VALUE,(long) a + b));
+            });
+        }
+        return Map.copyOf(result);
+    }
+
     /** Stage on private drafts and release without applying any source. */
-    void check(Map<String, Integer> costs) {
+    @Override
+    public void check(Map<String, Integer> costs) {
         run(costs, null);
     }
 
@@ -111,6 +125,6 @@ final class InventoryExchange implements Materials {
             }
         }
         String reason = spend ? "Missing " : "No storage space for ";
-        throw new IllegalStateException(reason + remaining + " " + itemId);
+        throw new Materials.Shortage(reason + remaining + " " + itemId);
     }
 }

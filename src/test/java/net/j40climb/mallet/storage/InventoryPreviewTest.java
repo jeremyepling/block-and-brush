@@ -9,6 +9,8 @@ class InventoryPreviewTest {
     @Test void previewStagesBothDirectionsAndReleasesWithoutPublishing() {
         class Source implements InventorySource {
             int opened, closed, live = 64;
+            String refund = "minecraft:white_wool";
+            public Map<String,Integer> stock() { return Map.of("minecraft:white_wool",live); }
             public Object identity() { return this; }
             public Transaction begin() {
                 opened++;
@@ -21,7 +23,7 @@ class InventoryPreviewTest {
                         return taken;
                     }
                     public long insert(String id, long n) {
-                        assertEquals("minecraft:red_wool", id);
+                        assertEquals(refund, id);
                         int accepted = (int) Math.min(64 - draft,n);
                         draft += accepted;
                         return accepted;
@@ -34,6 +36,25 @@ class InventoryPreviewTest {
         }
         var source = new Source();
         var exchange = new InventoryExchange(List.of(source,source));
+        var other = new Source();
+        other.live = 9;
+        var linked = Materials.fromSources(List.of(source,source,other));
+        assertEquals(Map.of("minecraft:white_wool",73),linked.stock());
+        assertThrows(Materials.Shortage.class, () -> linked.check(Map.of("minecraft:white_wool",74)));
+        linked.check(Map.of("minecraft:white_wool",72));
+        assertEquals(64,source.live);
+        assertEquals(9,other.live);
+        linked.exchange(Map.of("minecraft:white_wool",72), () -> {
+            assertEquals(0,source.live);
+            assertEquals(1,other.live);
+        });
+        assertEquals(Map.of("minecraft:white_wool",1),linked.stock());
+        linked.exchange(Map.of("minecraft:white_wool",-72), () -> {});
+        assertEquals(73,linked.stock().get("minecraft:white_wool"));
+        assertEquals(source.opened,source.closed);
+        assertEquals(other.opened,other.closed);
+        source.opened = source.closed = 0;
+        source.refund = "minecraft:red_wool";
         var fits = Map.of("minecraft:white_wool",5,"minecraft:red_wool",-4);
         exchange.check(fits);
         assertEquals(64,source.live);

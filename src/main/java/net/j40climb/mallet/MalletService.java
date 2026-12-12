@@ -9,6 +9,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.state.BlockState;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** A draft owns no inventory or world state. Only ordinary use can submit it to Engine. */
@@ -17,15 +19,28 @@ final class MalletService {
 
     private record Context(String dimension, Tool.Tier tier, String mode, Piece piece) {}
     private record Draft(Context context, Settings size, Direction facing, Map<Point,Cell> original) {}
-    private record Evaluation(MalletPreview view, Plan plan) {}
+    private record Evaluation(MalletPreview view, Plan plan, Draft draft) {}
+    private record Offer(long id, BlockPos hit, Direction face, BlockState support, Direction looking,
+                         Item material, Evaluation result) {}
     private static final Map<ServerPlayer,Draft> DRAFTS = new WeakHashMap<>();
-    private static final Map<ServerPlayer,Rate> REQUESTS = new WeakHashMap<>();
-    private static final class Rate {
+    private static final Map<ServerPlayer,Session> SESSIONS = new WeakHashMap<>();
+    private static final String WAIT = "Wait for the Mallet preview";
+
+    /** A periodic stock refresh may be in flight while the player clicks the displayed plan. */
+    private static final class Session {
+        Offer offered, displayed;
+        long last;
         int tick = -1, count;
+        boolean networked;
         boolean allow(int now) {
             if (now != tick) { tick = now; count = 0; }
             return ++count <= 4;
         }
+    }
+
+    static void leaveLevel(ServerPlayer player) {
+        DRAFTS.remove(player);
+        SESSIONS.remove(player);
     }
 
     static void reset(ServerPlayer player) {
@@ -34,37 +49,107 @@ final class MalletService {
     }
 
     private static void invalidate(ServerPlayer player) {
-        if (REQUESTS.containsKey(player)) BrushTransport.reply(player,new BrushPackets.Ghost(0,null));
+        var session = SESSIONS.get(player);
+        if (session == null) return;
+        session.offered = session.displayed = null;
+        if (session.networked) BrushTransport.reply(player,new BrushPackets.Ghost(0,null));
     }
 
     static void packet(ServerPlayer player, BrushPackets.Adjust request) {
-        if (request.id() <= 0 || request.steps() < -8 || request.steps() > 8
-                || !(player.getMainHandItem().getItem() instanceof ToolItem item) || item.tool != Tool.MALLET
-                || !REQUESTS.computeIfAbsent(player,p -> new Rate()).allow(player.tickCount)) return;
-        var hit = ToolTarget.pick(player);
-        if (hit == null || !hit.getBlockPos().equals(request.target()) || hit.getDirection() != request.face()) return;
-        var view = preview(player,request.target(),request.face(),request.axis(),request.steps());
+        var session = SESSIONS.computeIfAbsent(player,p -> new Session());
+        if (request.id() <= session.last) return;
+        session.networked = true;
+        MalletPreview view = null;
+        if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool == Tool.MALLET
+                && session.allow(player.tickCount) && aimed(player,request.target(),request.face())) {
+            view = offer(player,request.id(),request.target(),request.face(),request.steps());
+        } else {
+            session.offered = session.displayed = null;
+        }
         BrushTransport.reply(player,new BrushPackets.Ghost(request.id(),view));
     }
 
+    private static boolean aimed(ServerPlayer player, BlockPos pos, Direction face) {
+        var hit = ToolTarget.pick(player);
+        return hit != null && hit.getBlockPos().equals(pos) && hit.getDirection() == face;
+    }
+
+    /** In-process callers have no network round trip. Use the same one-shot offer and acceptance. */
     static MalletPreview preview(ServerPlayer player, BlockPos hit, Direction face, String axis, int steps) {
+        long id = SESSIONS.computeIfAbsent(player,p -> new Session()).last + 1;
+        var view = offer(player,id,hit,face,axis.equals("hover") ? List.of() : List.of(new BrushPackets.Step(axis,steps)));
+        accept(player,id);
+        return view;
+    }
+
+    static MalletPreview offer(ServerPlayer player, long id, BlockPos hit, Direction face,
+                               List<BrushPackets.Step> steps) {
+        var session = SESSIONS.computeIfAbsent(player,p -> new Session());
+        if (id <= session.last) throw new IllegalArgumentException("Stale Mallet request");
+        session.last = id;
+        if (!steps.isEmpty() || session.displayed != null
+                && (!session.displayed.hit().equals(hit) || session.displayed.face() != face)) session.displayed = null;
+        Evaluation result;
         try {
-            return evaluate(player,hit,face,axis,steps,false).view();
+            result = evaluate(player,hit,face,steps);
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             String mode = ToolItem.held(player).mode(player);
-            return new MalletPreview(mode,mode,player.getDirection(),0,0,0,0,0,0,0,
+            var view = new MalletPreview(mode,mode,player.getDirection(),0,0,0,0,0,0,0,
                     List.of(),List.of(),List.of(hit),Map.of(),Map.of(),player.isCreative(),reason(invalid));
+            result = new Evaluation(view,null,null);
         }
+        session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
+                player.getDirection(),player.getOffhandItem().getItem(),result);
+        return result.view();
+    }
+
+    static boolean accept(ServerPlayer player, long id) {
+        var session = SESSIONS.get(player);
+        if (session == null) return false;
+        if (id == 0) {
+            session.displayed = session.offered = null;
+            return false;
+        }
+        if (session.offered == null || session.offered.id() != id) return false;
+        session.displayed = session.offered;
+        session.offered = null;
+        return true;
+    }
+
+    static String click(ServerPlayer player, BlockPos hit, Direction face) {
+        if (aimed(player,hit,face)) return use(player,hit,face);
+        invalidate(player);
+        return WAIT;
     }
 
     static String use(ServerPlayer player, BlockPos hit, Direction face) {
         try {
-            var result = evaluate(player,hit,face,"hover",0,true);
+            var session = SESSIONS.get(player);
+            var shown = session == null ? null : session.displayed;
+            if (shown == null || !shown.hit().equals(hit) || shown.face() != face) return WAIT;
+            session.displayed = session.offered = null;
+            var result = shown.result();
             if (!result.view().message().isEmpty()) return result.view().message();
+            var draft = result.draft();
             ServerLevel level = player.level();
-            BuildService.engine(level).apply(player.getUUID(),player.isCreative(),
-                    new BuildService.World(level,player),PlayerMaterials.of(player),result.plan());
-            if (result.view().mode().equals("edit")) DRAFTS.remove(player);
+            var item = ToolItem.held(player);
+            var context = draft.context();
+            if (item.tool != Tool.MALLET || item.tier != context.tier() || !item.mode(player).equals(context.mode())
+                    || !level.dimension().identifier().toString().equals(context.dimension())
+                    || player.getDirection() != shown.looking() || player.isCreative() != result.view().creative()
+                    || player.getOffhandItem().getItem() != shown.material()
+                    || !player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild
+                    || !level.hasChunkAt(hit) || !ToolTarget.nearby(player,hit) || !level.mayInteract(player,hit)
+                    || level.getBlockState(hit) != shown.support()) return WAIT;
+            var engine = BuildService.engine(level);
+            var world = new BuildService.World(level,player);
+            if (context.piece() != null) {
+                // Engine checks changed cells. Also check surviving members and holes used to infer the edit.
+                if (!draft.original().equals(engine.memberCells(world,context.piece())))
+                    throw new IllegalStateException("Piece changed. Adjust again");
+            }
+            engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),result.plan());
+            if (context.piece() != null) DRAFTS.remove(player);
             return "OK";
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             return reason(invalid);
@@ -74,7 +159,7 @@ final class MalletService {
     }
 
     private static Evaluation evaluate(ServerPlayer player, BlockPos hit, Direction face,
-                                       String axis, int steps, boolean applying) {
+                                       List<BrushPackets.Step> steps) {
         ServerLevel level = player.level();
         ToolItem item = ToolItem.held(player);
         if (item.tool != Tool.MALLET || !player.isAlive() || player.isSpectator()
@@ -94,9 +179,8 @@ final class MalletService {
         var draft = DRAFTS.get(player);
         if (draft != null && !draft.context().equals(context)) draft = null;
         Direction facing = player.getDirection();
-        Map<Point,Cell> original = new LinkedHashMap<>();
+        Map<Point,Cell> original = edit ? engine.memberCells(world,piece) : Map.of();
         if (edit) {
-            for (var p : engine.members(world,anchor)) original.put(p,engine.read(world,p));
             if (draft != null && !draft.original().equals(original)) {
                 DRAFTS.remove(player);
                 throw new IllegalStateException("Piece changed. Adjust again");
@@ -115,14 +199,20 @@ final class MalletService {
             }
         }
         int dx = facing.getStepX(), dz = facing.getStepZ();
-        var geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,
-                original.keySet(),p -> engine.read(world,p));
-        if (!axis.equals("hover")) {
-            size = adjust(geometry.shape(),item.tier,geometry.resolved(),axis,steps,dx,dz,edit);
-            geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,
-                    original.keySet(),p -> engine.read(world,p));
+        // Resolve dimensions and the final adjusted shape against one server-thread snapshot.
+        var cells = new HashMap<>(original);
+        java.util.function.Function<Point,Cell> read = point ->
+                cells.computeIfAbsent(point,p -> engine.read(world,p));
+        var geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read);
+        if (!steps.isEmpty()) {
+            size = geometry.resolved();
+            for (var step : steps)
+                size = adjust(geometry.shape(),item.tier,size,step.axis(),step.steps(),dx,dz,edit);
+            geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read);
         }
-        if (!applying) DRAFTS.put(player,new Draft(context,size,facing,Map.copyOf(original)));
+        var next = new Draft(context,size,facing,Map.copyOf(original));
+        DRAFTS.put(player,next);
+        var materials = PlayerMaterials.resolve(player);
         if (error.isEmpty()) error = geometry.error();
         var blocked = new LinkedHashSet<>(geometry.blocked());
         if (geometry.valid()) {
@@ -136,28 +226,30 @@ final class MalletService {
                     if (error.isEmpty()) error = reason(invalid);
                 }
             }
-            if (error.isEmpty() && !player.isCreative() && !applying) {
+            if (error.isEmpty()) {
                 try {
-                    PlayerMaterials.check(player,plan.costs());
+                    world.validateReach(plan);
+                    if (!player.isCreative()) materials.check(geometry.costs());
                 } catch (IllegalStateException invalid) {
                     error = reason(invalid);
                 }
             }
         }
         var s = geometry.resolved();
-        var stock = PlayerMaterials.stock(player);
+        var stock = new HashMap<>(materials.stock());
         stock.keySet().retainAll(geometry.costs().keySet());
         var view = new MalletPreview(mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
                 positions(blocked),geometry.costs(),stock,player.isCreative(),error);
-        return new Evaluation(view,geometry.plan());
+        return new Evaluation(view,geometry.plan(),next);
     }
 
     private static Settings adjust(String shape, Tool.Tier tier, Settings size, String axis, int steps,
                                    int dx, int dz, boolean edit) {
         String field;
         switch (axis) {
-            case "width", "preset", "rise" -> field = axis;
+            case "width", "preset" -> field = axis;
+            case "rise" -> field = shape.equals("roof") ? "rise" : "width";
             case "height" -> field = shape.equals("floor") || shape.equals("roof") ? "length" : "height";
             case "right", "up", "forward" -> {
                 if (!edit) throw new IllegalStateException("Choose Edit first");

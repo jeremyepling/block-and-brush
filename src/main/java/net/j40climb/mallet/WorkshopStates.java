@@ -71,6 +71,8 @@ public final class WorkshopStates {
     }
 
     static String encode(BlockState state) {
+        // An in-bounds cave is empty space just like the open sky.
+        if (state.isAir()) return Plan.AIR;
         String name = NAMES.get(state);
         if (name == null) throw new IllegalStateException("Unsupported block state " + state);
         return name;

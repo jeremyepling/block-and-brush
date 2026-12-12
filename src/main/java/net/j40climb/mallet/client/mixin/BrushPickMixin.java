@@ -10,6 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 abstract class BrushPickMixin {
+    @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
+    private void workshop$waitForPreview(CallbackInfo ci) {
+        if (WorkshopTarget.waitingForPreview()) ci.cancel();
+    }
+
     //? if >=26.1 {
     @Inject(method = "pickBlockOrEntity", at = @At("HEAD"), cancellable = true)
     //?} else {

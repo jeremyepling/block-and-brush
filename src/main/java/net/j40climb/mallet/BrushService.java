@@ -5,12 +5,12 @@ import java.util.function.Predicate;
 import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.brush.*;
 import net.j40climb.mallet.edit.*;
+import net.j40climb.mallet.storage.Materials;
 import net.j40climb.mallet.storage.PlayerMaterials;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import static net.j40climb.mallet.edit.Plan.*;
@@ -40,8 +40,13 @@ final class BrushService {
         }
     }
 
+    static boolean leaveLevel(ServerPlayer player) {
+        LAST_AIM.remove(player);
+        return SESSIONS.remove(player) != null;
+    }
+
     static void clear(ServerPlayer player) {
-        if (SESSIONS.remove(player) != null) BrushNetwork.reply(player,null);
+        if (leaveLevel(player)) BrushNetwork.reply(player,null);
     }
 
     static void click(ServerPlayer player, BlockPos hit, Direction face) {
@@ -113,10 +118,19 @@ final class BrushService {
                 if (s != null && request.id() == s.revision) s.seen = request.id();
                 return;
             }
-            BrushNetwork.reply(player,dispatch(player,request));
+            BrushNetwork.reply(player,respond(player,request));
         } catch (IllegalStateException | IllegalArgumentException error) {
             player.sendSystemMessage(Component.literal(Objects.toString(error.getMessage(),"Invalid brush request")));
             clear(player);
+        }
+    }
+
+    /** Stock or refund space can change after preview. Reopen the same draft with current balances. */
+    static BrushPreview respond(ServerPlayer player, Request request) {
+        try {
+            return dispatch(player,request);
+        } catch (Materials.Shortage shortage) {
+            return dispatch(player,new Request("edit",request.id(),null,null,null));
         }
     }
 
@@ -372,6 +386,7 @@ final class BrushService {
     }
 
     private BrushPreview preview(boolean open) {
+        var materials = PlayerMaterials.resolve(player);
         Map<Point,String> blocks = new LinkedHashMap<>();
         Map<String,Integer> costs = Map.of();
         String message = "";
@@ -384,7 +399,11 @@ final class BrushService {
                 for (var c : session.plan.changes()) blocks.put(c.point(),c.after().block());
                 tool.tier.check(blocks.size());
                 world.validate(session.plan);
+                if (!player.isCreative()) materials.check(costs);
             }
+        } catch (Materials.Shortage shortage) {
+            // Keep the exact plan and seed so freeing a slot doesn't require a new stroke.
+            message = shortage.getMessage();
         } catch (IllegalStateException invalid) {
             message = invalid.getMessage();
             session.plan = null;
@@ -392,7 +411,8 @@ final class BrushService {
         session.revision = ++sequence;
         String label = session.selection.label()+" · "+session.selection.cells().size()+" blocks";
         return new BrushPreview(session.revision,label,session.settings,blocks,costs,
-                PlayerMaterials.stock(player),player.isCreative(),message,open);
+                BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.shapes(7)),
+                player.isCreative(),message,open);
     }
 
     private BrushPreview apply(long id) {
@@ -406,7 +426,7 @@ final class BrushService {
             var piece = change.before().piece();
             if (piece != null) treatments.put(piece.id(),session.settings);
         }
-        engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.of(player),confirmed,treatments);
+        engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),confirmed,treatments);
         SESSIONS.remove(player);
         return null;
     }

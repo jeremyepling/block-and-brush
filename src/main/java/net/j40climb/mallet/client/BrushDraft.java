@@ -53,8 +53,9 @@ final class BrushDraft {
     }
 
     static int missing(BrushPreview preview, String id) {
-        if (preview.creative()) return 0;
-        return Math.max(0, preview.costs().getOrDefault(id, 0) - preview.stock().getOrDefault(id, 0));
+        int required = preview.costs().getOrDefault(id, 0);
+        if (preview.creative() || required <= 0) return 0;
+        return Math.max(0, required - preview.stock().getOrDefault(id, 0));
     }
 
     static int missing(BrushPreview preview) {

@@ -12,14 +12,18 @@ final class BrushTransport {
         PayloadTypeRegistry.clientboundPlay().register(Ghost.TYPE,Ghost.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE,Request.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Adjust.TYPE,Adjust.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Seen.TYPE,Seen.CODEC);
         //?} else {
         /*PayloadTypeRegistry.playS2C().register(Result.TYPE,Result.CODEC);
         PayloadTypeRegistry.playS2C().register(Ghost.TYPE,Ghost.CODEC);
         PayloadTypeRegistry.playC2S().register(Request.TYPE,Request.CODEC);
         PayloadTypeRegistry.playC2S().register(Adjust.TYPE,Adjust.CODEC);
+        PayloadTypeRegistry.playC2S().register(Seen.TYPE,Seen.CODEC);
         *///?}
         ServerPlayNetworking.registerGlobalReceiver(Adjust.TYPE,
                 (packet,context) -> MalletService.packet(context.player(),packet));
+        ServerPlayNetworking.registerGlobalReceiver(Seen.TYPE,
+                (packet,context) -> MalletService.accept(context.player(),packet.id()));
         ServerPlayNetworking.registerGlobalReceiver(Request.TYPE,
                 (packet,context) -> BrushService.packet(context.player(),packet));
     }

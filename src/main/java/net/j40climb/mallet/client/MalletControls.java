@@ -1,9 +1,17 @@
 package net.j40climb.mallet.client;
 
+import java.util.ArrayDeque;
+import java.util.List;
+import net.j40climb.mallet.BrushPackets.Adjust;
+import net.j40climb.mallet.BrushPackets.Step;
+
 /** A wheel detent adjusts one axis. Fractional trackpad events accumulate on that axis only. */
 final class MalletControls {
     private String axis = "";
     private double remainder;
+    private final ArrayDeque<Step> queue = new ArrayDeque<>();
+    private long pending;
+    private int sent;
 
     static boolean adjustable(String shape) {
         return switch (shape) {
@@ -13,9 +21,10 @@ final class MalletControls {
     }
 
     static String axis(String shape, boolean moving, boolean shift, boolean control, boolean alt) {
-        if (!adjustable(shape)) return "";
+        // Null means the first reply for this aim is still pending.
+        if (shape != null && !adjustable(shape)) return "";
         if (moving) return control ? "forward" : shift ? "up" : "right";
-        if (alt && shape.equals("roof")) return "rise";
+        if (alt && (shape == null || shape.equals("roof"))) return "rise";
         return control ? "preset" : shift ? "height" : "width";
     }
 
@@ -25,7 +34,36 @@ final class MalletControls {
         remainder += delta;
         int whole = (int) remainder;
         remainder -= whole;
-        return Math.clamp(whole, -8, 8);
+        return Math.clamp(whole, -Step.MAX, Step.MAX);
+    }
+
+    void enqueue(String axis, double delta) {
+        int n = steps(axis, delta);
+        if (n != 0) queue.addLast(new Step(axis, n));
+    }
+
+    boolean adjusting() { return !queue.isEmpty(); }
+    boolean pending() { return pending != 0; }
+
+    /** Retain the in-flight prefix until the server confirms it processed the batch. */
+    List<Step> begin(long id) {
+        if (pending() || id <= 0) throw new IllegalStateException("Invalid Mallet request");
+        pending = id;
+        sent = Math.min(queue.size(), Adjust.LIMIT);
+        return queue.stream().limit(sent).toList();
+    }
+
+    boolean complete(long id, boolean processed) {
+        if (!pending() || id != pending) return false;
+        if (processed) for (int i = 0; i < sent; i++) queue.removeFirst();
+        pending = 0;
+        return true;
+    }
+
+    void clear() {
+        queue.clear();
+        pending = 0;
+        reset();
     }
 
     void reset() {

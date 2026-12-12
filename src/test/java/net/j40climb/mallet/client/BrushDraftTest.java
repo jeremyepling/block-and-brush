@@ -54,7 +54,7 @@ class BrushDraftTest {
     @Test
     void refundsNeverMaskShortagesAndCreativeNeedsNoMaterials() {
         var cost = Map.of(WOOL, -20, RED, 14, "minecraft:stone", 6);
-        var stock = Map.of(RED, 11);
+        var stock = Map.of(RED, 11, WOOL, Integer.MAX_VALUE);
         var survival = new BrushPreview(3, "Wall", START, Map.of(), cost, stock, false, "", true);
         assertEquals(9, BrushDraft.missing(survival));
         assertEquals(0, BrushDraft.missing(survival, WOOL));

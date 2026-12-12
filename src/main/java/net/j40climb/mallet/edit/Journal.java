@@ -1,6 +1,7 @@
 package net.j40climb.mallet.edit;
 
 import java.util.*;
+import java.util.function.Function;
 import net.j40climb.mallet.brush.BrushSettings;
 import static net.j40climb.mallet.edit.Plan.*;
 
@@ -16,7 +17,7 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
     public record Treatment(UUID id, BrushSettings before, BrushSettings after) {
         public Treatment { Objects.requireNonNull(id); Objects.requireNonNull(after); }
     }
-    public record Entry(boolean creative, Plan plan, List<Treatment> strokes) {
+    public record Entry(boolean creative, Plan plan, List<Treatment> strokes, String geometry) {
         public Entry {
             Objects.requireNonNull(plan);
             strokes = strokes == null ? List.of() : List.copyOf(strokes);
@@ -56,16 +57,18 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
     public Journal() { this(1, List.of(), Map.of(), Map.of()); }
     Timeline timeline(UUID player) { return timelines.getOrDefault(player,new Timeline()); }
 
-    Journal advance(UUID player, boolean creative, Action action, Plan executed, Map<UUID,BrushSettings> updates) {
+    Journal advance(UUID player, boolean creative, Action action, Plan executed, Map<UUID,BrushSettings> updates,
+                    Function<Piece, Set<Point>> indexedMembers) {
         var edits = new HashMap<>(timelines);
         var memory = new HashMap<>(treatments);
         Entry entry;
         if (action == Action.APPLY) {
             var strokes = new ArrayList<Treatment>();
             updates.forEach((id,treatment) -> strokes.add(new Treatment(id,memory.get(id),treatment)));
-            entry = new Entry(creative, executed, strokes);
+            entry = new Entry(creative, executed, strokes, PieceGeometry.capture(executed, indexedMembers));
         } else {
             entry = timeline(player).top(action == Action.REDO);
+            PieceGeometry.verify(entry, timeline(player), indexedMembers);
         }
         for (Treatment stroke : entry.strokes()) {
             boolean back = action == Action.UNDO;

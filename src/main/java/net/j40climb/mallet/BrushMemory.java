@@ -1,7 +1,6 @@
 package net.j40climb.mallet;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonParseException;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
@@ -27,10 +26,16 @@ final class BrushMemory {
         //?} else {
         /*String value = data.getString(KEY);
         *///?}
+        return decode(value);
+    }
+
+    static BrushSettings decode(String value) {
         if (value.isEmpty() || value.length() > 2048) return null;
         try {
             return JSON.fromJson(value,BrushSettings.class);
-        } catch (JsonParseException | IllegalArgumentException ignored) {
+        } catch (RuntimeException invalidPreset) {
+            // Gson also wraps record constructor validation failures in RuntimeException.
+            // Invalid custom data must not break crafting or travel to the upgraded brush.
             return null;
         }
     }

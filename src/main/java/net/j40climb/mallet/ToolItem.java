@@ -52,6 +52,13 @@ public final class ToolItem extends Item {
         MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(Tool.BRUSH,mode);
     }
 
+    static void changedDimension(ServerPlayer player) {
+        // The client invalidates previews when its level changes. Do not send
+        // old-world packets during transfer or assume a player has a modded client.
+        BrushService.leaveLevel(player);
+        MalletService.leaveLevel(player);
+    }
+
     static void setMode(ServerPlayer player, String mode) {
         var item = held(player);
         String value = item.tool.select(item.mode(player), mode);
@@ -107,12 +114,14 @@ public final class ToolItem extends Item {
     private void activate(ServerPlayer player, BlockPos hit, Direction face) {
         if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild
                 || !player.level().mayInteract(player,hit)) return;
-        if (tool == Tool.BRUSH) {
-            BrushService.click(player,hit,face);
-            return;
+        switch (tool) {
+            case BRUSH -> BrushService.click(player,hit,face);
+            case MALLET -> {
+                String result = MalletService.click(player,hit,face);
+                if (!"OK".equals(result)) tell(player,result);
+            }
+            case SHEARS -> tell(player,"Gardening Shears are unavailable");
         }
-        String result = MalletService.use(player,hit,face);
-        if (!"OK".equals(result)) tell(player,result);
     }
 
     public static void commands(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -121,7 +130,7 @@ public final class ToolItem extends Item {
             root.then(Commands.literal(command).executes(ctx -> {
                 var player = ctx.getSource().getPlayerOrException();
                 BrushService.clear(player);
-                String result = BuildService.perform(player,command,player.blockPosition(),player.getDirection());
+                String result = BuildService.replay(player,command.equals("redo"));
                 tell(player,command+" · "+result);
                 return "OK".equals(result) ? 1 : 0;
             }));

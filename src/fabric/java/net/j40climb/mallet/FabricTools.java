@@ -17,6 +17,15 @@ public final class FabricTools implements ModInitializer {
     @Override
     public void onInitialize() {
         BrushTransport.init();
+        // A return trip can restore the same dimension and held stack before another brush request.
+        //? if >=26.1 {
+        net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL
+        //?} else {
+        /*net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD
+        *///?}
+                .register((player, from, to) -> ToolItem.changedDimension(player));
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER,
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, BrushUpgradeRecipe.ID), BrushUpgradeRecipe.SERIALIZER);
         var items = new ArrayList<ToolItem>();
         ToolItem.register((path, factory) -> {
             var key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, path));

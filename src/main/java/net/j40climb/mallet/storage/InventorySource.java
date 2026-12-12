@@ -9,6 +9,9 @@ public interface InventorySource {
     /** Equal keys identify the same backing inventory, including different links to one network. */
     Object identity();
 
+    /** Spendable ordinary block items under the same access rules as begin(). */
+    java.util.Map<String,Integer> stock();
+
     /** Open a draft without changing live item counts. */
     Transaction begin();
 

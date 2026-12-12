@@ -22,40 +22,41 @@ public final class PlayerMaterials {
     private PlayerMaterials() {
     }
 
-    public static Materials of(ServerPlayer player) {
-        return of(player, List.of());
+    /** Register once at mod initialization. Resolve links anew for every operation. */
+    @FunctionalInterface
+    public interface Provider {
+        List<? extends InventorySource> sources(ServerPlayer player);
     }
 
-    /** Use the player's inventory first, then other accessible storage in caller-provided order. */
-    public static Materials of(ServerPlayer player, List<? extends InventorySource> additionalSources) {
+    private static final List<Provider> PROVIDERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void register(Provider provider) {
+        PROVIDERS.add(java.util.Objects.requireNonNull(provider));
+    }
+
+    public static Materials.Resolved resolve(ServerPlayer player) {
         var sources = new ArrayList<InventorySource>();
         sources.add(new PlayerInventory(player.getInventory()));
-        sources.addAll(additionalSources);
+        for (var provider : PROVIDERS) sources.addAll(provider.sources(player));
         return Materials.fromSources(sources);
     }
 
-    /** Check both debit and refund space against the same staged exchange as apply. */
-    public static void check(ServerPlayer player, Map<String,Integer> costs) {
-        new InventoryExchange(List.of(new PlayerInventory(player.getInventory()))).check(costs);
-    }
-
-    /** The preview counts exactly the ordinary stacks the transaction can spend. */
-    public static Map<String,Integer> stock(ServerPlayer player) {
-        Map<String,Integer> result = new HashMap<>();
-        var inventory = player.getInventory();
-        for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
-            var stack = inventory.getItem(InventoryDraft.slot(i));
-            if (!stack.isEmpty() && stack.getItem() instanceof BlockItem item
-                    && ItemStack.isSameItemSameComponents(stack,new ItemStack(item))) {
-                String id = BuiltInRegistries.ITEM.getKey(item).toString();
-                if (id.startsWith("minecraft:") && id.length() <= 80)
-                    result.merge(id,stack.getCount(),Integer::sum);
-            }
-        }
-        return result;
-    }
-
     private record PlayerInventory(Inventory inventory) implements InventorySource {
+        @Override
+        public Map<String,Integer> stock() {
+            Map<String,Integer> result = new HashMap<>();
+            for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
+                var stack = inventory.getItem(InventoryDraft.slot(i));
+                if (!stack.isEmpty() && stack.getItem() instanceof BlockItem item
+                        && ItemStack.isSameItemSameComponents(stack,new ItemStack(item))) {
+                    String id = BuiltInRegistries.ITEM.getKey(item).toString();
+                    if (id.startsWith("minecraft:") && id.length() <= 80)
+                        result.merge(id,stack.getCount(),Integer::sum);
+                }
+            }
+            return result;
+        }
+
         @Override
         public Object identity() {
             return inventory;

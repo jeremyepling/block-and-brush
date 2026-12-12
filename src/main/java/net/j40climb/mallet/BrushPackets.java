@@ -89,29 +89,61 @@ public final class BrushPackets {
         @Override public Type<Result> type() { return TYPE; }
     }
 
-    /** The client can adjust one axis of a server-owned draft, never send a plan. */
-    public record Adjust(long id, BlockPos target, Direction face, String axis, int steps)
+    /** Keep the order of direction changes, modifiers and presets, including at size limits. */
+    public record Step(String axis, int steps) {
+        public static final int MAX = 128;
+        public Step {
+            if (steps == 0 || steps < -MAX || steps > MAX) throw new IllegalArgumentException("Invalid scroll");
+        }
+    }
+
+    /** An empty batch requests a hover. The server always owns the plan. */
+    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps)
             implements CustomPacketPayload {
-        static final Type<Adjust> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust"));
+        public static final int LIMIT = 32;
+        public Adjust {
+            steps = List.copyOf(steps);
+            if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
+        }
+        static final Type<Adjust> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v2"));
         static final StreamCodec<RegistryFriendlyByteBuf,Adjust> CODEC = StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
                     b.writeBlockPos(r.target);
                     b.writeEnum(r.face);
-                    b.writeUtf(r.axis,12);
-                    b.writeVarInt(r.steps);
-                }, b -> new Adjust(b.readVarLong(), b.readBlockPos(), b.readEnum(Direction.class),
-                        b.readUtf(12), b.readVarInt()));
+                    b.writeVarInt(r.steps.size());
+                    for (var step : r.steps) {
+                        b.writeUtf(step.axis,12);
+                        b.writeVarInt(step.steps);
+                    }
+                }, b -> {
+                    long id = b.readVarLong();
+                    BlockPos target = b.readBlockPos();
+                    Direction face = b.readEnum(Direction.class);
+                    var steps = new ArrayList<Step>();
+                    for (int i=count(b,LIMIT); i>0; i--) steps.add(new Step(b.readUtf(12),b.readVarInt()));
+                    return new Adjust(id,target,face,steps);
+                });
         @Override public Type<Adjust> type() { return TYPE; }
+    }
+
+    /** An outline pass has shown this revision. Zero withdraws the current preview. */
+    public record Seen(long id) implements CustomPacketPayload {
+        static final Type<Seen> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Seen> CODEC = StreamCodec.of(
+                (b,r) -> b.writeVarLong(r.id), b -> new Seen(b.readVarLong()));
+        @Override public Type<Seen> type() { return TYPE; }
     }
 
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) implements CustomPacketPayload {
-        static final Type<Ghost> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost"));
+        static final Type<Ghost> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v2"));
         static final StreamCodec<RegistryFriendlyByteBuf,Ghost> CODEC = StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
-                    if (r.id == 0) return;
+                    // A positive ID with no preview means the batch was not processed. Retry on the same aim.
+                    b.writeBoolean(r.preview != null);
+                    if (r.preview == null) return;
                     var v = r.preview;
                     b.writeUtf(v.mode(),16);
                     b.writeUtf(v.shape(),16);
@@ -132,7 +164,7 @@ public final class BrushPackets {
                     b.writeUtf(v.message(),1024);
                 }, b -> {
                     long id = b.readVarLong();
-                    return new Ghost(id, id == 0 ? null : new MalletPreview(
+                    return new Ghost(id, !b.readBoolean() ? null : new MalletPreview(
                             b.readUtf(16), b.readUtf(16), b.readEnum(Direction.class),
                             b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                             b.readVarInt(), b.readVarInt(), b.readVarInt(),

@@ -15,8 +15,12 @@ public final class BrushNetwork {
         BrushTransport.send(new Request(action,id,null,pos,face));
     }
 
-    public static void mallet(long id, BlockPos pos, Direction side, String axis, int steps) {
-        BrushTransport.send(new Adjust(id,pos,side,axis,steps));
+    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps) {
+        BrushTransport.send(new Adjust(id,pos,side,steps));
+    }
+
+    public static void seen(long id) {
+        BrushTransport.send(new Seen(id));
     }
 
     static void receive(Ghost result) {

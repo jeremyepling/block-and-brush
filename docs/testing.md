@@ -8,7 +8,15 @@ Inspect the Mallet and Paintbrush captures from the ecosystem run. Check that th
 
 The standalone case uses real Use and Pick bindings. It checks a Survival face at exactly 30 blocks, a miss at 30.5, a Creative Mallet anchor at 29.5, a three-color sample with a contrasting offhand, and a wide suggestion in the picker. It also builds and undoes a roof from 30 blocks away. Inspect frames 13–16 for the cyan surface boundary, single-block outline and marked swatches. `PigmentsTest` checks every Creative anchor at the 64/65 and 143/144 transitions. `OutlineEdgesTest` checks seams and openings.
 
-Inspect Mallet frames 14a and 14b for a complete cyan wall and an obstructed cell. The scroll check uses Minecraft’s mouse handler and verifies the hotbar stays put. Frames 16b and 16c show resizing and moving a remembered wall. The client applies and undoes both, then checks the full roof at maximum reach. The Survival server case `survival_mallet_edit` refuses a five-block refund with only three spaces, preserves a named stack and retries after making room. Run all three registered cases with the wildcard above.
+Inspect Mallet frames 14a and 14b for a complete cyan wall and an obstructed cell. The scroll check uses Minecraft’s mouse handler and verifies the hotbar stays put. Frames 16b and 16c show resizing and moving a remembered wall. The client applies and undoes both, then checks the full roof at maximum reach. The Survival server case `survival_mallet_edit` refuses a five-block refund with only three spaces, preserves a named stack and retries after making room. Run all eight registered cases with the wildcard above.
+
+- `survival_mallet_neighbors` checks reversible placement in cave air near glass and sand, and refuses to drop a supported falling block.
+- `survival_mallet_distance` grows a reachable four-row floor by a distant row and replays it in both directions.
+- `survival_mallet_confirm` exercises one-shot confirmation and stale plans. The standalone retarget capture also exercises an early held click during rapid scrolling and Pick Block while editing.
+- `survival_brush_refund` fills the inventory, stages a refund, retries with space and checks both ordinary and named stacks.
+- `survival_brush_upgrades` posts the two dimension-change events, checks expiry of the old plan and crafts both upgrades through the recipe manager. The event check does not simulate portal travel.
+
+`EngineTest` uses separate player IDs and a reloaded journal to reproduce a cut followed by another player’s move. It asserts that the rejected undo leaves inventory, geometry and history intact, then retries after reverting the move. To compare lookup cost, run `./gradlew :26.1.2-neoforge:test --tests '*PieceLookupBenchmarkTest' --rerun-tasks -PskipPlaytestSync`. Read the JUnit XML output for the median of 31 measurements after warmup. The test compares identical walls and stale cells with 0, 100 and 5,000 unrelated walls. Candidate counts and result equivalence are assertions. Timings vary with machine load.
 
 The standalone case finishes with a first-person comparison at 1280×720. Compare the head and handle at the screen edges, grip angle and visible faces with the vanilla tools.
 

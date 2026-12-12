@@ -20,7 +20,7 @@ abstract class WorkshopOutlineMixin {
     /*@Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
     private void workshop$outline(PoseStack stack, net.minecraft.client.renderer.SubmitNodeCollector collector,
                                   LevelRenderState state, CallbackInfo ci) {
-        var lines = WorkshopTarget.lines();
+        var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) return;
         var camera = state.cameraRenderState.pos;
         var faces = WorkshopTarget.faces();
@@ -36,7 +36,7 @@ abstract class WorkshopOutlineMixin {
     @Inject(method = "renderBlockOutline", at = @At("HEAD"), cancellable = true)
     private void workshop$outline(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers,
                                   PoseStack stack, boolean translucent, LevelRenderState state, CallbackInfo ci) {
-        var lines = WorkshopTarget.lines();
+        var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) return;
         if (!translucent) {
             var camera = state.cameraRenderState.pos;
@@ -59,7 +59,7 @@ abstract class WorkshopOutlineMixin {
                                   org.joml.Matrix4f projection, CallbackInfo ci) {
         workshop$replaceOutline = false;
         if (!renderOutline) return;
-        var lines = WorkshopTarget.lines();
+        var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) return;
         workshop$replaceOutline = true;
         var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();

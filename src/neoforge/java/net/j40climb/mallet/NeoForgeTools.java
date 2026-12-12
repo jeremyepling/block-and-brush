@@ -1,6 +1,8 @@
 package net.j40climb.mallet;
 
 import net.j40climb.mallet.client.NeoForgeClient;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -8,6 +10,7 @@ import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 @Mod(ToolItem.MOD_ID)
@@ -16,6 +19,12 @@ public final class NeoForgeTools {
         var items = DeferredRegister.createItems(ToolItem.MOD_ID);
         ToolItem.register(items::registerItem);
         items.register(bus);
+        var serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, ToolItem.MOD_ID);
+        serializers.register(BrushUpgradeRecipe.ID, () -> BrushUpgradeRecipe.SERIALIZER);
+        serializers.register(bus);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) ToolItem.changedDimension(player);
+        });
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
                 items.getEntries().forEach(item -> event.accept(item.get()));

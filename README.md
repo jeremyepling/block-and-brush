@@ -33,7 +33,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ## Mallet
 
-Aim at a surface with your building material in the offhand. Cyan shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply.
+Aim at a surface with your building material in the offhand. Cyan shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
 | While aiming | Resize | Move in Edit |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Open a swatch to see matching shades followed by neighboring colors from the wid
 - **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
 - **Sample** or middle-click without a selection recalls a piece’s last treatment or suggests a mix based on the targeted block. **Save mix** stores the current settings on the held brush. **Reset** clears its preset. **Recall** retrieves the last applied treatment on the selected Mallet piece.
 
-Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click a block to confirm it, or use **Clear** to discard it. A changed selection requires a fresh preview.
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click a block to confirm it, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 Gardening Shears, color-to-material mapping and external storage integrations are planned separately.
 
@@ -69,7 +69,7 @@ Gardening Shears, color-to-material mapping and external storage integrations ar
 
 For a **Mallet**, place three planks across the top, a plank on either side of an iron ingot in the middle, and a stick in the bottom center. For a **Paintbrush**, stack wool, a copper ingot and a stick vertically.
 
-Upgrade either tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork.
+Upgrade either tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
 
 | Tier | Wall | Floor and roof footprint | Maximum changed blocks per action |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ Upgrade either tool at a crafting table. Put it in the center with four gold ing
 
 The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. Supported materials include wool, planks, concrete, terracotta, cobblestone, stone bricks, bricks, dirt and moss blocks. Depth uses dry stairs, single slabs and walls from supported families. Use the exact shaped items for Survival. Containers, ores, gravity blocks, waterlogged and double slabs are excluded.
 
-Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. A failed undo stays available. Starting a new successful edit clears redo.
+Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
 
 History is shared across your tools within each dimension. It keeps up to 100 operations and 16,384 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
 

@@ -139,6 +139,7 @@ final class ReachPlaytest {
             return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
         });
         test.frame("14a-mallet-wall-ghost", image -> cyanWall(image, 75));
+        retargetWall();
         test.client("scroll down to narrow the wall", mc -> scroll(mc, -1));
         test.client("preview four columns without changing hotbar slots", mc -> {
             var ghost = WorkshopTarget.preview();
@@ -166,6 +167,63 @@ final class ReachPlaytest {
             return p.level().setBlockAndUpdate(obstacle, Blocks.AIR.defaultBlockState());
         });
         test.select(1);
+    }
+
+    private void retargetWall() {
+        test.client("retarget one column east and scroll four times before the next tick", mc -> {
+            retarget(mc, AIM.east());
+            for (int delta : new int[]{-1, -1, -1, 1}) scroll(mc, delta);
+            require(WorkshopTarget.preview() == null, "Kept a stale ghost during adjustment");
+            mc.options.keyUse.setDown(true);
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT));
+            return true;
+        });
+        test.client("show exactly the three requested columns while Use remains held", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null || ghost.width() != 3) return false;
+            require(ghost.footprint().size() == 12 && ghost.message().isBlank(), "Wrong burst result " + ghost);
+            for (var pos : BlockPos.betweenClosed(AIM.north(), AIM.north().east(2).above(3)))
+                require(ghost.footprint().contains(pos), "Retargeted ghost missed " + pos);
+            return true;
+        });
+        test.frame("14a-retargeted-wall", image -> cyanWall(image, 35));
+        test.client("release the rejected Use after the new ghost rendered", mc -> {
+            mc.options.keyUse.setDown(false);
+            require(mc.player.getInventory().getSelectedSlot() == 1, "Rapid scroll switched slots");
+            return true;
+        });
+        test.server("reject the early click even after the replacement ghost arrives", p -> {
+            require(checkWall(p, 0, 0), "An early or held click built a wall");
+            return true;
+        });
+        click("confirm the rendered three-column wall", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.server("only build the twelve retargeted blocks", p -> {
+            if (p.level().isEmptyBlock(AIM.north())) return false;
+            for (int x = -2; x <= 3; x++) for (int y = 0; y < 4; y++) {
+                var pos = AIM.offset(x, y, -1);
+                require(p.level().getBlockState(pos).is(x >= 0 && x <= 2 ? Blocks.RED_WOOL : Blocks.AIR),
+                        "Use disagreed with the retargeted preview at " + pos);
+            }
+            return true;
+        });
+        test.client("undo the narrow wall and face the original target", mc -> {
+            if (!mc.level.getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
+            mc.player.setYRot(0);
+            mc.getConnection().sendCommand("mallet undo");
+            return true;
+        });
+        test.server("remove the narrow wall without changing the backdrop", p -> checkWall(p, 0, 0));
+        test.client("restore a five-column ghost at the original target", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return aimed(mc.player, AIM, 10.5) && ghost != null && ghost.width() == 5 && ghost.message().isBlank();
+        });
+    }
+
+    private static void retarget(Minecraft mc, BlockPos target) {
+        // At 9.5–10.5 blocks this moves the real camera one column east without crossing a facing boundary.
+        mc.player.setYRot(-6);
+        require(mc.player.pick(30, 1, false) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                && hit.getBlockPos().equals(target), "Camera failed to retarget " + target);
     }
 
     private void editWall() {
@@ -202,8 +260,17 @@ final class ReachPlaytest {
             return ghost != null && ghost.mode().equals("edit") && ghost.height() == 4
                     && ghost.footprint().size() == 20 && ghost.removed().isEmpty();
         });
-        click("toggle Move with the middle button", InputConstants.MOUSE_BUTTON_MIDDLE);
-        test.client("move one block right while facing south", mc -> WorkshopTarget.moving() && scroll(mc, 1));
+        test.client("retarget the next column and immediately press Pick", mc -> {
+            retarget(mc, AIM.north().east());
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
+            return true;
+        });
+        test.client("Pick kept the Mallet selected and enabled Move before the next preview", mc -> {
+            require(mc.player.getInventory().getSelectedSlot() == 1, "Pick switched tools on retarget");
+            if (!WorkshopTarget.moving()) return false;
+            mc.player.setYRot(0); // Keep the comparison frame centered on the original wall.
+            return scroll(mc, 1);
+        });
         test.client("preview a one-column shift with no net material cost", mc -> {
             var ghost = WorkshopTarget.preview();
             if (ghost == null || ghost.moveX() != -1) return false;

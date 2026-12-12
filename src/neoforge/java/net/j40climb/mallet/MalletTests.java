@@ -27,9 +27,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
@@ -39,7 +43,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.properties.WallSide;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -80,6 +86,21 @@ public final class MalletTests {
         event.registerTest(id("survival_brush_studio"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-painter", MalletTests::exerciseBrush));
+        event.registerTest(id("survival_mallet_neighbors"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-cave", MalletTests::exerciseNeighbors));
+        event.registerTest(id("survival_mallet_distance"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-floor", MalletTests::exerciseDistance));
+        event.registerTest(id("survival_mallet_confirm"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-confirm", MalletTests::exerciseConfirmation));
+        event.registerTest(id("survival_brush_refund"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-refund", MalletTests::exerciseRefund));
+        event.registerTest(id("survival_brush_upgrades"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-craft", MalletTests::exerciseUpgrades));
     }
 
     private static Identifier id(String path) {
@@ -160,7 +181,7 @@ public final class MalletTests {
         helper.assertTrue(wool.is(WHITE_WOOL.asItem()) && wool.getCount() == 20, "Expected refund in offhand");
         wool.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved"));
         var reserved = wool.copy();
-        String refusal = BuildService.perform(player, "undo", helper.absolutePos(BREAK), Direction.NORTH);
+        String refusal = BuildService.replay(player, false);
         helper.assertTrue(refusal.startsWith("Missing 1 minecraft:white_wool"), "Unexpected undo result: " + refusal);
         helper.assertTrue(ItemStack.matches(reserved, player.getOffhandItem()), "Named wool changed during failed undo");
         assertState(helper, player, WHITE_WOOL, WHITE_WOOL, true, 20, 64, "unpaid undo");
@@ -243,6 +264,107 @@ public final class MalletTests {
         helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
     }
 
+    private static void exerciseNeighbors(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "mallet");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 2));
+        helper.setBlock(WALL.below(), Blocks.STONE);
+        helper.setBlock(WALL, Blocks.SAND);
+        helper.setBlock(BREAK.east(), Blocks.GLASS);
+        helper.setBlock(BREAK, Blocks.CAVE_AIR);
+        helper.assertBlockPresent(Blocks.CAVE_AIR, BREAK);
+        for (var action : List.of("single", "undo", "redo")) {
+            edit(helper, player, action, BREAK);
+            boolean empty = action.equals("undo");
+            helper.assertBlockPresent(empty ? Blocks.AIR : WHITE_WOOL, BREAK);
+            helper.assertBlockPresent(Blocks.SAND, WALL);
+            helper.assertBlockPresent(Blocks.GLASS, BREAK.east());
+            helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == (empty ? 2 : 1),
+                    "Wrong wool balance after " + action);
+        }
+        helper.setBlock(BREAK.above(), Blocks.SAND);
+        ToolItem.setMode(player, "break");
+        var hit = helper.absolutePos(BREAK);
+        var blocked = MalletService.preview(player, hit, Direction.SOUTH, "hover", 0);
+        helper.assertTrue(!blocked.message().isEmpty() && blocked.blocked().contains(hit)
+                        && blocked.message().equals(MalletService.use(player, hit, Direction.SOUTH)),
+                "Breaking the support under sand should be blocked: " + blocked);
+        helper.assertBlockPresent(Blocks.SAND, BREAK.above());
+        helper.assertBlockPresent(WHITE_WOOL, BREAK);
+        helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 1, "Refunded a protected support");
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+    }
+
+    private static void exerciseDistance(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "mallet");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 25));
+        helper.setBlock(WALL.below(), Blocks.STONE);
+        var anchor = helper.absolutePos(WALL);
+        var stand = anchor.south(29);
+        helper.getLevel().getChunkAt(stand);
+        player.snapTo(stand, 180, 0);
+        helper.assertTrue(ToolTarget.nearby(player, anchor) && !ToolTarget.nearby(player, anchor.north(4)),
+                "Fifth row needs to lie outside the per-block distance check");
+        ToolItem.setMode(player, "floor");
+        var floor = MalletService.preview(player, anchor.below(), Direction.UP, "height", -1);
+        helper.assertTrue(floor.message().isEmpty() && floor.footprint().size() == 20
+                        && "OK".equals(MalletService.use(player, anchor.below(), Direction.UP)),
+                "Could not place a four-row floor: " + floor);
+        checkFloor(helper, player, 4);
+        ToolItem.setMode(player, "edit");
+        var extension = MalletService.preview(player, anchor, Direction.SOUTH, "height", 1);
+        helper.assertTrue(extension.message().isEmpty() && extension.footprint().size() == 25
+                        && extension.costs().equals(Map.of("minecraft:white_wool", 5)),
+                "Unreachable new row on reachable floor: " + extension);
+        checkFloor(helper, player, 4);
+        String result = MalletService.use(player, anchor, Direction.SOUTH);
+        helper.assertTrue("OK".equals(result), "Distant extension failed: " + result);
+        checkFloor(helper, player, 5);
+        edit(helper, player, "undo", WALL);
+        checkFloor(helper, player, 4);
+        edit(helper, player, "redo", WALL);
+        checkFloor(helper, player, 5);
+    }
+
+    private static void checkFloor(GameTestHelper helper, ServerPlayer player, int depth) {
+        for (int x = -2; x <= 2; x++) for (int z = 0; z <= 5; z++)
+            helper.assertBlockPresent(z < depth ? WHITE_WOOL : Blocks.AIR, WALL.offset(x, 0, -z));
+        helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 25 - 5 * depth,
+                "Wrong wool balance for floor depth " + depth);
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+    }
+
+    private static void exerciseConfirmation(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "mallet");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 40));
+        helper.setBlock(WALL.below(), Blocks.STONE);
+        helper.setBlock(WALL.north(3).below(), Blocks.STONE);
+        var a = helper.absolutePos(WALL.below());
+        var b = a.north(3);
+        var up = Direction.UP;
+        MalletService.offer(player, 1, a, up, List.of());
+        MalletService.offer(player, 2, b, up, List.of());
+        helper.assertTrue(!MalletService.accept(player, 1) && !"OK".equals(MalletService.use(player, b, up)),
+                "Stale acknowledgement authorized an unseen wall");
+        MalletService.offer(player, 3, a, up, List.of());
+        helper.assertTrue(MalletService.accept(player, 3) && !"OK".equals(MalletService.use(player, b, up))
+                        && !"OK".equals(MalletService.use(player, a, up)),
+                "Clicking the other wall must discard the accepted preview");
+        var full = MalletService.offer(player, 4, b, up, List.of());
+        helper.assertTrue(full.footprint().size() == 20 && MalletService.accept(player, 4), "Missing full wall");
+        MalletService.offer(player, 5, b, up, List.of(new BrushPackets.Step("width", -2)));
+        helper.assertTrue(!"OK".equals(MalletService.use(player, b, up)), "An adjustment reused a stale preview");
+        assertState(helper, player, Blocks.AIR, Blocks.AIR, false, 40, 0, "stale clicks");
+        var narrow = MalletService.offer(player, 6, b, up, List.of());
+        helper.assertTrue(narrow.footprint().size() == 12 && MalletService.accept(player, 6)
+                        && "OK".equals(MalletService.use(player, b, up)) && !MalletService.accept(player, 6),
+                "Expected one accepted three-column wall: " + narrow);
+        for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
+            helper.assertBlockPresent(Blocks.AIR, WALL.offset(x, y, 0));
+            helper.assertBlockPresent(Math.abs(x) <= 1 ? WHITE_WOOL : Blocks.AIR, WALL.offset(x, y, -3));
+        }
+        helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 28, "Charged for the wrong wall");
+    }
+
     private static final String COBBLE = "minecraft:cobblestone";
     private static final String STAIRS = COBBLE + "_stairs";
     private static final String SLAB = COBBLE + "_slab";
@@ -256,6 +378,80 @@ public final class MalletTests {
     private static BrushSettings depth(int mask) {
         return new BrushSettings("depth", "patches", List.of(COBBLE), false, 100, 3, 4, 42,
                 100, mask, false, "", "", "");
+    }
+
+    private static void exerciseRefund(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "paintbrush");
+        helper.setBlock(BREAK, block(COBBLE));
+        var inventory = player.getInventory();
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
+        var reserved = new ItemStack(block(COBBLE).asItem(), 5);
+        reserved.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved for the path"));
+        inventory.setItem(1, reserved.copy());
+        for (int slot = 2; slot < 36; slot++) inventory.setItem(slot, new ItemStack(Items.STICK, 64));
+        var test = new BrushCase(helper, player, reserved);
+        var surface = test.aim("click", BREAK, Direction.SOUTH);
+        var settings = BrushSettings.defaults("paint", List.of(RED), 709);
+        var preview = test.change("update", surface, settings);
+        helper.assertTrue(preview.costs().equals(Map.of(RED, 1, COBBLE, -1))
+                        && preview.message().startsWith("No storage space for 1 " + COBBLE),
+                "Brush failed to warn about refund space: " + preview);
+        var retry = BrushService.respond(player, new Request("apply", preview.id(), null, null, null));
+        helper.assertTrue(retry != null && retry.open() && retry.id() > preview.id()
+                        && retry.settings().equals(settings) && retry.blocks().equals(preview.blocks())
+                        && retry.message().equals(preview.message()),
+                "Failed Apply lost the draft or warning: " + retry);
+        helper.assertBlockPresent(block(COBBLE), BREAK);
+        helper.assertTrue(inventory.countItem(RED_WOOL.asItem()) == 2 && inventory.countItem(block(COBBLE).asItem()) == 5
+                        && ItemStack.matches(reserved, inventory.getItem(1)), "Failed Apply changed player stock");
+        inventory.setItem(9, ItemStack.EMPTY);
+        helper.assertTrue(BrushService.respond(player, new Request("apply", retry.id(), null, null, null)) == null,
+                "Retry did not close the editor");
+        helper.assertBlockPresent(RED_WOOL, BREAK);
+        helper.assertTrue(inventory.countItem(RED_WOOL.asItem()) == 1 && inventory.countItem(block(COBBLE).asItem()) == 6
+                        && ItemStack.matches(reserved, inventory.getItem(1))
+                        && ItemStack.matches(new ItemStack(block(COBBLE).asItem()), inventory.getItem(9)),
+                "Retry must refund one plain cobblestone and consume one wool");
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+    }
+
+    private static void exerciseUpgrades(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "paintbrush");
+        helper.setBlock(BREAK, block(COBBLE));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
+        var test = new BrushCase(helper, player, ItemStack.EMPTY);
+        var settings = BrushSettings.defaults("paint", List.of(RED), 91827);
+        var kept = test.change("keep", test.aim("click", BREAK, Direction.SOUTH), settings);
+        helper.assertTrue(kept.blocks().size() == 1 && kept.message().isEmpty(), "Missing saved stroke: " + kept);
+        // Exercise the registered dimension hooks without generating a second test world.
+        NeoForge.EVENT_BUS.post(new PlayerChangedDimensionEvent(player, Level.OVERWORLD, Level.NETHER));
+        NeoForge.EVENT_BUS.post(new PlayerChangedDimensionEvent(player, Level.NETHER, Level.OVERWORLD));
+        helper.assertTrue(BrushService.outline(player).isEmpty(), "Nether round trip retained the outline");
+        test.refuse(kept, "Select the surface again");
+        helper.assertBlockPresent(block(COBBLE), BREAK);
+        helper.assertTrue(player.getOffhandItem().getCount() == 2, "Expired selection spent wool");
+
+        for (Item material : List.of(Items.GOLD_INGOT, Items.DIAMOND)) {
+            var output = id(material == Items.GOLD_INGOT ? "reinforced_paintbrush" : "masterwork_paintbrush");
+            var source = player.getMainHandItem();
+            var before = source.copy();
+            var grid = CraftingInput.of(3, 3, List.of(
+                    ItemStack.EMPTY, new ItemStack(material), ItemStack.EMPTY,
+                    new ItemStack(material), source, new ItemStack(material),
+                    ItemStack.EMPTY, new ItemStack(material), ItemStack.EMPTY));
+            var recipe = helper.getLevel().getServer().getRecipeManager()
+                    .getRecipeFor(RecipeType.CRAFTING, grid, helper.getLevel()).orElseThrow().value();
+            var upgraded = recipe.assemble(grid);
+            helper.assertTrue(upgraded.is(BuiltInRegistries.ITEM.getValue(output)) && upgraded.getCount() == 1
+                            && settings.equals(BrushMemory.read(upgraded)) && ItemStack.matches(before, source)
+                            && recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty),
+                    "Wrong output, source, preset or remainder crafting " + output);
+            player.setItemInHand(InteractionHand.MAIN_HAND, upgraded);
+            var restored = test.aim("click", BREAK, Direction.SOUTH);
+            helper.assertTrue(restored.settings().equals(settings) && restored.blocks().equals(kept.blocks()),
+                    "Upgraded brush did not reuse its saved stroke: " + output);
+            test.change("cancel", restored, null);
+        }
     }
 
     private static void exerciseBrush(GameTestHelper helper, ServerPlayer player) {
@@ -464,7 +660,18 @@ public final class MalletTests {
     }
 
     private static void edit(GameTestHelper helper, ServerPlayer player, String action, BlockPos origin) {
-        String result = BuildService.perform(player, action, helper.absolutePos(origin), Direction.NORTH);
+        String result;
+        if (action.equals("undo") || action.equals("redo")) {
+            result = BuildService.replay(player, action.equals("redo"));
+        } else {
+            ToolItem.setMode(player, action);
+            boolean breaking = action.equals("break");
+            var hit = helper.absolutePos(breaking ? origin : origin.below());
+            var face = breaking ? Direction.SOUTH : Direction.UP;
+            var preview = MalletService.preview(player, hit, face, "hover", 0);
+            helper.assertTrue(preview.message().isEmpty(), action + " preview failed: " + preview.message());
+            result = MalletService.use(player, hit, face);
+        }
         helper.assertTrue("OK".equals(result), action + " failed: " + result);
     }
 

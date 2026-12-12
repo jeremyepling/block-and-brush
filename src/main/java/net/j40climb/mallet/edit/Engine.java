@@ -26,6 +26,7 @@ public final class Engine {
     private final Store store;
     private Journal state;
     private final Map<Point, Cell> tags = new HashMap<>();
+    private final Map<Piece, LinkedHashSet<Point>> byPiece = new HashMap<>();
     private boolean busy;
     private boolean faulted;
 
@@ -36,6 +37,7 @@ public final class Engine {
             if (tags.put(member.point(), member.cell()) != null) {
                 throw new IllegalStateException("Conflicting structure records at " + member.point());
             }
+            byPiece.computeIfAbsent(member.cell().piece(), ignored -> new LinkedHashSet<>()).add(member.point());
         }
     }
 
@@ -48,12 +50,29 @@ public final class Engine {
     public List<Point> members(World world, Point origin) {
         Piece piece = read(world, origin).piece();
         if (piece == null) return List.of(origin);
+        return members(world, piece);
+    }
+
+    public List<Point> members(World world, Piece piece) {
         // A vanilla edit can punch a hole in the piece or replace a member with an unrelated block.
-        return state.members().stream()
-                .filter(m -> piece.equals(m.cell().piece()))
-                .map(Member::point)
+        return indexedMembers(piece).stream()
                 .filter(p -> piece.equals(read(world, p).piece()))
                 .toList();
+    }
+
+    /** Collect the current states once for structural planning and stale-draft checks. */
+    public Map<Point,Cell> memberCells(World world, Piece piece) {
+        var live = new LinkedHashMap<Point,Cell>();
+        for (var p : indexedMembers(piece)) {
+            Cell cell = read(world,p);
+            if (piece.equals(cell.piece())) live.put(p,cell);
+        }
+        return Collections.unmodifiableMap(live);
+    }
+
+    Set<Point> indexedMembers(Piece piece) {
+        var points = byPiece.get(piece);
+        return points == null ? Set.of() : Collections.unmodifiableSet(points);
     }
 
     public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan) {
@@ -80,7 +99,7 @@ public final class Engine {
         try {
             for (Change change : plan.changes()) check(world, change);
             world.validate(plan);
-            Journal next = state.advance(player, creative, action, plan, treatments);
+            Journal next = state.advance(player, creative, action, plan, treatments, this::indexedMembers);
             // Only the engine decides whether to charge. A creative replay can never mint items.
             if (creative) {
                 commit(world, plan, next);
@@ -127,9 +146,20 @@ public final class Engine {
             throw failure;
         }
         state = next;
-        for (Change change : attempted) {
-            if (change.after().piece() == null) tags.remove(change.point());
-            else tags.put(change.point(), change.after());
+        // Journal.advance prepends changed cells in plan order. Preserve that order across reloads.
+        for (Change change : attempted.reversed()) {
+            Point point = change.point();
+            Cell old = tags.remove(point); // The saved tag can outlive an external block replacement.
+            if (old != null) {
+                var points = byPiece.get(old.piece());
+                points.remove(point);
+                if (points.isEmpty()) byPiece.remove(old.piece());
+            }
+            Cell after = change.after();
+            if (after.piece() != null) {
+                tags.put(point, after);
+                byPiece.computeIfAbsent(after.piece(), ignored -> new LinkedHashSet<>()).addFirst(point);
+            }
         }
     }
 

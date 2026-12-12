@@ -12,6 +12,17 @@ public interface Materials {
      */
     void exchange(Map<String, Integer> costs, Runnable worldEdit);
 
+    /** Each operation resolves one ordered source list for reporting, staging and payment. */
+    interface Resolved extends Materials {
+        Map<String,Integer> stock();
+        void check(Map<String,Integer> costs);
+    }
+
+    /** No transaction was published. A preview can be retried after adjusting supplies. */
+    final class Shortage extends IllegalStateException {
+        Shortage(String message) { super(message); }
+    }
+
     /** Signals a storage provider that failed to restore live counts. Do not retry automatically. */
     final class RollbackFailure extends IllegalStateException {
         RollbackFailure(Throwable cause) {
@@ -20,7 +31,7 @@ public interface Materials {
     }
 
     /** Use sources in the given order, visiting each physical storage identity once. */
-    static Materials fromSources(List<? extends InventorySource> sources) {
+    static Resolved fromSources(List<? extends InventorySource> sources) {
         return new InventoryExchange(sources);
     }
 }

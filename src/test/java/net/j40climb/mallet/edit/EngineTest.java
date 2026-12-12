@@ -1,5 +1,6 @@
 package net.j40climb.mallet.edit;
 
+import com.google.gson.JsonParser;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.BrushSelection;
@@ -32,6 +33,84 @@ class EngineTest {
     private final Materials materials = Materials.fromSources(List.of(bag, pack));
     private Engine engine = new Engine(store);
     private final Function<Point, Cell> read = p -> engine.read(world, p);
+
+    @Test
+    void movedWallBlocksWindowUndoAndRestoredWindowBlocksMoveRedoAcrossReload(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("shared.json"));
+        engine = new Engine(file);
+        var guest = Materials.fromSources(List.of(pack));
+        bag.items.put(WHITE, 20);
+        bag.items.put(RED, 2);
+        apply(Planner.build("wall", START, 0, -1, WHITE, read));
+        Point corner = START.offset(-2, 3, 0);
+        Piece piece = read.apply(START).piece();
+        apply(stroke("paint", List.of(START, corner), 7));
+        var intact = Map.copyOf(world.blocks);
+        apply(Planner.cut(START, 0, -1, true, read));
+        var cut = Map.copyOf(world.blocks);
+        assertEquals(14, cut.size());
+        assertEquals(7, bag.count(WHITE)); // Two paint refunds, then five white and one red from the window.
+        assertEquals(1, bag.count(RED));
+
+        var move = MalletPlanner.preview("edit", corner, 0, -1, null, Tool.Tier.BASIC,
+                new MalletPlanner.Settings(0, 0, 0, 0, 0, 0, -1), engine.members(world, piece), read).requirePlan();
+        assertTrue(move.costs().isEmpty());
+        engine.apply(GUEST, false, world, guest, move);
+        var moved = Map.copyOf(world.blocks);
+        cut.forEach((p, id) -> assertEquals(id, moved.get(p.offset(0, 0, -1))));
+        var saved = file.load();
+        engine = new Engine(file);
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(saved, file.load());
+        assertEquals(moved, world.blocks);
+        assertEquals(moved.keySet(), Set.copyOf(engine.members(world, piece)));
+        assertEquals(Map.of(WHITE, 7, RED, 1), bag.items);
+        assertTrue(pack.items.isEmpty());
+
+        engine.replay(GUEST, false, world, guest, false);
+        assertEquals(cut, world.blocks);
+        undo();
+        assertEquals(intact, world.blocks);
+        assertEquals(Map.of(WHITE, 2, RED, 0), bag.items);
+        engine = new Engine(file);
+        var restored = file.load();
+        assertThrows(IllegalStateException.class, () -> engine.replay(GUEST, false, world, guest, true));
+        assertEquals(restored, file.load());
+        assertEquals(intact, world.blocks);
+        assertEquals(Map.of(WHITE, 2, RED, 0), bag.items);
+        redo();
+        engine.replay(GUEST, false, world, guest, true);
+        assertEquals(moved, world.blocks);
+        assertEquals(Map.of(WHITE, 7, RED, 1), bag.items);
+        assertTrue(pack.items.isEmpty());
+    }
+
+    @Test
+    void extensionBlocksBuildUndoUntilRemovedAndCannotBeRedoneWithoutItsWall() {
+        bag.items.put(WHITE, 16);
+        pack.items.put(WHITE, 4);
+        var guest = Materials.fromSources(List.of(pack));
+        var wall = MalletPlanner.preview("wall", START, 0, -1, WHITE, Tool.Tier.BASIC,
+                new MalletPlanner.Settings(4, 4, 1, 0, 0, 0, 0), List.of(), read).requirePlan();
+        apply(wall);
+        Piece piece = read.apply(START).piece();
+        var extension = MalletPlanner.preview("edit", START, 0, -1, null, Tool.Tier.BASIC,
+                new MalletPlanner.Settings(5, 4, 1, 0, 0, 0, 0), engine.members(world, piece), read).requirePlan();
+        engine.apply(GUEST, false, world, guest, extension);
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(20, engine.members(world, piece).size());
+        assertEquals(0, bag.count(WHITE) + pack.count(WHITE));
+        engine.replay(GUEST, false, world, guest, false);
+        undo();
+        assertThrows(IllegalStateException.class, () -> engine.replay(GUEST, false, world, guest, true));
+        assertTrue(engine.members(world, piece).isEmpty());
+        assertTrue(world.blocks.isEmpty());
+        assertEquals(16, bag.count(WHITE));
+        assertEquals(4, pack.count(WHITE));
+        redo();
+        engine.replay(GUEST, false, world, guest, true);
+        assertEquals(20, engine.members(world, piece).size());
+    }
 
     @Test
     void depthExchangesPlainItemsAndChecksExactStateAcrossReload(@TempDir Path dir) {
@@ -354,16 +433,46 @@ class EngineTest {
         engine = new Engine(file);
         bag.items.put(WHITE,1);
         apply(Planner.build("single", START, 0, 1, WHITE, read));
-        String old = java.nio.file.Files.readString(path)
-                .replace(",\"treatments\":{}","").replace(",\"strokes\":[]","");
+        String old = Files.readString(path)
+                .replace(",\"treatments\":{}","").replace(",\"strokes\":[]","")
+                .replaceAll(",\"geometry\":\"[0-9a-f]+\"", "");
         assertFalse(old.contains("strokes"));
         assertFalse(old.contains("treatments"));
+        assertFalse(old.contains("geometry"));
         java.nio.file.Files.writeString(path,old);
         engine = new Engine(file);
         undo();
         assertEquals(1,bag.count(WHITE));
         redo();
         assertEquals(WHITE,world.block(START));
+    }
+
+    @Test void legacyCutUsesRetainedBuildToDetectAMovedWall(@TempDir Path dir) throws IOException {
+        var path = dir.resolve("legacy-cut.json");
+        var file = new FileStore(path);
+        engine = new Engine(file);
+        bag.items.put(WHITE, 20);
+        apply(Planner.build("wall", START, 0, -1, WHITE, read));
+        apply(Planner.cut(START, 0, -1, true, read));
+        var json = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        var undo = json.getAsJsonObject("timelines").getAsJsonObject(OWNER.toString()).getAsJsonArray("undo");
+        undo.forEach(entry -> entry.getAsJsonObject().remove("geometry"));
+        Files.writeString(path, json.toString());
+        engine = new Engine(file);
+        Point corner = START.offset(-2, 3, 0);
+        var move = MalletPlanner.preview("edit", corner, 0, -1, null, Tool.Tier.BASIC,
+                new MalletPlanner.Settings(0, 0, 0, 0, 0, 0, -1), engine.members(world, corner), read).requirePlan();
+        engine.apply(GUEST, false, world, materials, move);
+        engine = new Engine(file);
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(6, bag.count(WHITE));
+        engine.replay(GUEST, false, world, materials, false);
+        undo();
+        assertEquals(20, world.blocks.size());
+        assertEquals(0, bag.count(WHITE));
+        redo();
+        assertEquals(14, world.blocks.size());
+        assertEquals(6, bag.count(WHITE));
     }
 
     private Plan stroke(String mode,List<Point> points,long seed) {
@@ -412,6 +521,7 @@ class EngineTest {
         Source(int capacity) { this.capacity = capacity; }
         int count(String id) { return items.getOrDefault(id, 0); }
         public Object identity() { return this; }
+        public Map<String,Integer> stock() { return Map.copyOf(items); }
 
         public Transaction begin() {
             var before = items;

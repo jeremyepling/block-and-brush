@@ -9,9 +9,11 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 final class BrushTransport {
     static void init(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
-            var registrar = event.registrar("3");
+            var registrar = event.registrar("4");
             registrar.playToServer(Adjust.TYPE,Adjust.CODEC,
                     (packet,ctx) -> MalletService.packet((ServerPlayer) ctx.player(),packet));
+            registrar.playToServer(Seen.TYPE,Seen.CODEC,
+                    (packet,ctx) -> MalletService.accept((ServerPlayer) ctx.player(),packet.id()));
             registrar.playToServer(Request.TYPE,Request.CODEC,
                     (packet,ctx) -> BrushService.packet((ServerPlayer) ctx.player(),packet));
             //? if >=26.1 {

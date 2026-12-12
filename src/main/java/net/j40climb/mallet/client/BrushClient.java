@@ -62,12 +62,12 @@ public final class BrushClient {
 
     static void tick(Minecraft client, KeyMapping edit) {
         editKey = edit;
-        WorkshopTarget.tick(client);
         var context = MalletWheelInput.Context.capture(client.player);
         if (locked != null && (client.level != level || !owner.equals(context))) {
             if (client.level == level && client.getConnection() != null) BrushNetwork.send("cancel", locked.id(), null);
             receive(null);
         }
+        WorkshopTarget.tick(client);
         while (edit.consumeClick()) {
             if (MalletWheelInput.screen(client) == null && brush(context)) {
                 if (locked == null) target(client, "sample");

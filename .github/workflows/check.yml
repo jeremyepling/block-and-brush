@@ -34,8 +34,8 @@ jobs:
       - name: Run JUnit and assemble
         run: ./gradlew ":$TARGET:test" ":$TARGET:assemble" -PskipPlaytestSync
       - name: Compile the scripted Brush Studio client
-        if: matrix.loader == 'neoforge' && matrix.minecraft == '26.1.2'
-        run: ./gradlew :26.1.2-neoforge:compilePlaytestJava -PskipPlaytestSync
+        if: matrix.minecraft == '26.1.2'
+        run: ./gradlew ":$TARGET:compilePlaytestJava" -PskipPlaytestSync
       - name: Check survival structure history and Brush Studio on the headless server
         if: matrix.loader == 'neoforge' && startsWith(matrix.minecraft, '26.')
         run: |
@@ -45,7 +45,16 @@ jobs:
           import xml.etree.ElementTree as ET
           report = ET.parse(f"versions/{os.environ['TARGET']}/run/gameTestServer/gametest.xml")
           cases = report.findall(".//testcase")
-          expected = ["builders_workshop:survival_brush_studio", "builders_workshop:survival_mallet_edit", "builders_workshop:survival_structure_history"]
+          expected = [
+              "builders_workshop:survival_brush_refund",
+              "builders_workshop:survival_brush_studio",
+              "builders_workshop:survival_brush_upgrades",
+              "builders_workshop:survival_mallet_confirm",
+              "builders_workshop:survival_mallet_distance",
+              "builders_workshop:survival_mallet_edit",
+              "builders_workshop:survival_mallet_neighbors",
+              "builders_workshop:survival_structure_history",
+          ]
           names = sorted(case.get("name", "") for case in cases)
           if names != expected:
               raise SystemExit(f"Expected {expected}, got {names}")

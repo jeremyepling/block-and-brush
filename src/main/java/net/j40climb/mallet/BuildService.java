@@ -45,6 +45,11 @@ public final class BuildService {
             return id;
         }
         public void validate(Plan plan) {
+            validateReach(plan);
+            for (var change : plan.changes()) validateCell(change);
+        }
+
+        void validateReach(Plan plan) {
             // A floor or roof may run away from a reachable anchor. Check each piece
             // separately so adding one nearby surface cannot authorize a distant one.
             var near = new HashSet<Piece>();
@@ -60,12 +65,11 @@ public final class BuildService {
                 }
             }
             distant.keySet().removeAll(near);
-            for (var point : distant.values()) {
-                // A sparse treatment may leave the reachable part unchanged.
-                if (engine(level).members(this,point).stream().noneMatch(q -> ToolTarget.nearby(player,pos(q))))
-                    throw new IllegalStateException("Distant piece at " + pos(point));
+            for (var entry : distant.entrySet()) {
+                // A new far row is still air. Resolve the existing structure by identity.
+                if (engine(level).members(this,entry.getKey()).stream().noneMatch(q -> ToolTarget.nearby(player,pos(q))))
+                    throw new IllegalStateException("Distant piece at " + pos(entry.getValue()));
             }
-            for (var change : plan.changes()) validateCell(change);
         }
 
         void validateCell(Change change) {
@@ -115,9 +119,13 @@ public final class BuildService {
                 if (!level.hasChunkAt(neighbor)) return false;
                 var state = level.getBlockState(neighbor);
                 if (!compatible(before, after, state, d)) return false;
-                if (!state.isAir() && WorkshopStates.kind(state.getBlock()) == 0
-                        && (state.getBlock() instanceof FallingBlock || !state.isSolidRender())
-                        && !before.isAir()) return false;
+                if (state.isAir() || WorkshopStates.kind(state.getBlock()) != 0) continue;
+                // A falling block depends only on the block directly below it. Glass
+                // has no support requirement. Keep unknown attachments conservative.
+                if (state.getBlock() instanceof FallingBlock) {
+                    if (d == Direction.UP && FallingBlock.isFree(before) != FallingBlock.isFree(after)) return false;
+                } else if (!state.isSolidRender() && !state.is(Blocks.GLASS)
+                        && !(state.getBlock() instanceof StainedGlassBlock) && !state.is(Blocks.TINTED_GLASS)) return false;
             }
             return Block.updateFromNeighbourShapes(before, level, p) == before
                     && Block.updateFromNeighbourShapes(after, level, p) == after;
@@ -150,39 +158,15 @@ public final class BuildService {
         }
     }
 
-    public static String perform(ServerPlayer player, String action, BlockPos origin, Direction facing) {
+    static String replay(ServerPlayer player, boolean redo) {
         try {
             ServerLevel level = player.level();
             if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild)
                 throw new IllegalStateException("Building unavailable");
-            var held = ToolItem.held(player);
-            var world = new World(level,player);
-            var engine = engine(level);
-            var stock = PlayerMaterials.of(player);
-            var owner = player.getUUID();
-            if (action.equals("undo") || action.equals("redo")) {
-                engine.replay(owner,player.isCreative(),world,stock,action.equals("redo"));
-                MalletService.reset(player);
-                return "OK";
-            }
-            Tool tool = held.tool;
-            if (tool == Tool.BRUSH) throw new IllegalStateException("Confirm the Paintbrush preview first");
-            tool.select(action,action);
-            Point p = new Point(origin.getX(),origin.getY(),origin.getZ());
-            int dx = facing.getStepX(), dz = facing.getStepZ();
-            Plan plan;
-            if (action.equals("break") || action.equals("opening")) {
-                plan = Planner.cut(p,dx,dz,action.equals("opening"),q -> engine.read(world,q));
-            } else {
-                if (!(player.getOffhandItem().getItem() instanceof net.minecraft.world.item.BlockItem item))
-                    throw new IllegalStateException("Hold a building block in your offhand");
-                String id = material(item.getBlock());
-                if (tool == Tool.SHEARS && !id.equals("minecraft:moss_block"))
-                    throw new IllegalStateException("Hold moss blocks in your offhand");
-                plan = Planner.build(action,p,dx,dz,id,held.tier,q -> engine.read(world,q));
-            }
-            held.tier.check(plan.changes().size());
-            engine.apply(owner,player.isCreative(),world,stock,plan);
+            ToolItem.held(player);
+            engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player),
+                    PlayerMaterials.resolve(player),redo);
+            MalletService.reset(player);
             return "OK";
         } catch (IllegalStateException error) {
             return error.getMessage();
