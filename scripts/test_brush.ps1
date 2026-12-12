@@ -5,6 +5,7 @@ param(
     [ValidateSet('NeoForge','Fabric')][string]$Loader = 'NeoForge',
     [switch]$Ecosystem,
     [switch]$TravelOnly,
+    [switch]$ControlsOnly,
     [string]$ModsDir = "$env:APPDATA/ModrinthApp/profiles/26.1.2 $Loader/mods",
     [hashtable]$ModJars = @{},
     [ValidateNotNullOrEmpty()][string]$SodiumJar
@@ -14,7 +15,9 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($env:MINECRAFT_PLAYTEST_INPUT -ne 'hidden' -or $env:JAVA_TOOL_OPTIONS -notmatch 'mouse\.jar=hidden') {
     throw 'Run through workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient with the hidden mouse guard.'
 }
-if ($TravelOnly -and $Ecosystem) { throw 'Choose -TravelOnly or -Ecosystem.' }
+if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$Ecosystem.IsPresent -gt 1) {
+    throw 'Choose only one of -TravelOnly, -ControlsOnly or -Ecosystem.'
+}
 if ($SodiumJar -and $Loader -ne 'NeoForge') { throw '-SodiumJar requires NeoForge.' }
 if ($ModJars.Count -and !$Ecosystem) { throw '-ModJars requires -Ecosystem.' }
 
@@ -25,6 +28,7 @@ $log = Join-Path $game 'brush-studio.log'
 $result = Join-Path $game 'brush-studio.result'
 Write-Host "Disposable save, screenshots and log in $game"
 New-Item -ItemType Directory -Path $game | Out-Null
+if ($ControlsOnly) { New-Item -ItemType File -Path (Join-Path $game 'controls-only') | Out-Null }
 if ($SodiumJar -or $Ecosystem) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
 if ($Ecosystem) {
     $patterns = [ordered]@{
@@ -76,10 +80,13 @@ try {
     if ($Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ecosystem complete' -Quiet)) {
         throw "Missing ecosystem assertions in $log"
     }
-    if (!$Ecosystem -and !$TravelOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
+    if (!$Ecosystem -and !$TravelOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop controls complete' -Quiet)) {
+        throw "Missing Workshop controls assertions in $log"
+    }
+    if (!$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
         throw "Missing Workshop reach assertions in $log"
     }
-    if (!$Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
+    if (!$Ecosystem -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
         throw "Missing dimension transfer and refund assertions in $log"
     }
     if ($SodiumJar) {
@@ -89,6 +96,6 @@ try {
         Write-Host "Loaded $($loaded.Line.Trim()) from $($jar.Name)"
     }
     $cases = @(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ')
-    $scenario = if ($TravelOnly) { 'travel' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
+    $scenario = if ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
     Write-Host "Brush Studio passed $scenario ($Loader, $($cases.Count) checkpoints). See $log"
 } finally { Pop-Location }

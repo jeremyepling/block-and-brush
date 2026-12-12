@@ -89,7 +89,7 @@ final class BrushService {
                     brush.read(p),kind);
             cells = positions(selected);
         } catch (IllegalArgumentException | IllegalStateException invalid) {
-            // Unsupported or oversized surfaces retain the local block cursor.
+            // Unsupported or oversized surfaces have no selectable outline.
             cells = List.of();
         }
         BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),cells));

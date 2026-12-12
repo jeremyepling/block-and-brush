@@ -24,6 +24,7 @@ public final class WorkshopTarget {
     private static MalletWheelInput.Context owner;
     private static Aim aim;
     private static List<Line> hover = List.of(), locked = List.of();
+    private static Set<BlockPos> surface = Set.of();
     private static long serial, pending;
     private static int age, delay;
     private static boolean requested;
@@ -56,6 +57,13 @@ public final class WorkshopTarget {
         return result;
     }
 
+    /** Hide vanilla's single-block highlight even during the first brush round trip. */
+    public static boolean brushTargeting() {
+        Minecraft mc = Minecraft.getInstance();
+        var current = MalletWheelInput.Context.capture(mc.player);
+        return current != null && current.item().tool == Tool.BRUSH && MalletWheelInput.screen(mc) == null;
+    }
+
     private static void acknowledge() {
         if (rendered && unseen != 0) {
             BrushNetwork.seen(unseen);
@@ -66,6 +74,7 @@ public final class WorkshopTarget {
 
     private static void resetAim() {
         aim = null;
+        surface = Set.of();
         pending = 0;
         hover = List.of();
         age = 0;
@@ -191,7 +200,8 @@ public final class WorkshopTarget {
     public static void receive(long id, List<BlockPos> blocks) {
         if (pending != id || aim == null || !locked.isEmpty()) return;
         pending = 0;
-        hover = blocks.size() > 1 ? linesFor(blocks) : blockLines(aim);
+        surface = Set.copyOf(blocks);
+        hover = linesFor(blocks);
     }
 
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
@@ -216,10 +226,21 @@ public final class WorkshopTarget {
         boolean mallet = owner.item().tool == Tool.MALLET;
         var offhand = mc.player.getOffhandItem();
         if (!current.equals(aim) || mallet && (mc.player.getDirection() != facing || !ItemStack.matches(material, offhand))) {
+            if (!mallet && surface.contains(pos)) {
+                // Crossing a seam doesn't change the confirmed outline. Keep refreshing it
+                // in the background, and resolve a different face or changed block promptly.
+                pending = 0;
+                if (current.side != aim.side || current.pos.equals(aim.pos) && current.state != aim.state) {
+                    requested = false;
+                    age = 0;
+                }
+                aim = current;
+                return;
+            }
             resetAim();
             aim = current;
-            hover = blockLines(current);
             if (mallet) {
+                hover = blockLines(current);
                 material = offhand.copy();
                 facing = mc.player.getDirection();
             }

@@ -1,6 +1,5 @@
 package net.j40climb.mallet.client;
 
-import java.util.List;
 import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.internal.toolkit.radial.RadialWedge;
 import net.minecraft.client.Minecraft;
@@ -16,20 +15,22 @@ import net.minecraft.client.renderer.RenderPipelines;
 *///?}
 //?}
 
-/** Focusable Hammer-style sector. Public GUI fills keep the renderer independent of loader internals. */
+/** Focusable sector with the toolkit's pointer target and Workshop's colors. */
 final class RadialButton extends Button {
     private final RadialWedge wedge;
+    private final WheelAction action;
     private final Identifier icon;
     private final WheelPalette palette;
-    private final List<RadialWedge.Span> spans;
 
     RadialButton(RadialWedge wedge, Component label, WheelAction action, WheelPalette palette, OnPress press) {
         super(wedge.labelX() - 8, wedge.labelY() - 8, 16, 16, label, press, DEFAULT_NARRATION);
         this.wedge = wedge;
+        this.action = action;
         this.icon = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, action.iconPath());
         this.palette = palette;
-        this.spans = wedge.spans();
     }
+
+    WheelAction action() { return action; }
 
     @Override
     public boolean isMouseOver(double x, double y) {
@@ -51,13 +52,12 @@ final class RadialButton extends Button {
         int mouseX = g.mouseX(), mouseY = g.mouseY();
     *///?}
         isHovered = wedge.contains(mouseX, mouseY);
-        boolean highlighted = isHovered || isFocused();
+        var minecraft = Minecraft.getInstance();
+        boolean highlighted = isHovered || isFocused() && minecraft.getLastInputType().isKeyboard();
         int face = highlighted ? WheelPalette.HIGHLIGHT : WheelPalette.FACE;
         int rim = highlighted ? palette.metal() : WheelPalette.RIM;
-        for (var span : spans) {
-            g.fill(span.x(), span.y(), span.end(), span.y() + 1, span.rim() ? rim : face);
-        }
-        var font = Minecraft.getInstance().font;
+        WheelSector.draw(g, wedge, face, rim, minecraft.getWindow().getGuiScale());
+        var font = minecraft.font;
         int x = wedge.labelX(), y = wedge.labelY();
         int size = wedge.outer() >= 120 ? 24 : wedge.outer() >= 95 ? 20 : 16;
         float textScale = wedge.outer() >= 120 && font.width(getMessage()) * 1.25f <= wedge.labelWidth() ? 1.25f : 1;

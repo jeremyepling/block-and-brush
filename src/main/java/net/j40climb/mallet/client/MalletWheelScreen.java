@@ -11,7 +11,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-/** Clicks act immediately. Releasing the opening key or mouse button only dismisses the wheel. */
+/** A release selects under the pointer unless the player already chose explicitly. */
 final class MalletWheelScreen extends Screen {
     private final KeyMapping binding;
     private final MalletWheelInput.Context context;
@@ -19,6 +19,7 @@ final class MalletWheelScreen extends Screen {
     private final Component hint;
     private final WheelPalette palette;
     private int outer;
+    private boolean chosen;
 
     MalletWheelScreen(KeyMapping binding, MalletWheelInput.Context context) {
         super(context.player().getMainHandItem().getHoverName());
@@ -49,8 +50,27 @@ final class MalletWheelScreen extends Screen {
     }
 
     private void choose(WheelAction action) {
-        if (valid()) MalletWheelInput.send(minecraft, action.command());
-        else onClose();
+        if (!valid()) {
+            onClose();
+            return;
+        }
+        chosen = true;
+        MalletWheelInput.send(minecraft, action.command());
+    }
+
+    private boolean release(double x, double y) {
+        if (MalletWheelInput.screen(minecraft) != this) return true;
+        if (!chosen && valid()) {
+            // Use the same hit test and GUI pixels as the rendered highlight, even between frames.
+            for (var child : children()) {
+                if (child instanceof RadialButton button && button.isMouseOver((int)x, (int)y)) {
+                    choose(button.action());
+                    break;
+                }
+            }
+        }
+        onClose();
+        return true;
     }
 
     @Override
@@ -77,20 +97,26 @@ final class MalletWheelScreen extends Screen {
     /*public boolean keyReleased(int key, int scancode, int modifiers) {
         if (!binding.matches(key, scancode)) return super.keyReleased(key, scancode, modifiers);
     *///?}
-        onClose();
-        return true;
+        var window = minecraft.getWindow();
+        var mouse = minecraft.mouseHandler;
+        //? if >=26.1 {
+        return release(mouse.getScaledXPos(window), mouse.getScaledYPos(window));
+        //?} else {
+        /*return release(mouse.xpos() * window.getGuiScaledWidth() / window.getScreenWidth(),
+                mouse.ypos() * window.getGuiScaledHeight() / window.getScreenHeight());
+        *///?}
     }
 
     @Override
     //? if >=26.1 {
     public boolean mouseReleased(MouseButtonEvent event) {
         if (!binding.matchesMouse(event)) return super.mouseReleased(event);
+        return release(event.x(), event.y());
     //?} else {
     /*public boolean mouseReleased(double x, double y, int button) {
         if (!binding.matchesMouse(button)) return super.mouseReleased(x, y, button);
+        return release(x, y);
     *///?}
-        onClose();
-        return true;
     }
 
     @Override

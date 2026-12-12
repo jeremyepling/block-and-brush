@@ -18,13 +18,15 @@ The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dr
 
 ## Controls
 
-Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. With a Paintbrush, hold your aim briefly to see the boundary of the piece or connected face. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
+Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
-Hold **C** and click a wedge to choose a mode. Release **C** to close. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
+Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
-Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand. Undo and redo on the wheel act immediately.
+Press **U** or **Ctrl+Z** with either tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the wheel for Redo.
+
+Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand.
 
 | Tool | Modes |
 | --- | --- |

@@ -34,6 +34,8 @@ public final class NeoForgeClient {
         *///?}
         var key = new KeyMapping(MalletWheelInput.KEY_NAME, KeyConflictContext.IN_GAME, type,
                 MalletWheelInput.DEFAULT_KEY, category);
+        var undo = new KeyMapping(MalletWheelInput.UNDO, KeyConflictContext.IN_GAME, type,
+                InputConstants.KEY_U, category);
         var edit = new KeyMapping(BrushClient.EDIT, KeyConflictContext.IN_GAME, type,
                 BrushClient.DEFAULT_EDIT, category);
         bus.addListener((RegisterKeyMappingsEvent event) -> {
@@ -42,8 +44,9 @@ public final class NeoForgeClient {
             //?}
             event.register(key);
             event.register(edit);
+            event.register(undo);
         });
-        var wheel = new MalletWheelInput(key);
+        var wheel = new MalletWheelInput(key, undo);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> wheel.tick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> BrushClient.tick(Minecraft.getInstance(), edit));
     }

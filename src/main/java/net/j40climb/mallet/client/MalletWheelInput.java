@@ -14,21 +14,29 @@ import net.minecraft.world.item.ItemStack;
 
 final class MalletWheelInput {
     static final String KEY_NAME = "key.builders_workshop.wheel";
+    static final String UNDO = "key.builders_workshop.undo";
     static final int DEFAULT_KEY = InputConstants.KEY_C;
     static final Identifier CATEGORY_ID = Identifier.fromNamespaceAndPath("builders_workshop", "actions");
     static final String LEGACY_CATEGORY = "key.category.builders_workshop.actions";
 
-    private final KeyMapping binding;
+    private final KeyMapping binding, undo;
+    private boolean undoHeld;
     private final TapHoldGesture gesture = new TapHoldGesture();
     private Context context;
     private ItemStack pressedStack;
     private boolean waitForRelease;
 
-    MalletWheelInput(KeyMapping binding) {
+    MalletWheelInput(KeyMapping binding, KeyMapping undo) {
+        this.undo = undo;
         this.binding = binding;
     }
 
     void tick(Minecraft client) {
+        boolean undoPressed = false;
+        while (undo.consumeClick()) undoPressed = true;
+        if (undoPressed && !undoHeld) WorkshopUndo.press(client);
+        undoHeld = undo.isDown();
+
         boolean down = binding.isDown();
         int clicks = 0;
         while (binding.consumeClick()) clicks++;
@@ -69,7 +77,7 @@ final class MalletWheelInput {
     static void send(Minecraft client, String command) {
         var connection = client.getConnection();
         if (connection == null) return;
-        // History belongs to the level where the wheel was clicked. Modes travel with the player.
+        // History belongs to the level where the player requested it. Modes travel with the player.
         switch (command) {
             case "mallet undo" -> BrushNetwork.send("undo", 0, null);
             case "mallet redo" -> BrushNetwork.send("redo", 0, null);

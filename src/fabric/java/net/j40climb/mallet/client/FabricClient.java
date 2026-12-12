@@ -13,21 +13,26 @@ public final class FabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         net.j40climb.mallet.BrushNetwork.initClient();
+        int undoKey = com.mojang.blaze3d.platform.InputConstants.KEY_U;
         //? if >=26.1 {
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(MalletHud.ID, MalletHud::draw);
         var category = KeyMapping.Category.register(MalletWheelInput.CATEGORY_ID);
         var key = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, category));
+        var undo = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(MalletWheelInput.UNDO, undoKey, category));
         var edit = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, category));
         //?} else {
         /*net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(MalletHud::draw);
         var key = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, MalletWheelInput.LEGACY_CATEGORY));
+        var undo = KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(MalletWheelInput.UNDO, undoKey, MalletWheelInput.LEGACY_CATEGORY));
         var edit = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, MalletWheelInput.LEGACY_CATEGORY));
         *///?}
-        ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key)::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key, undo)::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> BrushClient.tick(client, edit));
     }
 }

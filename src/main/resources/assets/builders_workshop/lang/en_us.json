@@ -1,5 +1,6 @@
 {
   "key.builders_workshop.wheel": "Tool wheel",
+  "key.builders_workshop.undo": "Undo Workshop edit",
   "key.builders_workshop.edit": "Edit Paintbrush mix",
   "wheel.builders_workshop.gradient": "Gradient",
   "wheel.builders_workshop.depth": "Depth",
@@ -80,7 +81,7 @@
   "brush.builders_workshop.close": "Close and keep selection",
   "brush.builders_workshop.reminder": "Locked · %s to edit · Right-click to apply",
   "key.category.builders_workshop.actions": "Builder's Workshop",
-  "wheel.builders_workshop.hint": "Click to choose · Release %s to close",
+  "wheel.builders_workshop.hint": "Hover and release %s to choose · Center to cancel",
   "wheel.builders_workshop.wall": "Wall",
   "wheel.builders_workshop.roof": "Roof",
   "wheel.builders_workshop.break": "Break",

@@ -97,6 +97,8 @@ public final class BrushPlaytest {
             new EcosystemPlaytest(this).steps();
             return;
         }
+        new ControlsPlaytest(this).steps();
+        if (Files.exists(game.resolve("controls-only"))) return;
         openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
