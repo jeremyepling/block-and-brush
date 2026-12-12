@@ -1,0 +1,343 @@
+package net.j40climb.mallet.edit;
+
+import net.j40climb.mallet.Tool;
+import net.j40climb.mallet.storage.InventorySource;
+import net.j40climb.mallet.storage.Materials;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.function.Function;
+
+import static net.j40climb.mallet.edit.Plan.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class EngineTest {
+    private static final UUID OWNER = new UUID(0, 1);
+    private static final UUID GUEST = new UUID(0, 2);
+    private static final Point START = new Point(-8, 32, -5);
+    private static final String WHITE = "minecraft:white_wool";
+    private static final String RED = "minecraft:red_wool";
+
+    private final Grid world = new Grid();
+    private final MemoryStore store = new MemoryStore();
+    private final Source bag = new Source(4096);
+    private final Source pack = new Source(4096);
+    private final Materials materials = Materials.fromSources(List.of(bag, pack));
+    private Engine engine = new Engine(store);
+    private final Function<Point, Cell> read = p -> engine.read(world, p);
+
+    @Test
+    void wallAndRoofOfIdenticalMaterialKeepSeparateIdentitiesThroughBreakPaintAndReload(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("history.json"));
+        engine = new Engine(file);
+        bag.items.put(WHITE, 45);
+        bag.items.put(RED, 20);
+        Point eaveLevel = START.offset(0, 4, 0);
+        Point roof = eaveLevel.offset(0, 2, 0);
+        apply(Planner.build("wall", START, 0, -1, WHITE, read));
+        apply(Planner.build("roof", eaveLevel, 0, -1, WHITE, read));
+        Piece wallId = read.apply(START).piece();
+        assertEquals(Role.WALL, wallId.role());
+        assertEquals(Role.ROOF, read.apply(roof).piece().role());
+        assertEquals(0, bag.count(WHITE));
+
+        apply(Planner.cut(START, 0, -1, true, read));
+        assertEquals(6, bag.count(WHITE));
+        assertEquals(39, world.blocks.size());
+        engine = new Engine(file);
+        undo();
+        assertEquals(0, bag.count(WHITE));
+        assertEquals(wallId, read.apply(START).piece());
+        redo();
+        assertEquals(6, bag.count(WHITE));
+        assertEquals(EMPTY, read.apply(START));
+        undo();
+
+        var wall = engine.members(world, START);
+        assertEquals(20, wall.size());
+        apply(Planner.paint("paint", START, wall, RED, 17, read));
+        assertEquals(20, bag.count(WHITE));
+        assertEquals(0, bag.count(RED));
+        assertTrue(wall.stream().allMatch(p -> read.apply(p).equals(new Cell(RED, wallId))));
+        assertEquals(25, engine.members(world, roof).size());
+        assertTrue(engine.members(world, roof).stream().allMatch(p -> world.block(p).equals(WHITE)));
+        undo();
+        assertEquals(0, bag.count(WHITE));
+        assertEquals(20, bag.count(RED));
+        engine = new Engine(file);
+        redo();
+        assertEquals(20, bag.count(WHITE));
+        assertEquals(0, bag.count(RED));
+        assertEquals(wallId, read.apply(START).piece());
+        assertThrows(IllegalStateException.class, this::redo);
+    }
+
+    @Test
+    void singleBreakCannotBeUndoneWithoutPayingForTheReturnedItem() {
+        world.blocks.put(START, WHITE);
+        apply(Planner.cut(START, 0, -1, false, read));
+        assertEquals(1, bag.count(WHITE));
+        assertEquals(AIR, world.block(START));
+        bag.items.clear(); // The player spent it elsewhere.
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(AIR, world.block(START));
+        pack.items.put(WHITE, 1);
+        undo();
+        assertEquals(WHITE, world.block(START));
+        assertEquals(0, pack.count(WHITE));
+        redo();
+        assertEquals(AIR, world.block(START));
+        assertEquals(1, bag.count(WHITE));
+    }
+
+    @Test
+    void maximumPlanRollsBackPartialWorldWriteThenReplaysAsOneEdit() {
+        var changes = new ArrayList<Change>();
+        Cell block = new Cell(WHITE, Piece.create(Role.FLOOR));
+        for (int i = 0; i < 4096; i++) {
+            changes.add(new Change(START.offset(i % 64, 0, i / 64), EMPTY, block));
+        }
+        Plan plan = new Plan("floor", changes);
+        bag.items.put(WHITE, 2500);
+        pack.items.put(WHITE, 1596);
+        world.failAfterSet = changes.getLast().point();
+        assertThrows(IllegalStateException.class, () -> apply(plan));
+        assertTrue(world.blocks.isEmpty());
+        assertEquals(2500, bag.count(WHITE));
+        assertEquals(1596, pack.count(WHITE));
+        assertThrows(IllegalStateException.class, this::undo);
+
+        apply(plan);
+        assertEquals(4096, world.blocks.size());
+        assertEquals(0, bag.count(WHITE) + pack.count(WHITE));
+        undo();
+        assertTrue(world.blocks.isEmpty());
+        assertEquals(4096, bag.count(WHITE) + pack.count(WHITE));
+        assertThrows(IllegalStateException.class, this::undo);
+        redo();
+        assertEquals(4096, world.blocks.size());
+        assertEquals(0, bag.count(WHITE) + pack.count(WHITE));
+    }
+
+    @Test
+    void failedSaveRestoresBothSidesAndKeepsReplayAvailable() {
+        bag.items.put(WHITE, 20);
+        apply(Planner.build("wall", START, 0, 1, WHITE, read));
+        var placed = Map.copyOf(world.blocks);
+        Journal saved = store.state;
+        store.failSave = true;
+        assertThrows(IllegalStateException.class, this::undo);
+        assertSame(saved, store.state);
+        assertEquals(placed, world.blocks);
+        assertEquals(0, bag.count(WHITE));
+        assertEquals(20, engine.members(world, START).size());
+        store.failSave = false;
+        undo();
+        assertEquals(20, bag.count(WHITE));
+        assertTrue(world.blocks.isEmpty());
+        assertThrows(IllegalStateException.class, this::undo);
+    }
+
+    @Test
+    void vanillaReplacementIsSkippedByBrushAndConflictsWithHistory() {
+        bag.items.put(WHITE, 20);
+        apply(Planner.build("wall", START, 0, 1, WHITE, read));
+        Point foreign = START.offset(1, 1, 0);
+        world.blocks.put(foreign, RED);
+        assertNull(read.apply(foreign).piece());
+        assertEquals(19, engine.members(world, START).size());
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(0, bag.count(WHITE));
+        assertEquals(20, world.blocks.size());
+        assertEquals(RED, world.block(foreign));
+    }
+
+    @Test
+    void replayUsesCapturedStrokeAndANewEditClearsOnlyOwnersRedo() {
+        bag.items.put(WHITE, 40);
+        bag.items.put(RED, 20);
+        apply(Planner.build("wall", START, 1, 0, WHITE, read));
+        apply(Planner.paint("texture", START, engine.members(world, START), RED, 45, read));
+        var painted = Map.copyOf(world.blocks);
+        var inventory = Map.copyOf(bag.items);
+        undo();
+        assertThrows(IllegalStateException.class, () -> engine.replay(GUEST, false, world, materials, true));
+        redo();
+        assertEquals(painted, world.blocks);
+        assertEquals(inventory, bag.items);
+        undo();
+        apply(Planner.cut(START, 1, 0, false, read));
+        assertThrows(IllegalStateException.class, this::redo);
+    }
+
+    @Test
+    void creativeEditsCannotBeRefundedInSurvivalAndHistoryEvictionPreservesStructure() {
+        Plan wall = Planner.build("wall", START, 0, 1, WHITE, read);
+        engine.apply(OWNER, true, world, materials, wall);
+        assertThrows(IllegalStateException.class, this::undo);
+        assertTrue(bag.items.isEmpty());
+        assertTrue(pack.items.isEmpty());
+        for (int i = 1; i <= 100; i++) {
+            Plan detail = Planner.build("single", START.offset(0, 0, i), 0, 1, WHITE, read);
+            engine.apply(OWNER, true, world, materials, detail);
+        }
+        engine = new Engine(store);
+        assertEquals(100, store.state.timeline(OWNER).undo().size());
+        assertEquals(20, engine.members(world, START).size());
+        assertTrue(bag.items.isEmpty());
+    }
+
+    @Test
+    void duplicateStorageLinksCannotDoubleCountAndPartialAppliesAreRestored() {
+        bag.items.put(WHITE, 10);
+        pack.items.put(WHITE, 9);
+        Materials linked = Materials.fromSources(List.of(bag, bag, pack));
+        Plan wall = Planner.build("wall", START, 0, -1, WHITE, read);
+        assertThrows(IllegalStateException.class, () -> engine.apply(OWNER, false, world, linked, wall));
+        assertEquals(10, bag.count(WHITE));
+        assertEquals(9, pack.count(WHITE));
+        assertTrue(world.blocks.isEmpty());
+
+        pack.items.put(WHITE, 10);
+        pack.failApply = true;
+        assertThrows(IllegalStateException.class, () -> engine.apply(OWNER, false, world, linked, wall));
+        assertEquals(10, bag.count(WHITE));
+        assertEquals(10, pack.count(WHITE));
+        assertTrue(world.blocks.isEmpty());
+        assertThrows(IllegalStateException.class, this::undo);
+    }
+
+    @Test
+    void fullStorageBlocksRemovalButPaymentCanFreeRefundSpace() {
+        world.blocks.put(START, WHITE);
+        bag.items.put(RED, 4096);
+        pack.items.put(RED, 4096);
+        assertThrows(IllegalStateException.class, () -> apply(Planner.cut(START, 0, 1, false, read)));
+        assertEquals(WHITE, world.block(START));
+        assertEquals(4096, bag.count(RED));
+        assertEquals(4096, pack.count(RED));
+        apply(Planner.paint("single", START, List.of(START), RED, 0, read));
+        assertEquals(RED, world.block(START));
+        assertEquals(1, bag.count(WHITE));
+        assertEquals(4095, bag.count(RED));
+        undo();
+        assertEquals(WHITE, world.block(START));
+        assertEquals(0, bag.count(WHITE));
+        assertEquals(4096, bag.count(RED));
+    }
+
+    @Test
+    void failedStorageRecoveryDisablesFurtherEdits() {
+        bag.items.put(WHITE, 1);
+        bag.failApply = true;
+        bag.failRollback = true;
+        Plan plan = Planner.build("single", START, 0, 1, WHITE, read);
+        assertThrows(IllegalStateException.class, () -> apply(plan));
+        assertThrows(IllegalStateException.class, () -> engine.apply(OWNER, true, world, materials, plan));
+        assertTrue(world.blocks.isEmpty());
+    }
+
+    @Test
+    void unreadableJournalNeverBecomesEmptyHistory(@TempDir Path dir) throws IOException {
+        Path path = dir.resolve("history.json");
+        for (String content : List.of("", "{", "{}", "{\"schema\":2,\"members\":[],\"timelines\":{}}")) {
+            Files.writeString(path, content);
+            assertThrows(IllegalStateException.class, () -> new Engine(new FileStore(path)));
+            assertEquals(content, Files.readString(path));
+        }
+    }
+
+    @Test
+    void toolTiersShareLimitsAndProducePredictableShapes() {
+        for (Tool.Tier tier : Tool.Tier.values()) {
+            for (String mode : List.of("wall", "roof", "floor", "single", "grow")) {
+                Plan plan = Planner.build(mode, START, 0, -1, WHITE, tier, read);
+                int expected = switch (mode) {
+                    case "wall" -> tier.width * tier.wallHeight;
+                    case "single" -> 1;
+                    case "grow" -> tier.gardenWidth * tier.gardenWidth;
+                    default -> tier.width * tier.width;
+                };
+                assertEquals(expected, plan.changes().size());
+                tier.check(expected);
+                assertEquals(Map.of(WHITE, expected), plan.costs());
+                assertEquals(Map.of(WHITE, -expected), plan.inverse().costs());
+            }
+            assertThrows(IllegalStateException.class, () -> tier.check(tier.limit + 1));
+        }
+    }
+
+    private void apply(Plan plan) { engine.apply(OWNER, false, world, materials, plan); }
+    private void undo() { engine.replay(OWNER, false, world, materials, false); }
+    private void redo() { engine.replay(OWNER, false, world, materials, true); }
+
+    private static final class Grid implements Engine.World {
+        final Map<Point, String> blocks = new HashMap<>();
+        Point failAfterSet;
+
+        public String block(Point point) { return blocks.getOrDefault(point, AIR); }
+        public void validate(Change change) {}
+        public void set(Point point, String block) {
+            if (block.equals(AIR)) blocks.remove(point);
+            else blocks.put(point, block);
+            if (point.equals(failAfterSet)) {
+                failAfterSet = null;
+                throw new IllegalStateException("Injected partial write");
+            }
+        }
+    }
+
+    private static final class MemoryStore implements Engine.Store {
+        Journal state = new Journal();
+        boolean failSave;
+        public Journal load() { return state; }
+        public void save(Journal next) {
+            if (failSave) throw new IllegalStateException("Injected save error");
+            state = next;
+        }
+    }
+
+    private static final class Source implements InventorySource {
+        Map<String, Integer> items = new HashMap<>();
+        final int capacity;
+        boolean failApply;
+        boolean failRollback;
+
+        Source(int capacity) { this.capacity = capacity; }
+        int count(String id) { return items.getOrDefault(id, 0); }
+        public Object identity() { return this; }
+
+        public Transaction begin() {
+            var before = items;
+            var draft = new HashMap<>(items);
+            return new Transaction() {
+                public long extract(String id, long count) {
+                    int taken = (int) Math.min(count, draft.getOrDefault(id, 0));
+                    if (taken > 0) draft.merge(id, -taken, Integer::sum);
+                    return taken;
+                }
+
+                public long insert(String id, long count) {
+                    int used = draft.values().stream().mapToInt(Integer::intValue).sum();
+                    int accepted = (int) Math.min(count, capacity - used);
+                    if (accepted > 0) draft.merge(id, accepted, Integer::sum);
+                    return accepted;
+                }
+
+                public void apply() {
+                    items = draft;
+                    if (failApply) throw new IllegalStateException("Injected partial storage write");
+                }
+
+                public void rollback() {
+                    if (failRollback) throw new IllegalStateException("Injected recovery failure");
+                    items = before;
+                }
+            };
+        }
+    }
+}

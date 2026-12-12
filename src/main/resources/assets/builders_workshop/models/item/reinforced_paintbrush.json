@@ -1,0 +1,6 @@
+{
+  "parent": "builders_workshop:item/paintbrush",
+  "textures": {
+    "band": "minecraft:block/gold_block"
+  }
+}

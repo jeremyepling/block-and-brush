@@ -1,0 +1,11 @@
+if (minecraft_version == '1.21.1') {
+    stonecutter.replacements.string {
+        direction = false
+        replace('GuiGraphics', 'GuiGraphicsExtractor')
+        replace('void render(', 'void extractRenderState(')
+        replace('super.render(', 'super.extractRenderState(')
+        replace('void renderWidget(', 'void extractContents(')
+        replace('g.renderItem(', 'g.item(')
+        replace('g.drawCenteredString(', 'g.centeredText(')
+    }
+}

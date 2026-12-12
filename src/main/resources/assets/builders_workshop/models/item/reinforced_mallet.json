@@ -1,0 +1,6 @@
+{
+  "parent": "builders_workshop:item/mallet",
+  "textures": {
+    "band": "minecraft:block/gold_block"
+  }
+}

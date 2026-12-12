@@ -1,0 +1,48 @@
+package net.j40climb.mallet.client;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import net.j40climb.mallet.Tool;
+import org.junit.jupiter.api.Test;
+
+class WheelActionTest {
+    @Test
+    void malletModesAndHistoryUseDistinctServerCommands() {
+        assertEquals(List.of("mallet mode wall", "mallet mode roof", "mallet mode break",
+                        "mallet mode opening", "mallet mode single", "mallet mode floor", "mallet undo", "mallet redo"),
+                WheelAction.forTool(Tool.MALLET).stream().map(WheelAction::command).toList());
+    }
+
+    @Test
+    void brushWheelHasNoConstructionModes() {
+        assertEquals(List.of("mallet mode paint", "mallet mode texture", "mallet mode weather",
+                        "mallet mode single", "mallet undo", "mallet redo"),
+                WheelAction.forTool(Tool.BRUSH).stream().map(WheelAction::command).toList());
+        assertTrue(WheelAction.forTool(Tool.SHEARS).isEmpty());
+    }
+
+    @Test
+    void labelsAndEntirePaintedAreaAreClickableOnBothWheels() {
+        for (var tool : List.of(Tool.MALLET, Tool.BRUSH)) {
+            int count = WheelAction.forTool(tool).size();
+            boolean[][] painted = new boolean[192][192];
+            for (int i = 0; i < count; i++) {
+                var wedge = RadialWedge.at(96, 96, 32, 96, i, count);
+                assertTrue(wedge.painted(wedge.labelX(), wedge.labelY()));
+                assertFalse(wedge.contains(96, 96));
+                assertFalse(wedge.contains(96, 0));
+                if (i == 0) assertTrue(wedge.contains(96, 64));
+                for (var row : wedge.spans()) {
+                    assertTrue(row.x() < row.end());
+                    for (int x = row.x(); x < row.end(); x++) {
+                        assertTrue(wedge.contains(x + 0.5, row.y() + 0.5));
+                        assertFalse(painted[x][row.y()]);
+                        painted[x][row.y()] = true;
+                    }
+                }
+                assertTrue(painted[wedge.labelX()][wedge.labelY()]);
+            }
+        }
+    }
+}

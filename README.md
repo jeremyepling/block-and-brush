@@ -1,3 +1,59 @@
-# Mallet
+# Builder’s Workshop
 
-Standalone construction, painting and vegetation tools for Minecraft Java Edition.
+Build a white wool wall and a white wool roof that touch. Paint the wall red with one click. The roof stays white because the Mallet remembers which blocks belong to each piece.
+
+Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge on **1.21.1, 26.1.2, 26.3 and 26.4**. Install the matching mod on the server and client. Fabric also requires Fabric API. Hammer and Building Wands are optional and run separately.
+
+## Try a wall and roof
+
+1. Hold a **Mallet** in your main hand and 45 white wool in your offhand. Face the direction you want the roof to run.
+2. Select **Wall**. Right-click the ground under the middle of the wall. Leave two clear blocks to each side and four above the ground.
+3. Select **Roof**. Right-click the top face of the center block of the wall. The gable spans five blocks and extends five rows in the direction you face. The ridge sits two blocks above the eaves.
+4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Use **Paint** on the wall. You get 20 white wool back.
+5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
+
+Edits take effect on right-click. Start in a test world. This first version has no in-world ghost preview.
+
+## Controls
+
+Hold **C** and click a wedge to choose a mode. Release **C** to close. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
+
+Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand. Undo and redo on the wheel act immediately.
+
+| Tool | Modes |
+| --- | --- |
+| Mallet | **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** cuts a 3×2 hole from its bottom center. Use the tool’s right-click modes for removal. |
+| Paintbrush | **Paint** replaces a piece. **Texture** adds patches. **Weather** favors the base of a wall or the eaves of a roof. **Single** changes just the targeted block. On an unmarked surface the brush targets a single block. |
+
+The brush keeps piece membership through material changes. Use one offhand material per pass. Gardening Shears are planned. Color-to-material mapping, the Building Wands sidebar and external storage integrations are outside this version.
+
+## Crafting and progression
+
+For a **Mallet**, place three planks across the top, a plank on either side of an iron ingot in the middle, and a stick in the bottom center. For a **Paintbrush**, stack wool, a copper ingot and a stick vertically.
+
+Upgrade either tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork.
+
+| Tier | Wall | Floor and roof footprint | Maximum changed blocks per action |
+| --- | --- | --- | --- |
+| Basic | 5×4 | 5×5 | 64 |
+| Reinforced | 9×6 | 9×9 | 512 |
+| Masterwork | 15×8 | 15×15 | 4,096 |
+
+## Survival and history
+
+The offhand selects the material. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. Supported materials include wool, planks, concrete, terracotta, cobblestone, stone bricks, bricks, dirt and moss blocks. Containers, ores, gravity blocks and blocks with special state are excluded.
+
+Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. A failed undo stays available. Starting a new successful edit clears redo.
+
+History is shared across your tools within each dimension. It keeps up to 100 operations and 16,384 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
+
+## Development
+
+Read [the edit engine design](ARCHITECTURE.md) for the storage contract, failure boundaries and Hammer reuse. Run the Gradle wrapper with JDK 25 and a Java 21 toolchain for 1.21.1.
+
+```powershell
+./gradlew.bat test assemble -PskipPlaytestSync
+./gradlew.bat :26.1.2-neoforge:runGameTestServer "-PgameTestFilter=builders_workshop:survival_structure_history"
+```
+
+The JUnit suite runs without a game window. The NeoForge GameTest exercises the server edit service with a Survival player. It bypasses mouse input and rendering.

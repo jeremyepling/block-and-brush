@@ -18,7 +18,7 @@ dependencies {
 
 loom {
     mods {
-        mallet { sourceSet sourceSets.main }
+        builders_workshop { sourceSet sourceSets.main }
     }
     runs {
         gameTestServer {
@@ -26,9 +26,9 @@ loom {
             runDir 'run/gameTestServer'
             vmArg '-Dfabric-api.gametest'
             if (minecraft_version == '1.21.1') {
-                vmArg "-Dmallet.gameTestFilter=${providers.gradleProperty('gameTestFilter').getOrElse('mallet:*')}"
+                vmArg "-Dbuilders_workshop.gameTestFilter=${providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')}"
             }
-            vmArg "-Dfabric-api.gametest.filter=${providers.gradleProperty('gameTestFilter').getOrElse('mallet:*')}"
+            vmArg "-Dfabric-api.gametest.filter=${providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')}"
             vmArg "-Dfabric-api.gametest.report-file=${file('run/gameTestServer/gametest.xml')}"
         }
     }

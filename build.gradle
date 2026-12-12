@@ -23,17 +23,17 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = file('run/gameTestServer')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'mallet'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'builders_workshop'
             if (minecraft_version == '1.21.1') {
-                systemProperty 'mallet.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('mallet:*')
+                systemProperty 'builders_workshop.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')
             } else {
-                programArguments.addAll '--tests', providers.gradleProperty('gameTestFilter').getOrElse('mallet:*'),
+                programArguments.addAll '--tests', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*'),
                         '--report', 'gametest.xml'
             }
         }
     }
     mods {
-        mallet {
+        builders_workshop {
             sourceSet sourceSets.main
         }
     }

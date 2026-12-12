@@ -1,19 +1,19 @@
 license="MIT"
 
 [[mods]]
-modId="mallet"
+modId="builders_workshop"
 version="${version}"
-displayName="Mallet"
+displayName="Builder's Workshop"
 authors="j40climb"
 description="Structural building and painting tools."
 
-[[dependencies.mallet]]
+[[dependencies.builders_workshop]]
 modId="neoforge"
 type="required"
 versionRange="${neo_version_range}"
 side="BOTH"
 
-[[dependencies.mallet]]
+[[dependencies.builders_workshop]]
 modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"

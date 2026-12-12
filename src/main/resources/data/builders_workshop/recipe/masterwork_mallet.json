@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " M ",
+    "MTM",
+    " M "
+  ],
+  "key": {
+    "M": "minecraft:diamond",
+    "T": "builders_workshop:reinforced_mallet"
+  },
+  "result": {
+    "id": "builders_workshop:masterwork_mallet",
+    "count": 1
+  }
+}

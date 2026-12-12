@@ -1,0 +1,135 @@
+package net.j40climb.mallet.edit;
+
+import net.j40climb.mallet.storage.Materials;
+
+import java.util.*;
+
+import static net.j40climb.mallet.edit.Plan.*;
+import static net.j40climb.mallet.edit.Journal.*;
+
+/** One server-thread coordinator per dimension. All tools and replay directions use execute. */
+public final class Engine {
+    public interface World {
+        String block(Point point);
+        void validate(Change change);
+        void set(Point point, String block);
+    }
+
+    public interface Store {
+        Journal load();
+
+        /** Atomically replace the journal. On failure, leave the previous snapshot intact. */
+        void save(Journal next);
+    }
+
+    private final Store store;
+    private Journal state;
+    private final Map<Point, Cell> tags = new HashMap<>();
+    private boolean busy;
+    private boolean faulted;
+
+    public Engine(Store store) {
+        this.store = store;
+        state = store.load();
+        for (Member member : state.members()) {
+            if (tags.put(member.point(), member.cell()) != null) {
+                throw new IllegalStateException("Conflicting structure records at " + member.point());
+            }
+        }
+    }
+
+    public Cell read(World world, Point p) {
+        String block = world.block(p);
+        Cell tag = tags.get(p);
+        return tag != null && tag.block().equals(block) ? tag : new Cell(block, null);
+    }
+
+    public List<Point> members(World world, Point origin) {
+        Piece piece = read(world, origin).piece();
+        if (piece == null) return List.of(origin);
+        // A vanilla edit can punch a hole in the piece or replace a member with an unrelated block.
+        return state.members().stream()
+                .filter(m -> piece.equals(m.cell().piece()))
+                .map(Member::point)
+                .filter(p -> piece.equals(read(world, p).piece()))
+                .toList();
+    }
+
+    public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan) {
+        execute(player, creative, world, stock, Action.APPLY, plan);
+    }
+
+    public void replay(UUID player, boolean creative, World world, Materials stock, boolean forward) {
+        Entry entry = state.timeline(player).top(forward);
+        if (creative != entry.creative()) throw new IllegalStateException("Return to the original game mode first");
+        execute(player, creative, world, stock, forward ? Action.REDO : Action.UNDO,
+                forward ? entry.plan() : entry.plan().inverse());
+    }
+
+    private void execute(UUID player, boolean creative, World world, Materials stock, Action action, Plan plan) {
+        if (faulted || busy) throw new IllegalStateException("World edit unavailable");
+        busy = true;
+        try {
+            for (Change change : plan.changes()) {
+                check(world, change);
+                world.validate(change);
+            }
+            Journal next = state.advance(player, creative, action, plan);
+            // Only the engine decides whether to charge. A creative replay can never mint items.
+            if (creative) {
+                commit(world, plan, next);
+            } else {
+                stock.exchange(plan.costs(), () -> commit(world, plan, next));
+            }
+        } catch (Materials.RollbackFailure failure) {
+            faulted = true;
+            throw new IllegalStateException("Material recovery failed. Edits disabled for this dimension", failure);
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void commit(World world, Plan plan, Journal next) {
+        List<Change> attempted = new ArrayList<>();
+        try {
+            for (Change change : plan.changes()) {
+                check(world, change);
+                // Record before set: a provider can throw after changing a block.
+                attempted.add(change);
+                world.set(change.point(), change.after().block());
+            }
+            for (Change change : attempted) {
+                if (!world.block(change.point()).equals(change.after().block())) {
+                    throw new IllegalStateException("World rejected the change at " + change.point());
+                }
+            }
+            store.save(next);
+        } catch (RuntimeException | Error failure) {
+            // Restore the world while the material sources are still isolated. Then unwind the exchange.
+            for (Change change : attempted.reversed()) {
+                try {
+                    if (!world.block(change.point()).equals(change.before().block())) {
+                        world.set(change.point(), change.before().block());
+                    }
+                    check(world, change);
+                } catch (RuntimeException | Error rollback) {
+                    faulted = true;
+                    if (failure != rollback) failure.addSuppressed(rollback);
+                }
+            }
+            if (faulted) throw new IllegalStateException("World recovery failed. Edits disabled for this dimension", failure);
+            throw failure;
+        }
+        state = next;
+        for (Change change : attempted) {
+            if (change.after().piece() == null) tags.remove(change.point());
+            else tags.put(change.point(), change.after());
+        }
+    }
+
+    private void check(World world, Change change) {
+        if (!read(world, change.point()).equals(change.before())) {
+            throw new IllegalStateException("Block or structure changed at " + change.point());
+        }
+    }
+}

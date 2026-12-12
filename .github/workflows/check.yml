@@ -1,0 +1,51 @@
+name: Check
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ['1.21.1', '26.1.2', '26.3', '26.4']
+        loader: [fabric, neoforge]
+    env:
+      TARGET: ${{ matrix.minecraft }}-${{ matrix.loader }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Run JUnit and assemble
+        run: ./gradlew ":$TARGET:test" ":$TARGET:assemble" -PskipPlaytestSync
+      - name: Check survival structure history on the headless server
+        if: matrix.loader == 'neoforge' && startsWith(matrix.minecraft, '26.')
+        env:
+          SCENARIO: builders_workshop:survival_structure_history
+        run: |
+          ./gradlew ":$TARGET:runGameTestServer" "-PgameTestFilter=$SCENARIO" -PskipPlaytestSync
+          python3 -I - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          report = ET.parse(f"versions/{os.environ['TARGET']}/run/gameTestServer/gametest.xml")
+          cases = report.findall(".//testcase")
+          if [case.get("name") for case in cases] != [os.environ["SCENARIO"]]:
+              raise SystemExit("Expected exactly the selected survival history GameTest")
+          if any(report.findall(f".//{tag}") for tag in ("failure", "error", "skipped")):
+              raise SystemExit(ET.tostring(cases[0], encoding="unicode"))
+          PY

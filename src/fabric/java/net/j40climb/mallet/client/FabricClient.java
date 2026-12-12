@@ -1,0 +1,25 @@
+package net.j40climb.mallet.client;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+//? if >=26.1 {
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+//?} else {
+/*import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+*///?}
+import net.minecraft.client.KeyMapping;
+
+public final class FabricClient implements ClientModInitializer {
+    @Override
+    public void onInitializeClient() {
+        //? if >=26.1 {
+        var category = KeyMapping.Category.register(MalletWheelInput.CATEGORY_ID);
+        var key = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, category));
+        //?} else {
+        /*var key = KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, MalletWheelInput.LEGACY_CATEGORY));
+        *///?}
+        ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key)::tick);
+    }
+}

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "mallet",
+  "id": "builders_workshop",
   "version": "${version}",
-  "name": "Mallet",
+  "name": "Builder's Workshop",
   "description": "Structural building and painting tools.",
   "authors": [
     "j40climb"
@@ -10,6 +10,7 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
+    "client": ["net.j40climb.mallet.client.FabricClient"],
     "main": [
       "net.j40climb.mallet.FabricTools"
     ]

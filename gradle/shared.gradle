@@ -14,6 +14,14 @@ sourceSets.main.resources.source(loaderSources.resources)
 tasks.named('processResources') {
     if (minecraft_version == '1.21.1') {
         filesMatching('fabric.mod.json') { filter { it.replace('>=25', '>=21') } }
+        // Legacy shaped recipes wrap each single-letter ingredient in an item or tag object.
+        filesMatching('data/builders_workshop/recipe/*.json') {
+            filter { line ->
+                line.replaceAll(/("[A-Z]": )"(#?)([^"]+)"/) { match, key, tag, value ->
+                    key + groovy.json.JsonOutput.toJson(tag ? [tag: value] : [item: value])
+                }
+            }
+        }
     }
 }
 
@@ -35,4 +43,10 @@ stonecutter.replacements.string {
     replace('key.location()', 'key.identifier()')
     replace('dimension().location()', 'dimension().identifier()')
     replace('ServerLevel level = player.serverLevel();', 'ServerLevel level = player.level();')
+    replace('FMLLoader.getDist()', 'FMLLoader.getCurrent().getDist()')
+    replace('net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents', 'net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents')
+    replace('ItemGroupEvents.modifyEntriesEvent', 'CreativeModeTabEvents.modifyOutputEvent')
+    replace('state.isSolidRender(level, neighbor)', 'state.isSolidRender()')
 }
+
+apply from: rootProject.file('gradle/client-version-compat.gradle')

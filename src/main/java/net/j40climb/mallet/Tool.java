@@ -1,0 +1,43 @@
+package net.j40climb.mallet;
+
+import java.util.List;
+
+/** All tools use the same progression gates, selection and cycling. */
+public enum Tool {
+    MALLET("mallet", "wall", "roof", "break", "opening", "single", "floor"),
+    BRUSH("paintbrush", "paint", "texture", "weather", "single"),
+    SHEARS("gardening_shears", "grow");
+
+    public enum Tier {
+        BASIC(64, 5, 4, 1),
+        REINFORCED(512, 9, 6, 3),
+        MASTERWORK(4096, 15, 8, 5);
+
+        public final int limit;
+        public final int width;
+        public final int wallHeight;
+        public final int gardenWidth;
+
+        Tier(int limit, int width, int wallHeight, int gardenWidth) {
+            this.limit = limit;
+            this.width = width;
+            this.wallHeight = wallHeight;
+            this.gardenWidth = gardenWidth;
+        }
+
+        public void check(int changes) {
+            if (changes > limit) throw new IllegalStateException("This tool supports up to " + limit + " blocks");
+        }
+    }
+    public final String id;
+    public final List<String> modes;
+    Tool(String id, String... modes) {
+        this.id = id;
+        this.modes = List.of(modes);
+    }
+    public String select(String current, String requested) {
+        if ("next".equals(requested)) return modes.get((modes.indexOf(current)+1)%modes.size());
+        if (!modes.contains(requested)) throw new IllegalStateException("Choose a mode for the held tool");
+        return requested;
+    }
+}
