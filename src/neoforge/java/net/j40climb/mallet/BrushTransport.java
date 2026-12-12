@@ -9,14 +9,14 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 final class BrushTransport {
     static void init(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
-            var registrar = event.registrar("1");
+            var registrar = event.registrar("2");
             registrar.playToServer(Request.TYPE,Request.CODEC,
                     (packet,ctx) -> BrushService.packet((ServerPlayer) ctx.player(),packet));
             //? if >=26.1 {
             registrar.playToClient(Result.TYPE,Result.CODEC);
             //?} else {
             /*registrar.playToClient(Result.TYPE,Result.CODEC,
-                    (packet,ctx) -> BrushNetwork.receive(packet.preview()));
+                    (packet,ctx) -> BrushNetwork.receive(packet));
             *///?}
         });
     }
@@ -25,7 +25,7 @@ final class BrushTransport {
         //? if >=26.1 {
         bus.addListener((net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent event) ->
                 event.register(Result.TYPE,(packet,ctx) ->
-                        BrushNetwork.receive(packet.preview())));
+                        BrushNetwork.receive(packet)));
         //?}
     }
 

@@ -8,8 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
+import net.j40climb.mallet.ToolTarget;
 
 /** The level and equipped slot own the local view of a selection. Only a server reply supplies blocks. */
 public final class BrushClient {
@@ -63,6 +62,7 @@ public final class BrushClient {
 
     static void tick(Minecraft client, KeyMapping edit) {
         editKey = edit;
+        WorkshopTarget.tick(client);
         var context = MalletWheelInput.Context.capture(client.player);
         if (locked != null && (client.level != level || !owner.equals(context))) {
             if (client.level == level && client.getConnection() != null) BrushNetwork.send("cancel", locked.id(), null);
@@ -98,7 +98,8 @@ public final class BrushClient {
 
     private static void target(Minecraft client, String action) {
         long id = locked == null ? 0 : locked.id();
-        if (client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+        var hit = ToolTarget.pick(client.player);
+        if (hit != null) {
             BrushNetwork.target(action, id, hit.getBlockPos(), hit.getDirection());
         } else BrushNetwork.send(action, id, null);
     }

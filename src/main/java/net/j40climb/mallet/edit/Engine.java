@@ -12,7 +12,7 @@ import static net.j40climb.mallet.edit.Journal.*;
 public final class Engine {
     public interface World {
         String block(Point point);
-        void validate(Change change);
+        void validate(Plan plan);
         void set(Point point, String block);
     }
 
@@ -78,10 +78,8 @@ public final class Engine {
         if (faulted || busy) throw new IllegalStateException("World edit unavailable");
         busy = true;
         try {
-            for (Change change : plan.changes()) {
-                check(world, change);
-                world.validate(change);
-            }
+            for (Change change : plan.changes()) check(world, change);
+            world.validate(plan);
             Journal next = state.advance(player, creative, action, plan, treatments);
             // Only the engine decides whether to charge. A creative replay can never mint items.
             if (creative) {

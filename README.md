@@ -14,7 +14,11 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 
 Mallet edits take effect immediately. The Paintbrush previews the change first. Start in a test world.
 
+The inventory and hotbar use 16×16 icons for each tool and tier. Tools keep their 3D models in hand, on the ground and in item frames.
+
 ## Controls
+
+Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The cyan outline marks the Mallet’s anchor block. With a Paintbrush, hold your aim briefly to see the boundary of the piece or connected face. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
 Hold **C** and click a wedge to choose a mode. Release **C** to close. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
@@ -28,6 +32,10 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 ## Paintbrush
 
 Right-click a wall, floor or roof to lock the whole piece and open the editor. On a build made without the Mallet, the brush follows the exposed, connected face of the same material. **Select** lets you choose a single block, a surface, a piece or two corners on one plane. A rectangle can cross a window while leaving its opening intact. Choose **Add surface** or middle-click with a locked selection to include another face in the same edit.
+
+In Creative, middle-click a fresh surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
+
+Open a swatch to see matching shades followed by neighboring colors from the wider Building Wands range. A white corner marks each suggestion, including those on later pages. Creative includes more reversible blocks such as logs, hay and bone blocks. Survival retains its usual material list.
 
 - In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Darker** favors darker patch tones. **Shuffle** changes the pattern while keeping the mix.

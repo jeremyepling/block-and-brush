@@ -5,6 +5,72 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PigmentsTest {
+    @Test void everyCreativeSampleFillsEachSelectionSizeWithDistinctRelatedBlocks() {
+        for (String sample : Pigments.catalog(true)) {
+            var suggestions = Pigments.creativeSuggestions(sample, Set.of());
+            var large = Pigments.mix(sample, Set.of(), 144, true);
+            assertEquals(sample, large.getFirst());
+            assertEquals(5, new HashSet<>(large).size(), sample);
+            assertEquals(5, large.stream().map(Pigments::rgb).distinct().count(), sample);
+            assertFalse(suggestions.contains(sample));
+            assertTrue(suggestions.containsAll(large.subList(1, 5)), sample);
+            assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 64, true));
+            assertEquals(large.subList(0, 4), Pigments.mix(sample, Set.of(), 65, true));
+            assertEquals(large.subList(0, 4), Pigments.mix(sample, Set.of(), 143, true));
+        }
+    }
+
+    @Test void creativePickerShowsShadesBeforeNeighboringHuesAndRespectsInventoryToggle() {
+        String red = "minecraft:red_wool", oak = "minecraft:oak_planks", blue = "minecraft:blue_wool";
+        var colors = Pigments.creativeSuggestions(red, Set.of());
+        assertTrue(colors.containsAll(List.of(oak, "minecraft:magenta_wool", "minecraft:yellow_terracotta")));
+        assertFalse(colors.contains(blue));
+        assertFalse(Pigments.suggest(red, Set.of()).contains(oak));
+        assertEquals(List.of("minecraft:red_terracotta", oak),
+                Pigments.creativeSuggestions(red, Set.of(red, oak, blue, "minecraft:red_terracotta")));
+        assertEquals(List.of("minecraft:diorite", "minecraft:cobbled_deepslate", "minecraft:oak_planks"),
+                Pigments.creativeSuggestions("minecraft:stone_bricks",
+                        Set.of("minecraft:diorite", "minecraft:cobbled_deepslate", oak, red)));
+    }
+
+    @Test void wideWoolSuggestionsIncludeTheBuildingWandsDarkerShades() {
+        var white = Pigments.creativeSuggestions("minecraft:white_wool", Set.of());
+        assertTrue(white.containsAll(List.of("minecraft:bone_block", "minecraft:light_gray_wool", "minecraft:calcite")));
+        var yellow = Pigments.creativeSuggestions("minecraft:yellow_wool", Set.of());
+        assertTrue(yellow.containsAll(List.of("minecraft:hay_block", "minecraft:yellow_terracotta")));
+        assertFalse(yellow.contains("minecraft:blue_wool"));
+        assertTrue(Pigments.creativeSuggestions("minecraft:orange_wool", Set.of()).contains("minecraft:brown_wool"));
+        var red = Pigments.creativeSuggestions("minecraft:red_wool", Set.of());
+        assertTrue(red.contains("minecraft:red_terracotta"));
+        assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), 144, true),
+                Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), 144, true));
+    }
+
+    @Test void newCreativeSolidsDoNotExpandSurvivalOrAllowGravityAndTechnicalBlocks() {
+        assertTrue(Pigments.creativeOnly("minecraft:oak_log[axis=z]"));
+        assertFalse(Pigments.creativeOnly("minecraft:stone_brick_stairs[facing=east]"));
+        for (String id : List.of("minecraft:amethyst_block", "minecraft:purpur_block", "minecraft:tuff_bricks")) {
+            assertTrue(Pigments.creativeOnly(id));
+            assertTrue(Pigments.catalog(true).contains(id));
+            assertFalse(Pigments.catalog(false).contains(id));
+            assertFalse(Pigments.supports(id));
+        }
+        for (String id : List.of("minecraft:gravel", "minecraft:chest", "minecraft:diamond_ore", "minecraft:bedrock"))
+            assertFalse(Pigments.supports(id, true));
+        assertEquals(Pigments.mix("minecraft:stone_bricks", Set.of(), 144, true),
+                Pigments.mix("minecraft:stone_brick_stairs[facing=east]", Set.of(), 144, true));
+    }
+
+    @Test void addingSurfaceKeepsPatternSeedAndDepthWhenAutomaticMixGrows() {
+        var small = Pigments.mix("minecraft:amethyst_block", Set.of(), 12, true);
+        var treatment = new BrushSettings("weather", "runoff", small, true, 60, 4, 5, 8792,
+                30, 1, true, "minecraft:oak_stairs", "", "");
+        var large = treatment.resample(144);
+        assertEquals(small, large.mix().subList(0, 3));
+        assertEquals(5, large.mix().size());
+        assertEquals(treatment, large.resample(12));
+    }
+
     @Test void everyMaterialCanAnchorDistinctAdaptiveMixes() {
         for (String sample : Pigments.catalog()) {
             var small = Pigments.mix(sample, Set.of(), 64);

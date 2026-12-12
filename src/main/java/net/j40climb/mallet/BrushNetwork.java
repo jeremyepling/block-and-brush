@@ -15,13 +15,19 @@ public final class BrushNetwork {
         BrushTransport.send(new Request(action,id,null,pos,face));
     }
 
-    static void receive(BrushPreview preview) {
+    static void receive(Result result) {
+        if (result.aim() != 0) {
+            net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline());
+            return;
+        }
+        var preview = result.preview();
         boolean accepted = net.j40climb.mallet.client.BrushClient.receive(preview);
+        net.j40climb.mallet.client.WorkshopTarget.lock(accepted ? result.outline() : java.util.List.of());
         if (preview != null) send(accepted ? "seen" : "cancel",preview.id(),null);
     }
 
     static void reply(ServerPlayer player, BrushPreview preview) {
-        BrushTransport.reply(player,new Result(preview));
+        BrushTransport.reply(player,new Result(preview,0,BrushService.outline(player)));
     }
 
     //? if fabric {

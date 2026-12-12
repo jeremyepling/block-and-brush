@@ -24,6 +24,12 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         if (!id.matches("minecraft:[a-z_]{1,64}")) throw new IllegalArgumentException("Invalid material");
     }
 
+    public BrushSettings resample(int cells) {
+        var colors = Pigments.mix(mix.getFirst(), Set.of(), cells, true);
+        return new BrushSettings(mode, pattern, colors, darker, intensity, size, reach, seed, depth, mask,
+                similar, stairs, walls, slabs);
+    }
+
     public static BrushSettings defaults(String mode, List<String> mix, long seed) {
         String pattern = switch(mode) {
             case "gradient" -> "vertical";

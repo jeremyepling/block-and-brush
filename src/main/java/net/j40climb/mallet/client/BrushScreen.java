@@ -319,10 +319,11 @@ final class BrushScreen extends Screen {
         var ordered = new LinkedHashSet<String>();
         if (shape < 0 && (!inventory || !available.isEmpty())) {
             String sample = draft.mix.get(editing < draft.mix.size() ? editing : 0);
-            ordered.addAll(Pigments.suggest(sample, available));
+            ordered.addAll(preview.creative() ? Pigments.creativeSuggestions(sample, available)
+                    : Pigments.suggest(sample, available));
         }
         suggestions = ordered.size();
-        var all = shape < 0 ? Pigments.catalog() : WorkshopStates.shapes(1 << shape);
+        var all = shape < 0 ? Pigments.catalog(preview.creative()) : WorkshopStates.shapes(1 << shape);
         all.stream().filter(id -> !inventory || available.contains(id))
                 .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).forEach(ordered::add);
         choices = List.copyOf(ordered);

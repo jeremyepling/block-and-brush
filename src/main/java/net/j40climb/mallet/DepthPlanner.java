@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
@@ -92,6 +93,8 @@ public final class DepthPlanner {
                 Block shape = resolve(full(color), kind, false, settings, matches);
                 if (shape == null) return;
                 color = WorkshopStates.encode(shape.withPropertiesOf(state));
+            } else if (state.hasProperty(BlockStateProperties.AXIS)) {
+                color = WorkshopStates.encode(WorkshopStates.decode(color).getBlock().withPropertiesOf(state));
             }
             if (!before.equals(color)) changes.put(point, color);
         });

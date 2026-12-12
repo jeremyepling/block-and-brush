@@ -6,6 +6,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.minecraft.commands.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -68,18 +70,43 @@ public final class ToolItem extends Item {
 
     @Override public InteractionResult useOn(UseOnContext ctx) {
         if (ctx.getHand() != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-        if (ctx.getPlayer() instanceof ServerPlayer p) {
-            String selected = mode(p);
-            boolean existing = tool == Tool.BRUSH || selected.equals("break") || selected.equals("opening");
-            BlockPos origin = existing ? ctx.getClickedPos() : ctx.getClickedPos().relative(ctx.getClickedFace());
-            if (tool == Tool.BRUSH) {
-                BrushService.click(p,origin,ctx.getClickedFace());
-                return InteractionResult.SUCCESS;
-            }
-            String result = BuildService.perform(p,selected,origin,p.getDirection());
-            if (!"OK".equals(result)) tell(p,result);
+        if (ctx.getPlayer() instanceof ServerPlayer player
+                && player.getEyePosition().distanceToSqr(ctx.getClickLocation()) <= ToolTarget.REACH * ToolTarget.REACH) {
+            activate(player,ctx.getClickedPos(),ctx.getClickedFace());
         }
         return InteractionResult.SUCCESS;
+    }
+
+    // Beyond vanilla block reach Minecraft sends ordinary item use. Resolve that ray
+    // on the server instead of trusting a client block position or extending the player.
+    @Override
+    //? if >=26.1 {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
+    //?} else {
+    /*public net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> use(
+            Level level, Player player, InteractionHand hand) {
+    *///?}
+        var hit = hand == InteractionHand.MAIN_HAND ? ToolTarget.pick(player) : null;
+        if (hit == null) return super.use(level,player,hand);
+        if (player instanceof ServerPlayer server) activate(server,hit.getBlockPos(),hit.getDirection());
+        //? if >=26.1 {
+        return InteractionResult.SUCCESS;
+        //?} else {
+        /*return net.minecraft.world.InteractionResultHolder.success(player.getItemInHand(hand));
+        *///?}
+    }
+
+    private void activate(ServerPlayer player, BlockPos hit, Direction face) {
+        if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild
+                || !player.level().mayInteract(player,hit)) return;
+        if (tool == Tool.BRUSH) {
+            BrushService.click(player,hit,face);
+            return;
+        }
+        String selected = mode(player);
+        boolean cutting = selected.equals("break") || selected.equals("opening");
+        String result = BuildService.perform(player,selected,cutting ? hit : hit.relative(face),player.getDirection());
+        if (!"OK".equals(result)) tell(player,result);
     }
 
     public static void commands(CommandDispatcher<CommandSourceStack> dispatcher) {

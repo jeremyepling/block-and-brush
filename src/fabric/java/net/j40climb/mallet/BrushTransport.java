@@ -20,7 +20,7 @@ final class BrushTransport {
 
     static void initClient() {
         ClientPlayNetworking.registerGlobalReceiver(Result.TYPE,
-                (packet,context) -> BrushNetwork.receive(packet.preview()));
+                (packet,context) -> BrushNetwork.receive(packet));
     }
 
     static void send(Request packet) { ClientPlayNetworking.send(packet); }

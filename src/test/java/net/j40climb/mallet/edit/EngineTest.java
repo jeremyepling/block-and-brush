@@ -382,7 +382,7 @@ class EngineTest {
         Point failAfterSet;
 
         public String block(Point point) { return blocks.getOrDefault(point, AIR); }
-        public void validate(Change change) {}
+        public void validate(Plan plan) {}
         public void set(Point point, String block) {
             if (block.equals(AIR)) blocks.remove(point);
             else blocks.put(point, block);

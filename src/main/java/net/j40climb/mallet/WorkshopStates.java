@@ -7,6 +7,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
@@ -25,15 +26,19 @@ public final class WorkshopStates {
             if (!id.startsWith("minecraft:") || block instanceof FallingBlock
                     || !(block.asItem() instanceof BlockItem item) || item.getBlock() != block
                     || !BuiltInRegistries.ITEM.getKey(item).toString().equals(id)) continue;
-            boolean flat = block.defaultBlockState().getProperties().isEmpty();
-            if (flat ? !Pigments.supports(id) : kind(block) == 0 || !Pigments.supports(DepthPlanner.full(id))) continue;
+            var propertiesOfBlock = block.defaultBlockState().getProperties();
+            boolean flat = propertiesOfBlock.isEmpty() || propertiesOfBlock.size() == 1
+                    && propertiesOfBlock.contains(BlockStateProperties.AXIS);
+            if (flat ? !Pigments.supports(id, true) : kind(block) == 0 || !Pigments.supports(DepthPlanner.full(id))) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
                 if (state.hasBlockEntity() || !state.getFluidState().isEmpty()
                         || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE) continue;
                 var properties = new StringJoiner(",", "[", "]").setEmptyValue("");
                 state.getProperties().stream().sorted(Comparator.comparing(Property::getName))
                         .forEach(key -> properties.add(property(state, key)));
-                register(state, id + properties);
+                // A pigment names the default upright pillar. Rotated variants keep their
+                // exact axis for preview, stale-world checks, undo and redo.
+                register(state, flat && state == block.defaultBlockState() ? id : id + properties);
                 BLOCKS.put(id, block);
             }
         }

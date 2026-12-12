@@ -20,7 +20,9 @@ public final class FabricClient implements ClientModInitializer {
         var edit = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, category));
         //?} else {
-        /*var key = KeyBindingHelper.registerKeyBinding(
+        /*net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin.register(
+                context -> context.addModels(LegacyToolIcons.MODELS.values()));
+        var key = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, MalletWheelInput.LEGACY_CATEGORY));
         var edit = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, MalletWheelInput.LEGACY_CATEGORY));
@@ -28,4 +30,11 @@ public final class FabricClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key)::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> BrushClient.tick(client, edit));
     }
+
+    //? if <26.1 {
+    /*public static net.minecraft.client.resources.model.BakedModel toolIcon(net.minecraft.resources.Identifier id) {
+        var manager = net.minecraft.client.Minecraft.getInstance().getModelManager();
+        return ((net.fabricmc.fabric.api.client.model.loading.v1.FabricBakedModelManager) manager).getModel(id);
+    }
+    *///?}
 }

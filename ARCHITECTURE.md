@@ -10,6 +10,18 @@ Each placed piece gets a UUID and role. A white wool wall and touching white woo
 
 All tools share `Tool.Tier` and limits of 64, 512 and 4,096 changed cells. Shape sizes come from the same table. These limits cap a single apply. Replay always processes the entire original edit and checks the original creative or survival payment policy again.
 
+## Tool visuals
+
+On 26.x each item definition selects the generated `<id>_gui` icon only in the GUI display context. All other contexts use the original 3D model. On 1.21.1 each loader registers those same icons during model loading and a client-only mixin swaps the baked model in the GUI renderer before lighting. Keep the sprite’s tier band and silhouette consistent with its held model.
+
+## Targeting and outlines
+
+`ToolTarget.pick` traces the first block face up to 30 blocks from the eyes. Distant right-clicks use the normal item-use path. The server repeats the ray for distant use, middle-click, J and hover. Vanilla interaction and mining distances are unchanged. Plan validation allows a two-block margin for block centers and adjacent placement. For a structural edit, at least one member of each piece must be nearby, even on replay. Every changed cell still needs loaded chunks, build permission and a valid state.
+
+The client draws a block cursor immediately. Once aim settles, the server resolves brush hover through the same selection rules as a click. Positive request IDs distinguish read-only hover responses from preview revisions. Moving the cursor invalidates the outstanding ID. The version 2 preview payload carries the entire selection separately from the sparse change list. The client merges adjacent edges, preserves holes and renders a cyan stroke with a dark border. Install matching client and server builds.
+
+The Creative palette ranks close shades and wider neighboring hues in OKLab. Automatic mixes keep the anchor first and fill remaining slots with distinct colors by distance. The server sizes them from the selection before the pattern runs. Saved, recalled and manually edited mixes keep their original choices. The state codec records non-default pillar axes and Survival checks the underlying item ID for every variant.
+
 ## Brush previews and saved treatments
 
 `BrushService` owns a session per connected player, equipped brush and dimension. It snapshots every selected cell, including cells left unchanged by a sparse pattern. Clients submit bounded settings, an aim point or a revision number. The server selects cells and creates the change list. A compressed state palette carries the resulting preview to the client. Render workers substitute states while meshing, leaving the client world and inventory untouched.

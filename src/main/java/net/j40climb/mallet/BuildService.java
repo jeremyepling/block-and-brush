@@ -2,6 +2,7 @@ package net.j40climb.mallet;
 
 import java.util.*;
 import java.nio.charset.StandardCharsets;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.*;
 import net.j40climb.mallet.storage.PlayerMaterials;
 import net.minecraft.core.*;
@@ -32,17 +33,47 @@ public final class BuildService {
 
     record World(ServerLevel level, ServerPlayer player) implements Engine.World {
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
+        private void checkMaterial(String id) {
+            if (!player.isCreative() && Pigments.creativeOnly(id))
+                throw new IllegalStateException("Creative-only material " + id);
+        }
         public String block(Point point) {
             BlockPos p = pos(point);
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)) throw new IllegalStateException("Outside loaded world");
-            return WorkshopStates.encode(level.getBlockState(p));
+            String id = WorkshopStates.encode(level.getBlockState(p));
+            checkMaterial(id);
+            return id;
         }
-        public void validate(Change change) {
+        public void validate(Plan plan) {
+            // A floor or roof may run away from a reachable anchor. Check each piece
+            // separately so adding one nearby surface cannot authorize a distant one.
+            var near = new HashSet<Piece>();
+            var distant = new HashMap<Piece,Point>();
+            for (var change : plan.changes()) {
+                var piece = change.before().piece() != null ? change.before().piece() : change.after().piece();
+                if (ToolTarget.nearby(player,pos(change.point()))) {
+                    if (piece != null) near.add(piece);
+                } else if (piece == null) {
+                    throw new IllegalStateException("Distant block " + pos(change.point()));
+                } else {
+                    distant.putIfAbsent(piece,change.point());
+                }
+            }
+            distant.keySet().removeAll(near);
+            for (var point : distant.values()) {
+                // A sparse treatment may leave the reachable part unchanged.
+                if (engine(level).members(this,point).stream().noneMatch(q -> ToolTarget.nearby(player,pos(q))))
+                    throw new IllegalStateException("Distant piece at " + pos(point));
+            }
+            for (var change : plan.changes()) validateCell(change);
+        }
+
+        private void validateCell(Change change) {
+            checkMaterial(change.after().block());
             var p = pos(change.point());
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)
                     || !level.getWorldBorder().isWithinBounds(p) || !level.mayInteract(player,p)
-                    || player.blockActionRestricted(level, p, player.gameMode.getGameModeForPlayer())
-                    || p.distSqr(player.blockPosition()) > 32*32)
+                    || player.blockActionRestricted(level, p, player.gameMode.getGameModeForPlayer()))
                 throw new IllegalStateException("Protected or distant block " + p);
             var before = WorkshopStates.decode(change.before().block());
             var after = WorkshopStates.decode(change.after().block());

@@ -38,10 +38,15 @@ public final class BrushPackets {
         @Override public Type<Request> type() { return TYPE; }
     }
 
-    public record Result(BrushPreview preview) implements CustomPacketPayload {
-        static final Type<Result> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview"));
+    /** Positive aim IDs are transient hover replies. A zero ID updates the edit session.
+     * Outline membership includes unchanged cells in sparse patterns. */
+    public record Result(BrushPreview preview, long aim, List<BlockPos> outline) implements CustomPacketPayload {
+        static final Type<Result> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v2"));
         static final StreamCodec<RegistryFriendlyByteBuf,Result> CODEC = StreamCodec.of(
                 (b,r) -> {
+                    b.writeVarLong(r.aim);
+                    b.writeVarInt(r.outline.size());
+                    for (var pos : r.outline) b.writeBlockPos(pos);
                     var v = r.preview;
                     b.writeBoolean(v != null);
                     if (v == null) return;
@@ -64,7 +69,10 @@ public final class BrushPackets {
                     b.writeUtf(v.message(),1024);
                     b.writeBoolean(v.open());
                 }, b -> {
-                    if (!b.readBoolean()) return new Result(null);
+                    long aim = b.readVarLong();
+                    List<BlockPos> outline = new ArrayList<>();
+                    for (int i=count(b,4096); i>0; i--) outline.add(b.readBlockPos());
+                    if (!b.readBoolean()) return new Result(null,aim,outline);
                     long id = b.readLong();
                     String label = b.readUtf(128);
                     var settings = get(b);
@@ -76,7 +84,7 @@ public final class BrushPackets {
                         blocks.put(new Point(p.getX(),p.getY(),p.getZ()),states.get(b.readVarInt()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,counts(b),counts(b),
-                            b.readBoolean(),b.readUtf(1024),b.readBoolean()));
+                            b.readBoolean(),b.readUtf(1024),b.readBoolean()),aim,outline);
                 });
         @Override public Type<Result> type() { return TYPE; }
     }

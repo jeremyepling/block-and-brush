@@ -1,0 +1,71 @@
+package net.j40climb.mallet.client.mixin;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.j40climb.mallet.client.WorkshopOutline;
+import net.j40climb.mallet.client.WorkshopTarget;
+import net.minecraft.client.renderer.LevelRenderer;
+//? if >=26.1 {
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+//?}
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** The loader highlight callbacks require a vanilla block hit. The outline pass also runs on a miss. */
+@Mixin(LevelRenderer.class)
+abstract class WorkshopOutlineMixin {
+    //? if >=26.3 {
+    /*@Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
+    private void workshop$outline(PoseStack stack, net.minecraft.client.renderer.SubmitNodeCollector collector,
+                                  LevelRenderState state, CallbackInfo ci) {
+        var lines = WorkshopTarget.lines();
+        if (lines.isEmpty()) return;
+        var camera = state.cameraRenderState.pos;
+        collector.submitCustomGeometry(stack, RenderTypes.linesDepthBias(), (pose, vertices) -> {
+            WorkshopOutline.draw(lines, camera, pose, vertices, true);
+            WorkshopOutline.draw(lines, camera, pose, vertices, false);
+        });
+        ci.cancel();
+    }
+    *///?} else if >=26.1 {
+    @Inject(method = "renderBlockOutline", at = @At("HEAD"), cancellable = true)
+    private void workshop$outline(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers,
+                                  PoseStack stack, boolean translucent, LevelRenderState state, CallbackInfo ci) {
+        var lines = WorkshopTarget.lines();
+        if (lines.isEmpty()) return;
+        if (!translucent) {
+            var camera = state.cameraRenderState.pos;
+            WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.secondaryBlockOutline()), true);
+            WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.lines()), false);
+        }
+        ci.cancel();
+    }
+    //?} else {
+    /*@org.spongepowered.asm.mixin.Unique private boolean workshop$replaceOutline;
+
+    // 1.21.1 inlines the outline pass. The second hitResult read starts the block highlight check.
+    @Inject(method = "renderLevel", at = @At(value = "FIELD", ordinal = 1,
+            target = "Lnet/minecraft/client/Minecraft;hitResult:Lnet/minecraft/world/phys/HitResult;"))
+    private void workshop$outline(net.minecraft.client.DeltaTracker delta, boolean renderOutline,
+                                  net.minecraft.client.Camera camera, net.minecraft.client.renderer.GameRenderer renderer,
+                                  net.minecraft.client.renderer.LightTexture light, org.joml.Matrix4f view,
+                                  org.joml.Matrix4f projection, CallbackInfo ci) {
+        workshop$replaceOutline = false;
+        if (!renderOutline) return;
+        var lines = WorkshopTarget.lines();
+        if (lines.isEmpty()) return;
+        workshop$replaceOutline = true;
+        var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
+        var pose = new PoseStack().last();
+        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(WorkshopOutline.BORDER), true);
+        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()), false);
+    }
+
+    @Inject(method = "renderHitOutline", at = @At("HEAD"), cancellable = true)
+    private void workshop$skipVanilla(CallbackInfo ci) {
+        if (workshop$replaceOutline) ci.cancel();
+    }
+    *///?}
+}
