@@ -8,6 +8,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -230,6 +231,7 @@ public final class MalletTests {
         }
         var wall = test.aim("click", WALL, Direction.SOUTH);
         helper.assertTrue(wall.open() && !wall.creative(), "Expected a Survival editor on first click");
+        test.checkCatalog(wall);
         var painted = test.change("update", wall, BrushSettings.defaults("paint", List.of(RED), 17));
         helper.assertTrue(painted.costs().equals(Map.of(RED, 20, COBBLE, -20)), "Selection leaked into the roof");
         var multiple = test.aim("add", eave, Direction.UP);
@@ -309,6 +311,30 @@ public final class MalletTests {
     }
 
     private record BrushCase(GameTestHelper helper, ServerPlayer player, ItemStack reserved) {
+        void checkCatalog(BrushPreview wall) {
+            helper.assertTrue(Pigments.creativeOnly("minecraft:oak_log"), "Expected Creative-only oak logs");
+            for (String id : Pigments.catalog(true)) {
+                var material = block(id);
+                var upright = WorkshopStates.decode(id);
+                helper.assertTrue(upright == material.defaultBlockState() && WorkshopStates.encode(upright).equals(id),
+                        "Incorrect default pigment state for " + id);
+                // All axes of logs and other pillars must survive the same encoding used for history.
+                for (var state : material.getStateDefinition().getPossibleStates()) {
+                    helper.assertTrue(WorkshopStates.decode(WorkshopStates.encode(state)) == state,
+                            "Lost orientation for " + state);
+                }
+                if (!Pigments.creativeOnly(id)) continue;
+                try {
+                    change("update", wall, BrushSettings.defaults("paint", List.of(id), 16));
+                } catch (IllegalStateException expected) {
+                    helper.assertTrue(("Unsupported material " + id).equals(expected.getMessage()),
+                            "Unexpected Survival refusal for " + id + ": " + expected);
+                    continue;
+                }
+                helper.fail("Survival accepted Creative-only paint " + id);
+            }
+        }
+
         BrushPreview aim(String action, BlockPos pos, Direction face) {
             return BrushService.dispatch(player, new Request(action, 0, null, helper.absolutePos(pos), face));
         }
