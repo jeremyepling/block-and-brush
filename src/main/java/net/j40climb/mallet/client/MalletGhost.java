@@ -25,7 +25,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         addGroup(lines, faces, cutting, CUT);
         addGroup(lines, faces, blocked, BLOCKED);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
-            arrow(lines, preview.footprint(), preview.facing());
+            arrow(lines, preview.footprint(), preview.removed(), preview.facing());
         return new MalletGhost(List.copyOf(lines), List.copyOf(faces));
     }
 
@@ -39,12 +39,14 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         }
     }
 
-    private static void arrow(List<Line> lines, List<BlockPos> cells, Direction direction) {
+    private static void arrow(List<Line> lines, List<BlockPos> cells, List<BlockPos> removed, Direction direction) {
         var x = cells.stream().mapToInt(BlockPos::getX).summaryStatistics();
         var z = cells.stream().mapToInt(BlockPos::getZ).summaryStatistics();
         double cx = (x.getMin() + x.getMax() + 1) / 2.0;
         double cz = (z.getMin() + z.getMax() + 1) / 2.0;
-        double y = cells.stream().mapToInt(BlockPos::getY).max().orElseThrow() + 1.45;
+        // A shrinking wall still occupies its original height until the player confirms.
+        double y = java.util.stream.Stream.concat(cells.stream(), removed.stream())
+                .mapToInt(BlockPos::getY).max().orElseThrow() + 1.45;
         int dx = direction.getStepX(), dz = direction.getStepZ();
         double tx = cx + .8 * dx, tz = cz + .8 * dz;
         lines.add(new Line(cx - .8 * dx, y, cz - .8 * dz, tx, y, tz, WheelPalette.HONEY));
