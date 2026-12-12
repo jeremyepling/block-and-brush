@@ -8,6 +8,8 @@ import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Set;
 import net.j40climb.mallet.brush.Pigments;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -39,6 +41,7 @@ final class ReachPlaytest {
             if (p.getInventory().getSelectedSlot() != 0) return false;
             for (var pos : BlockPos.betweenClosed(6, 100, -27, 8, 100, -25))
                 p.level().setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
+            p.level().setBlockAndUpdate(new BlockPos(7, 100, -7), Blocks.OAK_PLANKS.defaultBlockState());
             // Undo can return the wool to any open slot. Re-equip that stack before filling slot 1.
             if (p.getOffhandItem().isEmpty()) {
                 for (int slot = 1; slot < 36; slot++) {
@@ -55,7 +58,7 @@ final class ReachPlaytest {
             return true;
         });
         aim(30);
-        outline("13-survival-brush-30", true);
+        outline("13-survival-brush-30");
         click("right-click the distant wall in Survival", InputConstants.MOUSE_BUTTON_RIGHT);
         test.client("preview all 20 distant blocks and their Survival costs", BrushPlaytest::preview);
         test.click("clear the distant preview", 36, -15);
@@ -78,8 +81,9 @@ final class ReachPlaytest {
             return true;
         });
         test.select(1);
+        wallPreview();
         aim(29.5);
-        outline("14-creative-mallet-29", false);
+        outline("14-creative-mallet-29");
         click("build a wall 29.5 blocks away with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("place the 5 by 4 red wall without spending Creative stock", p -> {
             if (!p.level().getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
@@ -97,7 +101,7 @@ final class ReachPlaytest {
         test.select(0);
         test.client("face the new red wall with white wool in the offhand", mc ->
                 mc.player.getOffhandItem().is(Blocks.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
-        outline("15-creative-brush-28", true);
+        outline("15-creative-brush-28");
         click("middle-click the new wall in Creative", InputConstants.MOUSE_BUTTON_MIDDLE);
         test.client("sample three shades from the target instead of the offhand", mc -> {
             if (!(mc.screen instanceof BrushScreen screen)) return false;
@@ -120,8 +124,133 @@ final class ReachPlaytest {
         test.frame("16-creative-red-suggestions", image -> suggestedNeighbor(image, neighbors));
         test.click("clear the Creative sample", 36, -15);
         test.client("release the Creative sample", mc -> mc.screen == null && BrushTerrain.current() == null);
+        editWall();
         distantRoof();
         new ToolComparisonPlaytest(test).steps();
+    }
+
+    private void wallPreview() {
+        aim(10.5);
+        test.client("preview the entire wall before placing", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null || !ghost.mode().equals("wall") || ghost.footprint().size() != 20) return false;
+            for (var pos : BrushPlaytest.positions())
+                require(ghost.footprint().contains(pos.north().above()), "Missing ghost at " + pos);
+            return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
+        });
+        test.frame("14a-mallet-wall-ghost", image -> cyanWall(image, 75));
+        test.client("scroll down to narrow the wall", mc -> scroll(mc, -1));
+        test.client("preview four columns without changing hotbar slots", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null || ghost.width() != 4 || ghost.footprint().size() != 16) return false;
+            return scroll(mc, 1);
+        });
+        test.client("restore the full wall width", mc -> WorkshopTarget.preview() != null
+                && WorkshopTarget.preview().width() == 5);
+        var obstacle = AIM.north().east(2).above(2);
+        test.server("occupy a single cell away from the crosshair", p ->
+                p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
+        test.client("flag only the occupied cell while aim stays fixed", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return ghost != null && ghost.blocked().size() == 1 && ghost.blocked().contains(obstacle);
+        });
+        test.frame("14b-mallet-wall-blocked", image -> warning(image, false));
+        click("try to place the obstructed wall", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.select(0);
+        test.server("reject the entire wall and remove only the fixture obstruction", p -> {
+            for (var pos : BrushPlaytest.positions()) {
+                var cell = pos.north().above();
+                require(p.level().getBlockState(cell).is(cell.equals(obstacle) ? Blocks.STONE : Blocks.AIR),
+                        "Blocked placement changed " + cell);
+            }
+            return p.level().setBlockAndUpdate(obstacle, Blocks.AIR.defaultBlockState());
+        });
+        test.select(1);
+    }
+
+    private void editWall() {
+        test.select(1);
+        test.server("approach the red wall to inspect the edit", p -> {
+            p.teleportTo(p.level(), 7.5, 101, -6.5, Set.of(), 0, 0, true);
+            return true;
+        });
+        test.client("choose Edit on the red wall", mc -> {
+            if (!aimed(mc.player, AIM.north(), 9.5)) return false;
+            mc.getConnection().sendCommand("mallet mode edit");
+            return true;
+        });
+        test.client("Shift-scroll down to shorten the remembered wall", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return ghost != null && ghost.mode().equals("edit") && ghost.shape().equals("wall")
+                    && ghost.height() == 4 && WorkshopTarget.scroll(-1, true, false, false);
+        });
+        test.client("preview removal of exactly the five top blocks", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null || ghost.height() != 3 || ghost.removed().size() != 5) return false;
+            for (int x = -2; x <= 2; x++)
+                require(ghost.removed().contains(AIM.offset(x, 3, -1)), "Wrong top row " + ghost.removed());
+            return ghost.message().isBlank();
+        });
+        test.frame("16b-mallet-edit-top-row", image -> warning(image, true));
+        test.server("preview preserved both walls", p -> checkWall(p, 4, 0));
+        click("commit the shorter wall with Use", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.server("remove one row without touching the backdrop", p -> checkWall(p, 3, 0));
+        undoWall("height change", AIM.north().above(3));
+
+        test.client("target the restored piece", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return ghost != null && ghost.mode().equals("edit") && ghost.height() == 4
+                    && ghost.footprint().size() == 20 && ghost.removed().isEmpty();
+        });
+        click("toggle Move with the middle button", InputConstants.MOUSE_BUTTON_MIDDLE);
+        test.client("move one block right while facing south", mc -> WorkshopTarget.moving() && scroll(mc, 1));
+        test.client("preview a one-column shift with no net material cost", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null || ghost.moveX() != -1) return false;
+            require(ghost.footprint().size() == 20 && ghost.removed().size() == 4
+                    && ghost.message().isBlank() && ghost.costs().isEmpty(), "Wrong move preview " + ghost);
+            for (int y = 0; y < 4; y++)
+                require(ghost.removed().contains(AIM.offset(2, y, -1))
+                        && ghost.footprint().contains(AIM.offset(-3, y, -1)), "Wrong move at row " + y);
+            return true;
+        });
+        test.frame("16c-mallet-move-right", image -> cyanWall(image, 60));
+        test.server("move preview left the wall in place", p -> checkWall(p, 4, 0));
+        click("commit the move with Use", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.server("move the red wall and preserve the white wall", p -> checkWall(p, 4, -1));
+        undoWall("move", AIM.north().east(2));
+    }
+
+    private void undoWall(String edit, BlockPos removed) {
+        test.client("undo the wall " + edit, mc -> {
+            if (!mc.level.isEmptyBlock(removed)) return false;
+            mc.getConnection().sendCommand("mallet undo");
+            return true;
+        });
+        test.server("undo restores the original wall after " + edit, p -> checkWall(p, 4, 0));
+    }
+
+    private static boolean checkWall(Player player, int height, int offset) {
+        for (var pos : BrushPlaytest.positions())
+            require(player.level().getBlockState(pos).is(Blocks.WHITE_WOOL), "Edit changed backdrop at " + pos);
+        for (int x = -3; x <= 2; x++) for (int y = 0; y < 4; y++) {
+            var block = y < height && Math.abs(x - offset) <= 2 ? Blocks.RED_WOOL : Blocks.AIR;
+            if (!player.level().getBlockState(AIM.offset(x, y, -1)).is(block)) return false;
+        }
+        return true;
+    }
+
+    // Exercise the injected hotbar interception inside the hidden client without desktop input.
+    private static boolean scroll(Minecraft mc, double delta) {
+        try {
+            var event = MouseHandler.class.getDeclaredMethod("onScroll", long.class, double.class, double.class);
+            event.setAccessible(true);
+            event.invoke(mc.mouseHandler, mc.getWindow().handle(), 0.0, delta);
+            require(mc.player.getInventory().getSelectedSlot() == 1, "Scroll switched tools");
+            return true;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot drive Minecraft scroll", e);
+        }
     }
 
     private void distantRoof() {
@@ -146,6 +275,11 @@ final class ReachPlaytest {
         });
         test.server("confirm a reachable support and a far ridge beyond 32 blocks", p ->
                 aimed(p, support, 30) && farRidge.distSqr(p.blockPosition()) > 32 * 32);
+        test.client("preview all five roof rows including the far ridge", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return ghost != null && ghost.mode().equals("roof") && ghost.footprint().size() == 25
+                    && ghost.footprint().contains(farRidge) && ghost.blocked().isEmpty();
+        });
         click("right-click the support with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("build all five roof rows including the far edge", p -> {
             if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
@@ -199,28 +333,41 @@ final class ReachPlaytest {
         });
     }
 
-    private void outline(String name, boolean surface) {
-        test.client("outline " + (surface ? "the whole wall" : "one block"), mc -> {
+    private void outline(String name) {
+        test.client("outline the whole wall", mc -> {
             var lines = WorkshopTarget.lines();
             if (lines.isEmpty()) return false;
             double left = lines.stream().mapToDouble(l -> Math.min(l.x1(), l.x2())).min().orElseThrow();
             double right = lines.stream().mapToDouble(l -> Math.max(l.x1(), l.x2())).max().orElseThrow();
-            return Math.abs(left - (surface ? 5 : 7)) < .1 && Math.abs(right - (surface ? 10 : 8)) < .1;
+            return Math.abs(left - 5) < .1 && Math.abs(right - 10) < .1;
         });
-        test.frame(name, image -> {
-            if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
-            // Count cyan on both sides of the crosshair. A one-block cursor cannot pass as a surface.
-            int left = 0, right = 0;
-            int offset = surface ? 25 : 4;
-            for (int x = 575; x < 705; x++) for (int y = 285; y < 400; y++) {
-                int pixel = image.getPixel(x, y);
-                if ((pixel >> 16 & 255) < 100 && (pixel >> 8 & 255) > 170 && (pixel & 255) > 180) {
-                    if (x < 640 - offset) left++;
-                    if (x > 640 + offset) right++;
-                }
+        test.frame(name, image -> cyanWall(image, 25));
+    }
+
+    private static boolean cyanWall(NativeImage image, int offset) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        // Count cyan on both sides of the crosshair. A one-block cursor cannot pass as a surface.
+        int left = 0, right = 0;
+        for (int x = 480; x < 800; x++) for (int y = 155; y < 400; y++) {
+            int pixel = image.getPixel(x, y);
+            if ((pixel >> 16 & 255) < 100 && (pixel >> 8 & 255) > 170 && (pixel & 255) > 180) {
+                if (x < 640 - offset) left++;
+                if (x > 640 + offset) right++;
             }
-            return left >= 10 && right >= 10;
-        });
+        }
+        return left >= 10 && right >= 10;
+    }
+
+    private static boolean warning(NativeImage image, boolean removal) {
+        // At 9.5 blocks, the obstacle sits left of center and the removed row above it.
+        int matches = 0;
+        for (int x = 480; x < (removal ? 800 : 590); x++)
+            for (int y = removal ? 150 : 215; y < (removal ? 255 : 310); y++) {
+                int pixel = image.getPixel(x, y);
+                int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
+                if (r > 190 && b < 125 && (removal ? g > 105 && g < 185 : g < 105)) matches++;
+            }
+        return matches >= 10;
     }
 
     private static boolean suggestedNeighbor(NativeImage image, Set<String> neighbors) {

@@ -25,6 +25,15 @@ final class InventoryExchange implements Materials {
 
     @Override
     public void exchange(Map<String, Integer> costs, Runnable worldEdit) {
+        run(costs, Objects.requireNonNull(worldEdit));
+    }
+
+    /** Stage on private drafts and release without applying any source. */
+    void check(Map<String, Integer> costs) {
+        run(costs, null);
+    }
+
+    private void run(Map<String, Integer> costs, Runnable worldEdit) {
         Map<String, Integer> ordered = new TreeMap<>();
         costs.forEach((itemId, count) -> {
             if (!ITEM_ID.matcher(itemId).matches()) {
@@ -35,7 +44,7 @@ final class InventoryExchange implements Materials {
             }
         });
         if (ordered.isEmpty()) {
-            worldEdit.run();
+            if (worldEdit != null) worldEdit.run();
             return;
         }
 
@@ -56,6 +65,7 @@ final class InventoryExchange implements Materials {
                     stage(transactions, entry.getKey(), -(long) entry.getValue(), false);
                 }
             }
+            if (worldEdit == null) return;
             for (var transaction : transactions) {
                 started++;
                 transaction.apply();

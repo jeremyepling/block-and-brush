@@ -74,6 +74,9 @@ public final class MalletTests {
         event.registerTest(id("survival_structure_history"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-builder", MalletTests::exerciseHistory));
+        event.registerTest(id("survival_mallet_edit"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-editor", MalletTests::exerciseEdit));
         event.registerTest(id("survival_brush_studio"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-painter", MalletTests::exerciseBrush));
@@ -181,6 +184,63 @@ public final class MalletTests {
         assertState(helper, player, WHITE_WOOL, WHITE_WOOL, false, 19, 64, "paint undo");
         edit(helper, player, "redo", WALL);
         assertState(helper, player, RED_WOOL, WHITE_WOOL, false, 39, 44, "paint redo");
+    }
+
+    private static void exerciseEdit(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "mallet");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 20));
+        edit(helper, player, "wall", WALL);
+        assertState(helper, player, WHITE_WOOL, Blocks.AIR, false, 0, 0, "edit setup");
+
+        // The top row would return five wool. Only three fit, even though the named stack has space.
+        var inventory = player.getInventory();
+        var reserved = new ItemStack(WHITE_WOOL.asItem(), 5);
+        reserved.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved for the roof"));
+        inventory.setItem(1, reserved.copy());
+        for (int slot = 2; slot < 36; slot++) inventory.setItem(slot, new ItemStack(RED_WOOL.asItem(), 64));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 61));
+        var hit = helper.absolutePos(BREAK);
+        ToolItem.setMode(player, "edit");
+        var blocked = MalletService.preview(player, hit, Direction.SOUTH, "height", -1);
+        helper.assertTrue(blocked.message().startsWith("No storage space for 2 minecraft:white_wool")
+                        && blocked.stock().getOrDefault("minecraft:white_wool", 0) == 61,
+                "Expected a two-item shortage without counting reserved wool: " + blocked);
+        assertEditedWall(helper, player, reserved, 4, 34);
+        var refusal = MalletService.use(player, hit, Direction.SOUTH);
+        helper.assertTrue(refusal.equals(blocked.message()),
+                "Expected refusal before a partial refund, got " + refusal);
+        assertEditedWall(helper, player, reserved, 4, 34);
+        helper.assertTrue(player.getOffhandItem().getCount() == 61, "Partial refund changed the offhand");
+
+        inventory.setItem(9, ItemStack.EMPTY);
+        ToolItem.setMode(player, "edit");
+        var preview = MalletService.preview(player, hit, Direction.SOUTH, "height", -1);
+        helper.assertTrue(preview.message().isBlank() && preview.removed().size() == 5
+                        && preview.costs().equals(Map.of("minecraft:white_wool", -5)),
+                "Wrong wall refund preview " + preview);
+        for (int x = -2; x <= 2; x++)
+            helper.assertTrue(preview.removed().contains(helper.absolutePos(WALL.offset(x, 3, 0))),
+                    "Missing top row cell at offset " + x);
+        assertEditedWall(helper, player, reserved, 4, 33);
+        var result = MalletService.use(player, hit, Direction.SOUTH);
+        helper.assertTrue("OK".equals(result), "Wall edit failed: " + result);
+        assertEditedWall(helper, player, reserved, 3, 33);
+        edit(helper, player, "undo", BREAK);
+        assertEditedWall(helper, player, reserved, 4, 33);
+        edit(helper, player, "redo", BREAK);
+        assertEditedWall(helper, player, reserved, 3, 33);
+    }
+
+    private static void assertEditedWall(GameTestHelper helper, ServerPlayer player, ItemStack reserved,
+                                         int height, int redStacks) {
+        for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++)
+            helper.assertBlockPresent(y < height ? WHITE_WOOL : Blocks.AIR, WALL.offset(x, y, 0));
+        var inventory = player.getInventory();
+        helper.assertTrue(ItemStack.matches(reserved, inventory.getItem(1)), "Edit changed reserved wool");
+        helper.assertTrue(inventory.countItem(WHITE_WOOL.asItem()) == 61 + reserved.getCount() + (4 - height) * 5
+                        && inventory.countItem(RED_WOOL.asItem()) == redStacks * 64,
+                "Wrong wool balance at wall height " + height);
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
     }
 
     private static final String COBBLE = "minecraft:cobblestone";

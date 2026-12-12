@@ -45,7 +45,7 @@ jobs:
           import xml.etree.ElementTree as ET
           report = ET.parse(f"versions/{os.environ['TARGET']}/run/gameTestServer/gametest.xml")
           cases = report.findall(".//testcase")
-          expected = ["builders_workshop:survival_brush_studio", "builders_workshop:survival_structure_history"]
+          expected = ["builders_workshop:survival_brush_studio", "builders_workshop:survival_mallet_edit", "builders_workshop:survival_structure_history"]
           names = sorted(case.get("name", "") for case in cases)
           if names != expected:
               raise SystemExit(f"Expected {expected}, got {names}")

@@ -15,6 +15,15 @@ public final class BrushNetwork {
         BrushTransport.send(new Request(action,id,null,pos,face));
     }
 
+    public static void mallet(long id, BlockPos pos, Direction side, String axis, int steps) {
+        BrushTransport.send(new Adjust(id,pos,side,axis,steps));
+    }
+
+    static void receive(Ghost result) {
+        if (result.id() == 0) net.j40climb.mallet.client.WorkshopTarget.invalidateMallet();
+        else net.j40climb.mallet.client.WorkshopTarget.receive(result.id(),result.preview());
+    }
+
     static void receive(Result result) {
         if (result.aim() != 0) {
             net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline());

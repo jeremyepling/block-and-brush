@@ -52,6 +52,14 @@ public final class ToolItem extends Item {
         MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(Tool.BRUSH,mode);
     }
 
+    static void setMode(ServerPlayer player, String mode) {
+        var item = held(player);
+        String value = item.tool.select(item.mode(player), mode);
+        MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(item.tool, value);
+        if (item.tool == Tool.BRUSH) BrushService.clear(player);
+        else MalletService.reset(player);
+    }
+
     private static void tell(ServerPlayer p, String text) {
         p.sendSystemMessage(Component.literal(text));
     }
@@ -103,9 +111,7 @@ public final class ToolItem extends Item {
             BrushService.click(player,hit,face);
             return;
         }
-        String selected = mode(player);
-        boolean cutting = selected.equals("break") || selected.equals("opening");
-        String result = BuildService.perform(player,selected,cutting ? hit : hit.relative(face),player.getDirection());
+        String result = MalletService.use(player,hit,face);
         if (!"OK".equals(result)) tell(player,result);
     }
 
@@ -128,10 +134,8 @@ public final class ToolItem extends Item {
                 var player = ctx.getSource().getPlayerOrException();
                 try {
                     var item = held(player);
-                    String value = item.tool.select(item.mode(player), choice);
-                    MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(item.tool, value);
-                    if (item.tool == Tool.BRUSH) BrushService.clear(player);
-                    tell(player, item.tool.id + " · " + value);
+                    setMode(player,choice);
+                    tell(player, item.tool.id + " · " + item.mode(player));
                     return 1;
                 } catch (IllegalStateException e) {
                     tell(player, e.getMessage());

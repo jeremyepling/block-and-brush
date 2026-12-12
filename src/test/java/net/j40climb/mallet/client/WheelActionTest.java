@@ -11,7 +11,7 @@ class WheelActionTest {
     @Test
     void malletModesAndHistoryUseDistinctServerCommands() {
         assertEquals(List.of("mallet mode wall", "mallet mode roof", "mallet mode break",
-                        "mallet mode opening", "mallet mode single", "mallet mode floor", "mallet undo", "mallet redo"),
+                        "mallet mode opening", "mallet mode single", "mallet mode floor", "mallet mode edit", "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.MALLET).stream().map(WheelAction::command).toList());
     }
 

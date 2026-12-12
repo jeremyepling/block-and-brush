@@ -89,6 +89,70 @@ public final class BrushPackets {
         @Override public Type<Result> type() { return TYPE; }
     }
 
+    /** The client can adjust one axis of a server-owned draft, never send a plan. */
+    public record Adjust(long id, BlockPos target, Direction face, String axis, int steps)
+            implements CustomPacketPayload {
+        static final Type<Adjust> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Adjust> CODEC = StreamCodec.of(
+                (b,r) -> {
+                    b.writeVarLong(r.id);
+                    b.writeBlockPos(r.target);
+                    b.writeEnum(r.face);
+                    b.writeUtf(r.axis,12);
+                    b.writeVarInt(r.steps);
+                }, b -> new Adjust(b.readVarLong(), b.readBlockPos(), b.readEnum(Direction.class),
+                        b.readUtf(12), b.readVarInt()));
+        @Override public Type<Adjust> type() { return TYPE; }
+    }
+
+    /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
+    public record Ghost(long id, MalletPreview preview) implements CustomPacketPayload {
+        static final Type<Ghost> TYPE = new Type<>(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Ghost> CODEC = StreamCodec.of(
+                (b,r) -> {
+                    b.writeVarLong(r.id);
+                    if (r.id == 0) return;
+                    var v = r.preview;
+                    b.writeUtf(v.mode(),16);
+                    b.writeUtf(v.shape(),16);
+                    b.writeEnum(v.facing());
+                    b.writeVarInt(v.width());
+                    b.writeVarInt(v.height());
+                    b.writeVarInt(v.length());
+                    b.writeVarInt(v.rise());
+                    b.writeVarInt(v.moveX());
+                    b.writeVarInt(v.moveY());
+                    b.writeVarInt(v.moveZ());
+                    positions(b,v.footprint());
+                    positions(b,v.removed());
+                    positions(b,v.blocked());
+                    counts(b,v.costs());
+                    counts(b,v.stock());
+                    b.writeBoolean(v.creative());
+                    b.writeUtf(v.message(),1024);
+                }, b -> {
+                    long id = b.readVarLong();
+                    return new Ghost(id, id == 0 ? null : new MalletPreview(
+                            b.readUtf(16), b.readUtf(16), b.readEnum(Direction.class),
+                            b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
+                            b.readVarInt(), b.readVarInt(), b.readVarInt(),
+                            positions(b), positions(b), positions(b), counts(b), counts(b),
+                            b.readBoolean(), b.readUtf(1024)));
+                });
+        @Override public Type<Ghost> type() { return TYPE; }
+    }
+
+    private static void positions(RegistryFriendlyByteBuf b, List<BlockPos> positions) {
+        b.writeVarInt(positions.size());
+        for (var pos : positions) b.writeBlockPos(pos);
+    }
+
+    private static List<BlockPos> positions(RegistryFriendlyByteBuf b) {
+        List<BlockPos> positions = new ArrayList<>();
+        for (int i=count(b,4096); i>0; i--) positions.add(b.readBlockPos());
+        return positions;
+    }
+
     private static int count(RegistryFriendlyByteBuf b, int limit) {
         int n = b.readVarInt();
         if (n < 0 || n > limit) throw new IllegalArgumentException("Brush packet exceeds limit");

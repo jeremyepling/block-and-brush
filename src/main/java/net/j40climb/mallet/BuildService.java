@@ -68,7 +68,7 @@ public final class BuildService {
             for (var change : plan.changes()) validateCell(change);
         }
 
-        private void validateCell(Change change) {
+        void validateCell(Change change) {
             checkMaterial(change.after().block());
             var p = pos(change.point());
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)
@@ -162,6 +162,7 @@ public final class BuildService {
             var owner = player.getUUID();
             if (action.equals("undo") || action.equals("redo")) {
                 engine.replay(owner,player.isCreative(),world,stock,action.equals("redo"));
+                MalletService.reset(player);
                 return "OK";
             }
             Tool tool = held.tool;

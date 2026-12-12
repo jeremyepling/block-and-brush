@@ -10,6 +10,12 @@ Each placed piece gets a UUID and role. A white wool wall and touching white woo
 
 All tools share `Tool.Tier` and limits of 64, 512 and 4,096 changed cells. Shape sizes come from the same table. These limits cap a single apply. Replay always processes the entire original edit and checks the original creative or survival payment policy again.
 
+## Mallet drafts
+
+`MalletService` keeps one transient server draft per player, scoped to dimension, tier, mode and, for Edit, piece identity. An adjustment contains a request ID, aim, axis and bounded step count. The server checks the 30-block ray before resolving the draft. Ghost replies contain the destination, removed and blocked cells, dimensions, facing and inventory summary. They cannot apply changes. Older replies are ignored after retargeting. NeoForge uses protocol 3. Install matching client and server builds.
+
+`MalletShape` derives local coordinates from remembered cells. `MalletPlanner` projects the new shape, skips existing openings and computes a single difference by world position. This lets an overlapping move retain unchanged cells and trade only the net materials. Edits keep the original piece UUID and freeze their facing after adjustment. The server compares the original members and states before reusing an edit draft. Normal use recalculates the plan, then submits it to the existing engine with fresh world and payment checks. The inventory preview stages debits and refunds on private drafts and closes them without publishing.
+
 ## Tool visuals
 
 All six tools inherit `minecraft:item/handheld` directly. As with vanilla pickaxes, Minecraft generates two flat faces and a thin rim from the 16×16 sprite. Use the inherited first-person, third-person and ground transforms on each version. Differences in the visible crop come from sprite shape and padding. Inventory, hotbar and world views share one sprite per tier. `ToolModelTest` checks model routing and prevents extra cuboids.

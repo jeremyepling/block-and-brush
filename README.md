@@ -12,13 +12,13 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Choose **Paint** and right-click the wall. Check the preview and click **Apply**. You get 20 white wool back.
 5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
 
-Mallet edits take effect immediately. The Paintbrush previews the change first. Start in a test world.
+Aim to preview a Mallet edit, then right-click once to build. The Paintbrush opens a separate editor before applying paint.
 
 The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
 
 ## Controls
 
-Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The cyan outline marks the Mallet’s anchor block. With a Paintbrush, hold your aim briefly to see the boundary of the piece or connected face. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
+Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. With a Paintbrush, hold your aim briefly to see the boundary of the piece or connected face. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
 Hold **C** and click a wedge to choose a mode. Release **C** to close. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
@@ -28,8 +28,25 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** cuts a 3×2 hole from its bottom center. Use the tool’s right-click modes for removal. |
+| Mallet | **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** starts with a 3×2 cut at its bottom center. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
+
+## Mallet
+
+Aim at a surface with your building material in the offhand. Cyan shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply.
+
+| While aiming | Resize | Move in Edit |
+| --- | --- | --- |
+| Scroll | Width | Right or left |
+| Shift + scroll | Wall or opening height, floor or roof depth | Up or down |
+| Ctrl + scroll | Cycle three presets | Forward or backward |
+| Alt + scroll | Roof rise | — |
+
+For example, aim with a basic Mallet in Wall mode. Scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size. Aim into the sky to scroll through the hotbar.
+
+To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Scroll to resize. Press **Pick Block** (middle mouse by default) to switch between resize and move. You can combine both adjustments before you right-click. Choose Edit again to discard adjustments. **Undo** reverses the whole edit.
+
+An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. A tier must support the original and new dimensions. Each move is limited to the tier’s maximum width per axis. A heavily cut roof may no longer have enough of its gable left to infer its shape.
 
 ## Paintbrush
 
@@ -74,7 +91,7 @@ Read [the edit engine design](ARCHITECTURE.md) for the storage contract, failure
 
 ```powershell
 ./gradlew.bat test assemble -PskipPlaytestSync
-./gradlew.bat :26.1.2-neoforge:runGameTestServer "-PgameTestFilter=builders_workshop:survival_structure_history"
+./gradlew.bat :26.1.2-neoforge:runGameTestServer "-PgameTestFilter=builders_workshop:survival_*"
 ```
 
 The JUnit suite runs without a game window. The 26.x NeoForge server tests exercise the edit service and brush request handler with a Survival player. Run both with `-PgameTestFilter=builders_workshop:survival_*`. For the 26.1.2 NeoForge client, use the Minecraft workspace launcher with `-Kind ScriptedClient` and `-Run { ./scripts/test_brush.ps1 }`. It creates a disposable world and saves framebuffer captures under `.tmp/brush-studio`. Pass `-SodiumJar <path>` to the same script to test a 26.1.2 NeoForge Sodium jar. The script copies it into the disposable instance and checks the loaded version.

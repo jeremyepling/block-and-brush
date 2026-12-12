@@ -1,0 +1,249 @@
+package net.j40climb.mallet.edit;
+
+import java.util.*;
+import java.util.function.Function;
+import net.j40climb.mallet.Tool.Tier;
+import static net.j40climb.mallet.edit.Plan.*;
+
+/** Pure Mallet plan shared by aiming, placement and edits to remembered pieces. */
+public final class MalletPlanner {
+    private MalletPlanner() {}
+
+    /** Zero dimensions inherit the tier preset, or the existing geometry when editing. */
+    public record Settings(int width, int height, int length, int rise, int moveX, int moveY, int moveZ) {
+        public static final Settings DEFAULT = new Settings(0,0,0,0,0,0,0);
+
+        private Settings resolve(Settings base) {
+            int w = width == 0 ? base.width : width;
+            int r = rise == 0 ? Math.min(base.rise, (w - 1) / 2) : rise;
+            return new Settings(w, height == 0 ? base.height : height, length == 0 ? base.length : length,
+                    r, moveX,moveY,moveZ);
+        }
+
+        private boolean fits(String shape, Tier tier, boolean edit) {
+            int move = edit ? tier.width : 0;
+            if (width < 1 || width > tier.width || height < 1 || height > tier.wallHeight
+                    || length < 1 || length > tier.width || moveX < -move || moveX > move
+                    || moveY < -move || moveY > move || moveZ < -move || moveZ > move) return false;
+            return switch (shape) {
+                case "wall", "opening" -> length == 1 && rise == 0;
+                case "floor" -> height == 1 && rise == 0;
+                case "roof" -> height == 1 && rise >= 1 && rise <= (width - 1) / 2;
+                default -> equals(defaults(shape,tier));
+            };
+        }
+    }
+
+    public record Preview(String shape, Settings resolved, Set<Point> footprint, Set<Point> removed,
+                          Set<Point> blocked, Map<String,Integer> costs, Plan plan, String error) {
+        public Preview {
+            footprint = Set.copyOf(footprint);
+            removed = Set.copyOf(removed);
+            blocked = Set.copyOf(blocked);
+            costs = Map.copyOf(costs);
+        }
+        public boolean valid() { return plan != null; }
+        public Plan requirePlan() {
+            if (!valid()) throw new IllegalStateException(error);
+            return plan;
+        }
+    }
+
+    public static Settings defaults(String shape, Tier tier) {
+        return switch (shape) {
+            case "wall" -> new Settings(tier.width,tier.wallHeight,1,0,0,0,0);
+            case "floor" -> new Settings(tier.width,1,tier.width,0,0,0,0);
+            case "roof" -> new Settings(tier.width,1,tier.width,tier.width / 2,0,0,0);
+            case "opening" -> new Settings(3,2,1,0,0,0,0);
+            case "single", "break" -> new Settings(1,1,1,0,0,0,0);
+            case "grow" -> new Settings(tier.gardenWidth,1,tier.gardenWidth,0,0,0,0);
+            case "edit" -> Settings.DEFAULT;
+            default -> throw new IllegalArgumentException("Unknown Mallet mode");
+        };
+    }
+
+    private static Settings preset(String shape, Tier tier, Settings current, int steps) {
+        var full = defaults(shape,tier);
+        var compact = switch (shape) {
+            case "wall" -> new Settings(3,2,1,0,0,0,0);
+            case "floor" -> new Settings(3,1,3,0,0,0,0);
+            case "roof" -> new Settings(3,1,3,1,0,0,0);
+            case "opening" -> new Settings(1,2,1,0,0,0,0);
+            default -> full;
+        };
+        int width = (compact.width + full.width) / 2;
+        var medium = new Settings(width, (compact.height + full.height) / 2, (compact.length + full.length) / 2,
+                shape.equals("roof") ? (width - 1) / 2 : 0, 0,0,0);
+        var presets = List.of(compact,medium,full);
+        int index = presets.indexOf(new Settings(current.width,current.height,current.length,current.rise,0,0,0));
+        if (index < 0 && steps < 0) index = 0;
+        var next = presets.get(Math.floorMod((long) index + steps, presets.size()));
+        return new Settings(next.width,next.height,next.length,next.rise,current.moveX,current.moveY,current.moveZ);
+    }
+
+    /** Scroll one resolved dimension. All offsets are in world coordinates. */
+    public static Settings adjust(String shape, Tier tier, Settings resolved, String field, int steps) {
+        if (steps == 0 || shape.equals("edit") || shape.equals("single") || shape.equals("break")) return resolved;
+        var s = resolved.resolve(defaults(shape,tier));
+        int w = s.width, h = s.height, l = s.length, r = s.rise;
+        int x = s.moveX, y = s.moveY, z = s.moveZ;
+        boolean roof = shape.equals("roof");
+        switch (field) {
+            case "preset" -> { return preset(shape,tier,s,steps); }
+            case "width" -> {
+                w = Math.clamp((long) w + steps, roof ? 3 : 1, tier.width);
+                if (roof) r = Math.min(r, (w - 1) / 2);
+            }
+            case "height" -> { if (shape.equals("wall") || shape.equals("opening"))
+                h = Math.clamp((long) h + steps, 1, tier.wallHeight); }
+            case "length" -> { if (roof || shape.equals("floor")) l = Math.clamp((long) l + steps, 1, tier.width); }
+            case "rise" -> { if (roof) r = Math.clamp((long) r + steps, 1, (w - 1) / 2); }
+            case "moveX" -> x = Math.clamp((long) x + steps, -tier.width, tier.width);
+            case "moveY" -> y = Math.clamp((long) y + steps, -tier.width, tier.width);
+            case "moveZ" -> z = Math.clamp((long) z + steps, -tier.width, tier.width);
+            default -> throw new IllegalArgumentException("Unknown Mallet adjustment");
+        }
+        return new Settings(w,h,l,r,x,y,z);
+    }
+
+    public static Preview preview(String mode, Point anchor, int dx, int dz, String material, Tier tier,
+                                  Settings settings, Collection<Point> members, Function<Point,Cell> read) {
+        var scan = new Scan(read);
+        if (!mode.equals("break") && Math.abs((long) dx) + Math.abs((long) dz) != 1)
+            return invalid(mode,settings,List.of(anchor),"Choose a horizontal facing");
+        if (mode.equals("edit")) {
+            Cell first = scan.at(anchor);
+            Piece piece = first.piece();
+            if (piece == null || !members.contains(anchor))
+                return invalid(mode,settings,List.of(anchor),"Aim at a Mallet wall, floor or roof");
+            String shape = switch (piece.role()) {
+                case WALL -> "wall";
+                case FLOOR -> "floor";
+                case ROOF -> "roof";
+                default -> "";
+            };
+            if (shape.isEmpty() || members.size() > Tier.MASTERWORK.limit)
+                return invalid(mode,settings,List.of(anchor),"Aim at a Mallet wall, floor or roof");
+            var frame = MalletShape.infer(shape,members,dx,dz);
+            if (frame == null) return invalid(shape,settings,members,"Cannot determine the shape of this piece");
+            var size = settings.resolve(frame.size());
+            if (!frame.size().fits(shape,tier,true) || !size.fits(shape,tier,true))
+                return invalid(shape,size,members,"Piece or adjustment exceeds this Mallet's limits");
+            var original = new LinkedHashMap<Point,Cell>();
+            for (Point p : members) {
+                Cell cell = scan.at(p);
+                if (piece.equals(cell.piece())) original.put(p,cell);
+                else scan.block(p,"Piece changed");
+            }
+            return place(mode,shape,size,tier,frame,original,piece,dominant(original.values()),scan);
+        }
+
+        var size = settings.resolve(defaults(mode,tier));
+        if (!size.fits(mode,tier,false))
+            return invalid(mode,size,List.of(anchor),"Invalid dimensions for this Mallet");
+        var frame = new MalletShape(anchor,dx,dz,null);
+        if (mode.equals("break") || mode.equals("opening")) {
+            var footprint = frame.project(size).keySet();
+            var cells = new LinkedHashMap<Point,Cell>();
+            Cell first = scan.at(anchor);
+            for (Point p : footprint) {
+                Cell cell = scan.at(p);
+                if (first.equals(EMPTY) || cell.equals(EMPTY) || !Objects.equals(cell.piece(),first.piece()))
+                    scan.block(p,first.equals(EMPTY) ? "Aim at a block" : "Opening crosses a piece boundary");
+                else cells.put(p,cell);
+            }
+            return finish(mode,mode,size,tier,footprint,cells,Map.of(),scan);
+        }
+        Role role = switch (mode) {
+            case "wall" -> Role.WALL;
+            case "floor" -> Role.FLOOR;
+            case "roof" -> Role.ROOF;
+            case "single" -> Role.DETAIL;
+            case "grow" -> Role.VEGETATION;
+            default -> throw new IllegalArgumentException("Unknown Mallet mode");
+        };
+        return place(mode,mode,size,tier,frame,Map.of(),Piece.create(role),material,scan);
+    }
+
+    /** Only full blocks (plain IDs or pillars with an axis) can seed an extension.
+     * Ties follow the state name so changing the aimed member can't change costs. */
+    private static String dominant(Collection<Cell> cells) {
+        var counts = new TreeMap<String,Integer>();
+        for (Cell cell : cells) {
+            String id = cell.block();
+            if (!id.contains("[") || id.contains("[axis=")) counts.merge(id,1,Integer::sum);
+        }
+        String best = null;
+        int most = 0;
+        for (var entry : counts.entrySet()) {
+            if (entry.getValue() > most) {
+                most = entry.getValue();
+                best = entry.getKey();
+            }
+        }
+        return best;
+    }
+
+    private static Preview place(String mode, String shape, Settings size, Tier tier, MalletShape frame,
+                                 Map<Point,Cell> original, Piece piece, String material, Scan scan) {
+        var target = new LinkedHashMap<Point,Cell>();
+        var footprint = new LinkedHashSet<Point>();
+        for (var entry : frame.project(size).entrySet()) {
+            Point p = entry.getKey(), from = entry.getValue();
+            if (from != null && !original.containsKey(from)) continue; // Keep an opening.
+            footprint.add(p);
+            if (!original.containsKey(p) && !scan.at(p).equals(EMPTY)) scan.block(p,"Clear the highlighted blocks");
+            if (from != null) target.put(p,original.get(from));
+            else if (material != null && !material.equals(AIR)) target.put(p,new Cell(material,piece));
+            else scan.error = mode.equals("edit") ? "No full block to extend" : "Hold a building block in your offhand";
+        }
+        if (footprint.isEmpty()) return invalid(shape,size,original.keySet(),"Adjustment would remove the entire piece");
+        return finish(mode,shape,size,tier,footprint,original,target,scan);
+    }
+
+    /** Diff once by world position so overlapping moves never write a cell twice. */
+    private static Preview finish(String mode, String shape, Settings size, Tier tier, Collection<Point> footprint,
+                                  Map<Point,Cell> original, Map<Point,Cell> target, Scan scan) {
+        var removed = new LinkedHashSet<>(original.keySet());
+        removed.removeAll(target.keySet());
+        var changes = new ArrayList<Change>();
+        for (Point p : removed) changes.add(new Change(p,original.get(p),EMPTY));
+        target.forEach((p,after) -> {
+            Cell before = original.getOrDefault(p,EMPTY);
+            if (!before.equals(after)) changes.add(new Change(p,before,after));
+        });
+        if (scan.error.isEmpty() && changes.isEmpty()) scan.error = "Nothing to change";
+        if (changes.size() > tier.limit) scan.error = "This tool supports up to " + tier.limit + " blocks";
+        Plan proposal = changes.isEmpty() ? null : new Plan(mode,changes);
+        return new Preview(shape,size,Set.copyOf(footprint),removed,scan.blocked,
+                proposal == null ? Map.of() : proposal.costs(), scan.error.isEmpty() ? proposal : null, scan.error);
+    }
+
+    private static Preview invalid(String shape, Settings size, Collection<Point> cells, String error) {
+        return new Preview(shape,size,Set.copyOf(cells),Set.of(),Set.copyOf(cells),Map.of(),null,error);
+    }
+
+    /** Unsupported states and unloaded cells block the action but don't truncate the preview. */
+    private static final class Scan {
+        final Function<Point,Cell> read;
+        final Set<Point> blocked = new LinkedHashSet<>();
+        String error = "";
+
+        Scan(Function<Point,Cell> read) { this.read = read; }
+
+        Cell at(Point p) {
+            try {
+                return read.apply(p);
+            } catch (IllegalStateException failure) {
+                String message = failure.getMessage();
+                block(p,message == null || message.isBlank() ? "Unavailable block" : message);
+                return EMPTY;
+            }
+        }
+
+        void block(Point p, String reason) {
+            blocked.add(p);
+            if (error.isEmpty()) error = reason;
+        }
+    }
+}

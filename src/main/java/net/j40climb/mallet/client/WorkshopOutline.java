@@ -16,6 +16,31 @@ import java.util.List;
 /** Draw the dark border first, then a narrow cyan stroke against either light or dark terrain. */
 public final class WorkshopOutline {
     private static final float BORDER_SCALE = 2.2F;
+    // Corners indexed by their x, y, z bits. Wind outward around each face.
+    private static final int[] DOWN = {0,4,5,1}, UP = {2,3,7,6}, NORTH = {0,2,6,4},
+            SOUTH = {1,5,7,3}, WEST = {0,1,3,2}, EAST = {4,6,7,5};
+
+    public static void fill(List<MalletGhost.Face> faces, Vec3 camera, PoseStack.Pose pose, VertexConsumer vertices) {
+        for (var face : faces) {
+            int[] corners = switch (face.normal()) {
+                case DOWN -> DOWN;
+                case UP -> UP;
+                case NORTH -> NORTH;
+                case SOUTH -> SOUTH;
+                case WEST -> WEST;
+                case EAST -> EAST;
+            };
+            var p = face.pos();
+            // Lift off the terrain without covering the edge stroke.
+            double x = p.getX() - camera.x + face.normal().getStepX() * .002;
+            double y = p.getY() - camera.y + face.normal().getStepY() * .002;
+            double z = p.getZ() - camera.z + face.normal().getStepZ() * .002;
+            for (int i : corners) {
+                vertices.addVertex(pose, (float)(x + (i >> 2)), (float)(y + (i >> 1 & 1)), (float)(z + (i & 1)))
+                        .setColor(face.color());
+            }
+        }
+    }
 
     //? if <26.1 {
     /*// Legacy lines specify width per render type instead of per vertex.
@@ -28,13 +53,13 @@ public final class WorkshopOutline {
 
     public static void draw(List<WorkshopTarget.Line> lines, Vec3 camera, PoseStack.Pose pose,
                             VertexConsumer vertices, boolean border) {
-        int color = border ? 0xFF000000 : 0xFF26F2FF;
         float width = border ? BORDER_SCALE : 1.0F;
         //? if >=26.1 {
         width *= net.minecraft.client.Minecraft.getInstance().getWindow().getAppropriateLineWidth();
         //?}
         var normal = new Vector3f();
         for (var line : lines) {
+            int color = border ? 0xFF000000 : line.color();
             normal.set((float) (line.x2() - line.x1()), (float) (line.y2() - line.y1()),
                     (float) (line.z2() - line.z1())).normalize();
             vertex(vertices, pose, line.x1() - camera.x, line.y1() - camera.y, line.z1() - camera.z, normal, color, width);

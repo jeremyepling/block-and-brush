@@ -8,6 +8,8 @@ Inspect the Mallet and Paintbrush captures from the ecosystem run. Check that th
 
 The standalone case uses real Use and Pick bindings. It checks a Survival face at exactly 30 blocks, a miss at 30.5, a Creative Mallet anchor at 29.5, a three-color sample with a contrasting offhand, and a wide suggestion in the picker. It also builds and undoes a roof from 30 blocks away. Inspect frames 13–16 for the cyan surface boundary, single-block outline and marked swatches. `PigmentsTest` checks every Creative anchor at the 64/65 and 143/144 transitions. `OutlineEdgesTest` checks seams and openings.
 
+Inspect Mallet frames 14a and 14b for a complete cyan wall and an obstructed cell. The scroll check uses Minecraft’s mouse handler and verifies the hotbar stays put. Frames 16b and 16c show resizing and moving a remembered wall. The client applies and undoes both, then checks the full roof at maximum reach. The Survival server case `survival_mallet_edit` refuses a five-block refund with only three spaces, preserves a named stack and retries after making room. Run all three registered cases with the wildcard above.
+
 The standalone case finishes with a first-person comparison at 1280×720. Compare the head and handle at the screen edges, grip angle and visible faces with the vanilla tools.
 
 | Frames | Comparison |

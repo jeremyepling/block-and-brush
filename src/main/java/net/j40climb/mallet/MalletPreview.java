@@ -1,0 +1,22 @@
+package net.j40climb.mallet;
+
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+
+/** Render-only snapshot. No client-supplied positions, state IDs or costs can be committed. */
+public record MalletPreview(String mode, String shape, Direction facing,
+                            int width, int height, int length, int rise,
+                            int moveX, int moveY, int moveZ,
+                            List<BlockPos> footprint, List<BlockPos> removed, List<BlockPos> blocked,
+                            Map<String,Integer> costs, Map<String,Integer> stock,
+                            boolean creative, String message) {
+    public MalletPreview {
+        footprint = List.copyOf(footprint);
+        removed = List.copyOf(removed);
+        blocked = List.copyOf(blocked);
+        costs = Map.copyOf(costs);
+        stock = Map.copyOf(stock);
+    }
+}

@@ -23,6 +23,9 @@ abstract class WorkshopOutlineMixin {
         var lines = WorkshopTarget.lines();
         if (lines.isEmpty()) return;
         var camera = state.cameraRenderState.pos;
+        var faces = WorkshopTarget.faces();
+        if (!faces.isEmpty()) collector.submitCustomGeometry(stack, RenderTypes.debugQuads(),
+                (pose, vertices) -> WorkshopOutline.fill(faces, camera, pose, vertices));
         collector.submitCustomGeometry(stack, RenderTypes.linesDepthBias(), (pose, vertices) -> {
             WorkshopOutline.draw(lines, camera, pose, vertices, true);
             WorkshopOutline.draw(lines, camera, pose, vertices, false);
@@ -37,6 +40,8 @@ abstract class WorkshopOutlineMixin {
         if (lines.isEmpty()) return;
         if (!translucent) {
             var camera = state.cameraRenderState.pos;
+            var faces = WorkshopTarget.faces();
+            if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera, stack.last(), buffers.getBuffer(RenderTypes.debugQuads()));
             WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.secondaryBlockOutline()), true);
             WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.lines()), false);
         }
@@ -59,6 +64,9 @@ abstract class WorkshopOutlineMixin {
         workshop$replaceOutline = true;
         var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
         var pose = new PoseStack().last();
+        var faces = WorkshopTarget.faces();
+        if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,
+                buffers.getBuffer(net.minecraft.client.renderer.RenderType.debugQuads()));
         WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(WorkshopOutline.BORDER), true);
         WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()), false);
     }

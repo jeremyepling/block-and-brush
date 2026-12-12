@@ -5,6 +5,11 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+//? if <26.4 {
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+//?} else {
+/*import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+*///?}
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
@@ -12,6 +17,11 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class NeoForgeClient {
     public static void init(IEventBus bus) {
         net.j40climb.mallet.BrushNetwork.initClient(bus);
+        //? if <26.4 {
+        bus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(MalletHud.ID, MalletHud::draw));
+        //?} else {
+        /*bus.addListener((RegisterHudLayersEvent event) -> event.registerAboveAll(MalletHud.ID, MalletHud::draw));
+        *///?}
         //? if >=26.1 {
         var category = new KeyMapping.Category(MalletWheelInput.CATEGORY_ID);
         //?} else {

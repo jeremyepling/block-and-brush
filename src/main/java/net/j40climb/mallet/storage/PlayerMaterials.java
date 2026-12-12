@@ -34,6 +34,11 @@ public final class PlayerMaterials {
         return Materials.fromSources(sources);
     }
 
+    /** Check both debit and refund space against the same staged exchange as apply. */
+    public static void check(ServerPlayer player, Map<String,Integer> costs) {
+        new InventoryExchange(List.of(new PlayerInventory(player.getInventory()))).check(costs);
+    }
+
     /** The preview counts exactly the ordinary stacks the transaction can spend. */
     public static Map<String,Integer> stock(ServerPlayer player) {
         Map<String,Integer> result = new HashMap<>();
