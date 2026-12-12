@@ -24,6 +24,12 @@ public final class BrushClient {
 
     private BrushClient() {}
 
+    /** A late reply must neither replace the current editor nor cancel its newer session. */
+    public static boolean superseded(BrushPreview preview) {
+        return preview != null && locked != null && level == Minecraft.getInstance().level
+                && preview.id() < locked.id();
+    }
+
     public static boolean receive(BrushPreview preview) {
         var client = Minecraft.getInstance();
         var context = MalletWheelInput.Context.capture(client.player);

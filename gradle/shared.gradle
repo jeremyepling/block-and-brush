@@ -14,6 +14,7 @@ sourceSets.main.resources.source(loaderSources.resources)
 apply from: rootProject.file('gradle/toolkit/embed.gradle')
 
 ext.brushPlaytest = null
+ext.brushTravelOnly = providers.gradleProperty('brushTravelOnly').getOrElse('false')
 ext.brushEcosystem = providers.gradleProperty('brushEcosystem').getOrElse('false')
 if (minecraft_version == '26.1.2') {
     def loaderPlaytest = sourceSets.create("${loader}Playtest")

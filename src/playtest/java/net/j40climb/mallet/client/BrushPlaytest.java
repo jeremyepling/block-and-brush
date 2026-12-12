@@ -82,6 +82,10 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
+        if (Boolean.getBoolean("builders_workshop.travelOnly")) {
+            new DimensionPlaytest(this).steps();
+            return;
+        }
         server("resolve every Creative shade against Minecraft's block registry", p -> {
             for (String id : Pigments.catalog(true)) {
                 var block = WorkshopStates.decode(id).getBlock();

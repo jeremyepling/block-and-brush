@@ -78,6 +78,7 @@ public final class BrushNetwork {
             return;
         }
         var preview = result.preview();
+        if (net.j40climb.mallet.client.BrushClient.superseded(preview)) return;
         boolean accepted = net.j40climb.mallet.client.BrushClient.receive(preview);
         net.j40climb.mallet.client.WorkshopTarget.lock(accepted ? result.outline() : java.util.List.of());
         if (preview != null) send(accepted ? "seen" : "cancel",preview.id(),null);

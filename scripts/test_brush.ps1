@@ -4,6 +4,7 @@ param(
     [switch]$Offline,
     [ValidateSet('NeoForge','Fabric')][string]$Loader = 'NeoForge',
     [switch]$Ecosystem,
+    [switch]$TravelOnly,
     [string]$ModsDir = "$env:APPDATA/ModrinthApp/profiles/26.1.2 $Loader/mods",
     [hashtable]$ModJars = @{},
     [ValidateNotNullOrEmpty()][string]$SodiumJar
@@ -13,6 +14,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($env:MINECRAFT_PLAYTEST_INPUT -ne 'hidden' -or $env:JAVA_TOOL_OPTIONS -notmatch 'mouse\.jar=hidden') {
     throw 'Run through workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient with the hidden mouse guard.'
 }
+if ($TravelOnly -and $Ecosystem) { throw 'Choose -TravelOnly or -Ecosystem.' }
 if ($SodiumJar -and $Loader -ne 'NeoForge') { throw '-SodiumJar requires NeoForge.' }
 if ($ModJars.Count -and !$Ecosystem) { throw '-ModJars requires -Ecosystem.' }
 
@@ -60,6 +62,7 @@ if ($SodiumJar) {
   'autoJump:false', 'renderDistance:4', 'simulationDistance:5', 'guiScale:2') |
     Set-Content -LiteralPath (Join-Path $game 'options.txt')
 $options = @('--console=plain', '-PskipPlaytestSync', "-PbrushPlaytest=$id", ":26.1.2-$($Loader.ToLowerInvariant()):runBrushStudio")
+if ($TravelOnly) { $options += '-PbrushTravelOnly=true' }
 if ($Ecosystem) { $options += '-PbrushEcosystem=true' }
 if ($Offline) { $options += '--offline' }
 Push-Location -LiteralPath $checkout
@@ -73,7 +76,7 @@ try {
     if ($Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ecosystem complete' -Quiet)) {
         throw "Missing ecosystem assertions in $log"
     }
-    if (!$Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
+    if (!$Ecosystem -and !$TravelOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
         throw "Missing Workshop reach assertions in $log"
     }
     if (!$Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
@@ -85,5 +88,7 @@ try {
         if (!$loaded) { throw "NeoForge did not report a loaded Sodium version in $log" }
         Write-Host "Loaded $($loaded.Line.Trim()) from $($jar.Name)"
     }
-    Write-Host "Brush Studio passed. See $game/screenshots"
+    $cases = @(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ')
+    $scenario = if ($TravelOnly) { 'travel' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
+    Write-Host "Brush Studio passed $scenario ($Loader, $($cases.Count) checkpoints). See $log"
 } finally { Pop-Location }

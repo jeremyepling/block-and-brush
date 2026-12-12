@@ -52,6 +52,7 @@ jobs:
               "builders_workshop:survival_mallet_confirm",
               "builders_workshop:survival_mallet_distance",
               "builders_workshop:survival_mallet_edit",
+              "builders_workshop:survival_mallet_multiplayer",
               "builders_workshop:survival_mallet_neighbors",
               "builders_workshop:survival_structure_history",
           ]

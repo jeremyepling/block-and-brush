@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 final class MalletWheelScreen extends Screen {
     private final KeyMapping binding;
     private final MalletWheelInput.Context context;
-    private final ItemStack held;
+    private final ItemStack original, held;
     private final Component hint;
     private final WheelPalette palette;
     private int outer;
@@ -25,7 +25,8 @@ final class MalletWheelScreen extends Screen {
         this.binding = binding;
         this.context = context;
         palette = WheelPalette.forTier(context.item().tier);
-        held = context.player().getMainHandItem().copy();
+        original = context.player().getMainHandItem();
+        held = original.copy();
         hint = Component.translatable("wheel.builders_workshop.hint", binding.getTranslatedKeyMessage());
     }
 
@@ -43,7 +44,8 @@ final class MalletWheelScreen extends Screen {
     }
 
     private boolean valid() {
-        return context.equals(MalletWheelInput.Context.capture(minecraft.player));
+        return context.equals(MalletWheelInput.Context.capture(minecraft.player))
+                && original == minecraft.player.getMainHandItem();
     }
 
     private void choose(WheelAction action) {

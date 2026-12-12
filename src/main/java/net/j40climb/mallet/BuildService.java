@@ -18,12 +18,19 @@ public final class BuildService {
     private static final Map<ServerLevel,Engine> WORLDS = new WeakHashMap<>();
 
     static Engine engine(ServerLevel level) {
-        return WORLDS.computeIfAbsent(level, l -> {
-            String dimension = l.dimension().identifier().toString();
-            var path = l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(ToolItem.MOD_ID)
-                    .resolve(UUID.nameUUIDFromBytes(dimension.getBytes(StandardCharsets.UTF_8))+".json");
-            return new Engine(new FileStore(path));
-        });
+        return WORLDS.computeIfAbsent(level, l -> new Engine(journal(l)));
+    }
+
+    static FileStore journal(ServerLevel level) {
+        String dimension = level.dimension().identifier().toString();
+        var path = level.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve(ToolItem.MOD_ID)
+                .resolve(UUID.nameUUIDFromBytes(dimension.getBytes(StandardCharsets.UTF_8))+".json");
+        return new FileStore(path);
+    }
+
+    /** GameTests reopen the committed journal between edits on the server thread. */
+    static void unloadForTest(ServerLevel level) {
+        WORLDS.remove(level);
     }
 
     static String material(Block block) {

@@ -197,12 +197,21 @@ final class EcosystemPlaytest {
     }
 
     private static boolean chat(Minecraft mc, String expected) {
+        return messages(mc).stream().anyMatch(message -> message.content().getString().equals(expected));
+    }
+
+    static boolean latestMessage(Minecraft mc, String expected) {
+        var lines = messages(mc);
+        return !lines.isEmpty() && lines.getFirst().content().getString().equals(expected);
+    }
+
+    private static List<GuiMessage> messages(Minecraft mc) {
         try {
             var field = ChatComponent.class.getDeclaredField("allMessages");
             field.setAccessible(true);
             @SuppressWarnings("unchecked")
             var messages = (List<GuiMessage>) field.get(mc.gui.getChat());
-            return messages.stream().anyMatch(message -> message.content().getString().equals(expected));
+            return messages;
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("Cannot inspect server confirmation", e);
         }

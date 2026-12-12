@@ -9,7 +9,11 @@ import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Pigments;
+import net.j40climb.mallet.edit.Journal;
+import net.j40climb.mallet.edit.Plan.Piece;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.j40climb.mallet.edit.Plan.Role;
+import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -43,14 +47,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.properties.WallSide;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 //?}
@@ -83,6 +91,10 @@ public final class MalletTests {
         event.registerTest(id("survival_mallet_edit"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-editor", MalletTests::exerciseEdit));
+        event.registerTest(id("survival_mallet_multiplayer"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-alice", (helper, alice) -> SurvivalTest.withPlayer(helper, "workshop-bob",
+                                PLAYER.east(2), (plot, bob) -> exerciseMultiplayer(plot, alice, bob))));
         event.registerTest(id("survival_brush_studio"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-painter", MalletTests::exerciseBrush));
@@ -120,6 +132,12 @@ public final class MalletTests {
 
         @Override
         public void run(GameTestHelper helper) {
+            withPlayer(helper, name, PLAYER, scenario);
+            helper.succeed();
+        }
+
+        private static void withPlayer(GameTestHelper helper, String name, BlockPos stand,
+                                       BiConsumer<GameTestHelper, ServerPlayer> scenario) {
             // The vanilla mock hard-codes Creative even after setGameMode(SURVIVAL).
             var level = helper.getLevel();
             var players = level.getServer().getPlayerList();
@@ -133,14 +151,13 @@ public final class MalletTests {
                 player.setGameMode(GameType.SURVIVAL);
                 helper.assertTrue(!player.isCreative() && !player.isSpectator(), "Expected a Survival player");
                 player.getInventory().clearContent();
-                helper.setBlock(PLAYER.below(), Blocks.STONE);
-                player.snapTo(helper.absolutePos(PLAYER), 180, 0);
+                helper.setBlock(stand.below(), Blocks.STONE);
+                player.snapTo(helper.absolutePos(stand), 180, 0);
                 scenario.accept(helper, player);
             } finally {
                 players.remove(player);
                 channel.finishAndReleaseAll();
             }
-            helper.succeed();
         }
 
         @Override
@@ -262,6 +279,115 @@ public final class MalletTests {
                         && inventory.countItem(RED_WOOL.asItem()) == redStacks * 64,
                 "Wrong wool balance at wall height " + height);
         helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+    }
+
+    private static void exerciseMultiplayer(GameTestHelper helper, ServerPlayer alice, ServerPlayer bob) {
+        var level = helper.getLevel();
+        helper.assertTrue(!alice.getUUID().equals(bob.getUUID()) && alice.getInventory() != bob.getInventory(),
+                "Expected two independent players");
+        equip(helper, alice, "mallet");
+        equip(helper, bob, "mallet");
+        alice.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 20));
+        var reserved = new ItemStack(RED_WOOL.asItem(), 3);
+        reserved.set(DataComponents.CUSTOM_NAME, Component.literal("Bob's reserve"));
+        bob.getInventory().setItem(9, reserved.copy());
+        helper.setBlock(WALL.below(), Blocks.STONE);
+        malletClick(helper, alice, "wall", WALL.below(), Direction.UP, "hover", 0);
+        var origin = helper.absolutePos(WALL);
+        var piece = BuildService.engine(level).read(new BuildService.World(level, alice),
+                new Point(origin.getX(), origin.getY(), origin.getZ())).piece();
+        helper.assertTrue(piece != null && piece.role() == Role.WALL, "Expected a remembered wall");
+        var wall = new SharedWall(helper, alice, bob, piece, reserved);
+        wall.check("build", WALL, false);
+
+        malletClick(helper, alice, "opening", WALL, Direction.SOUTH, "hover", 0);
+        wall.check("cut", WALL, true);
+        malletClick(helper, bob, "edit", WALL.east(2), Direction.SOUTH, "forward", 1);
+        wall.check("move", WALL.north(), true);
+
+        // Keep the level and both players live, but discard the dimension's in-memory history and index.
+        var file = BuildService.journal(level);
+        var saved = file.load();
+        wall.history(saved.timelines().get(alice.getUUID()), List.of("wall", "opening"), List.of(), "Alice");
+        wall.history(saved.timelines().get(bob.getUUID()), List.of("edit"), List.of(), "Bob");
+        var before = BuildService.engine(level);
+        BuildService.unloadForTest(level);
+        helper.assertTrue(BuildService.engine(level) != before, "Workshop did not reopen the journal");
+        wall.check("reload", WALL.north(), true);
+        wall.undo(alice, 0);
+        wall.check("Alice's refused undo", WALL.north(), true);
+        helper.assertTrue(saved.equals(file.load()), "Refused undo changed the saved journal");
+        wall.undo(bob, 1);
+        wall.check("Bob's undo", WALL, true);
+        wall.undo(alice, 1);
+        wall.check("Alice's retry", WALL, false);
+        var restored = file.load().timelines();
+        wall.history(restored.get(alice.getUUID()), List.of("wall"), List.of("opening"), "Alice");
+        wall.history(restored.get(bob.getUUID()), List.of(), List.of("edit"), "Bob");
+    }
+
+    private static void malletClick(GameTestHelper helper, ServerPlayer player, String mode, BlockPos target,
+                                    Direction face, String axis, int steps) {
+        ToolItem.setMode(player, mode);
+        var hit = helper.absolutePos(target);
+        player.lookAt(Anchor.EYES, Vec3.atCenterOf(hit).relative(face, 0.5));
+        var preview = MalletService.preview(player, hit, face, axis, steps);
+        helper.assertTrue(preview.message().isEmpty(), mode + " preview failed: " + preview.message());
+        var result = MalletService.click(player, hit, face);
+        helper.assertTrue("OK".equals(result), mode + " click failed: " + result);
+    }
+
+    private record SharedWall(GameTestHelper helper, ServerPlayer alice, ServerPlayer bob,
+                              Piece piece, ItemStack reserved) {
+        void undo(ServerPlayer player, int expected) {
+            var results = new ArrayList<Integer>();
+            var source = player.createCommandSourceStack().withCallback((success, value) ->
+                    results.add(success ? value : -1));
+            helper.getLevel().getServer().getCommands().performPrefixedCommand(source, "mallet undo");
+            helper.assertTrue(results.equals(List.of(expected)),
+                    player.getName().getString() + " expected /mallet undo result " + expected + ", got " + results);
+        }
+
+        void check(String step, BlockPos base, boolean cut) {
+            var expected = new HashSet<Point>();
+            for (int x = 1; x <= 7; x++) for (int y = 1; y <= 5; y++) for (int z = 1; z <= 7; z++) {
+                var pos = new BlockPos(x, y, z);
+                int dx = Math.abs(x - base.getX());
+                boolean present = z == base.getZ() && dx <= 2 && y <= 4 && !(cut && dx <= 1 && y <= 2);
+                helper.assertBlockPresent(present ? WHITE_WOOL : Blocks.AIR, pos);
+                if (present) {
+                    var p = helper.absolutePos(pos);
+                    expected.add(new Point(p.getX(), p.getY(), p.getZ()));
+                }
+            }
+            var level = helper.getLevel();
+            for (var player : List.of(alice, bob)) {
+                var world = new BuildService.World(level, player);
+                var members = BuildService.engine(level).members(world, piece);
+                helper.assertTrue(Set.copyOf(members).equals(expected),
+                        step + " wrong wall for " + player.getName().getString() + ": " + members);
+            }
+            var journal = BuildService.journal(level).load();
+            var saved = journal.members().stream().filter(m -> piece.equals(m.cell().piece()))
+                    .map(Journal.Member::point).toList();
+            helper.assertTrue(saved.size() == expected.size() && Set.copyOf(saved).equals(expected),
+                    step + " wrong saved piece: " + saved);
+            int a = alice.getInventory().countItem(WHITE_WOOL.asItem());
+            int b = bob.getInventory().countItem(WHITE_WOOL.asItem());
+            helper.assertTrue(a == (cut ? 6 : 0) && b == 0, step + " white wool: Alice " + a + ", Bob " + b);
+            helper.assertTrue(ItemStack.matches(reserved, bob.getInventory().getItem(9))
+                            && bob.getInventory().countItem(RED_WOOL.asItem()) == reserved.getCount()
+                            && alice.getInventory().countItem(RED_WOOL.asItem()) == 0,
+                    step + " changed Bob's reserved wool");
+            helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+        }
+
+        void history(Journal.Timeline actual, List<String> undo, List<String> redo, String owner) {
+            helper.assertTrue(actual != null
+                            && actual.undo().stream().map(e -> e.plan().operation()).toList().equals(undo)
+                            && actual.redo().stream().map(e -> e.plan().operation()).toList().equals(redo),
+                    owner + " has incorrect saved history: " + actual);
+        }
     }
 
     private static void exerciseNeighbors(GameTestHelper helper, ServerPlayer player) {

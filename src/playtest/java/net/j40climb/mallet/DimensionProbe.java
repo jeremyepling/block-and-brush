@@ -10,6 +10,27 @@ import net.minecraft.server.level.ServerPlayer;
 public final class DimensionProbe {
     private DimensionProbe() {}
 
+    public static void latePreview(net.minecraft.world.level.Level level,
+                                   net.j40climb.mallet.brush.BrushPreview old, BlockPos target) {
+        BrushNetwork.receive(BrushPackets.in(level, BrushPackets.Result.TYPE,
+                new BrushPackets.Result(old, 0, List.of(target))));
+    }
+
+    public static void delayedCancel(ServerPlayer player, long id) {
+        BrushNetwork.receive(player, BrushPackets.in(player.level(), BrushPackets.Request.TYPE,
+                new BrushPackets.Request("cancel", id, null, null, null)));
+    }
+
+    public static void preset(net.minecraft.world.item.ItemStack brush, long seed) {
+        BrushMemory.save(brush, net.j40climb.mallet.brush.BrushSettings.defaults(
+                "paint", List.of("minecraft:red_wool"), seed));
+    }
+
+    public static boolean saved(net.minecraft.world.item.ItemStack brush, long seed) {
+        var settings = BrushMemory.read(brush);
+        return settings != null && settings.seed() == seed;
+    }
+
     public static void delayedNetherUndo(ServerPlayer player) {
         BrushNetwork.receive(player, new BrushPackets.Scoped<>(BrushPackets.Request.TYPE,
                 Identifier.parse("minecraft:the_nether"), new BrushPackets.Request("undo", 0, null, null, null)));

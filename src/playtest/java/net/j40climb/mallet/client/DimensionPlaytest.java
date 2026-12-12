@@ -2,7 +2,12 @@ package net.j40climb.mallet.client;
 
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
+import net.j40climb.mallet.brush.BrushPreview;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 import java.util.Set;
 import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.ToolItem;
@@ -27,6 +32,9 @@ final class DimensionPlaytest {
     private static final BlockPos WALL = TARGET.north();
     private final BrushPlaytest test;
     private long revision;
+    private BrushPreview old;
+    private static final long PRESET = 47923;
+    private static final InputConstants.Key C = InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_C);
 
     DimensionPlaytest(BrushPlaytest test) {
         this.test = test;
@@ -85,9 +93,26 @@ final class DimensionPlaytest {
             });
             arrive(destination, "paintbrush", TARGET);
         }
+        interruptedSelections();
         openBrush();
+        test.client("refuse a delayed earlier revision without closing the new editor", mc -> {
+            var fresh = ((BrushScreen) mc.screen).preview();
+            require(fresh.settings().seed() == PRESET, "Saved preset lost on reconnect");
+            DimensionProbe.latePreview(mc.level, old, TARGET);
+            require(((BrushScreen) mc.screen).preview().equals(fresh), "Old reply displaced a newer preview");
+            return true;
+        });
+        test.server("a stale cancel cannot release the newer selection", p -> {
+            DimensionProbe.brushLocked(p, TARGET);
+            DimensionProbe.delayedCancel(p, old.id());
+            DimensionProbe.brushLocked(p, TARGET);
+            return true;
+        });
+        test.client("the current revision remains visible after stale cancel", mc ->
+                mc.screen instanceof BrushScreen screen && screen.preview().id() == revision && BrushTerrain.current() != null);
         test.click("clear the fresh Overworld selection", 36, -15);
         test.client("release the brush selection", mc -> mc.screen == null && BrushTerrain.current() == null);
+        replaceWhileHoldingWheel();
         test.server("hold the same Mallet through the remaining crossings", p -> {
             p.setItemInHand(InteractionHand.MAIN_HAND, tool("mallet"));
             p.inventoryMenu.broadcastChanges();
@@ -135,12 +160,102 @@ final class DimensionPlaytest {
         waitForWalls(0, 0);
     }
 
+    private void interruptedSelections() {
+        firstCorner();
+        test.server("leave a half-selected rectangle in the Overworld", p -> {
+            teleport(p, Level.NETHER);
+            return true;
+        });
+        arrive(Level.NETHER, "paintbrush", TARGET);
+        test.server("return before selecting an opposite corner", p -> {
+            teleport(p, Level.OVERWORLD);
+            return true;
+        });
+        arrive(Level.OVERWORLD, "paintbrush", TARGET);
+        firstCorner();
+        test.server("replace the brush with another of the same tier in slot zero", p -> {
+            var next = tool("paintbrush");
+            DimensionProbe.preset(next, PRESET);
+            p.setItemInHand(InteractionHand.MAIN_HAND, next);
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        test.client("receive the replacement stack with a distinctive saved seed", mc ->
+                DimensionProbe.saved(mc.player.getMainHandItem(), PRESET));
+        firstCorner();
+        test.client("save and quit between rectangle corners", mc -> {
+            mc.disconnectFromWorld(Component.literal("Workshop reconnect"));
+            return true;
+        });
+        test.client("reopen the same disposable save", mc -> {
+            if (!(mc.screen instanceof TitleScreen) || mc.getOverlay() != null || mc.getSingleplayerServer() != null)
+                return false;
+            mc.createWorldOpenFlows().openWorld("studio", () -> {
+                throw new AssertionError("Failed to reopen studio");
+            });
+            return true;
+        });
+        arrive(Level.OVERWORLD, "paintbrush", TARGET);
+        test.server("reconnect preserved only the preset, original supports and all wool", p -> {
+            require(DimensionProbe.saved(p.getMainHandItem(), PRESET) && walls(p, 0, 0),
+                    "Reconnecting lost the preset or mutated the scene");
+            return true;
+        });
+    }
+
+    private void firstCorner() {
+        openBrush();
+        test.client("remember the earlier server preview", mc -> {
+            old = ((BrushScreen) mc.screen).preview();
+            return true;
+        });
+        test.click("open selection controls", 145, 32);
+        test.click("request Rectangle", 35, 78);
+        test.client("wait for the first-corner prompt", mc -> mc.screen == null
+                && EcosystemPlaytest.latestMessage(mc, "Mark the first corner"));
+        use("mark one corner and stop");
+        test.client("confirm the first corner was actually accepted", mc -> mc.screen == null
+                && BrushTerrain.current() == null && EcosystemPlaytest.latestMessage(mc, "Mark the opposite corner on this face"));
+    }
+
+    private void replaceWhileHoldingWheel() {
+        holdWheel();
+        test.server("replace the held Paintbrush while C is down", p -> {
+            p.setItemInHand(InteractionHand.MAIN_HAND, tool("paintbrush"));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        test.client("replacement dismisses the old wheel before releasing C", mc -> {
+            if (mc.screen != null || !ItemStack.matches(mc.player.getMainHandItem(),tool("paintbrush"))) return false;
+            require(mc.player.getInventory().getSelectedSlot() == 0 && mc.player.getXRot() == 0 && mc.player.getYRot() == 0,
+                    "Replacement changed the hotbar or camera");
+            KeyMapping.set(C, false);
+            return true;
+        });
+        test.server("replacement did not act on either wall or spend stock", p -> walls(p, 0, 0));
+        holdWheel();
+        test.client("fresh hold and release operates the replacement brush", mc -> {
+            KeyMapping.set(C, false);
+            return mc.screen.keyReleased(new KeyEvent(InputConstants.KEY_C, 0, 0)) && mc.screen == null;
+        });
+    }
+
+    private void holdWheel() {
+        test.client("hold the wheel key on the brush", mc -> {
+            require(mc.screen == null, "Leaked old wheel");
+            KeyMapping.set(C, true);
+            KeyMapping.click(C);
+            return true;
+        });
+        test.client("wait for the Workshop wheel", mc -> mc.screen instanceof MalletWheelScreen);
+    }
+
     private void openBrush() {
         use("right-click a fresh surface instead of applying a previous selection");
         test.client("receive a new one-block stroke with no carried revision", mc -> {
             if (!(mc.screen instanceof BrushScreen editor)) return false;
             var preview = editor.preview();
-            require(preview.id() > revision && preview.blocks().size() == 1 && preview.message().isEmpty()
+            require(preview.id() > revision && preview.label().startsWith("Surface") && preview.blocks().size() == 1 && preview.message().isEmpty()
                             && BrushTerrain.current() != null && BrushTerrain.current().containsKey(TARGET.asLong()),
                     "Wrong brush selection after travel: " + preview);
             revision = preview.id();
@@ -212,7 +327,7 @@ final class DimensionPlaytest {
     private void arrive(ResourceKey<Level> destination, String held, BlockPos aim) {
         test.client("settle the same camera and " + held + " in " + destination, mc -> {
             if (mc.level == null || mc.level.dimension() != destination || mc.player == null || mc.screen != null
-                    || !ItemStack.matches(mc.player.getMainHandItem(), tool(held))) return false;
+                    || !mc.player.getMainHandItem().is(tool(held).getItem())) return false;
             var hit = ToolTarget.pick(mc.player);
             if (hit == null || hit.getDirection() != Direction.NORTH || !hit.getBlockPos().equals(aim)) return false;
             require(BrushTerrain.current() == null && mc.player.getInventory().getSelectedSlot() == 0,

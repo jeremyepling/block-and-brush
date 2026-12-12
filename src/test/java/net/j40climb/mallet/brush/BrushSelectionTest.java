@@ -1,6 +1,8 @@
 package net.j40climb.mallet.brush;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.edit.Plan.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,6 +53,56 @@ class BrushSelectionTest {
         for (Cell changed : Arrays.asList(null,net.j40climb.mallet.edit.Plan.EMPTY)) {
             assertThrows(IllegalStateException.class, () -> BrushSelection.rectangle(
                     START,START.offset(0,1,0),NORTH,p -> changed,p -> true));
+        }
+    }
+
+    @Test void surfaceAndRectangleAgreeAtTierBoundariesWithoutScanningOtherWalls() {
+        var stock = Set.of("minecraft:red_wool", "minecraft:red_terracotta", "minecraft:orange_wool");
+        for (var tier : Tool.Tier.values()) for (int count : List.of(tier.limit, tier.limit + 1)) {
+            var world = new HashMap<Point,Cell>();
+            var row = new HashMap<Point,Cell>();
+            for (int x = 0; x < count; x++) row.put(new Point(x, 0, 0), WOOL);
+            world.putAll(row);
+            for (int i = 1; i <= 5000; i++)
+                world.put(new Point(0, 0, i), new Cell(WOOL.block(), Piece.create(Role.WALL)));
+            var reads = new AtomicInteger();
+            java.util.function.Function<Point, Cell> read = point -> {
+                reads.incrementAndGet();
+                return world.get(point);
+            };
+            var end = new Point(count - 1, 0, 0);
+            if (count > Tool.Tier.MASTERWORK.limit) {
+                assertThrows(IllegalStateException.class, () -> BrushSelection.rectangle(START, end, NORTH, read, p -> true));
+                assertEquals(0, reads.get(), "An oversized rectangle should fail before reading terrain");
+                assertThrows(IllegalStateException.class, () -> BrushSelection.surface(START, NORTH, read, p -> true));
+                assertTrue(reads.get() <= 4 * count + 4);
+                continue;
+            }
+            var surface = BrushSelection.surface(START, NORTH, read, p -> true);
+            // A single row, its immediate perimeter, and one more read to snapshot each member.
+            assertTrue(reads.get() <= 4 * count + 4, "Surface visited unrelated blocks");
+            reads.set(0);
+            var rectangle = BrushSelection.rectangle(end, START, NORTH, read, p -> true);
+            assertTrue(reads.get() <= 2 * count + 1);
+            assertEquals(row, surface.cells());
+            assertEquals(row, rectangle.cells());
+            var mix = Pigments.mix("minecraft:red_wool", stock, count);
+            assertTrue(stock.containsAll(mix) && mix.size() >= 2);
+            var style = BrushSettings.defaults("texture", mix, 4183L);
+            var stroke = Patterns.paint(surface.cells(), surface.normals(), style, p -> false);
+            assertEquals(stroke, Patterns.paint(rectangle.cells(), rectangle.normals(), style, p -> false));
+            assertEquals(row.keySet(), stroke.keySet());
+            var painted = new HashSet<>(stroke.values());
+            assertTrue(painted.remove(WOOL.block()), "The sparse mask must retain untouched cells");
+            assertFalse(painted.isEmpty(), "Expected some texture on the white row");
+            assertTrue(stock.containsAll(painted));
+            // The payment limit counts changes. Flat red must replace every white cell.
+            var flat = BrushSettings.defaults("paint", mix, 4183L);
+            var full = Patterns.paint(surface.cells(), surface.normals(), flat, p -> false);
+            assertEquals(row.keySet(), full.keySet());
+            assertEquals(Set.of("minecraft:red_wool"), new HashSet<>(full.values()));
+            if (count == tier.limit) assertDoesNotThrow(() -> tier.check(full.size()));
+            else assertThrows(IllegalStateException.class, () -> tier.check(full.size()));
         }
     }
 

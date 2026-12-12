@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 final class MalletWheelInput {
     static final String KEY_NAME = "key.builders_workshop.wheel";
@@ -20,6 +21,7 @@ final class MalletWheelInput {
     private final KeyMapping binding;
     private final TapHoldGesture gesture = new TapHoldGesture();
     private Context context;
+    private ItemStack pressedStack;
     private boolean waitForRelease;
 
     MalletWheelInput(KeyMapping binding) {
@@ -34,10 +36,15 @@ final class MalletWheelInput {
         if (screen(client) != null || next == null) {
             gesture.reset();
             context = null;
+            pressedStack = null;
             waitForRelease = down;
             return;
         }
-        if (!next.equals(context)) {
+        // Only the gesture needs stack identity. Saving a preset can legitimately
+        // replace the client's stack while the server keeps the same editor session.
+        var stack = client.player.getMainHandItem();
+        if (!next.equals(context) || stack != pressedStack) {
+            pressedStack = stack;
             context = next;
             waitForRelease |= down && gesture.isDown();
             if (gesture.isDown()) clicks = 0;

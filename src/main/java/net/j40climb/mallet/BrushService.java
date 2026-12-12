@@ -97,6 +97,10 @@ final class BrushService {
 
     static void packet(ServerPlayer player, Request request) {
         if (request.action().equals("click")) return;
+        if (request.action().equals("cancel")) {
+            Session current = SESSIONS.get(player);
+            if (current == null || request.id() < current.start || request.id() > current.revision) return;
+        }
         if (request.action().equals("hover")) {
             hover(player,request);
             return;

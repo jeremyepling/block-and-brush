@@ -20,6 +20,7 @@ neoForge {
                 gameDirectory = brushPlaytest
                 programArguments.addAll '--width', '1280', '--height', '720'
                 systemProperty 'builders_workshop.playtest', brushPlaytest.absolutePath
+                systemProperty 'builders_workshop.travelOnly', brushTravelOnly
                 systemProperty 'builders_workshop.ecosystem', brushEcosystem
             }
         }
