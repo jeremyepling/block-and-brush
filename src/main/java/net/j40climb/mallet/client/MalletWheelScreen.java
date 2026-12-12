@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import net.j40climb.mallet.internal.toolkit.radial.RadialWheel;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,11 +30,12 @@ final class MalletWheelScreen extends Screen {
 
     @Override
     protected void init() {
-        outer = Math.min(138, (Math.min(width, height) - 48) / 2);
+        outer = RadialWheel.fitRadius(width - 48, height - 48);
+        var wheel = new RadialWheel(width / 2, height / 2, outer);
         var actions = WheelAction.forTool(context.item().tool);
         for (int i = 0; i < actions.size(); i++) {
             var action = actions.get(i);
-            var wedge = RadialWedge.at(width / 2, height / 2, outer / 3, outer, i, actions.size());
+            var wedge = wheel.wedge(i, actions.size());
             var label = Component.translatable("wheel.builders_workshop." + action.id());
             addRenderableWidget(new RadialButton(wedge, label, icon(action.id()), ignored -> choose(action)));
         }

@@ -1,5 +1,6 @@
 package net.j40climb.mallet.storage;
 
+import net.j40climb.mallet.internal.toolkit.inventory.StackInsertion;
 import net.minecraft.core.registries.BuiltInRegistries;
 //? if >=26.1 {
 import net.minecraft.resources.Identifier;
@@ -12,6 +13,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,9 @@ public final class PlayerMaterials {
     }
 
     private static final class InventoryDraft implements InventorySource.Transaction {
+        private static final StackInsertion<ItemStack> INSERTION = new StackInsertion<>(
+                ItemStack::isEmpty, ItemStack::isSameItemSameComponents, ItemStack::getCount);
+
         private final Inventory inventory;
         private final ItemStack[] original = new ItemStack[Inventory.INVENTORY_SIZE + 1];
         private final ItemStack[] draft;
@@ -78,23 +83,9 @@ public final class PlayerMaterials {
         public long insert(String itemId, long count) {
             ItemStack sample = samples.computeIfAbsent(itemId, InventoryDraft::defaultBlockItem);
             int limit = Math.min(sample.getMaxStackSize(), inventory.getMaxStackSize());
-            long remaining = count;
-            for (int index = 0; index < draft.length && remaining > 0; index++) {
-                ItemStack current = draft[index];
-                if (!current.isEmpty() && current.getCount() < limit && ItemStack.isSameItemSameComponents(current, sample)) {
-                    int accepted = (int) Math.min(remaining, limit - current.getCount());
-                    draft[index] = current.copyWithCount(current.getCount() + accepted);
-                    remaining -= accepted;
-                }
-            }
-            for (int index = 0; index < draft.length && remaining > 0; index++) {
-                if (draft[index].isEmpty()) {
-                    int accepted = (int) Math.min(remaining, limit);
-                    draft[index] = sample.copyWithCount(accepted);
-                    remaining -= accepted;
-                }
-            }
-            return count - remaining;
+            return INSERTION.mergeThenFill(Arrays.asList(draft), sample, count, limit,
+                    (slot, amount) -> draft[slot] = draft[slot].copyWithCount(draft[slot].getCount() + amount),
+                    (slot, amount) -> draft[slot] = sample.copyWithCount(amount));
         }
 
         @Override

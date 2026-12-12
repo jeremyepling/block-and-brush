@@ -9,6 +9,7 @@ stonecutter.constants.put('fabric', loader == 'fabric')
 stonecutter.constants.put('neoforge', loader == 'neoforge')
 sourceSets.main.java.source(loaderSources.java)
 sourceSets.main.resources.source(loaderSources.resources)
+apply from: rootProject.file('gradle/toolkit/embed.gradle')
 
 
 tasks.named('processResources') {

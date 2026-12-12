@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import net.j40climb.mallet.Tool;
+import net.j40climb.mallet.internal.toolkit.radial.RadialWheel;
 import org.junit.jupiter.api.Test;
 
 class WheelActionTest {
@@ -28,7 +29,7 @@ class WheelActionTest {
             int count = WheelAction.forTool(tool).size();
             boolean[][] painted = new boolean[192][192];
             for (int i = 0; i < count; i++) {
-                var wedge = RadialWedge.at(96, 96, 32, 96, i, count);
+                var wedge = new RadialWheel(96, 96, 96).wedge(i, count);
                 assertTrue(wedge.painted(wedge.labelX(), wedge.labelY()));
                 assertFalse(wedge.contains(96, 96));
                 assertFalse(wedge.contains(96, 0));

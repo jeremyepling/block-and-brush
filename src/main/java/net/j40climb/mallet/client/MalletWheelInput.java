@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.internal.toolkit.input.TapHoldGesture;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,9 +17,8 @@ final class MalletWheelInput {
     static final String LEGACY_CATEGORY = "key.category.builders_workshop.actions";
 
     private final KeyMapping binding;
-    private final ControlGesture gesture = new ControlGesture();
+    private final TapHoldGesture gesture = new TapHoldGesture();
     private Context context;
-    private boolean wasDown;
     private boolean waitForRelease;
 
     MalletWheelInput(KeyMapping binding) {
@@ -33,43 +33,28 @@ final class MalletWheelInput {
         if (screen(client) != null || next == null) {
             gesture.reset();
             context = null;
-            wasDown = false;
             waitForRelease = down;
             return;
         }
         if (!next.equals(context)) {
             context = next;
+            waitForRelease |= down && gesture.isDown();
+            if (gesture.isDown()) clicks = 0;
             gesture.reset();
-            waitForRelease |= down && wasDown;
-            if (wasDown) clicks = 0;
-            wasDown = false;
         }
         if (waitForRelease) {
             waitForRelease = down;
             return;
         }
 
-        long now = System.nanoTime() / 1_000_000L;
-        if (wasDown && !down) dispatch(client, gesture.release(now));
-        if (!down) {
-            // A press and release can both happen between ticks.
-            for (int click = 0; click < clicks; click++) {
-                dispatch(client, gesture.press(now));
-                dispatch(client, gesture.release(now));
-            }
-        } else if (!wasDown) {
-            dispatch(client, gesture.press(now));
-        }
-        dispatch(client, gesture.advance(now));
-        wasDown = down;
+        gesture.update(down, clicks, System.nanoTime() / 1_000_000L, action -> dispatch(client, action));
     }
 
-    private void dispatch(Minecraft client, ControlGesture.Action action) {
+    private void dispatch(Minecraft client, TapHoldGesture.Action action) {
         switch (action) {
-            case NONE -> { }
-            case CYCLE -> send(client, "mallet mode next");
-            case SINGLE -> send(client, "mallet mode single");
-            case MENU -> setScreen(client, new MalletWheelScreen(binding, context));
+            case TAP -> send(client, "mallet mode next");
+            case DOUBLE_TAP -> send(client, "mallet mode single");
+            case HOLD -> setScreen(client, new MalletWheelScreen(binding, context));
         }
     }
 

@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import net.j40climb.mallet.internal.toolkit.radial.RadialWedge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;

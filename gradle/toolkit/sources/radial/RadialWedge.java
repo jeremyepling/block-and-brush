@@ -1,38 +1,51 @@
-package net.j40climb.mallet.client;
+package net.j40climb.toolkit.radial;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Adapted from Hammer. Positions start at noon and advance clockwise. */
-record RadialWedge(int cx, int cy, int inner, int outer, double direction, double halfAngle) {
-    static RadialWedge at(int cx, int cy, int inner, int outer, int index, int count) {
-        return new RadialWedge(cx, cy, inner, outer, -Math.PI / 2 + Math.TAU * index / count, Math.PI / count);
-    }
-
+/** The painted gap is visual only. Adjacent pointer targets share a half-open edge. */
+public record RadialWedge(int cx, int cy, int inner, int outer, double direction, double halfAngle) {
     private double radius() {
         return (inner + outer) / 2.0;
     }
 
-    int labelX() {
+    public int labelX() {
         return cx + (int) Math.round(radius() * Math.cos(direction));
     }
 
-    int labelY() {
+    public int labelY() {
         return cy + (int) Math.round(radius() * Math.sin(direction));
     }
 
-    boolean contains(double x, double y) {
+    public int labelWidth() {
+        return Math.max(30, (int) Math.min(outer - inner + 8,
+                (outer + inner) * Math.sin(Math.min(halfAngle, Math.PI / 2)) - 7));
+    }
+
+    private double gap() {
+        return 0.9 / radius();
+    }
+
+    public double start() {
+        return direction - halfAngle + gap();
+    }
+
+    public double end() {
+        return direction + halfAngle - gap();
+    }
+
+    public boolean contains(double x, double y) {
         return contains(x, y, 0);
     }
 
-    boolean painted(double x, double y) {
-        return contains(x, y, 0.9 / radius());
+    public boolean painted(double x, double y) {
+        return contains(x, y, gap());
     }
 
-    record Span(int x, int y, int end, boolean rim) {}
+    public record Span(int x, int y, int end, boolean rim) {}
 
     /** Compute the ring once per layout. Use pixel centers so opposing sectors are symmetric. */
-    List<Span> spans() {
+    public List<Span> spans() {
         var rows = new ArrayList<Span>();
         int rimStart = (outer - 2) * (outer - 2);
         for (int y = cy - outer; y < cy + outer; y++) {
