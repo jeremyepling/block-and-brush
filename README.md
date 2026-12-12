@@ -68,3 +68,7 @@ Read [the edit engine design](ARCHITECTURE.md) for the storage contract, failure
 ```
 
 The JUnit suite runs without a game window. The 26.x NeoForge server tests exercise the edit service and brush request handler with a Survival player. Run both with `-PgameTestFilter=builders_workshop:survival_*`. For the 26.1.2 NeoForge client, use the Minecraft workspace launcher with `-Kind ScriptedClient` and `-Run { ./scripts/test_brush.ps1 }`. It creates a disposable world and saves framebuffer captures under `.tmp/brush-studio`. Pass `-SodiumJar <path>` to the same script to test a 26.1.2 NeoForge Sodium jar. The script copies it into the disposable instance and checks the loaded version.
+
+## Engineering context
+
+[Architecture](ARCHITECTURE.md) · [Integrations](INTEGRATIONS.md) · [Testing](docs/testing.md) · [Ecosystem](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/ARCHITECTURE.md)

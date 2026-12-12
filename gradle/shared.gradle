@@ -1,3 +1,5 @@
+import java.time.Duration
+
 group = 'net.j40climb.mallet'
 version = mod_version
 base.archivesName = "${mod_id}-${minecraft_version}-${loader}"
@@ -11,6 +13,26 @@ sourceSets.main.java.source(loaderSources.java)
 sourceSets.main.resources.source(loaderSources.resources)
 apply from: rootProject.file('gradle/toolkit/embed.gradle')
 
+ext.brushPlaytest = null
+ext.brushEcosystem = providers.gradleProperty('brushEcosystem').getOrElse('false')
+if (minecraft_version == '26.1.2') {
+    def loaderPlaytest = sourceSets.create("${loader}Playtest")
+    sourceSets.create('playtest') {
+        java.source(loaderPlaytest.java)
+        resources.source(loaderPlaytest.resources)
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    tasks.named('check') { dependsOn 'compilePlaytestJava' }
+    def id = providers.gradleProperty('brushPlaytest').orNull
+    if (id) {
+        if (!(id ==~ /[a-f0-9]{32}/)) {
+            throw new GradleException('Use scripts/test_brush.ps1 to prepare a disposable playtest.')
+        }
+        ext.brushPlaytest = rootProject.file(".tmp/brush-studio/${id}")
+        tasks.matching { it.name == 'runBrushStudio' }.configureEach { timeout = Duration.ofMinutes(4) }
+    }
+}
 
 tasks.named('processResources') {
     if (minecraft_version == '1.21.1') {

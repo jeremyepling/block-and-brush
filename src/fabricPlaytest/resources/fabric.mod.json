@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "builders_workshop_playtest",
+  "version": "1",
+  "name": "Workshop client playtests",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["net.j40climb.mallet.client.PlaytestLoader"]
+  },
+  "depends": { "builders_workshop": "*" }
+}

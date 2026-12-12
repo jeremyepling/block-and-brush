@@ -39,20 +39,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
-/** 26.1.2 NeoForge only. Runs in a fresh game directory, never included in the mod jar. */
-@EventBusSubscriber(modid = ToolItem.MOD_ID, value = Dist.CLIENT)
+/** 26.1.2 only. Runs in a fresh game directory, never included in the mod jar. */
 public final class BrushPlaytest {
     private static final Logger LOG = LogUtils.getLogger();
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool";
-    private static final BlockPos AIM = new BlockPos(7, 102, 4);
+    static final BlockPos AIM = new BlockPos(7, 102, 4);
     private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
     private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
     private static BrushPlaytest active;
@@ -85,14 +80,11 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
-        client("aim at the wall and right-click the brush", mc -> {
-            if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)
-                    || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
-                    || !wall(mc.level, Blocks.WHITE_WOOL)) return false;
-            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
-            return true;
-        });
-        client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
+        if (Boolean.getBoolean("builders_workshop.ecosystem")) {
+            new EcosystemPlaytest(this).steps();
+            return;
+        }
+        openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
         click("decrease intensity", 15, 105);
@@ -103,11 +95,7 @@ public final class BrushPlaytest {
         frame("02-compare", false);
         client("release Space", mc -> editor(mc).keyReleased(SPACE));
         client("restore the same wall", BrushPlaytest::preview);
-        client("close the sidebar without dropping the selection", mc -> {
-            require(editor(mc).keyPressed(ESCAPE), "Ignored Escape");
-            require(mc.screen == null && BrushTerrain.current() != null, "Escape lost the selection");
-            return true;
-        });
+        minimize();
         client("press the default J binding", mc -> {
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
             return true;
@@ -127,6 +115,30 @@ public final class BrushPlaytest {
             require(state(p, false), "World changed or materials spent before Apply");
             return true;
         });
+        applyAndUndo();
+        mixedPreview();
+    }
+
+    void openPreview() {
+        client("aim at the wall and right-click the brush", mc -> {
+            if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)
+                    || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
+                    || !wall(mc.level, Blocks.WHITE_WOOL)) return false;
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
+            return true;
+        });
+        client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
+    }
+
+    void minimize() {
+        client("close the sidebar without dropping the selection", mc -> {
+            require(editor(mc).keyPressed(ESCAPE), "Ignored Escape");
+            require(mc.screen == null && BrushTerrain.current() != null, "Escape lost the selection");
+            return true;
+        });
+    }
+
+    void applyAndUndo() {
         click("apply the preview", 120, -15);
         server("spend 20 red and return 20 white", p -> state(p, true));
         client("see the wall with no preview", mc -> mc.screen == null && BrushTerrain.current() == null
@@ -139,7 +151,6 @@ public final class BrushPlaytest {
         server("restore all blocks and materials", p -> state(p, false));
         client("receive the restored white wall", mc -> wall(mc.level, Blocks.WHITE_WOOL));
         frame("05-undo", false);
-        mixedPreview();
     }
 
     private void mixedPreview() {
@@ -231,7 +242,7 @@ public final class BrushPlaytest {
         frame("12-narrow-select-restored", image -> sidebar(image, Tab.SELECT) && buttonFace(image, 168, 51));
     }
 
-    private static Iterable<BlockPos> positions() {
+    static Iterable<BlockPos> positions() {
         return BlockPos.betweenClosed(AIM.offset(-2, -1, 0), AIM.offset(2, 2, 0));
     }
 
@@ -261,7 +272,7 @@ public final class BrushPlaytest {
                 && inventory.countItem(Blocks.WHITE_WOOL.asItem()) == (applied ? 20 : 0);
     }
 
-    private static boolean preview(Minecraft mc) {
+    static boolean preview(Minecraft mc) {
         if (!(mc.screen instanceof BrushScreen screen) || screen.preview().settings().intensity() != 100) return false;
         var preview = screen.preview();
         require(!preview.creative() && preview.message().isBlank(), "Unexpected preview: " + preview);
@@ -280,7 +291,7 @@ public final class BrushPlaytest {
         return (BrushScreen) mc.screen;
     }
 
-    private void click(String name, int x, int y) {
+    void click(String name, int x, int y) {
         client(name, mc -> {
             var screen = editor(mc);
             var click = new MouseButtonEvent(x * screen.scale(), (y < 0 ? screen.panelHeight() + y : y) * screen.scale(),
@@ -291,11 +302,11 @@ public final class BrushPlaytest {
         });
     }
 
-    private void client(String name, Predicate<Minecraft> test) {
+    void client(String name, Predicate<Minecraft> test) {
         steps.add(new Step(name, mc -> CompletableFuture.completedFuture(test.test(mc))));
     }
 
-    private void server(String name, Predicate<ServerPlayer> test) {
+    void server(String name, Predicate<ServerPlayer> test) {
         steps.add(new Step(name, mc -> {
             var server = mc.getSingleplayerServer();
             if (server == null || mc.player == null) return CompletableFuture.completedFuture(false);
@@ -311,7 +322,7 @@ public final class BrushPlaytest {
         frame(name, image -> wallRendered(image, red, 40, 60));
     }
 
-    private void frame(String name, Predicate<NativeImage> rendered) {
+    void frame(String name, Predicate<NativeImage> rendered) {
         steps.add(new Step("capture " + name, mc -> {
             var ready = new CompletableFuture<Boolean>();
             Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
@@ -369,16 +380,15 @@ public final class BrushPlaytest {
         return matching * 5 > total * 4;
     }
 
-    private static void require(boolean condition, String message) {
+    static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
     }
 
-    @SubscribeEvent
-    public static void tick(ClientTickEvent.Post event) {
+    static void tick(Minecraft mc) {
         String directory = System.getProperty("builders_workshop.playtest");
         if (directory == null) return;
         if (active == null) active = new BrushPlaytest(Path.of(directory).toAbsolutePath().normalize());
-        if (!active.finished) active.advance(Minecraft.getInstance());
+        if (!active.finished) active.advance(mc);
     }
 
     private void advance(Minecraft mc) {

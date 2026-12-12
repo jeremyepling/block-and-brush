@@ -2,6 +2,10 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
+    [ValidateSet('NeoForge','Fabric')][string]$Loader = 'NeoForge',
+    [switch]$Ecosystem,
+    [string]$ModsDir = "$env:APPDATA/ModrinthApp/profiles/26.1.2 $Loader/mods",
+    [hashtable]$ModJars = @{},
     [ValidateNotNullOrEmpty()][string]$SodiumJar
 )
 $ErrorActionPreference = 'Stop'
@@ -9,6 +13,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($env:MINECRAFT_PLAYTEST_INPUT -ne 'hidden' -or $env:JAVA_TOOL_OPTIONS -notmatch 'mouse\.jar=hidden') {
     throw 'Run through workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient with the hidden mouse guard.'
 }
+if ($SodiumJar -and $Loader -ne 'NeoForge') { throw '-SodiumJar requires NeoForge.' }
+if ($ModJars.Count -and !$Ecosystem) { throw '-ModJars requires -Ecosystem.' }
 
 $checkout = Split-Path $PSScriptRoot -Parent
 $id = [guid]::NewGuid().ToString('N')
@@ -17,17 +23,44 @@ $log = Join-Path $game 'brush-studio.log'
 $result = Join-Path $game 'brush-studio.result'
 Write-Host "Disposable save, screenshots and log in $game"
 New-Item -ItemType Directory -Path $game | Out-Null
+if ($SodiumJar -or $Ecosystem) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
+if ($Ecosystem) {
+    $patterns = [ordered]@{
+        hammer = "hammer-26.1.2-$Loader-*.jar"
+        frenchies = "frenchies-26.1.2-$Loader-*.jar"
+        florafauna = "florafauna-26.1.2-$Loader-*.jar"
+        wands = "BuildingWands_*_${Loader}_26.1.2.jar"
+        'cloth-config' = 'cloth-config-*.jar'
+    }
+    foreach ($key in $ModJars.Keys) {
+        if (!$patterns.Contains($key)) { throw "Unknown companion override: $key" }
+    }
+    foreach ($key in $patterns.Keys) {
+        $jars = if ($ModJars.ContainsKey($key)) {
+            @(Get-Item -LiteralPath $ModJars[$key])
+        } else {
+            @(Get-ChildItem -LiteralPath $ModsDir -File -Filter $patterns[$key])
+        }
+        if ($jars.Count -ne 1 -or $jars.PSIsContainer -or $jars.Extension -ne '.jar') {
+            throw "Expected one $Loader $key jar. Check $ModsDir or pass -ModJars @{ '$key' = <path> }."
+        }
+        $copy = Copy-Item -LiteralPath $jars.FullName -Destination $mods.FullName -PassThru
+        $hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA512).Hash
+        "$hash  $($copy.Name)" | Add-Content -LiteralPath (Join-Path $game 'mods.sha512')
+        Write-Host "Testing with $($jars.FullName)"
+    }
+}
 if ($SodiumJar) {
     $jar = Get-Item -LiteralPath $SodiumJar
     if ($jar.PSIsContainer -or $jar.Extension -ne '.jar') { throw "Expected a 26.1.2 NeoForge Sodium jar: $SodiumJar" }
-    $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods')
     Copy-Item -LiteralPath $jar.FullName -Destination $mods.FullName
     Write-Host "Testing with $($jar.FullName)"
 }
 @('version:4790', 'pauseOnLostFocus:false', 'onboardAccessibility:false', 'tutorialStep:none',
   'autoJump:false', 'renderDistance:4', 'simulationDistance:5', 'guiScale:2') |
     Set-Content -LiteralPath (Join-Path $game 'options.txt')
-$options = @('--console=plain', '-PskipPlaytestSync', "-PbrushPlaytest=$id", ':26.1.2-neoforge:runBrushStudio')
+$options = @('--console=plain', '-PskipPlaytestSync', "-PbrushPlaytest=$id", ":26.1.2-$($Loader.ToLowerInvariant()):runBrushStudio")
+if ($Ecosystem) { $options += '-PbrushEcosystem=true' }
 if ($Offline) { $options += '--offline' }
 Push-Location -LiteralPath $checkout
 try {
@@ -36,6 +69,9 @@ try {
     if ($LASTEXITCODE -ne 0 -or $status -ne 'PASS') { throw "Brush Studio failed ($status). See $log" }
     if (!(Select-String -LiteralPath $log -SimpleMatch 'Minecraft playtest: mouse capture blocked, window hidden' -Quiet)) {
         throw "Missing hidden window guard confirmation in $log"
+    }
+    if ($Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ecosystem complete' -Quiet)) {
+        throw "Missing ecosystem assertions in $log"
     }
     if ($SodiumJar) {
         # Match the NeoForge mod list, never the optional Sodium mixin warning.

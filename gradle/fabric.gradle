@@ -19,8 +19,21 @@ dependencies {
 loom {
     mods {
         builders_workshop { sourceSet sourceSets.main }
+        if (brushPlaytest) {
+            builders_workshop_playtest { sourceSet sourceSets.playtest }
+        }
     }
     runs {
+        if (brushPlaytest) {
+            brushStudio {
+                client()
+                source sourceSets.playtest
+                runDir project.relativePath(brushPlaytest)
+                programArgs '--width', '1280', '--height', '720'
+                vmArg "-Dbuilders_workshop.playtest=${brushPlaytest.absolutePath}"
+                vmArg "-Dbuilders_workshop.ecosystem=${brushEcosystem}"
+            }
+        }
         gameTestServer {
             server()
             runDir 'run/gameTestServer'
