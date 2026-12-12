@@ -47,6 +47,7 @@ final class EcosystemPlaytest {
             player.inventoryMenu.broadcastChanges();
             return true;
         });
+        test.chooseSolidPaint();
         test.openPreview();
         test.minimize();
         pressJ("Paintbrush");
@@ -85,8 +86,18 @@ final class EcosystemPlaytest {
         select(4);
         pressJ("Mallet");
         quiet("no editor on the Mallet");
+        ReachPlaytest.toggleAdjustment(test, true);
+        ReachPlaytest.toggleAdjustment(test, false);
         wheel("mallet", "wheel.builders_workshop.roof", "mallet · roof");
         select(0);
+        test.client("tap X with the Paintbrush", mc -> {
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_X));
+            return true;
+        });
+        test.client("X leaves the Paintbrush out of adjustment mode", mc -> {
+            require(mc.screen == null && !WorkshopTarget.adjusting(), "X activated another tool on the Paintbrush");
+            return true;
+        });
         wheel("paintbrush", "wheel.builders_workshop.paint", "paintbrush · paint");
         test.openPreview();
         test.applyAndUndo();
@@ -173,7 +184,7 @@ final class EcosystemPlaytest {
         if (confirmation == null) {
             test.server("Hammer accepted Walkable Tunnel", p -> walkable(p.getMainHandItem()));
         } else {
-            test.client("Workshop confirmed " + confirmation, mc -> chat(mc, confirmation));
+            test.client("Workshop confirmed " + confirmation, mc -> latestMessage(mc, confirmation));
         }
         test.frame("ecosystem-" + item, image -> image.getWidth() == 1280);
         test.client("release C on " + item, mc -> {

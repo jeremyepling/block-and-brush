@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.commands.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -45,7 +46,11 @@ public final class ToolItem extends Item {
     }
 
     String mode(ServerPlayer player) {
-        return MODES.getOrDefault(player,Map.of()).getOrDefault(tool, tool.modes.getFirst());
+        return mode(player, null);
+    }
+
+    String mode(ServerPlayer player, BrushSettings preset) {
+        return tool.mode(MODES.getOrDefault(player,Map.of()).get(tool), preset == null ? null : preset.mode());
     }
 
     static void rememberMode(ServerPlayer player, String mode) {

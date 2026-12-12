@@ -4,6 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
 import java.util.function.IntConsumer;
 import net.j40climb.mallet.BrushNetwork;
+import net.j40climb.mallet.ToolTarget;
+import net.j40climb.mallet.brush.BrushSettings;
+import net.minecraft.core.Direction;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.Pigments;
@@ -27,7 +30,7 @@ final class BrushScreen extends Screen {
     private static final List<String> STYLES = List.of("flat","patches","random","blend","vertical",
             "horizontal","ground","shadow","runoff","depth_only");
     private static final String[] SHAPES = { "stairs", "walls", "slabs" };
-    private static final String[] PRESETS = { "flat", "light", "worn", "ruined" };
+    private static final String[] PRESETS = { "no_depth", "light", "worn", "ruined" };
     private static final int[] DEPTH = { 0, 15, 35, 70 }, MASK = { 7, 1, 3, 7 };
 
     private record Hit(int x, int y, int width, int height, Runnable click) {
@@ -36,6 +39,10 @@ final class BrushScreen extends Screen {
         }
     }
 
+    private final SwatchFace swatches;
+    private String hovered;
+    private BrushSettings trial;
+    private boolean sendTrial;
     private final Map<String, ItemStack> items = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
     private BrushPreview preview;
@@ -50,12 +57,16 @@ final class BrushScreen extends Screen {
 
     BrushScreen(BrushPreview preview) {
         super(Component.translatable("brush.builders_workshop.title"));
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        var hit = player == null ? null : ToolTarget.pick(player);
+        swatches = new SwatchFace(hit == null ? Direction.NORTH : hit.getDirection());
         refresh(preview);
         inventory = !preview.creative();
         tab = draft.mode.equals("depth") ? "depth" : "paint";
     }
 
     void refresh(BrushPreview next) {
+        hover(null);
         preview = next;
         costs = preview.costs().keySet().stream()
                 .sorted(Comparator.<String>comparingInt(id -> BrushDraft.missing(preview, id)).reversed()
@@ -72,6 +83,7 @@ final class BrushScreen extends Screen {
     }
 
     private void update() {
+        hover(null);
         awaiting++;
         BrushNetwork.send("update", preview.id(), draft.settings());
     }
@@ -87,6 +99,7 @@ final class BrushScreen extends Screen {
     }
 
     private void open(String name) {
+        hover(null);
         supplies = false;
         tab = name;
         page = 0;
@@ -185,14 +198,15 @@ final class BrushScreen extends Screen {
         if (max == 100 && region(EDGE + 19, y, WIDTH - 38, 16, null)) tip = label("scroll");
     }
 
-    private void swatch(GuiGraphicsExtractor g, String id, int x, int y, int width, boolean chosen, Runnable action) {
-        boolean hover = button(g, x, y, width, 22, "", chosen, action);
-        g.item(item(id), x + (width - 16) / 2, y + 1);
-        g.fill(x + 2, y + 18, x + width - 2, y + 21, 0xff000000 | Pigments.rgb(id));
+    private boolean swatch(GuiGraphicsExtractor g, String id, int x, int y, int width, boolean chosen, Runnable action) {
+        boolean hover = region(x, y, width, 22, action);
+        g.fill(x, y, x + width, y + 22, chosen ? TEXT : hover ? QUIET : FACE);
+        swatches.draw(g, item(id), x + (width - 20) / 2, y + 1);
         if (hover) {
             tip = name(id) + (preview.creative() ? "" : " · " + label("stock", preview.stock().getOrDefault(id, 0)));
             if (tab.equals("paint")) tip += "\n" + label("mix_help");
         }
+        return hover && action != null;
     }
 
     private int paint(GuiGraphicsExtractor g) {
@@ -300,8 +314,7 @@ final class BrushScreen extends Screen {
             String action = actions.get(i);
             if (button(g, EDGE + i % 2 * 84, 47 + i / 2 * 22, action.equals("recall") ? WIDTH : 82,
                     19, label(action), false, awaiting > 0 ? null : () -> command(action))) {
-                if (action.equals("add")) tip = label("middle");
-                else if (!action.equals("recall")) tip = label("aim");
+                tip = label("select_" + action);
             }
         }
     }
@@ -329,16 +342,46 @@ final class BrushScreen extends Screen {
         choices = List.copyOf(ordered);
     }
 
-    private void choose(String id) {
-        if (shape < 0) {
-            draft.choose(editing, id);
-            open("paint");
-        } else {
-            draft.overrides[shape] = id;
-            draft.mask |= 1 << shape;
-            open("depth");
+    private void replace(BrushDraft target, String id) {
+        if (shape < 0) target.choose(editing, id);
+        else {
+            target.overrides[shape] = id;
+            target.mask |= 1 << shape;
         }
+    }
+
+    private void choose(String id) {
+        replace(draft, id);
+        open(shape < 0 ? "paint" : "depth");
         update();
+    }
+
+    private void hover(String id) {
+        if (Objects.equals(hovered, id)) return;
+        hovered = id;
+        if (trial != null) BrushClient.restoreSwatch();
+        trial = null;
+        sendTrial = false;
+        if (id == null) return;
+        var candidate = new BrushDraft(draft.settings());
+        replace(candidate, id);
+        var settings = candidate.settings();
+        if (settings.equals(preview.settings())) return;
+        trial = settings;
+        sendTrial = true;
+    }
+
+    @Override public void tick() {
+        // Coalesce pointer movement within a tick. A stationary cursor sends just one request.
+        if (sendTrial) {
+            sendTrial = false;
+            BrushNetwork.send("swatch", preview.id(), trial);
+        }
+    }
+
+    boolean accepts(BrushPreview result) {
+        return "picker".equals(tab) && !supplies && !comparing && awaiting == 0
+                && preview.id() == result.id() && result.settings().equals(trial);
     }
 
     private int paginate(GuiGraphicsExtractor g, int count, int capacity) {
@@ -371,14 +414,16 @@ final class BrushScreen extends Screen {
         String header = choices.isEmpty() ? "empty" : shape >= 0 ? SHAPES[shape]
                 : start < suggestions ? "suggestions" : "shades";
         center(g, label(header), EDGE + WIDTH / 2, 65, QUIET);
+        String underPointer = null;
         for (int i = 0; i < capacity && start + i < choices.size(); i++) {
             String id = choices.get(start + i);
             int x = EDGE + (i % 7) * 24, y = 76 + i / 7 * 23;
             boolean inMix = shape < 0 ? draft.mix.contains(id) : draft.overrides[shape].equals(id);
             boolean disabled = shape < 0 && inMix && editing == draft.mix.size();
-            swatch(g, id, x, y, 22, inMix, disabled ? null : () -> choose(id));
+            if (swatch(g, id, x, y, 22, inMix, disabled ? null : () -> choose(id))) underPointer = id;
             if (start + i < suggestions) g.fill(x, y, x + 4, y + 4, TEXT);
         }
+        hover(awaiting == 0 ? underPointer : null);
     }
 
     private void costs(GuiGraphicsExtractor g, int contentEnd) {
@@ -542,6 +587,7 @@ final class BrushScreen extends Screen {
         if (comparing || button != 0) return false;
         for (Hit hit : hits) {
             if (hit.over(x / scale(), y / scale())) {
+                hover(null);
                 hit.click.run();
                 hits.clear();
                 return true;
@@ -575,6 +621,7 @@ final class BrushScreen extends Screen {
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (vertical == 0 || comparing) return false;
+        hover(null);
         int delta = vertical > 0 ? 1 : -1;
         if (x / scale() < RIGHT + EDGE && (tab.equals("picker") || supplies)) page -= delta;
         else {
@@ -593,6 +640,7 @@ final class BrushScreen extends Screen {
     /*public boolean keyPressed(int key, int scan, int modifiers) {
     *///?}
         if (key == InputConstants.KEY_SPACE) {
+            hover(null);
             BrushClient.compare(comparing = true);
             return true;
         }
@@ -625,6 +673,7 @@ final class BrushScreen extends Screen {
     }
 
     @Override public void removed() {
+        hover(null);
         BrushClient.compare(false);
         super.removed();
     }

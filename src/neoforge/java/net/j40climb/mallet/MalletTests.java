@@ -211,10 +211,13 @@ public final class MalletTests {
         assertState(helper, player, WHITE_WOOL, WHITE_WOOL, false, 19, 64, "break restored");
 
         equip(helper, player, "paintbrush");
+        ToolItem.setMode(player, "paint");
         ItemStack red = player.getInventory().getItem(9);
         player.getInventory().setItem(9, player.getOffhandItem());
         player.setItemInHand(InteractionHand.OFF_HAND, red);
         var preview = BrushService.dispatch(player,new Request("click",0,null,helper.absolutePos(WALL),Direction.SOUTH));
+        helper.assertTrue(preview.settings().mode().equals("paint") && preview.settings().intensity() == 100
+                        && preview.settings().mix().equals(List.of(RED)), "Expected solid Paint: " + preview.settings());
         helper.assertTrue(preview.blocks().size() == 20,"Paint preview should include exactly the wall");
         BrushService.dispatch(player,new Request("apply",preview.id(),null,null,null));
         assertState(helper, player, RED_WOOL, WHITE_WOOL, false, 39, 44, "paint");
@@ -627,6 +630,10 @@ public final class MalletTests {
         }
         var wall = test.aim("click", WALL, Direction.SOUTH);
         helper.assertTrue(wall.open() && !wall.creative(), "Expected a Survival editor on first click");
+        var fresh = wall.settings();
+        helper.assertTrue(fresh.mode().equals("texture") && fresh.pattern().equals("patches")
+                        && fresh.intensity() == 45 && fresh.mix().size() == 3 && fresh.mix().getFirst().equals(COBBLE),
+                "Fresh brush should start with Patches at 45%: " + fresh);
         test.checkCatalog(wall);
         var painted = test.change("update", wall, BrushSettings.defaults("paint", List.of(RED), 17));
         helper.assertTrue(painted.costs().equals(Map.of(RED, 20, COBBLE, -20)), "Selection leaked into the roof");

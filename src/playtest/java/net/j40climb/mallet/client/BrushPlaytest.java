@@ -48,7 +48,7 @@ import org.slf4j.Logger;
 public final class BrushPlaytest {
     private static final Logger LOG = LogUtils.getLogger();
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
-    private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool";
+    private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
     private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
     private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
@@ -67,7 +67,7 @@ public final class BrushPlaytest {
     private CompletableFuture<Boolean> pending;
     private long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
     private boolean finished;
-    private BrushPreview sampled;
+    private BrushPreview sampled, lockedPaint;
 
     private BrushPlaytest(Path game) {
         this.game = game;
@@ -97,8 +97,25 @@ public final class BrushPlaytest {
             new EcosystemPlaytest(this).steps();
             return;
         }
+        useBrush();
+        client("a fresh brush starts with Patches at 45% and the offhand color", mc -> {
+            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            var settings = screen.preview().settings();
+            require(settings.mode().equals("texture") && settings.pattern().equals("patches")
+                    && settings.intensity() == 45 && settings.mix().size() == 3
+                    && settings.mix().getFirst().equals(RED), "Wrong initial brush settings: " + settings);
+            return true;
+        });
+        click("clear the initial Patches preview", 36, -15);
+        client("release the initial selection", mc -> mc.screen == null && BrushTerrain.current() == null);
         new ControlsPlaytest(this).steps();
         if (Files.exists(game.resolve("controls-only"))) return;
+        server("stock a second payable wool color for the picker", p -> {
+            require(p.getInventory().getItem(9).isEmpty(), "Expected a free slot for blue wool");
+            p.getInventory().setItem(9, new ItemStack(Blocks.BLUE_WOOL, 20));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
         openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
@@ -130,13 +147,39 @@ public final class BrushPlaytest {
             require(state(p, false), "World changed or materials spent before Apply");
             return true;
         });
+        hoverSwatch();
+        // No draft updates or reopening the editor between the rejected hover and Apply.
         applyAndUndo();
+        server("hover spent no blue wool and Undo returned all the red wool", p -> {
+            var stock = p.getInventory();
+            require(state(p, false) && stock.countItem(Blocks.BLUE_WOOL.asItem()) == 20
+                    && stock.getItem(9).is(Blocks.BLUE_WOOL.asItem()) && stock.getItem(9).getCount() == 20,
+                    "Hover or Apply changed the temporary stock");
+            stock.setItem(9, ItemStack.EMPTY);
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
         mixedPreview();
         new ReachPlaytest(this).steps();
         new DimensionPlaytest(this).steps();
     }
 
+    void chooseSolidPaint() {
+        client("choose solid Paint", mc -> {
+            if (!BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))) return false;
+            mc.getConnection().sendCommand("mallet mode paint");
+            return true;
+        });
+        client("confirm solid Paint before locking the surface",
+                mc -> EcosystemPlaytest.latestMessage(mc, "paintbrush · paint"));
+    }
+
     void openPreview() {
+        useBrush();
+        client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
+    }
+
+    private void useBrush() {
         client("aim at the wall and right-click the brush", mc -> {
             if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)
                     || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
@@ -144,7 +187,6 @@ public final class BrushPlaytest {
             mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
             return true;
         });
-        client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
     }
 
     void minimize() {
@@ -168,6 +210,91 @@ public final class BrushPlaytest {
         server("restore all blocks and materials", p -> state(p, false));
         client("receive the restored white wall", mc -> wall(mc.level, Blocks.WHITE_WOOL));
         frame("05-undo", false);
+    }
+
+    private void hoverSwatch() {
+        click("return from Supplies to Paint", Tab.PAINT.x, 32);
+        hoverBlue();
+        click("choose the hovered blue wool", 41, 86);
+        client("click changes the draft and its cost without applying", mc -> {
+            var chosen = editor(mc).preview();
+            if (chosen.id() == lockedPaint.id()) return false;
+            require(chosen.settings().mix().equals(java.util.List.of(BLUE))
+                    && chosen.costs().equals(Map.of(BLUE, 20, WHITE, -20)) && terrain(Blocks.BLUE_WOOL),
+                    "Wrong confirmed blue draft " + chosen);
+            ControlsPlaytest.move(mc, 240, 130);
+            return true;
+        });
+        click("open the chosen blue swatch", 20, 59);
+        click("choose red wool again", 17, 86);
+        client("confirm the restored red draft", mc -> editor(mc).preview().settings().mix().getFirst().equals(RED)
+                && preview(mc));
+        hoverBlue();
+        frame("03-hover-blue", image -> wallRendered(image, Blocks.BLUE_WOOL, 40, 60));
+        client("leave the picker cells without clicking", mc -> {
+            ControlsPlaytest.move(mc, 240, 130);
+            return true;
+        });
+        client("leaving restores the same red revision", mc -> hoverWall(mc, Blocks.RED_WOOL));
+        client("reject a delayed blue reply while the picker is still open", mc -> {
+            var draft = new BrushDraft(lockedPaint.settings());
+            draft.choose(0, BLUE);
+            var blocks = new java.util.HashMap<Point,String>();
+            for (var pos : positions()) blocks.put(new Point(pos.getX(), pos.getY(), pos.getZ()), BLUE);
+            BrushClient.swatch(new BrushPreview(lockedPaint.id(), "", draft.settings(), blocks,
+                    Map.of(), Map.of(), false, "", false));
+            require(hoverWall(mc, Blocks.RED_WOOL), "Late reply restored a dismissed hover");
+            return true;
+        });
+        frame("03-hover-left", true);
+        client("return to the same blue shade", mc -> {
+            ControlsPlaytest.move(mc, 41, 86);
+            return true;
+        });
+        client("Escape while the temporary blue preview is active", mc -> {
+            if (!hoverWall(mc, Blocks.BLUE_WOOL)) return false;
+            require(editor(mc).keyPressed(ESCAPE), "Picker ignored Escape");
+            return true;
+        });
+        client("Escape restores red without a new revision", mc -> {
+            require(hoverWall(mc, Blocks.RED_WOOL), "Escape kept the temporary blue preview");
+            ControlsPlaytest.move(mc, 240, 130);
+            return true;
+        });
+        frame("03-hover-escape", image -> sidebar(image, Tab.PAINT) && wallRendered(image, Blocks.RED_WOOL, 40, 60));
+        server("hover left the real wall and both payable colors intact", p -> {
+            require(state(p, false) && p.getInventory().countItem(Blocks.BLUE_WOOL.asItem()) == 20,
+                    "Hover changed the world or spent stock");
+            return true;
+        });
+        client("Apply still targets the original red revision", mc -> hoverWall(mc, Blocks.RED_WOOL));
+    }
+
+    private void hoverBlue() {
+        click("open the red wool picker", 20, 59);
+        client("hover the second stocked shade, blue wool", mc -> {
+            lockedPaint = editor(mc).preview();
+            require(lockedPaint.stock().getOrDefault(BLUE, 0) == 20 && terrain(Blocks.RED_WOOL),
+                    "Missing blue stock or red preview");
+            ControlsPlaytest.move(mc, 41, 86);
+            return true;
+        });
+        client("hover paints all twenty preview cells blue without changing the draft", mc -> hoverWall(mc, Blocks.BLUE_WOOL));
+    }
+
+    private boolean hoverWall(Minecraft mc, Block material) {
+        require(editor(mc).preview().equals(lockedPaint), "Hover replaced the confirmed draft or revision");
+        return terrain(material);
+    }
+
+    private static boolean terrain(Block material) {
+        var shown = BrushTerrain.current();
+        if (shown == null || shown.size() != 20) return false;
+        for (var pos : positions()) {
+            var block = shown.get(pos.asLong());
+            if (block == null || !block.is(material)) return false;
+        }
+        return true;
     }
 
     private void mixedPreview() {
@@ -292,6 +419,7 @@ public final class BrushPlaytest {
     static boolean preview(Minecraft mc) {
         if (!(mc.screen instanceof BrushScreen screen) || screen.preview().settings().intensity() != 100) return false;
         var preview = screen.preview();
+        require(preview.settings().mode().equals("paint"), "Expected solid Paint: " + preview.settings());
         require(!preview.creative() && preview.message().isBlank(), "Unexpected preview: " + preview);
         require(preview.costs().equals(Map.of(RED, 20, WHITE, -20)) && preview.stock().getOrDefault(RED, 0) == 20,
                 "Unexpected cost or stock: " + preview);
@@ -392,12 +520,18 @@ public final class BrushPlaytest {
 
     // Wait for the actual chunk mesh. The server reply and the render worker finish on different frames.
     private static boolean wallRendered(NativeImage image, boolean red, int top, int bottom) {
+        return wallRendered(image, red ? Blocks.RED_WOOL : Blocks.WHITE_WOOL, top, bottom);
+    }
+
+    private static boolean wallRendered(NativeImage image, Block wool, int top, int bottom) {
         int matching = 0, total = 0;
         for (int x = image.getWidth() * 43 / 100; x < image.getWidth() * 57 / 100; x += 3) {
             for (int y = image.getHeight() * top / 100; y < image.getHeight() * bottom / 100; y += 3) {
                 int pixel = image.getPixel(x, y);
                 int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-                if (red ? r > 2 * g && r > 2 * b : r > 80 && Math.abs(r - g) < 25 && Math.abs(r - b) < 35)
+                if (wool == Blocks.RED_WOOL ? r > 2 * g && r > 2 * b
+                        : wool == Blocks.BLUE_WOOL ? b > 2 * r && b > 2 * g
+                        : r > 80 && Math.abs(r - g) < 25 && Math.abs(r - b) < 35)
                     matching++;
                 total++;
             }

@@ -73,6 +73,10 @@ public final class BrushNetwork {
     }
 
     private static void receive(Result result) {
+        if (result.aim() == BrushPackets.SWATCH) {
+            net.j40climb.mallet.client.BrushClient.swatch(result.preview());
+            return;
+        }
         if (result.aim() != 0) {
             net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline());
             return;

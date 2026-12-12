@@ -55,13 +55,21 @@ final class MalletHud {
     /*static void draw(GuiGraphicsExtractor g) {
     *///?}
         var p = WorkshopTarget.preview();
-        if (p == null) return;
+        boolean adjusting = WorkshopTarget.adjusting();
+        if (p == null && !adjusting) return;
         var mc = Minecraft.getInstance();
         //? if <26.3 {
         if (mc.options.hideGui) return;
         //?} else {
         /*if (mc.gui.hud.isHidden()) return;
         *///?}
+        String toggle = label(adjusting ? "adjusting" : "start_adjust", WorkshopTarget.adjustmentKey());
+        if (p == null) {
+            // Keep the exit key visible while retargeting or waiting for the next ghost.
+            g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
+            text(g, mc.font, toggle, LEFT, 11, RIGHT - LEFT, WheelPalette.HONEY);
+            return;
+        }
         if (last != p) {
             last = p;
             // Show shortages first, then required items, then refunds. IDs break ties consistently.
@@ -73,25 +81,30 @@ final class MalletHud {
         var font = mc.font;
         boolean adjustable = MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && adjustable;
-        boolean moving = edit && WorkshopTarget.moving();
+        boolean moving = adjusting && edit && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = edit && (moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
         int more = p.costs().size() - supplies.size();
-        int body = (adjustable ? 25 : 0) + (offset ? 12 : 0) + (edit ? 12 : 0)
+        int body = (adjustable || adjusting ? 12 : 0) + (adjustable && adjusting ? 25 : 0)
+                + (offset ? 12 : 0) + (edit && adjusting ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
                 : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : MalletGhost.CYAN;
         g.fill(6, 6, RIGHT + 6, 37 + body, 0xdc18191b);
         g.fill(6, 6, 8, 37 + body, accent);
         String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
-        if (moving) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
+        if (adjustable && (!adjusting || moving)) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
                 + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
         String facing = label(p.facing().getSerializedName());
         text(g, font, title, LEFT, 11, RIGHT - LEFT - font.width(facing) - 4, TEXT);
         text(g, font, facing, RIGHT - font.width(facing), 11, RIGHT - LEFT, accent);
         g.fill(LEFT, 22, RIGHT, 23, 0x776e736d);
         int y = 26;
-        if (adjustable) {
+        if (adjustable || adjusting) {
+            text(g, font, toggle, LEFT, y, RIGHT - LEFT, adjusting ? WheelPalette.HONEY : QUIET);
+            y += 12;
+        }
+        if (adjustable && adjusting) {
             String active = active(mc, p.shape(), moving);
             choice(g, font, LEFT, y, label("scroll"), moving ? label("right") : label("width") + " " + p.width(),
                     active.equals(moving ? "right" : "width"));
@@ -109,7 +122,7 @@ final class MalletHud {
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
             y += 12;
         }
-        if (edit) {
+        if (edit && adjusting) {
             String key = mc.options.keyPickItem.getTranslatedKeyMessage().getString();
             text(g, font, key + "  ·  " + label(moving ? "resize" : "move"), LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
@@ -135,6 +148,7 @@ final class MalletHud {
         }
         boolean ready = p.message().isBlank();
         boolean unchanged = edit && p.message().equals("Nothing to change");
+        if (unchanged && !adjusting) return;
         String hint = ready ? label("use", mc.options.keyUse.getTranslatedKeyMessage())
                 : unchanged ? label("adjust") : p.message();
         text(g, font, hint, LEFT, y, RIGHT - LEFT, ready || unchanged ? TEXT : WARNING);

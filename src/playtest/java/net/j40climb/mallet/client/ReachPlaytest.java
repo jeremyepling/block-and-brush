@@ -5,6 +5,7 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
 import java.util.Set;
 import net.j40climb.mallet.brush.Pigments;
 import net.minecraft.client.KeyMapping;
@@ -22,7 +23,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
 
-/** Exercise Minecraft's normal Use and Pick bindings from both sides of the reach limit. */
+/** Exercise Minecraft's Use, Pick and adjustment controls from both sides of the reach limit. */
 final class ReachPlaytest {
     private final BrushPlaytest test;
 
@@ -118,10 +119,22 @@ final class ReachPlaytest {
                 "minecraft:yellow_terracotta", "minecraft:magenta_wool");
         var suggestions = Pigments.creativeSuggestions("minecraft:red_wool", Set.of());
         int capacity = BrushLayout.pickerRows(360) * 7;
-        int index = neighbors.stream().mapToInt(suggestions::indexOf).filter(i -> i >= 0).min().orElse(-1);
+        int index = neighbors.stream().mapToInt(suggestions::indexOf).filter(i -> i >= 0).min().orElseThrow();
         for (int page = 0; page < index / capacity; page++)
             test.click("next page of red suggestions", 151, 360 - BrushLayout.PAGER + 8);
-        test.frame("16-creative-red-suggestions", image -> suggestedNeighbor(image, neighbors));
+        var neighbor = Identifier.parse(suggestions.get(index));
+        int[] face = new int[16 * 16];
+        test.client("read the block face for suggested " + neighbor, mc -> {
+            var texture = neighbor.withPath("textures/block/" + neighbor.getPath() + ".png");
+            try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
+                require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16×16 block face " + texture);
+                for (int i = 0; i < face.length; i++) face[i] = image.getPixel(i % 16, i / 16);
+                return true;
+            } catch (IOException e) {
+                throw new AssertionError("Cannot read " + texture, e);
+            }
+        });
+        test.frame("16-creative-red-suggestions", image -> suggestedNeighbor(image, index % capacity, face));
         test.click("clear the Creative sample", 36, -15);
         test.client("release the Creative sample", mc -> mc.screen == null && BrushTerrain.current() == null);
         editWall();
@@ -138,16 +151,27 @@ final class ReachPlaytest {
                 require(ghost.footprint().contains(pos.north().above()), "Missing ghost at " + pos);
             return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
         });
-        test.frame("14a-mallet-wall-ghost", image -> cyanWall(image, 75));
+        test.frame("14a-mallet-wall-ghost", image -> thickWall(image, 75));
+        hotbarRoundTrip(5);
+        toggleAdjustment(test, true);
         retargetWall();
-        test.client("scroll down to narrow the wall", mc -> scroll(mc, -1));
+        test.client("scroll down to narrow the wall", mc -> scroll(mc, -1, 1));
         test.client("preview four columns without changing hotbar slots", mc -> {
             var ghost = WorkshopTarget.preview();
-            if (ghost == null || ghost.width() != 4 || ghost.footprint().size() != 16) return false;
-            return scroll(mc, 1);
+            return ghost != null && ghost.width() == 4 && ghost.footprint().size() == 16;
         });
+        toggleAdjustment(test, false);
+        hotbarRoundTrip(4);
+        toggleAdjustment(test, true);
+        test.client("scroll up to widen the same wall", mc -> scroll(mc, 1, 1));
         test.client("restore the full wall width", mc -> WorkshopTarget.preview() != null
                 && WorkshopTarget.preview().width() == 5);
+        test.select(0);
+        test.select(1);
+        test.client("switching tools exits adjustment mode", mc -> {
+            require(!WorkshopTarget.adjusting(), "Reselecting the Mallet restored adjustment mode");
+            return WorkshopTarget.preview() != null && WorkshopTarget.preview().width() == 5;
+        });
         var obstacle = AIM.north().east(2).above(2);
         test.server("occupy a single cell away from the crosshair", p ->
                 p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
@@ -169,10 +193,46 @@ final class ReachPlaytest {
         test.select(1);
     }
 
+    static void toggleAdjustment(BrushPlaytest test, boolean enable) {
+        test.client("press X to " + (enable ? "enable" : "disable") + " Mallet adjustment", mc -> {
+            require(mc.screen == null && WorkshopTarget.adjusting() != enable, "Unexpected adjustment state before X");
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_X));
+            return true;
+        });
+        test.client("process the X binding", mc -> WorkshopTarget.adjusting() == enable);
+    }
+
+    private void hotbarRoundTrip(int width) {
+        test.client("scroll from the aimed " + width + "-column Mallet preview to the brush", mc -> {
+            var ghost = WorkshopTarget.preview();
+            require(mc.player.getInventory().getSelectedSlot() == 1 && aimed(mc.player, AIM, 10.5)
+                    && ghost != null && ghost.width() == width && ghost.footprint().size() == width * 4,
+                    "Lost the wall preview before plain scrolling");
+            return scroll(mc, 1, 0);
+        });
+        test.client("keep the brush selected on the next tick", mc -> {
+            require(mc.player.getInventory().getSelectedSlot() == 0 && WorkshopTarget.preview() == null,
+                    "Plain scroll left the Mallet active");
+            return true;
+        });
+        test.server("confirm the hotbar change without a placement", p -> {
+            require(checkWall(p, 0, 0), "Plain scroll placed blocks");
+            return p.getInventory().getSelectedSlot() == 0;
+        });
+        test.client("scroll back to the Mallet", mc -> scroll(mc, -1, 1));
+        test.client("the same draft returns without resizing", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null) return false;
+            require(ghost.width() == width && ghost.footprint().size() == width * 4,
+                    "Hotbar scrolling changed the draft to " + ghost);
+            return true;
+        });
+    }
+
     private void retargetWall() {
         test.client("retarget one column east and scroll four times before the next tick", mc -> {
             retarget(mc, AIM.east());
-            for (int delta : new int[]{-1, -1, -1, 1}) scroll(mc, delta);
+            for (int delta : new int[]{-1, -1, -1, 1}) scroll(mc, delta, 1);
             require(WorkshopTarget.preview() == null, "Kept a stale ghost during adjustment");
             mc.options.keyUse.setDown(true);
             KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT));
@@ -237,11 +297,14 @@ final class ReachPlaytest {
             mc.getConnection().sendCommand("mallet mode edit");
             return true;
         });
-        test.client("Shift-scroll down to shorten the remembered wall", mc -> {
+        test.client("preview the remembered wall in Edit", mc -> {
             var ghost = WorkshopTarget.preview();
             return ghost != null && ghost.mode().equals("edit") && ghost.shape().equals("wall")
-                    && ghost.height() == 4 && WorkshopTarget.scroll(-1, true, false, false);
+                    && ghost.height() == 4;
         });
+        toggleAdjustment(test, true);
+        // Shift is polled from the physical keyboard. Supply only this modifier in the hidden client.
+        test.client("Shift-scroll down to shorten the remembered wall", mc -> WorkshopTarget.scroll(-1, true, false, false));
         test.client("preview removal of exactly the five top blocks", mc -> {
             var ghost = WorkshopTarget.preview();
             if (ghost == null || ghost.height() != 3 || ghost.removed().size() != 5) return false;
@@ -269,7 +332,7 @@ final class ReachPlaytest {
             require(mc.player.getInventory().getSelectedSlot() == 1, "Pick switched tools on retarget");
             if (!WorkshopTarget.moving()) return false;
             mc.player.setYRot(0); // Keep the comparison frame centered on the original wall.
-            return scroll(mc, 1);
+            return scroll(mc, 1, 1);
         });
         test.client("preview a one-column shift with no net material cost", mc -> {
             var ghost = WorkshopTarget.preview();
@@ -308,12 +371,13 @@ final class ReachPlaytest {
     }
 
     // Exercise the injected hotbar interception inside the hidden client without desktop input.
-    private static boolean scroll(Minecraft mc, double delta) {
+    static boolean scroll(Minecraft mc, double delta, int expectedSlot) {
         try {
             var event = MouseHandler.class.getDeclaredMethod("onScroll", long.class, double.class, double.class);
             event.setAccessible(true);
             event.invoke(mc.mouseHandler, mc.getWindow().handle(), 0.0, delta);
-            require(mc.player.getInventory().getSelectedSlot() == 1, "Scroll switched tools");
+            int actual = mc.player.getInventory().getSelectedSlot();
+            require(actual == expectedSlot, "Scroll " + delta + " selected slot " + actual + ", expected " + expectedSlot);
             return true;
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("Cannot drive Minecraft scroll", e);
@@ -408,7 +472,32 @@ final class ReachPlaytest {
             double right = lines.stream().mapToDouble(l -> Math.max(l.x1(), l.x2())).max().orElseThrow();
             return Math.abs(left - 5) < .1 && Math.abs(right - 10) < .1;
         });
-        test.frame(name, image -> cyanWall(image, 25));
+        test.frame(name, image -> thickWall(image, 25));
+    }
+
+    private static boolean thickWall(NativeImage image, int offset) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        // At this resolution the old stroke was only 2–3 pixels. Measure across both straight
+        // vertical edges near eye level, away from the horizontal edges, arrow and crosshair.
+        int rows = 0;
+        for (int y = 340; y < 380; y++) {
+            int run = 0;
+            boolean left = false;
+            for (int x = 480; x < 800; x++) {
+                run = cyan(image.getPixel(x, y)) ? run + 1 : 0;
+                if (run < 4) continue;
+                if (x < 640 - offset) left = true;
+                if (left && x > 640 + offset) {
+                    rows++;
+                    break;
+                }
+            }
+        }
+        return rows >= 20;
+    }
+
+    private static boolean cyan(int pixel) {
+        return (pixel >> 16 & 255) < 100 && (pixel >> 8 & 255) > 170 && (pixel & 255) > 180;
     }
 
     private static boolean cyanWall(NativeImage image, int offset) {
@@ -416,8 +505,7 @@ final class ReachPlaytest {
         // Count cyan on both sides of the crosshair. A one-block cursor cannot pass as a surface.
         int left = 0, right = 0;
         for (int x = 480; x < 800; x++) for (int y = 155; y < 400; y++) {
-            int pixel = image.getPixel(x, y);
-            if ((pixel >> 16 & 255) < 100 && (pixel >> 8 & 255) > 170 && (pixel & 255) > 180) {
+            if (cyan(image.getPixel(x, y))) {
                 if (x < 640 - offset) left++;
                 if (x > 640 + offset) right++;
             }
@@ -437,14 +525,17 @@ final class ReachPlaytest {
         return matches >= 10;
     }
 
-    private static boolean suggestedNeighbor(NativeImage image, Set<String> neighbors) {
-        // Check the white suggestion marker and the material's color stripe in the same swatch.
-        for (int i = 0; i < BrushLayout.pickerRows(360) * 7; i++) {
-            int x = 6 + i % 7 * 24, y = 76 + i / 7 * 23;
-            if ((image.getPixel(2 * (x + 1), 2 * (y + 1)) & 0xffffff) != 0xf5f5f5) continue;
-            int color = image.getPixel(2 * (x + 10), 2 * (y + 19)) & 0xffffff;
-            for (String id : neighbors) if (color == Pigments.rgb(id)) return true;
+    private static boolean suggestedNeighbor(NativeImage image, int slot, int[] face) {
+        int left = 2 * (6 + slot % 7 * 24 + 1), top = 2 * (76 + slot / 7 * 23 + 1);
+        if ((image.getPixel(left, top) & 0xffffff) != 0xf5f5f5) return false;
+        // Sample each texel in the 40×40 framebuffer square, including the former tone strip.
+        // Only the white suggestion marker may obscure the upper-left corner.
+        for (int i = 0; i < face.length; i++) {
+            int x = (int) ((i % 16 + .5) * 40 / 16);
+            int y = (int) ((i / 16 + .5) * 40 / 16);
+            if (x < 6 && y < 6) continue;
+            if ((image.getPixel(left + x, top + y) & 0xffffff) != (face[i] & 0xffffff)) return false;
         }
-        return false;
+        return true;
     }
 }

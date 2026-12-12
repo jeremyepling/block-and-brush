@@ -35,6 +35,12 @@ public enum Tool {
         this.id = id;
         this.modes = List.of(modes);
     }
+    // The wheel order stays fixed. A portable preset supplies the mode until the player chooses one.
+    String mode(String selected, String preset) {
+        if (selected != null) return selected;
+        if (this != BRUSH) return modes.getFirst();
+        return preset != null ? preset : "texture";
+    }
     public String select(String current, String requested) {
         if ("next".equals(requested)) return modes.get((modes.indexOf(current)+1)%modes.size());
         if (!modes.contains(requested)) throw new IllegalStateException("Choose a mode for the held tool");

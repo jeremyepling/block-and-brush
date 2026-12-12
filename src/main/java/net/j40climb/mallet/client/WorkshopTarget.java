@@ -5,6 +5,7 @@ import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolTarget;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -33,7 +34,11 @@ public final class WorkshopTarget {
     private static List<MalletGhost.Face> faces = List.of();
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
-    private static boolean moving;
+    static final String ADJUST = "key.builders_workshop.adjust";
+    static final int DEFAULT_ADJUST = com.mojang.blaze3d.platform.InputConstants.KEY_X;
+    private static KeyMapping adjustKey;
+    private static ItemStack adjustingStack;
+    private static boolean adjustHeld, moving;
     private static String mode;
     private static boolean rendered, acknowledged, waitForRelease;
     private static long unseen;
@@ -124,7 +129,10 @@ public final class WorkshopTarget {
             return;
         }
         mode = value.mode();
-        if (!mode.equals("edit")) moving = false;
+        if (!mode.equals("edit")) {
+            moving = false;
+            if (!MalletControls.adjustable(mode)) stopAdjustment();
+        }
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
             preview = value;
@@ -134,6 +142,36 @@ public final class WorkshopTarget {
             faces = ghost.faces();
         }
         unseen = id;
+    }
+
+    static void bindAdjustment(KeyMapping key) { adjustKey = key; }
+
+    static String adjustmentKey() { return adjustKey.getTranslatedKeyMessage().getString(); }
+
+    static boolean adjusting() {
+        if (adjustingStack == null) return false;
+        var mc = Minecraft.getInstance();
+        return owner != null && level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
+                && adjustingStack == mc.player.getMainHandItem() && MalletWheelInput.screen(mc) == null;
+    }
+
+    private static void stopAdjustment() {
+        adjustingStack = null;
+        moving = false;
+        // Discard fractional trackpad motion, but keep complete steps awaiting a server reply.
+        controls.reset();
+    }
+
+    private static void updateAdjustment(Minecraft mc) {
+        boolean pressed = false;
+        while (adjustKey.consumeClick()) pressed = true;
+        boolean toggle = pressed && !adjustHeld;
+        adjustHeld = adjustKey.isDown();
+        if (adjustingStack != null && !adjusting()) stopAdjustment();
+        if (!toggle || owner == null || owner.item().tool != Tool.MALLET || MalletWheelInput.screen(mc) != null) return;
+        if (adjustingStack != null) stopAdjustment();
+        else if (mode == null || mode.equals("edit") || MalletControls.adjustable(mode))
+            adjustingStack = mc.player.getMainHandItem();
     }
 
     static boolean moving() { return moving; }
@@ -161,7 +199,7 @@ public final class WorkshopTarget {
     }
 
     public static boolean toggleMove() {
-        if (!aimingMallet() || mode != null && !mode.equals("edit")) return false;
+        if (!adjusting() || !aimingMallet() || mode != null && !mode.equals("edit")) return false;
         controls.reset();
         moving = !moving;
         return true;
@@ -178,7 +216,7 @@ public final class WorkshopTarget {
     }
 
     static boolean scroll(double delta, boolean shift, boolean control, boolean alt) {
-        if (delta == 0 || !aimingMallet()) return false;
+        if (delta == 0 || !adjusting() || !aimingMallet()) return false;
         // Until the new piece is known the server resolves Alt as rise on roofs and width elsewhere.
         String shape = preview == null ? mode : preview.shape();
         if ("edit".equals(shape)) shape = null;
@@ -211,7 +249,7 @@ public final class WorkshopTarget {
             level = mc.level;
             owner = next;
             locked = List.of();
-            moving = false;
+            stopAdjustment();
             mode = null;
             resetAim();
         }
@@ -250,6 +288,7 @@ public final class WorkshopTarget {
     static void tick(Minecraft mc) {
         if (!mc.options.keyUse.isDown()) waitForRelease = false;
         updateAim(mc, MalletWheelInput.Context.capture(mc.player));
+        updateAdjustment(mc);
         if (aim == null) return;
         if (delay > 0) delay--;
         age++;

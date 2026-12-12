@@ -63,7 +63,7 @@ final class BrushService {
         return selection.cells().keySet().stream().map(BrushService::pos).toList();
     }
 
-    /** Hover never creates a session, changes a corner, samples a preset or acknowledges a preview. */
+    /** Hover respects a saved Single mode without creating a session or acknowledging a preview. */
     private static void hover(ServerPlayer player, Request request) {
         if (request.id() <= 0 || request.target() == null || player.isSpectator() || !player.isAlive()
                 || !(player.getMainHandItem().getItem() instanceof ToolItem item) || item.tool != Tool.BRUSH) return;
@@ -86,7 +86,7 @@ final class BrushService {
             String kind = current == null ? "" : current.next;
             if (kind.equals("rectangle") && current.corner == null) return;
             var selected = brush.resolve(p,new Point(face.getStepX(),face.getStepY(),face.getStepZ()),
-                    brush.read(p),kind);
+                    brush.read(p),kind,item.mode(player,brush.preset()));
             cells = positions(selected);
         } catch (IllegalArgumentException | IllegalStateException invalid) {
             // Unsupported or oversized surfaces have no selectable outline.
@@ -101,6 +101,10 @@ final class BrushService {
             Session current = SESSIONS.get(player);
             if (current == null || request.id() < current.start || request.id() > current.revision) return;
         }
+        if (request.action().equals("swatch")) {
+            swatch(player, request);
+            return;
+        }
         if (request.action().equals("hover")) {
             hover(player,request);
             return;
@@ -113,6 +117,30 @@ final class BrushService {
             }
         }
         handle(player,request);
+    }
+
+    /** A picker trial only renders. It never replaces the acknowledged plan or changes a preset. */
+    private static void swatch(ServerPlayer player, Request request) {
+        Session s = SESSIONS.get(player);
+        if (s == null || s.revision != request.id() || s.selection == null || !s.next.isEmpty()
+                || request.settings() == null || request.target() != null || !player.isAlive() || player.isSpectator()
+                || !player.getAbilities().mayBuild || s.brush != player.getMainHandItem()
+                || !(s.brush.getItem() instanceof ToolItem item) || item.tool != Tool.BRUSH) return;
+        ServerLevel level = player.level();
+        if (!s.dimension.equals(level.dimension().identifier().toString())) return;
+        var brush = new BrushService(player, level, item, s);
+        var blocks = new LinkedHashMap<Point,String>();
+        try {
+            var candidate = brush.resolveMix(request.settings());
+            var trial = brush.plan(candidate);
+            if (trial != null) for (var change : trial.changes()) blocks.put(change.point(), change.after().block());
+        } catch (IllegalStateException | IllegalArgumentException invalid) {
+            return;
+        }
+        // Echo the requested settings so the client can match the pointer even after automatic resampling.
+        var view = new BrushPreview(s.revision, "", request.settings(), blocks, Map.of(), Map.of(),
+                player.isCreative(), "", false);
+        BrushNetwork.reply(player, new BrushPackets.Result(view, BrushPackets.SWATCH, List.of()));
     }
 
     private static void handle(ServerPlayer player, Request request) {
@@ -205,17 +233,9 @@ final class BrushService {
             }
             case "update", "keep" -> {
                 if (request.settings() != null) {
-                    validate(request.settings());
-                    BrushSettings next = request.settings();
-                    if (session.automaticMix && !next.mix().equals(session.settings.mix())) {
-                        var before = session.settings.mix();
-                        // Replacing just the anchor refreshes its automatic shades. A swap,
-                        // removal, addition or secondary edit makes this a hand-picked mix.
-                        if (player.isCreative() && before.size() == next.mix().size()
-                                && before.subList(1, before.size()).equals(next.mix().subList(1, before.size())))
-                            next = next.resample(session.selection.cells().size());
-                        else session.automaticMix = false;
-                    }
+                    BrushSettings next = resolveMix(request.settings());
+                    if (!next.mix().equals(session.settings.mix()) && !resamplesAnchor(request.settings()))
+                        session.automaticMix = false;
                     session.settings = next;
                 }
                 if (action.equals("keep")) {
@@ -271,6 +291,10 @@ final class BrushService {
         return c.piece() == null ? null : usable(engine.treatment(c.piece().id()));
     }
 
+    private BrushSettings preset() {
+        return usable(BrushMemory.read(player.getMainHandItem()));
+    }
+
     private BrushSettings defaults(Cell c, boolean sample) {
         String mode = tool.mode(player);
         if (sample || mode.equals("sample")) mode = "texture";
@@ -298,7 +322,9 @@ final class BrushService {
         Cell c = engine.read(world,p);
         if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
         String kind = request.action().equals("click") ? session.next : request.action();
-        boolean sample = kind.equals("sample") || kind.isEmpty() && tool.mode(player).equals("sample");
+        var preset = preset();
+        String mode = tool.mode(player,preset);
+        boolean sample = kind.equals("sample") || kind.isEmpty() && mode.equals("sample");
         boolean adding = kind.equals("add") && session.selection != null;
         if (kind.equals("rectangle") && session.corner == null) {
             session.corner = p;
@@ -309,7 +335,7 @@ final class BrushService {
             player.sendSystemMessage(Component.literal("Mark the opposite corner on this face"));
             return null;
         }
-        BrushSelection selected = resolve(p,face,c,kind);
+        BrushSelection selected = resolve(p,face,c,kind,mode);
         session.next = "";
         session.corner = null;
         session.selection = adding ? session.selection.plus(selected) : selected;
@@ -319,8 +345,6 @@ final class BrushService {
         } else {
             session.automaticMix = false;
             var remembered = recall(c);
-            var preset = usable(BrushMemory.read(session.brush));
-            String mode = tool.mode(player);
             if (sample && remembered != null) session.settings = remembered;
             else if (!sample && preset != null && preset.mode().equals(mode)) session.settings = preset;
             else if (!sample && remembered != null && remembered.mode().equals(mode)
@@ -331,7 +355,7 @@ final class BrushService {
     }
 
     /** Share exactly the same piece, connected-face and rectangle rules between hover and use. */
-    private BrushSelection resolve(Point p, Point face, Cell c, String kind) {
+    private BrushSelection resolve(Point p, Point face, Cell c, String kind, String mode) {
         if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
         Predicate<Point> visible = q -> !solid(q.offset(face.x(),face.y(),face.z()));
         BrushSelection selected;
@@ -340,7 +364,7 @@ final class BrushService {
             if (!session.cornerCell.equals(candidate(session.corner)))
                 throw new IllegalStateException("First corner changed. Mark the rectangle again");
             selected = BrushSelection.rectangle(session.corner,p,face,this::candidate,visible);
-        } else if (kind.equals("single") || kind.isEmpty() && tool.mode(player).equals("single")) {
+        } else if (kind.equals("single") || kind.isEmpty() && mode.equals("single")) {
             selected = BrushSelection.of(List.of(p),face,this::read,"Single");
         } else if (c.piece() != null && !kind.equals("surface")) {
             String name = c.piece().role().name().toLowerCase(Locale.ROOT);
@@ -378,9 +402,21 @@ final class BrushService {
                 || b == Blocks.DIRT_PATH || b == Blocks.MUD || b == Blocks.MYCELIUM || b == Blocks.ROOTED_DIRT;
     }
 
-    private Plan plan() {
+    // Replacing just the anchor refreshes automatic shades. Other edits make a hand-picked mix.
+    private boolean resamplesAnchor(BrushSettings next) {
+        var before = session.settings.mix();
+        return session.automaticMix && player.isCreative() && before.size() == next.mix().size()
+                && !before.getFirst().equals(next.mix().getFirst())
+                && before.subList(1, before.size()).equals(next.mix().subList(1, before.size()));
+    }
+
+    private BrushSettings resolveMix(BrushSettings next) {
+        validate(next);
+        return resamplesAnchor(next) ? next.resample(session.selection.cells().size()) : next;
+    }
+
+    private Plan plan(BrushSettings settings) {
         var selection = session.selection;
-        var settings = session.settings;
         validate(settings);
         selection.check(this::read);
         var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,
@@ -396,7 +432,7 @@ final class BrushService {
         String message = "";
         session.plan = null;
         try {
-            session.plan = plan();
+            session.plan = plan(session.settings);
             if (session.plan == null) message = "No changes";
             else {
                 costs = session.plan.costs();
@@ -423,7 +459,7 @@ final class BrushService {
         if (session.plan == null || id == 0 || session.revision != id || !session.next.isEmpty())
             throw new IllegalStateException("Inspect the latest preview before painting");
         Plan confirmed = session.plan;
-        if (!confirmed.equals(plan())) throw new IllegalStateException("The surface changed. Select again");
+        if (!confirmed.equals(plan(session.settings))) throw new IllegalStateException("The surface changed. Select again");
         tool.tier.check(confirmed.changes().size());
         Map<UUID,BrushSettings> treatments = new HashMap<>();
         for (var change : confirmed.changes()) {

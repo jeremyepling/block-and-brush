@@ -37,28 +37,34 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 Aim at a surface with your building material in the offhand. Cyan shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
-| While aiming | Resize | Move in Edit |
+Scroll normally to switch hotbar slots, even while aiming. Press **X** to enter adjustment mode. The HUD shows **Adjusting** and highlights the active axis. Press **X** again to return to the hotbar. Changing tools or opening a menu also exits adjustment mode. Rebind it in Controls under **Toggle Mallet adjustment mode**.
+
+| While adjusting | Resize | Move in Edit |
 | --- | --- | --- |
 | Scroll | Width | Right or left |
 | Shift + scroll | Wall or opening height, floor or roof depth | Up or down |
 | Ctrl + scroll | Cycle three presets | Forward or backward |
 | Alt + scroll | Roof rise | — |
 
-For example, aim with a basic Mallet in Wall mode. Scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size. Aim into the sky to scroll through the hotbar.
+For example, aim with a basic Mallet in Wall mode. Press **X** and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
-To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Scroll to resize. Press **Pick Block** (middle mouse by default) to switch between resize and move. You can combine both adjustments before you right-click. Choose Edit again to discard adjustments. **Undo** reverses the whole edit.
+To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Press **X** and scroll to resize. Press **Pick Block** (middle mouse by default) to switch between resize and move. You can combine both adjustments before you right-click. Choose Edit again to discard adjustments. **Undo** reverses the whole edit.
 
 An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. A tier must support the original and new dimensions. Each move is limited to the tier’s maximum width per axis. A heavily cut roof may no longer have enough of its gable left to infer its shape.
 
 ## Paintbrush
 
+A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** on the wheel for patches or **Paint** for a **Solid** fill using the first shade. A saved mix keeps its pattern.
+
 Right-click a wall, floor or roof to lock the whole piece and open the editor. On a build made without the Mallet, the brush follows the exposed, connected face of the same material. **Select** lets you choose a single block, a surface, a piece or two corners on one plane. A rectangle can cross a window while leaving its opening intact. Choose **Add surface** or middle-click with a locked selection to include another face in the same edit.
 
 In Creative, middle-click a fresh surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
 
+Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
+
 Open a swatch to see matching shades followed by neighboring colors from the wider Building Wands range. A white corner marks each suggestion, including those on later pages. Creative includes more reversible blocks such as logs, hay and bone blocks. Survival retains its usual material list.
 
-- In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
+- In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. Swatches show the targeted block face. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Darker** favors darker patch tones. **Shuffle** changes the pattern while keeping the mix.
 - **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
 - **Sample** or middle-click without a selection recalls a piece’s last treatment or suggests a mix based on the targeted block. **Save mix** stores the current settings on the held brush. **Reset** clears its preset. **Recall** retrieves the last applied treatment on the selected Mallet piece.

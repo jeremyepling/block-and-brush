@@ -63,6 +63,8 @@ final class DimensionPlaytest {
             return true;
         });
         arrive(Level.OVERWORLD, "paintbrush", TARGET);
+        // Only set the mode before the first lock. Repeating it after travel would clear a leaked selection.
+        test.chooseSolidPaint();
         // Do not send an Apply, cancel or selection request in the Nether. Creating a session
         // there could hide a stale Overworld selection that reappears only on the return trip.
         openBrush();
@@ -97,7 +99,8 @@ final class DimensionPlaytest {
         openBrush();
         test.client("refuse a delayed earlier revision without closing the new editor", mc -> {
             var fresh = ((BrushScreen) mc.screen).preview();
-            require(fresh.settings().seed() == PRESET, "Saved preset lost on reconnect");
+            require(fresh.settings().mode().equals("paint") && fresh.settings().seed() == PRESET,
+                    "Saved solid Paint preset lost on reconnect: " + fresh.settings());
             DimensionProbe.latePreview(mc.level, old, TARGET);
             require(((BrushScreen) mc.screen).preview().equals(fresh), "Old reply displaced a newer preview");
             return true;
@@ -278,7 +281,8 @@ final class DimensionPlaytest {
 
     private void resize(int width) {
         wallPreview(5);
-        test.client("scroll to " + width + " columns", mc -> WorkshopTarget.scroll(width - 5, false, false, false));
+        ReachPlaytest.toggleAdjustment(test, true);
+        test.client("scroll to " + width + " columns", mc -> ReachPlaytest.scroll(mc, width - 5, 0));
         wallPreview(width);
     }
 
@@ -332,6 +336,7 @@ final class DimensionPlaytest {
             if (hit == null || hit.getDirection() != Direction.NORTH || !hit.getBlockPos().equals(aim)) return false;
             require(BrushTerrain.current() == null && mc.player.getInventory().getSelectedSlot() == 0,
                     "Carried the previous brush terrain or switched slots");
+            require(!WorkshopTarget.adjusting(), "Carried Mallet adjustment mode into " + destination);
             return true;
         });
         test.server("confirm player and chunks loaded in " + destination, p ->

@@ -210,7 +210,7 @@ final class ControlsPlaytest {
         move(mc, button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2);
     }
 
-    private static void move(Minecraft mc, double x, double y) {
+    static void move(Minecraft mc, double x, double y) {
         try {
             var method = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
             method.setAccessible(true);

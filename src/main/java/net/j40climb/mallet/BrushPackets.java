@@ -57,6 +57,8 @@ public final class BrushPackets {
                 }));
     }
 
+    static final long SWATCH = -1;
+
     /** Positive aim IDs are transient hover replies. A zero ID updates the edit session.
      * Outline membership includes unchanged cells in sparse patterns. */
     public record Result(BrushPreview preview, long aim, List<BlockPos> outline) {

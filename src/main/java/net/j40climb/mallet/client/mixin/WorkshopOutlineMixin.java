@@ -74,7 +74,7 @@ abstract class WorkshopOutlineMixin {
         if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,
                 buffers.getBuffer(net.minecraft.client.renderer.RenderType.debugQuads()));
         WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(WorkshopOutline.BORDER), true);
-        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()), false);
+        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(WorkshopOutline.STROKE), false);
     }
 
     @Inject(method = "renderHitOutline", at = @At("HEAD"), cancellable = true)
