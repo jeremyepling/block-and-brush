@@ -119,7 +119,59 @@ final class ReachPlaytest {
             test.click("next page of red suggestions", 151, 360 - BrushLayout.PAGER + 8);
         test.frame("16-creative-red-suggestions", image -> suggestedNeighbor(image, neighbors));
         test.click("clear the Creative sample", 36, -15);
-        test.client("Workshop reach complete", mc -> mc.screen == null && BrushTerrain.current() == null);
+        test.client("release the Creative sample", mc -> mc.screen == null && BrushTerrain.current() == null);
+        distantRoof();
+    }
+
+    private void distantRoof() {
+        // Hit the north face of a lone support. The raised ridge clears it and ends 33 blocks ahead.
+        var support = AIM.east(6);
+        var farRidge = support.south(3).above(2);
+        select(1);
+        test.server("set up a clear roof span at maximum reach", p -> {
+            var level = p.level();
+            level.setBlockAndUpdate(support, Blocks.OAK_PLANKS.defaultBlockState());
+            var platform = support.offset(0, -2, -30);
+            level.setBlockAndUpdate(platform.north(), Blocks.OAK_PLANKS.defaultBlockState());
+            level.setBlockAndUpdate(platform, Blocks.OAK_PLANKS.defaultBlockState());
+            p.teleportTo(level, platform.getX() + .5, platform.getY() + 1, platform.getZ(), Set.of(), 0, 0, true);
+            checkRoof(p, support, false);
+            return true;
+        });
+        test.client("choose Roof while aiming at the support 30 blocks away", mc -> {
+            if (!aimed(mc.player, support, 30)) return false;
+            mc.getConnection().sendCommand("mallet mode roof");
+            return true;
+        });
+        test.server("confirm a reachable support and a far ridge beyond 32 blocks", p ->
+                aimed(p, support, 30) && farRidge.distSqr(p.blockPosition()) > 32 * 32);
+        click("right-click the support with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.server("build all five roof rows including the far edge", p -> {
+            if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
+            checkRoof(p, support, true);
+            return true;
+        });
+        test.client("undo the distant roof from the same position", mc -> {
+            if (!mc.level.getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
+            mc.getConnection().sendCommand("mallet undo");
+            return true;
+        });
+        test.server("remove all 25 roof blocks and preserve the support", p -> {
+            if (!p.level().isEmptyBlock(farRidge)) return false;
+            checkRoof(p, support, false);
+            return true;
+        });
+        test.client("Workshop reach complete", mc -> mc.level.isEmptyBlock(farRidge) && aimed(mc.player, support, 30));
+    }
+
+    private static void checkRoof(Player player, BlockPos support, boolean built) {
+        var level = player.level();
+        require(level.getBlockState(support).is(Blocks.OAK_PLANKS), "Roof changed its support");
+        for (int x = -2; x <= 2; x++) for (int z = -1; z <= 3; z++) {
+            var pos = support.offset(x, 2 - Math.abs(x), z);
+            require(built ? level.getBlockState(pos).is(Blocks.WHITE_WOOL) : level.isEmptyBlock(pos),
+                    "Unexpected roof block at " + pos);
+        }
     }
 
     private void select(int slot) {
