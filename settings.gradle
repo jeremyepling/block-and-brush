@@ -1,0 +1,36 @@
+pluginManagement {
+    resolutionStrategy.eachPlugin {
+        if (requested.id.id == 'net.fabricmc.fabric-loom-remap') {
+            useModule("net.fabricmc:fabric-loom:${requested.version}")
+        }
+    }
+    repositories {
+        mavenLocal()
+        gradlePluginPortal()
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.kikugie.dev/releases' }
+        maven { url = 'https://maven.neoforged.net/releases' }
+    }
+}
+
+plugins {
+    id 'dev.kikugie.stonecutter' version '0.9.8'
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'mallet'
+
+stonecutter {
+    centralScript = 'build.gradle'
+    create(rootProject) {
+        def gameVersions = ['26.1.2', '26.3', '26.4']
+        version('1.21.1-neoforge', '1.21.1')
+        gameVersions.each { game -> version(game + '-neoforge', game) }
+        // Skip Loom when a composite build uses an older Gradle wrapper.
+        if (gradle.parent == null || GradleVersion.current() >= GradleVersion.version('9.8')) {
+            version('1.21.1-fabric', '1.21.1').buildscript('fabric-remap.gradle')
+            gameVersions.each { game -> version(game + '-fabric', game).buildscript('fabric.gradle') }
+        }
+        vcsVersion = '26.1.2-neoforge'
+    }
+}

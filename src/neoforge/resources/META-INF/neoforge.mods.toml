@@ -1,0 +1,20 @@
+license="MIT"
+
+[[mods]]
+modId="mallet"
+version="${version}"
+displayName="Mallet"
+authors="j40climb"
+description="Structural building and painting tools."
+
+[[dependencies.mallet]]
+modId="neoforge"
+type="required"
+versionRange="${neo_version_range}"
+side="BOTH"
+
+[[dependencies.mallet]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+side="BOTH"

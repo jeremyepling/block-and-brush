@@ -1,0 +1,61 @@
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+ext.loader = 'neoforge'
+apply from: rootProject.file('gradle/shared.gradle')
+
+neoForge {
+    version = neo_version
+    runs {
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = file('run/server')
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run/gameTestServer')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'mallet'
+            if (minecraft_version == '1.21.1') {
+                systemProperty 'mallet.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('mallet:*')
+            } else {
+                programArguments.addAll '--tests', providers.gradleProperty('gameTestFilter').getOrElse('mallet:*'),
+                        '--report', 'gametest.xml'
+            }
+        }
+    }
+    mods {
+        mallet {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+processResources {
+    def metadata = [version: project.version, minecraft_version_range: minecraft_version_range, neo_version_range: neo_version_range]
+    inputs.property 'legacyModLoader', minecraft_version == '1.21.1'
+    inputs.properties metadata
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand metadata
+        if (minecraft_version == '1.21.1') {
+            filter { line -> line.startsWith('license=') ? 'modLoader="javafml"\nloaderVersion="[4,)"\n' + line : line }
+        }
+    }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            artifactId = mod_id
+            from components.java
+        }
+    }
+}
