@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import java.util.*;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.WorkshopStates;
+import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
@@ -49,9 +50,32 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         WorkshopTarget.trace(lines, selected, WorkshopOutline.PREVIEW);
         WorkshopTarget.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
         var faces = mesh.update(preview, cutting);
-        if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
-            arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
+        preview.arrows().forEach((source,normal) -> extrusionArrow(lines,source,normal,preview.height(),placing));
+        if (!placing.isEmpty() && MalletControls.adjustable(preview.shape())) {
+            var roof = preview.roof();
+            if (roof == null) arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
+            else if (roof.style() == Roof.Style.GABLE || roof.style() == Roof.Style.SHED)
+                arrow(lines, preview.footprint(), preview.removed(), preview.facing());
+        }
         return new MalletGhost(List.copyOf(lines), faces);
+    }
+
+    /** Keep the first face's normal visible beyond the ghost, even when viewed edge-on. */
+    static void extrusionArrow(List<Line> lines, BlockPos source, Direction normal, int distance, Set<BlockPos> placing) {
+        BlockPos outer = distance > 0 ? source.relative(normal,distance) : source;
+        BlockPos face = placing.contains(outer) ? outer : source;
+        int color = distance < 0 ? WheelPalette.HONEY : 0xff38f5ff;
+        int dx = normal.getStepX(), dy = normal.getStepY(), dz = normal.getStepZ();
+        double x = face.getX() + .5 + .51 * dx;
+        double y = face.getY() + .5 + .51 * dy;
+        double z = face.getZ() + .5 + .51 * dz;
+        double tx = x + dx, ty = y + dy, tz = z + dz;
+        lines.add(new Line(x,y,z,tx,ty,tz,color));
+        for (var side : DIRECTIONS) {
+            if (side.getAxis() == normal.getAxis()) continue;
+            lines.add(new Line(tx,ty,tz,tx - .4 * dx + .25 * side.getStepX(),
+                    ty - .4 * dy + .25 * side.getStepY(),tz - .4 * dz + .25 * side.getStepZ(),color));
+        }
     }
 
     // Offset the X beyond both the block and the red tint to prevent depth flicker.

@@ -121,7 +121,9 @@ public final class Engine {
                 check(world, change);
                 // Record before set: a provider can throw after changing a block.
                 attempted.add(change);
-                world.set(change.point(), change.after().block());
+                // A reshaped roof can retain blocks with new footprint metadata.
+                if (!change.before().block().equals(change.after().block()))
+                    world.set(change.point(), change.after().block());
             }
             for (Change change : attempted) {
                 if (!world.block(change.point()).equals(change.after().block())) {

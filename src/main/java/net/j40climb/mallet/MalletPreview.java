@@ -2,6 +2,7 @@ package net.j40climb.mallet;
 
 import java.util.List;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.j40climb.mallet.edit.Roof;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,7 +15,8 @@ public record MalletPreview(String mode, String shape, Direction facing,
                             Map<Point,String> placements, Map<String,Integer> costs, Map<String,Integer> stock,
                             boolean creative, String message,
                             List<BlockPos> vertices, List<BlockPos> extension, boolean closing,
-                            List<BlockPos> selected, List<BlockPos> candidate) {
+                            List<BlockPos> selected, List<BlockPos> candidate,
+                            Map<BlockPos,Direction> arrows, Roof roof) {
     public MalletPreview {
         footprint = List.copyOf(footprint);
         removed = List.copyOf(removed);
@@ -26,5 +28,6 @@ public record MalletPreview(String mode, String shape, Direction facing,
         extension = List.copyOf(extension);
         selected = List.copyOf(selected);
         candidate = List.copyOf(candidate);
+        arrows = Map.copyOf(arrows);
     }
 }

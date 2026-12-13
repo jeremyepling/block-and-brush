@@ -3,6 +3,7 @@ package net.j40climb.mallet;
 import java.util.*;
 import net.j40climb.mallet.brush.*;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.j40climb.mallet.edit.Roof;
 import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import net.minecraft.core.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -144,7 +145,7 @@ public final class BrushPackets {
     public record Seen(long id, Action action) {
         public Seen(long id) { this(id,Action.DISPLAY); }
         static final CustomPacketPayload.Type<Scoped<Seen>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v10"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v11"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Seen>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -155,7 +156,7 @@ public final class BrushPackets {
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v10"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v11"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -186,6 +187,21 @@ public final class BrushPackets {
                     b.writeBoolean(v.closing());
                     positions(b,v.selected());
                     positions(b,v.candidate());
+                    b.writeBoolean(!v.arrows().isEmpty());
+                    if (!v.arrows().isEmpty()) {
+                        var axis = v.arrows().entrySet().iterator().next();
+                        b.writeBlockPos(axis.getKey());
+                        b.writeEnum(axis.getValue());
+                    }
+                    Roof roof = v.roof();
+                    b.writeBoolean(roof != null);
+                    if (roof != null) {
+                        b.writeEnum(roof.style());
+                        b.writeVarInt(roof.rise());
+                        b.writeVarInt(roof.overhang());
+                        b.writeVarInt(roof.rotation());
+                        b.writeVarInt(roof.elevation());
+                    }
                 }, b -> {
                     long id = b.readVarLong();
                     return new Ghost(id, !b.readBoolean() ? null : new MalletPreview(
@@ -194,7 +210,10 @@ public final class BrushPackets {
                             b.readVarInt(), b.readVarInt(), b.readVarInt(),
                             positions(b), positions(b), positions(b), blocks(b), counts(b), counts(b),
                             b.readBoolean(), b.readUtf(1024), positions(b), positions(b), b.readBoolean(),
-                            positions(b), positions(b)));
+                            positions(b), positions(b),
+                            b.readBoolean() ? Map.of(b.readBlockPos(),b.readEnum(Direction.class)) : Map.of(),
+                            b.readBoolean() ? new Roof(b.readEnum(Roof.Style.class),b.readVarInt(),b.readVarInt(),
+                                    b.readVarInt(),b.readVarInt()) : null));
                 }));
     }
 

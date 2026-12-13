@@ -34,6 +34,38 @@ class EngineTest {
     private Engine engine = new Engine(store);
     private final Function<Point, Cell> read = p -> engine.read(world, p);
 
+    @Test void roofSettingsAndPaintSurviveEditReloadAndBothReplayDirections(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("roof.json"));
+        engine = new Engine(file);
+        var end = START.offset(4,0,4);
+        var gable = Roof.defaults(START,end,0);
+        bag.items.put(WHITE,100);
+        bag.items.put(RED,1);
+        apply(gable.preview(START,end,WHITE,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        var peak = START.offset(2,1+gable.rise(),2);
+        var piece = read.apply(peak).piece();
+        apply(Planner.paint("paint",Map.of(peak,read.apply(peak)),Map.of(peak,RED)).orElseThrow());
+        engine = new Engine(file);
+        var original = engine.memberCells(world,piece);
+        var flat = new Roof(Roof.Style.FLAT,0,1,0,0);
+        var center = START.offset(2,1,2);
+        assertFalse(RoofEdit.preview(piece,original,flat,center::equals).valid());
+        var edit = RoofEdit.preview(piece,original,flat,world.blocks::containsKey).requirePlan();
+        assertTrue(edit.costs().isEmpty());
+        apply(edit);
+        engine = new Engine(file);
+        var moved = read.apply(center);
+        assertEquals(RED,moved.block());
+        assertEquals(piece.id(),moved.piece().id());
+        assertEquals(flat,moved.piece().roof().roof());
+        assertEquals(original.size(),engine.members(world,moved.piece()).size());
+        undo();
+        assertEquals(original,engine.memberCells(world,piece));
+        engine = new Engine(file);
+        redo();
+        assertEquals(moved,read.apply(center));
+    }
+
     @Test void resizedLineKeepsItsLayersPaintAndRefundsThroughReloadAndReplay(@TempDir Path dir) {
         var file = new FileStore(dir.resolve("line.json"));
         engine = new Engine(file);

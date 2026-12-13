@@ -12,6 +12,55 @@ class ExtrusionTest {
     private static final Cell WHITE = new Cell("minecraft:white_wool",null);
     private static final Cell RED = new Cell("minecraft:red_wool",null);
 
+    @Test void eachFaceExtendsItsOwnEndAndCarvesBackThroughTheSelectedRun() {
+        var log = new Cell("minecraft:oak_log[axis=x]",Piece.create(Role.LINE),1);
+        for (Point face : List.of(new Point(1,0,0),new Point(-1,0,0),new Point(0,1,0),
+                new Point(0,-1,0),new Point(0,0,1),new Point(0,0,-1))) {
+            Point behind = START.offset(-face.x(),-face.y(),-face.z());
+            Point front = START.offset(face.x(),face.y(),face.z());
+            Point next = front.offset(face.x(),face.y(),face.z());
+            Point far = next.offset(face.x(),face.y(),face.z());
+            var selected = Map.of(behind,RED,START,WHITE,front,log);
+            var view = preview(selected,face,2,Tier.BASIC,next::equals);
+            assertEquals(Set.of(next),view.blocked());
+            assertEquals(Map.of(far,log.block()),view.placements());
+            assertEquals(Map.of("minecraft:oak_log",1),view.requirePlan().costs());
+            Cell placed = view.requirePlan().changes().getFirst().after();
+            if (face.y() == 1) assertEquals(new Cell(log.block(),log.piece(),3),placed);
+            else {
+                assertEquals(Role.WALL,placed.piece().role());
+                assertEquals(0,placed.lineLayer());
+            }
+            var cut = preview(selected,face,-2,Tier.BASIC,p -> fail("Cannot carve outside the selection"));
+            assertEquals(Set.of(front,START),cut.removed());
+            assertEquals(Map.of("minecraft:oak_log",-1,WHITE.block(),-1),cut.costs());
+            assertEquals(List.of(new Change(START,EMPTY,WHITE),new Change(front,EMPTY,log)),
+                    cut.requirePlan().inverse().changes());
+        }
+    }
+
+    @Test void oneWestwardDistanceAppliesToDisjointRunsAndGroupsWithoutDoubleCharging() {
+        Point west = new Point(-1,0,0);
+        Point nearer = START.offset(-2,0,0);
+        Point other = START.offset(0,0,4);
+        var selected = Map.of(START,WHITE,nearer,RED,other,WHITE);
+        var view = preview(selected,west,3,Tier.BASIC,p -> false);
+        assertEquals(Map.of(START.offset(-1,0,0),WHITE.block(),START.offset(-3,0,0),RED.block(),
+                START.offset(-4,0,0),RED.block(),START.offset(-5,0,0),RED.block(),
+                other.offset(-1,0,0),WHITE.block(),other.offset(-2,0,0),WHITE.block(),
+                other.offset(-3,0,0),WHITE.block()),view.placements());
+        assertEquals(Map.of(WHITE.block(),4,RED.block(),3),view.requirePlan().costs());
+        assertEquals(selected.keySet(),preview(selected,west,-3,Tier.BASIC,p -> true).removed());
+    }
+
+    @Test void invalidNormalsAndHorizontalOverflowNeverReadWrappedDestinations() {
+        Point edge = new Point(Integer.MIN_VALUE,64,0);
+        var selected = Map.of(edge,WHITE);
+        for (Point direction : List.of(new Point(-1,0,0),new Point(0,0,0),new Point(0,2,0),new Point(1,0,1)))
+            assertFalse(preview(selected,direction,1,Tier.BASIC,p -> fail("Invalid destination")).valid());
+        assertEquals(Set.of(edge),preview(selected,new Point(1,0,0),-2,Tier.BASIC,p -> true).removed());
+    }
+
     @Test void selectionCrossesHorizontalDiagonalsAndVerticalFacesButNotVerticalDiagonals() {
         Point corner = START.offset(1,0,1);
         Point raised = corner.offset(0,1,0);

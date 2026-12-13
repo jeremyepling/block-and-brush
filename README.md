@@ -6,9 +6,9 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 
 ## Try a wall and roof
 
-1. Hold a **Mallet** in your main hand and 45 white wool in your offhand. Face the direction you want the roof to run.
-2. In **Outline**, left-click the ground at both ends of a five-block row. Right-click away from the first point to build it. Choose **Extrude**, left-click the row, scroll to +3 and right-click to make a four-block-high wall.
-3. Select **Roof**. Right-click the top face of the center block of the wall. The gable spans five blocks and extends five rows in the direction you face. The ridge sits two blocks above the eaves.
+1. Hold a **Mallet** in your main hand and 55 white wool in your offhand. Face the direction you want the roof to run.
+2. In **Outline**, left-click the ground at both ends of a five-block row. Right-click away from the first point to build it. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
+3. Face along the planned ridge. Select **Roof** and left-click each end of the top row. The default gable extends one block beyond the wall on each side. Right-click to build.
 4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Choose **Paint** and right-click the wall. Check the preview and click **Apply**. You get 20 white wool back.
 5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
 
@@ -21,9 +21,9 @@ The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dr
 Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
 
 1. In **Outline**, left-click the four corners of a 5×5 square on the ground. Right-click the first point to close and build the perimeter.
-2. Choose **Extrude**. Left-click the perimeter, scroll to **+3** and right-click to build all four walls together.
+2. Choose **Extrude**. Left-click a top face on the perimeter, scroll to **+3** and right-click to build all four walls together.
 3. Face the front wall. Choose **Break**. Left-click the bottom center block, then the block directly above it. Check the two red X marks and right-click to cut the doorway.
-4. From above the front wall, face toward the back. Choose **Roof** and aim at the top face of the front wall’s center block. The arrow should point toward the back wall. Check that the 5×5 roof covers both walls, then right-click.
+4. From above the front wall, face toward the back. Choose **Roof** and left-click opposite top corners of the hut. Check the 7×7 gable, including its one-block overhang, then right-click.
 5. Double-tap **C** for **Outline**. Fill the triangular gaps under each end of the roof one row at a time. Use **U** to undo a misplaced piece.
 
 ## Controls
@@ -42,7 +42,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** raises or carves connected groups. **Roof** and **Floor** place the offhand material. **Break** removes one block or a box between two corners. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** and **Floor** place the offhand material. **Break** removes one block or a box between two corners. **Edit** changes existing Mallet walls, floors and roofs. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
@@ -55,14 +55,23 @@ In **Circle**, left-click the center of a horizontal ring. The honey square mark
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 
-1. Left-click a block to select matching blocks connected by faces or horizontal diagonal corners. The search follows stacked blocks too. A line or ring can connect to neighboring builds of the same material.
-2. Left-click more groups to add them. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
-3. Scroll to change one height for all groups. At **+1**, every selected column gains one copy of its top block if the destination is free. **0** makes no change. At **−1**, the top selected block of each column shows a red X for removal. Carving stops at gaps and never removes unselected blocks.
+1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. This selects matching blocks connected by faces or horizontal diagonal corners. The search follows stacked blocks too. A line or ring can connect to neighboring builds of the same material.
+2. Left-click more groups to add them. All groups follow the first face until you apply or cancel. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
+3. Scroll to change the shared distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
+
+### Roof
+
+1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
+2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. For Cone, the first click is the center and the second sets the radius before overhang. Left-click again to reposition the second point.
+3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. Scroll adjusts the active setting. Flat uses rise for the rim. Only Gable and Shed need rotation. Elevation moves the entire roof vertically.
+4. Right-click to build or press Escape to cancel. **Edit** reopens these settings on a built roof. Roofs from older saves retain their original controls.
+
+### Other Mallet controls
 
 Aim at a surface with your building material in the offhand. The Mallet previews blocks at 80% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Red shading and an X on each exposed face mark removals. A plain red outline marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
-**Right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Stay within 30 blocks of the original target. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
+In Floor mode, **right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Keep the target loaded. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
 
 Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor.
 
@@ -78,13 +87,13 @@ While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move 
 
 While flying in Creative, left-click to anchor a floor, middle-click once and scroll up to increase its depth. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
 
-Floors and roofs support Move before placement and in Edit. Edit can also move existing walls. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
+Floors support Move before placement and in Edit. Edit can also move existing walls and legacy roofs. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes legacy roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
 
 For example, aim with a basic Mallet in Floor mode. Left-click and scroll down once to narrow the default 5×5 floor to 4×5, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
 To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Left-click and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Press **Esc** to discard adjustments. **Undo** reverses the whole edit.
 
-An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. You can resize or move beyond the starting preset while the affected chunks remain loaded. A heavily cut roof may no longer have enough of its gable left to infer its shape.
+An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. You can resize or move beyond the starting preset while the affected chunks remain loaded. A heavily cut legacy roof may no longer have enough of its gable left to infer its shape.
 
 ## Paintbrush
 

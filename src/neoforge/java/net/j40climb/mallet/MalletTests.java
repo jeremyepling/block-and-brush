@@ -893,6 +893,19 @@ public final class MalletTests {
         String result;
         if (action.equals("undo") || action.equals("redo")) {
             result = BuildService.replay(player, action.equals("redo"));
+        } else if (action.equals("roof")) {
+            // Seed the same five-wide roof for brush/history tests through the new planner.
+            var first = helper.absolutePos(origin.below().west(1).north(1));
+            var last = helper.absolutePos(origin.below().east(1).north(3));
+            var a = new Point(first.getX(),first.getY(),first.getZ());
+            var b = new Point(last.getX(),last.getY(),last.getZ());
+            var world = new BuildService.World(helper.getLevel(),player);
+            var block = (net.minecraft.world.item.BlockItem)player.getOffhandItem().getItem();
+            var plan = net.j40climb.mallet.edit.Roof.defaults(a,b,0)
+                    .preview(a,b,BuildService.material(block.getBlock()),Tool.Tier.BASIC,world::occupied).requirePlan();
+            BuildService.engine(helper.getLevel()).apply(player.getUUID(),player.isCreative(),world,
+                    net.j40climb.mallet.storage.PlayerMaterials.resolve(player),plan);
+            result = "OK";
         } else {
             selectFixtureMode(player, action);
             boolean breaking = action.equals("break");

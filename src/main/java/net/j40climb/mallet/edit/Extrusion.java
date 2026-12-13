@@ -8,7 +8,7 @@ import net.j40climb.mallet.edit.MalletPlanner.Preview;
 import net.j40climb.mallet.edit.MalletPlanner.Settings;
 import static net.j40climb.mallet.edit.Plan.*;
 
-/** Extrude the top of each selected vertical run, or cut down through that run alone. */
+/** Extend each selected run along the first face normal, or carve inward from that end. */
 public final class Extrusion {
     private Extrusion() {}
 
@@ -60,6 +60,10 @@ public final class Extrusion {
     }
 
     public static Preview preview(Map<Point,Cell> selected, int height, Tier tier, Predicate<Point> occupied) {
+        return preview(selected,new Point(0,1,0),height,tier,occupied);
+    }
+
+    public static Preview preview(Map<Point,Cell> selected, Point direction, int height, Tier tier, Predicate<Point> occupied) {
         var size = new Settings(selected.size(),height,1,0,0,0,0);
         if (selected.size() > MAX_CELLS || Math.abs((long)height) > MAX_HEIGHT)
             return MalletPlanner.invalid(MODE,size,List.of(),"Extrusion exceeds the world or preview bounds");
@@ -67,18 +71,25 @@ public final class Extrusion {
             return new Preview(MODE,size,Set.of(),Set.of(),Set.of(),Map.of(),Map.of(),null,"");
         if (selected.isEmpty() || selected.containsValue(EMPTY))
             return MalletPlanner.invalid(MODE,size,List.of(),"Select blocks to extrude");
-        var tops = selected.keySet().stream()
-                .filter(p -> p.y() == Integer.MAX_VALUE || !selected.containsKey(p.offset(0,1,0))).toList();
-        if (height < 0) return cut(selected,tops,size);
+        if (direction == null || Math.abs((long)direction.x()) + Math.abs((long)direction.y())
+                + Math.abs((long)direction.z()) != 1)
+            return MalletPlanner.invalid(MODE,size,List.of(),"Choose a face to extrude");
+        var ends = new ArrayList<Point>();
+        for (Point p : selected.keySet()) {
+            Point next = project(p,direction,1);
+            if (next == null || !selected.containsKey(next)) ends.add(p);
+        }
+        if (height < 0) return cut(selected,ends,direction,size);
 
-        // Visit nearer layers first so overlapping projections copy the nearest selected top.
+        // The next run supplies its own, nearer state for all destinations beyond it.
         var sources = new LinkedHashMap<Point,Point>();
-        for (int layer = 1; layer <= height; layer++) {
-            for (Point top : tops) {
-                if (top.y() > Integer.MAX_VALUE - layer)
+        for (Point end : ends) {
+            for (int layer = 1; layer <= height; layer++) {
+                Point destination = project(end,direction,layer);
+                if (destination == null)
                     return MalletPlanner.invalid(MODE,size,List.of(),"Extrusion outside world bounds");
-                Point destination = top.offset(0,layer,0);
-                if (!selected.containsKey(destination)) sources.putIfAbsent(destination,top);
+                if (selected.containsKey(destination)) break;
+                sources.put(destination,end);
                 if (sources.size() > MAX_CELLS)
                     return MalletPlanner.invalid(MODE,size,List.of(),"One preview supports up to " + MAX_CELLS + " blocks");
             }
@@ -86,13 +97,21 @@ public final class Extrusion {
         return extend(selected,sources,size,tier,occupied);
     }
 
-    private static Preview cut(Map<Point,Cell> selected, List<Point> tops, Settings size) {
+    private static Point project(Point p, Point direction, int layer) {
+        long x = (long)p.x() + direction.x() * layer;
+        long y = (long)p.y() + direction.y() * layer;
+        long z = (long)p.z() + direction.z() * layer;
+        if (x != (int)x || y != (int)y || z != (int)z) return null;
+        return new Point((int)x,(int)y,(int)z);
+    }
+
+    private static Preview cut(Map<Point,Cell> selected, List<Point> ends, Point direction, Settings size) {
         var removed = new LinkedHashSet<Point>();
         var changes = new ArrayList<Change>();
-        for (Point top : tops) {
+        for (Point end : ends) {
             for (int layer = 0; layer > size.height(); layer--) {
-                if (top.y() < Integer.MIN_VALUE - layer) break;
-                Point p = top.offset(0,layer,0);
+                Point p = project(end,direction,layer);
+                if (p == null) break;
                 Cell before = selected.get(p);
                 if (before == null) break;
                 removed.add(p);
@@ -123,18 +142,19 @@ public final class Extrusion {
                 if (error.isEmpty()) error = message == null || message.isBlank() ? "Unavailable block" : message;
                 continue;
             }
-            Point top = entry.getValue();
-            Cell source = selected.get(top);
+            Point end = entry.getValue();
+            Cell source = selected.get(end);
             Piece piece = source.piece();
             int layer = 0;
-            if (piece != null && piece.role().layered() && source.lineLayer() + size.height() < MAX_HEIGHT) {
-                layer = source.lineLayer() + p.y() - top.y();
+            // Only upward copies continue the vertical layers of an Outline or Circle.
+            if (p.y() > end.y() && piece != null && piece.role().layered() && source.lineLayer() + size.height() < MAX_HEIGHT) {
+                layer = source.lineLayer() + (p.y() - end.y());
             } else {
-                if (!walls.containsKey(top)) {
+                if (!walls.containsKey(end)) {
                     Piece wall = Piece.create(Role.WALL);
-                    connected(top,tier,q -> selected.getOrDefault(q,EMPTY)).keySet().forEach(q -> walls.put(q,wall));
+                    connected(end,tier,q -> selected.getOrDefault(q,EMPTY)).keySet().forEach(q -> walls.put(q,wall));
                 }
-                piece = walls.get(top);
+                piece = walls.get(end);
             }
             placements.put(p,source.block());
             changes.add(new Change(p,EMPTY,new Cell(source.block(),piece,layer)));

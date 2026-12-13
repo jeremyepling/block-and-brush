@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.List;
 import net.j40climb.mallet.BrushPackets.Adjust;
 import net.j40climb.mallet.BrushPackets.Step;
+import net.j40climb.mallet.edit.Roof;
 
 /** A wheel detent adjusts one axis. Fractional trackpad events accumulate on that axis only. */
 final class MalletControls {
@@ -21,10 +22,14 @@ final class MalletControls {
         };
     }
 
-    static boolean canUse(String shape, boolean anchored, int points, int selected, int height) {
-        return switch (shape) {
+    static boolean usesCorners(String mode) {
+        return mode.equals("break") || mode.equals("roof");
+    }
+
+    static boolean canUse(String mode, boolean anchored, int points, int selected, int height) {
+        return switch (mode) {
             case "line" -> points > 0;
-            case "circle" -> anchored;
+            case "circle", "roof" -> anchored;
             case "break" -> points == 0 || anchored;
             case "extrude" -> selected > 0 && height != 0;
             default -> true;
@@ -32,9 +37,31 @@ final class MalletControls {
     }
 
     /** Keep the resolved shape for Edit even while a replacement preview is in flight. */
-    record Anchor(long id, String mode, String shape) {
+    record Anchor(long id, String mode, String shape, boolean roofControls) {
         boolean radiusOnly() { return shape.equals("circle"); }
-        boolean adjustable() { return radiusOnly() || MalletControls.adjustable(shape); }
+        boolean adjustable() { return roofControls || radiusOnly() || MalletControls.adjustable(shape); }
+    }
+
+    enum RoofAxis {
+        STYLE("style"), RISE("rise"), OVERHANG("overhang"), ROTATION("rotation"), ELEVATION("elevation");
+
+        final String action;
+
+        RoofAxis(String action) { this.action = action; }
+
+        static boolean rotates(Roof.Style style) {
+            return style == Roof.Style.GABLE || style == Roof.Style.SHED;
+        }
+
+        RoofAxis next(Roof.Style style) {
+            return switch (this) {
+                case STYLE -> RISE;
+                case RISE -> OVERHANG;
+                case OVERHANG -> rotates(style) ? ROTATION : ELEVATION;
+                case ROTATION -> ELEVATION;
+                case ELEVATION -> STYLE;
+            };
+        }
     }
 
     enum Axis {

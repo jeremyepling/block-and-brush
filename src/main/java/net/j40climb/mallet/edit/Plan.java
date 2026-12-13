@@ -15,8 +15,15 @@ public record Plan(String operation, List<Change> changes) {
         WALL, ROOF, FLOOR, DETAIL, VEGETATION, LINE, CIRCLE;
         public boolean layered() { return this == LINE || this == CIRCLE; }
     }
-    public record Piece(UUID id, Role role) {
-        public Piece { Objects.requireNonNull(id); Objects.requireNonNull(role); }
+    public record Piece(UUID id, Role role, Roof.Footprint roof) {
+        // Older journals have no roof parameters. Their gables still use shape inference.
+        public Piece(UUID id, Role role) { this(id,role,null); }
+        public Piece {
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(role);
+            if (roof != null && role != Role.ROOF) throw new IllegalArgumentException("Expected a roof");
+        }
+        public static Piece roof(Roof.Footprint roof) { return new Piece(UUID.randomUUID(), Role.ROOF, roof); }
         public static Piece create(Role role) { return new Piece(UUID.randomUUID(), role); }
     }
     public record Point(int x, int y, int z) {
@@ -46,7 +53,14 @@ public record Plan(String operation, List<Change> changes) {
             Objects.requireNonNull(point);
             Objects.requireNonNull(before);
             Objects.requireNonNull(after);
-            if (before.block.equals(after.block)) throw new IllegalArgumentException("Unchanged block");
+            if (before.block.equals(after.block) && !roofMetadataChange(before,after))
+                throw new IllegalArgumentException("Unchanged block");
+        }
+        private static boolean roofMetadataChange(Cell before, Cell after) {
+            var a = before.piece();
+            var b = after.piece();
+            return a != null && b != null && a.roof() != null && b.roof() != null
+                    && a.id().equals(b.id()) && !a.equals(b);
         }
         Change reversed() { return new Change(point, after, before); }
     }

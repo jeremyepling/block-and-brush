@@ -6,6 +6,7 @@ import net.j40climb.mallet.BrushPackets.Action;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolTarget;
+import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -43,6 +44,8 @@ public final class WorkshopTarget {
     private static KeyMapping axisKey;
     private static boolean axisHeld;
     private static MalletControls.Axis axis = MalletControls.Axis.WIDTH;
+    private static MalletControls.RoofAxis roofAxis = MalletControls.RoofAxis.STYLE;
+    private static Roof.Style roofStyle = Roof.Style.GABLE;
     private static ItemStack anchorStack;
     // A pending first click can be cancelled immediately. Only confirmed Extrude selections own scroll.
     private record Selection(ItemStack stack, boolean extrude, boolean confirmed) {
@@ -90,7 +93,7 @@ public final class WorkshopTarget {
 
     private static void resetAim() {
         recenter = null;
-        if (anchor != null) release(anchor.mode().equals("break") ? Action.CANCEL : Action.RELEASE);
+        if (anchor != null) release(MalletControls.usesCorners(anchor.mode()) ? Action.CANCEL : Action.RELEASE);
         aim = null;
         surface = Set.of();
         pending = 0;
@@ -160,6 +163,13 @@ public final class WorkshopTarget {
         boolean extrude = value.shape().equals("extrude");
         boolean confirmed = extrude ? !value.selected().isEmpty() : anchor == null && !value.vertices().isEmpty();
         selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, true) : null;
+        if (anchor != null && value.roof() != null) {
+            roofStyle = value.roof().style();
+            if (roofAxis == MalletControls.RoofAxis.ROTATION && !MalletControls.RoofAxis.rotates(roofStyle)) {
+                roofAxis = MalletControls.RoofAxis.ELEVATION;
+                controls.reset();
+            }
+        }
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
             preview = visual = value;
@@ -180,6 +190,10 @@ public final class WorkshopTarget {
     static boolean moving() { return axis == MalletControls.Axis.MOVE; }
 
     static MalletControls.Axis nextAxis() { return axis.next(anchor.mode()); }
+
+    static MalletControls.RoofAxis roofAxis() { return roofAxis; }
+
+    static MalletControls.RoofAxis nextRoofAxis() { return roofAxis.next(roofStyle); }
 
     static Direction arrowDirection(MalletPreview value) {
         return moving() ? facing : value.facing();
@@ -238,7 +252,7 @@ public final class WorkshopTarget {
 
     public static boolean toggleAnchor() {
         if (adjusting()) {
-            if (anchor.mode().equals("break")) {
+            if (MalletControls.usesCorners(anchor.mode())) {
                 selection = new Selection(anchorStack,false,true);
                 release(Action.RELEASE);
                 resetAim();
@@ -259,8 +273,8 @@ public final class WorkshopTarget {
             recenter = null;
             acknowledge();
             boolean extrude = preview.shape().equals("extrude");
-            boolean cutting = preview.mode().equals("break");
-            if (extrude || preview.shape().equals("line") || cutting && preview.vertices().isEmpty()) {
+            boolean corners = MalletControls.usesCorners(preview.mode());
+            if (extrude || preview.shape().equals("line") || corners && preview.vertices().isEmpty()) {
                 if (extrude && preview.candidate().isEmpty()) return true;
                 BrushNetwork.mallet(displayed,extrude ? Action.SELECT : Action.POINT);
                 selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, !preview.selected().isEmpty());
@@ -268,10 +282,12 @@ public final class WorkshopTarget {
                 retarget();
                 return true;
             }
-            if (cutting) selection = null; // The anchor now owns both corners and Escape.
+            if (corners) selection = null; // The anchor now owns both points and Escape.
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
             controls.clear();
-            anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape());
+            anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape(),
+                    preview.mode().equals("roof") || preview.roof() != null);
+            if (preview.roof() != null) roofStyle = preview.roof().style();
             facing = preview.facing();
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
             BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
@@ -298,11 +314,14 @@ public final class WorkshopTarget {
     private static void resetAxis() {
         axisTaps();
         axis = MalletControls.Axis.WIDTH;
+        roofAxis = MalletControls.RoofAxis.STYLE;
+        roofStyle = Roof.Style.GABLE;
         controls.reset();
     }
 
     private static void advanceAxis() {
-        axis = nextAxis();
+        if (anchor.roofControls()) roofAxis = nextRoofAxis();
+        else axis = nextAxis();
         controls.reset();
         refreshGhost();
     }
@@ -331,10 +350,11 @@ public final class WorkshopTarget {
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (!previewReady() || !MalletControls.canUse(preview.shape(), anchored, preview.vertices().size(),
+        if (!previewReady() || !MalletControls.canUse(preview.mode(), anchored, preview.vertices().size(),
                 preview.selected().size(), preview.height())
                 || !preview.message().isBlank() && (preview.mode().equals("line")
-                        || preview.mode().equals("circle") || preview.mode().equals("extrude"))) {
+                        || preview.mode().equals("circle") || preview.mode().equals("extrude")
+                        || preview.mode().equals("roof"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             return true;
         }
@@ -357,6 +377,7 @@ public final class WorkshopTarget {
     }
 
     static String activeAxis(String shape) {
+        if (anchor.roofControls()) return roofAxis.action;
         //? if >=26.1 {
         var mc = Minecraft.getInstance();
         return axis.action(shape, anchor.mode().equals("edit"), mc.hasControlDown(), mc.hasAltDown());

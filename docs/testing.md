@@ -2,13 +2,19 @@
 
 Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
 
+### Directional Extrude and Roof on 26.3 Fabric
+
+Select a north face, scroll once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.
+
+In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. Adjust rise and overhang, confirm the footprint and costs, apply, reopen with Edit, and undo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
+
 ### Outline, Circle and Extrude on 26.3 Fabric
 
 Run LineDraftTest, PathPlannerTest, CirclePlannerTest, ExtrusionTest, MalletControlsTest and EngineTest. Draw a flat line and check that scroll does not change height. Place a circle at radius three, verifying the empty center and 16 blocks. Aim at a saved line in Outline mode and verify only the drawing guide appears. Choose Extrude to see the connected boundary. Check for red X marks on each exposed face when carving.
 
 In Break, left-click two opposite corners at different depths. Verify the preview includes the hidden layer, skips air, and shows dimensions and refund counts under the controls. Left-click again to move the opposite corner and lock it again. Verify Escape cancels before and after pinning. Right-click to remove the entire box and undo once. Check that an unsupported cell prevents the whole cut.
 
-Select Extrude explicitly. Preview height +40 with the Basic Mallet. Aim above the horizon and verify the geometry remains visible but cannot be applied without a new target. Reacquire the target and return to +1. Stage two horizontally diagonal red blocks with a third red block stacked on one, two separate white blocks and a disconnected red control. Start with 8 red and 11 white wool in Survival. Select red, scroll to +1 and add white. Verify both groups preview at +1, then apply. Expect 6 red and 9 white in inventory. Undo once. Reselect both groups and scroll to −1. Only the four selected top blocks should show red X marks. Apply, verify 10 red and 13 white, then undo and verify the original stacks and world. Check for zero drops and an unchanged control throughout.
+Select Extrude explicitly on a top face. Preview height +40 with the Basic Mallet. Aim above the horizon and verify the geometry remains visible but cannot be applied without a new target. Reacquire the target and return to +1. Stage two horizontally diagonal red blocks with a third red block stacked on one, two separate white blocks and a disconnected red control. Start with 8 red and 11 white wool in Survival. Select red, scroll to +1 and add white. Verify both groups preview at +1, then apply. Expect 6 red and 9 white in inventory. Undo once. Reselect both groups and scroll to −1. Only the four selected top blocks should show red X marks. Apply, verify 10 red and 13 white, then undo and verify the original stacks and world. Check for zero drops and an unchanged control throughout.
 
 ### Wider compatibility checks
 

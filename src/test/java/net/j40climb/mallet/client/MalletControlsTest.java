@@ -3,6 +3,8 @@ package net.j40climb.mallet.client;
 import java.util.List;
 import static net.j40climb.mallet.client.MalletControls.Axis.*;
 import net.j40climb.mallet.BrushPackets.Step;
+import net.j40climb.mallet.client.MalletControls.RoofAxis;
+import net.j40climb.mallet.edit.Roof;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,11 +16,40 @@ class MalletControlsTest {
     }
 
     @Test void circleMustPinItsCenter() {
-        var center = new MalletControls.Anchor(1,"circle","circle");
+        var center = new MalletControls.Anchor(1,"circle","circle",false);
         assertTrue(center.radiusOnly());
         assertTrue(center.adjustable());
         assertFalse(MalletControls.canUse("circle",false,0,0,1));
         assertTrue(MalletControls.canUse("circle",true,0,0,1));
+    }
+
+    @Test void roofNeedsLockedCornersAndEditKeepsItsSingleAnchor() {
+        assertTrue(MalletControls.usesCorners("roof"));
+        assertFalse(MalletControls.usesCorners("edit"));
+        assertFalse(MalletControls.canUse("roof",false,0,0,1));
+        assertFalse(MalletControls.canUse("roof",false,1,0,1));
+        assertTrue(MalletControls.canUse("roof",true,1,0,1));
+        assertTrue(MalletControls.canUse("edit",false,0,0,1));
+        assertTrue(new MalletControls.Anchor(1,"edit","roof",true).roofControls());
+        assertFalse(new MalletControls.Anchor(2,"edit","roof",false).roofControls());
+    }
+
+    @Test void roofAdjustmentsStartWithStyleAndSkipRotationWhenItDoesNotChangeTheRoof() {
+        for (var style : Roof.Style.values()) {
+            var axis = RoofAxis.STYLE;
+            assertEquals("style",axis.action);
+            axis = axis.next(style);
+            assertEquals("rise",axis.action);
+            axis = axis.next(style);
+            assertEquals("overhang",axis.action);
+            axis = axis.next(style);
+            if (style == Roof.Style.GABLE || style == Roof.Style.SHED) {
+                assertEquals("rotation",axis.action);
+                axis = axis.next(style);
+            }
+            assertEquals("elevation",axis.action);
+            assertEquals(RoofAxis.STYLE,axis.next(style));
+        }
     }
 
     @Test
@@ -38,10 +69,10 @@ class MalletControlsTest {
     @Test
     void anchorCapturesTheResolvedEditShapeButLeavesBreakAndSingleOnTheHotbar() {
         for (var shape : List.of("wall","roof","floor","opening"))
-            assertTrue(new MalletControls.Anchor(1,shape,shape).adjustable());
+            assertTrue(new MalletControls.Anchor(1,shape,shape,false).adjustable());
         for (var shape : List.of("single","break","edit"))
-            assertFalse(new MalletControls.Anchor(2,shape,shape).adjustable());
-        var anchor = new MalletControls.Anchor(3,"edit","roof");
+            assertFalse(new MalletControls.Anchor(2,shape,shape,false).adjustable());
+        var anchor = new MalletControls.Anchor(3,"edit","roof",false);
         assertTrue(anchor.adjustable());
         assertEquals("rise", HEIGHT.action(anchor.shape(),true,false,true));
         assertEquals("right", MOVE.action(anchor.shape(),true,true,false));

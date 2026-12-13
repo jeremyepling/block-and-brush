@@ -763,9 +763,9 @@ final class ReachPlaytest {
     }
 
     private void distantRoof() {
-        // Hit the north face of a lone support. The raised ridge clears it and ends 33 blocks ahead.
+        // Hit the north face of a lone support. Expand the overhang past the original reach.
         var support = AIM.east(6);
-        var farRidge = support.south(3).above(2);
+        var farRidge = support.south(2).above(3);
         test.select(1);
         test.server("set up a clear roof span at maximum reach", p -> {
             var level = p.level();
@@ -786,23 +786,21 @@ final class ReachPlaytest {
         });
         test.server("confirm a reachable support and a far ridge beyond 32 blocks", p ->
                 aimed(p, support, 30) && farRidge.distSqr(p.blockPosition()) > 32 * 32);
-        test.client("preview all five roof rows including the far ridge", mc -> {
-            var ghost = WorkshopTarget.preview();
-            return ghost != null && ghost.mode().equals("roof") && ghost.footprint().size() == 25
-                    && ghost.footprint().contains(farRidge) && ghost.blocked().isEmpty();
-        });
-        toggleAnchor(test, true);
-        tapAxis(Axis.HEIGHT);
-        test.client("scroll down to shorten roof depth", mc -> scroll(mc, -1, 1));
-        test.client("remove only the far roof row", mc -> {
-            var ghost = WorkshopTarget.preview();
-            return ghost != null && ghost.width() == 5 && ghost.length() == 4 && ghost.footprint().size() == 20
-                    && !ghost.footprint().contains(farRidge);
-        });
-        test.client("scroll up to restore roof depth", mc -> scroll(mc, 1, 1));
-        test.client("restore the fifth roof row", mc -> WorkshopTarget.preview() != null
+        test.client("first roof support at reach", mc -> WorkshopTarget.previewReady()
+                && WorkshopTarget.preview().mode().equals("roof") && WorkshopTarget.preview().vertices().isEmpty());
+        click("set first corner", InputConstants.MOUSE_BUTTON_LEFT);
+        test.client("one-block span with default eaves", mc -> WorkshopTarget.previewReady()
+                && WorkshopTarget.preview().vertices().equals(java.util.List.of(support))
+                && WorkshopTarget.preview().footprint().size() == 9);
+        toggleAnchor(test,true);
+        click("choose rise", InputConstants.MOUSE_BUTTON_MIDDLE);
+        test.client("raise ridge", mc -> scroll(mc,1,1));
+        test.client("check rise", mc -> WorkshopTarget.previewReady() && WorkshopTarget.preview().rise() == 2);
+        click("choose overhang", InputConstants.MOUSE_BUTTON_MIDDLE);
+        test.client("extend eaves", mc -> scroll(mc,1,1));
+        test.client("preview all five rows", mc -> WorkshopTarget.previewReady()
+                && WorkshopTarget.preview().footprint().size() == 25
                 && WorkshopTarget.preview().footprint().contains(farRidge));
-        toggleAnchor(test, false);
         click("right-click the support with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("build all five roof rows including the far edge", p -> {
             if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
@@ -825,8 +823,8 @@ final class ReachPlaytest {
     private static void checkRoof(Player player, BlockPos support, boolean built) {
         var level = player.level();
         require(level.getBlockState(support).is(Blocks.OAK_PLANKS), "Roof changed its support");
-        for (int x = -2; x <= 2; x++) for (int z = -1; z <= 3; z++) {
-            var pos = support.offset(x, 2 - Math.abs(x), z);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            var pos = support.offset(x, 3 - Math.abs(x), z);
             require(built ? level.getBlockState(pos).is(Blocks.WHITE_WOOL) : level.isEmptyBlock(pos),
                     "Unexpected roof block at " + pos);
         }

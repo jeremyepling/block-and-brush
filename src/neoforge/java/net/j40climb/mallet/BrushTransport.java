@@ -9,7 +9,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 final class BrushTransport {
     static void init(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
-            var registrar = event.registrar("10");
+            var registrar = event.registrar("11");
             registrar.playToServer(Adjust.TYPE,Adjust.CODEC,
                     (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
             registrar.playToServer(Seen.TYPE,Seen.CODEC,
