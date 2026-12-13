@@ -585,7 +585,7 @@ final class BrushScreen extends Screen {
     //?} else {
     /*public boolean mouseClicked(double x, double y, int button) {
     *///?}
-        if (comparing || button != 0) return false;
+        if (!BrushLayout.acceptsClick(button, comparing)) return false;
         for (Hit hit : hits) {
             if (hit.over(x / scale(), y / scale())) {
                 hover(null);
