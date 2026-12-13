@@ -100,6 +100,8 @@ final class MalletHud {
         }
         var font = mc.font;
         boolean breaking = p.mode().equals("break");
+        boolean movingBox = p.mode().equals("move");
+
         boolean line = p.shape().equals("line");
         boolean circle = p.shape().equals("circle");
         boolean extrude = p.shape().equals("extrude");
@@ -107,12 +109,13 @@ final class MalletHud {
         Roof roof = p.roof();
         boolean cone = roof != null && roof.style() == Roof.Style.CONE;
         boolean selected = extrude && !p.selected().isEmpty();
+        boolean switchAxis = movingBox && adjusting || selected;
         int points = p.vertices().size();
         boolean drawing = line && points > 0;
         if (line) toggle = drawing ? "add_point" : "start_line";
         if (extrude) toggle = selected ? "add_selection" : "select_group";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
-        if (breaking || placingRoof)
+        if (breaking || movingBox || placingRoof)
             toggle = MalletHudState.cornerAction(adjusting, points);
         boolean adjustable = roof == null && !placingRoof && MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && (adjustable || roof != null);
@@ -122,15 +125,15 @@ final class MalletHud {
         boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
         int more = p.creative() ? 0 : p.costs().size() - supplies.size();
         boolean ready = p.message().isBlank();
-        boolean unchanged = edit && p.message().equals("Nothing to change");
+        boolean unchanged = (edit || movingBox) && p.message().equals("Nothing to change");
         var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
                 p.removed().size(), p.blocked().size(), p.message());
         boolean warning = !ready && !unchanged && impact.skipped() == 0;
         boolean coneHint = placingRoof && cone && adjusting;
         var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
-                adjustable || roof != null, ready);
+                adjustable || roof != null, ready, offset);
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
-        int controlHeight = 24 + (hud.cycle() ? 12 : 0) + (hud.scroll().isEmpty() ? 0 : 12)
+        int controlHeight = 24 + (hud.cycle() || switchAxis ? 12 : 0) + (hud.scroll().isEmpty() ? 0 : 12)
                 + (modifiers ? 12 : 0) + (coneHint ? 12 : 0);
         int y = section(g, font, 6, "controls", hud.cancel() ? label("cancel") : "", controlHeight);
         control(g, font, attack, toggle, y, TEXT);
@@ -138,6 +141,9 @@ final class MalletHud {
         y += 24;
         if (hud.cycle()) {
             control(g, font, mc.options.keyPickItem, "cycle", y, TEXT, WorkshopTarget.axisKey());
+            y += 12;
+        } else if (switchAxis) {
+            control(g, font, mc.options.keyPickItem, "switch_move_axis", y, TEXT, WorkshopTarget.axisKey());
             y += 12;
         }
         if (!hud.scroll().isEmpty()) {
@@ -167,9 +173,9 @@ final class MalletHud {
         String title = edit && roof != null ? mode("roof") : mode(p.mode());
         if (roof != null) title += "  ·  " + roofStyle(roof);
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
-        if (selected || hud.breakBox()) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
+        if (selected || hud.cornerBox()) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
-                : hud.breakBox() ? p.width() + "×" + p.height() + "×" + p.length()
+                : hud.cornerBox() ? p.width() + "×" + p.height() + "×" + p.length()
                 : circle ? label("radius") + " " + p.width()
                 : extrude ? label("distance") + " " + signed(p.height()) : "";
         if (adjustable && p.rise() > 0) detail += "  " + label("rise") + " " + p.rise();
@@ -205,7 +211,8 @@ final class MalletHud {
             y += 12;
         }
         if (offset) {
-            String xyz = "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
+            String xyz = movingBox ? "X " + signed(p.moveX()) + "  Y " + signed(p.moveY()) + "  Z " + signed(p.moveZ())
+                    : "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
             y += 12;
         }
@@ -214,7 +221,7 @@ final class MalletHud {
             y += 12;
         }
 
-        if ((breaking && !hud.breakBox()) || !impact.visible(p.creative())) return;
+        if (((breaking || movingBox) && !hud.cornerBox()) || !impact.visible(p.creative())) return;
         String changes = impact.place() > 0 ? label("place_count", impact.place()) : "";
         if (impact.remove() > 0)
             changes += (changes.isEmpty() ? "" : "  /  ") + label("remove_count", impact.remove());

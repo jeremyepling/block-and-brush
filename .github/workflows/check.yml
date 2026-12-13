@@ -37,7 +37,9 @@ jobs:
         if: matrix.minecraft == '26.1.2'
         run: ./gradlew ":$TARGET:compilePlaytestJava" -PskipPlaytestSync
       - name: Check survival structure history and Brush Studio on the headless server
-        if: matrix.loader == 'neoforge' && startsWith(matrix.minecraft, '26.')
+        if: >-
+          matrix.loader == 'neoforge' && startsWith(matrix.minecraft, '26.') &&
+          (github.event_name != 'push' || !contains(join(github.event.commits.*.message, ' '), '[unit-only]'))
         run: |
           ./gradlew ":$TARGET:runGameTestServer" '-PgameTestFilter=builders_workshop:survival_*' -PskipPlaytestSync
           python3 -I - <<'PY'

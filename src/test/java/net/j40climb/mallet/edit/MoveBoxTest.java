@@ -1,0 +1,195 @@
+package net.j40climb.mallet.edit;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+import org.junit.jupiter.api.Test;
+
+
+import static net.j40climb.mallet.edit.Plan.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MoveBoxTest {
+    private static MalletPlanner.Preview moveBox(Point first, Point second, Point offset,
+            Function<Point,Cell> read, Function<Piece,Set<Point>> members) {
+        return MalletPlanner.moveBox(first,second,offset,read,members).preview();
+    }
+
+    private static final Point ORIGIN = new Point(2, 64, -8);
+    private static final Point EAST = new Point(1, 0, 0);
+    private static final Cell LOG = new Cell("minecraft:oak_log[axis=z]", null);
+    private static final Cell RED = new Cell("minecraft:red_wool", null);
+    private static final Cell WHITE = new Cell("minecraft:white_wool", null);
+
+    private final Map<Point, Cell> world = new HashMap<>();
+
+    @Test
+    void overlappingMoveInEveryDirectionIgnoresAirAndReplaysWithoutMaterials() {
+        for (var direction : List.of(EAST, new Point(-1, 0, 0), new Point(0, 1, 0),
+                new Point(0, -1, 0), new Point(0, 0, 1), new Point(0, 0, -1))) {
+            var overlap = along(direction, 1);
+            var leading = along(direction, 2);
+            var end = along(direction, 3);
+            var control = along(direction, 4);
+            var before = Map.of(ORIGIN, LOG, overlap, RED, control, WHITE);
+            world.clear();
+            world.putAll(before);
+
+            var view = moveBox(ORIGIN, end, direction, this::read, this::members);
+            assertTrue(view.valid(), () -> direction + ": " + view.error());
+            assertTrue(view.blocked().isEmpty());
+            assertTrue(view.costs().isEmpty());
+            var plan = view.requirePlan();
+            assertEquals(3, plan.changes().size());
+            assertTrue(plan.costs().isEmpty());
+            apply(plan);
+            assertEquals(Map.of(overlap, LOG, leading, RED, control, WHITE), world, direction.toString());
+            assertTrue(plan.inverse().costs().isEmpty());
+            apply(plan.inverse());
+            assertEquals(before, world, direction.toString());
+        }
+    }
+
+    @Test
+    void accumulatedOffsetsMoveTogetherAcrossMultipleAxes() {
+        var second = ORIGIN.offset(1, 0, 1);
+        world.putAll(Map.of(ORIGIN, LOG, second, RED));
+
+        var plan = moveBox(ORIGIN, second, new Point(1, 1, -2), this::read, this::members).requirePlan();
+        apply(plan);
+        assertEquals(Map.of(ORIGIN.offset(1, 1, -2), LOG, second.offset(1, 1, -2), RED), world);
+    }
+
+    @Test
+    void occupiedDestinationBlocksTheWholeMoveUntilCleared() {
+        var second = ORIGIN.offset(0, 0, 1);
+        var blocked = ORIGIN.offset(1, 0, 0);
+        var clear = second.offset(1, 0, 0);
+        var before = Map.of(ORIGIN, LOG, second, RED, blocked, WHITE);
+        world.putAll(before);
+
+        assertBlocked(moveBox(ORIGIN, second, EAST, this::read, this::members), blocked);
+        assertEquals(before, world);
+        assertEquals(EMPTY, read(clear));
+
+        world.remove(blocked);
+        var recovered = moveBox(ORIGIN, second, EAST, this::read, this::members).requirePlan();
+        apply(recovered);
+        assertEquals(Map.of(blocked, LOG, clear, RED), world);
+    }
+
+    @Test
+    void unsupportedAndUnloadedSourceAndDestinationCellsBlockTheWholeMove() {
+        var second = ORIGIN.offset(0, 0, 1);
+        var destination = second.offset(1, 0, 0);
+        var before = Map.of(ORIGIN, LOG, second, RED);
+        world.putAll(before);
+
+        for (var unavailable : List.of(second, destination)) {
+            for (var error : List.of("Unsupported block state", "Outside loaded world")) {
+                Function<Point, Cell> read = point -> {
+                    if (point.equals(unavailable)) throw new IllegalStateException(error);
+                    return read(point);
+                };
+                var view = moveBox(ORIGIN, second, EAST, read, this::members);
+                assertBlocked(view, unavailable);
+                assertEquals(error, view.error());
+                assertEquals(before, world);
+            }
+        }
+        var recovered = moveBox(ORIGIN, second, EAST, this::read, this::members).requirePlan();
+        apply(recovered);
+        assertEquals(Map.of(ORIGIN.offset(1, 0, 0), LOG, destination, RED), world);
+    }
+
+    @Test
+    void zeroOffsetShowsTheOccupiedSelectionWithoutOfferingAMove() {
+        world.put(ORIGIN, LOG);
+        var view = moveBox(ORIGIN, ORIGIN.offset(1, 0, 0), new Point(0, 0, 0), this::read, this::members);
+        assertEquals(Set.of(ORIGIN), view.footprint());
+        assertTrue(view.blocked().isEmpty());
+        assertTrue(view.removed().isEmpty());
+        assertTrue(view.placements().isEmpty());
+        assertTrue(view.costs().isEmpty());
+        assertThrows(IllegalStateException.class, view::requirePlan);
+    }
+
+    @Test
+    void overlappingIdenticalBlocksCarryTheirPieceAndLayerAndReplayExactly() {
+        var firstPiece = Piece.create(Role.LINE);
+        var secondPiece = Piece.create(Role.LINE);
+        var first = new Cell(WHITE.block(), firstPiece, 0);
+        var middle = new Cell(WHITE.block(), firstPiece, 1);
+        var last = new Cell(WHITE.block(), secondPiece, 1);
+        var second = ORIGIN.offset(1, 0, 0);
+        var third = ORIGIN.offset(2, 0, 0);
+        var fourth = ORIGIN.offset(3, 0, 0);
+        var before = Map.of(ORIGIN, first, second, middle, third, last);
+        world.putAll(before);
+
+        var plan = moveBox(ORIGIN, third, EAST, this::read, this::members).requirePlan();
+        assertTrue(plan.costs().isEmpty());
+        assertEquals(4, plan.changes().size());
+        apply(plan);
+        assertEquals(Map.of(second, first, third, middle, fourth, last), world);
+        apply(plan.inverse());
+        assertEquals(before, world);
+    }
+
+    @Test
+    void movingWholeRoofTranslatesSavedCornersAndKeepsItsIdentityAndSettings() {
+        var roof = new Roof(Roof.Style.FLAT, 0, 0, 1, 2);
+        var secondCorner = ORIGIN.offset(1, 0, 1);
+        var piece = Piece.roof(new Roof.Footprint(ORIGIN, secondCorner, roof));
+        var originalCell = new Cell(WHITE.block(), piece);
+        var start = ORIGIN.offset(0, 3, 0);
+        var end = start.offset(1, 0, 1);
+        var before = Map.of(start, originalCell, start.offset(1, 0, 0), originalCell,
+                start.offset(0, 0, 1), originalCell, end, originalCell);
+        world.putAll(before);
+
+        var plan = moveBox(start, end, EAST, this::read, this::members).requirePlan();
+        apply(plan);
+        var movedFootprint = new Roof.Footprint(ORIGIN.offset(1, 0, 0), secondCorner.offset(1, 0, 0), roof);
+        var movedCell = new Cell(WHITE.block(), new Piece(piece.id(), Role.ROOF, movedFootprint));
+        assertEquals(Map.of(start.offset(1, 0, 0), movedCell, start.offset(2, 0, 0), movedCell,
+                start.offset(1, 0, 1), movedCell, end.offset(1, 0, 0), movedCell), world);
+        assertTrue(plan.costs().isEmpty());
+        apply(plan.inverse());
+        assertEquals(before, world);
+    }
+
+    private static Point along(Point direction, int distance) {
+        return ORIGIN.offset(direction.x() * distance, direction.y() * distance, direction.z() * distance);
+    }
+
+    private static void assertBlocked(MalletPlanner.Preview view, Point blocked) {
+        assertEquals(Set.of(blocked), view.blocked());
+        assertFalse(view.valid());
+        assertThrows(IllegalStateException.class, view::requirePlan);
+    }
+
+    private Cell read(Point point) {
+        return world.getOrDefault(point, EMPTY);
+    }
+
+    private Set<Point> members(Piece piece) {
+        var result = new HashSet<Point>();
+        world.forEach((point, cell) -> {
+            if (piece.equals(cell.piece())) result.add(point);
+        });
+        return result;
+    }
+
+    private void apply(Plan plan) {
+        for (var change : plan.changes()) {
+            assertEquals(change.before(), read(change.point()), change.point().toString());
+            if (change.after().equals(EMPTY)) world.remove(change.point());
+            else world.put(change.point(), change.after());
+        }
+    }
+}

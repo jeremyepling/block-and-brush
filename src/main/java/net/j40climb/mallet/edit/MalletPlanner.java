@@ -78,7 +78,7 @@ public final class MalletPlanner {
             case "opening" -> new Settings(3,2,1,0,0,0,0);
             case "single", "break" -> new Settings(1,1,1,0,0,0,0);
             case "grow" -> new Settings(tier.gardenWidth,1,tier.gardenWidth,0,0,0,0);
-            case "edit" -> Settings.DEFAULT;
+            case "edit", "move" -> Settings.DEFAULT;
             default -> throw new IllegalArgumentException("Unknown Mallet mode");
         };
     }
@@ -181,7 +181,7 @@ public final class MalletPlanner {
                     scan.block(p,first.equals(EMPTY) ? "Aim at a block" : "Opening crosses a piece boundary");
                 else cells.put(p,cell);
             }
-            return finish(mode,mode,size,tier,footprint,cells,Map.of(),scan);
+            return finish(mode,mode,size,footprint,cells,Map.of(),scan);
         }
         if (mode.equals("grow"))
             return place(mode,mode,size,tier,frame,Map.of(),Piece.create(Role.VEGETATION),material,scan);
@@ -198,11 +198,25 @@ public final class MalletPlanner {
 
     /** Break every non-air cell inside both corners, regardless of piece membership. */
     public static Preview box(Point first, Point second, Tier tier, Function<Point,Cell> read) {
+        return boxPlan(first,second,read,null,null).preview();
+    }
+
+    public record BoxPreview(Preview preview, Map<Point,Cell> sources) {}
+
+    public static BoxPreview moveBox(Point first, Point second, Point offset, Function<Point,Cell> read,
+                                  Function<Piece,Set<Point>> members) {
+        return boxPlan(first,second,read,Objects.requireNonNull(offset),members);
+    }
+
+    /** Both box gestures scan exactly the same inclusive volume, including hidden layers. */
+    private static BoxPreview boxPlan(Point first, Point second, Function<Point,Cell> read, Point offset,
+                                   Function<Piece,Set<Point>> members) {
+        String mode = offset == null ? "break" : "move";
         long width = Math.abs((long) first.x() - second.x()) + 1;
         long height = Math.abs((long) first.y() - second.y()) + 1;
         long length = Math.abs((long) first.z() - second.z()) + 1;
         if (width > MAX_CELLS || height > MAX_HEIGHT || length > MAX_CELLS || width * height * length > MAX_CELLS)
-            return invalid("break",Settings.DEFAULT,List.of(first,second),"Box exceeds the preview bounds");
+            return new BoxPreview(invalid(mode,Settings.DEFAULT,List.of(first,second),"Box exceeds the preview bounds"),Map.of());
 
         var size = new Settings((int) width,(int) height,(int) length,0,0,0,0);
         var min = new Point(Math.min(first.x(),second.x()),Math.min(first.y(),second.y()),Math.min(first.z(),second.z()));
@@ -217,7 +231,32 @@ public final class MalletPlanner {
                 }
             }
         }
-        return finish("break","break",size,tier,cells.keySet(),cells,Map.of(),scan);
+        if (offset == null) return new BoxPreview(finish(mode,mode,size,cells.keySet(),cells,Map.of(),scan),Map.of());
+        int dx = offset.x(), dy = offset.y(), dz = offset.z();
+        size = new Settings(size.width(),size.height(),size.length(),0,dx,dy,dz);
+        var roofs = new HashMap<Piece,Piece>();
+        var target = new LinkedHashMap<Point,Cell>();
+        for (var entry : cells.entrySet()) {
+            Point from = entry.getKey();
+            Point to = from.offset(dx,dy,dz);
+            if (!cells.containsKey(to) && !scan.at(to).equals(EMPTY))
+                scan.block(to,"Clear the highlighted blocks");
+            Cell cell = entry.getValue();
+            Piece piece = cell.piece();
+            if (piece != null && piece.roof() != null && !from.equals(to)) {
+                Piece translated = roofs.computeIfAbsent(piece,old -> {
+                    // A fragment cannot own the original roof's two corners. Keep it
+                    // available to Paintbrush without reopening the roof at the wrong site.
+                    if (!cells.keySet().containsAll(members.apply(old))) return Piece.create(Role.DETAIL);
+                    var roof = old.roof();
+                    return new Piece(old.id(),Role.ROOF,new Roof.Footprint(
+                            roof.first().offset(dx,dy,dz),roof.second().offset(dx,dy,dz),roof.roof()));
+                });
+                cell = new Cell(cell.block(),translated);
+            }
+            target.put(to,cell);
+        }
+        return new BoxPreview(finish(mode,mode,size,target.keySet(),cells,target,scan),Map.copyOf(cells));
     }
 
     /** Ordinary builds and freeform paths share the same skip, payment and membership rules. */
@@ -241,7 +280,7 @@ public final class MalletPlanner {
         }
         if (target.isEmpty() && scan.error.isEmpty())
             scan.error = footprint.size() == 1 ? "Block occupied" : "All " + footprint.size() + " blocks occupied";
-        return finish(original.isEmpty() ? shape : "edit",shape,size,tier,footprint,original,target,scan);
+        return finish(original.isEmpty() ? shape : "edit",shape,size,footprint,original,target,scan);
     }
 
     /** Only full blocks (plain IDs or pillars with an axis) can seed an extension.
@@ -279,11 +318,11 @@ public final class MalletPlanner {
             else scan.error = mode.equals("edit") ? "No full block to extend" : "Hold a building block in your offhand";
         }
         if (footprint.isEmpty()) return invalid(shape,size,original.keySet(),"Adjustment would remove the entire piece");
-        return finish(mode,shape,size,tier,footprint,original,target,scan);
+        return finish(mode,shape,size,footprint,original,target,scan);
     }
 
     /** Diff once by world position so overlapping moves never write a cell twice. */
-    private static Preview finish(String mode, String shape, Settings size, Tier tier, Collection<Point> footprint,
+    private static Preview finish(String mode, String shape, Settings size, Collection<Point> footprint,
                                   Map<Point,Cell> original, Map<Point,Cell> target, Scan scan) {
         var removed = new LinkedHashSet<>(original.keySet());
         removed.removeAll(target.keySet());

@@ -42,7 +42,7 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
                 case REDO -> past.addLast(future.removeLast());
             }
             int blocks = past.stream().mapToInt(e -> e.plan.changes().size()).sum();
-            while (past.size() > 100 || blocks > 16384) blocks -= past.removeFirst().plan.changes().size();
+            while (past.size() > 100 || blocks > MAX_CELLS) blocks -= past.removeFirst().plan.changes().size();
             return new Timeline(List.copyOf(past), List.copyOf(future));
         }
     }

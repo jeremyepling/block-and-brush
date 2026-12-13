@@ -12,7 +12,7 @@ class WheelActionTest {
     void malletModesAndHistoryUseDistinctServerCommands() {
         assertEquals(List.of("mallet mode outline", "mallet mode circle", "mallet mode extrude",
                         "mallet mode roof",
-                        "mallet mode break", "mallet undo", "mallet redo"),
+                        "mallet mode break", "mallet mode move", "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.MALLET).stream().map(WheelAction::command).toList());
     }
 
@@ -28,7 +28,7 @@ class WheelActionTest {
     @Test
     void malletLabelsFitTheAngledWedgesBelowTheirIcons() {
         var actions = WheelAction.forTool(Tool.MALLET);
-        int[] widths = {36, 30, 42, 24, 30, 24, 24};
+        int[] widths = {36, 30, 42, 24, 30, 24, 24, 24};
         assertEquals(actions.size(), widths.length);
         for (int radius = 96; radius <= 138; radius++) {
             for (int i = 0; i < actions.size(); i++) {

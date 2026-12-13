@@ -4,6 +4,7 @@ import java.util.*;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushPackets.Action;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.FaceMotion;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.Roof;
@@ -39,6 +40,7 @@ public final class WorkshopTarget {
     private static final MalletGhost.Mesh mesh = new MalletGhost.Mesh();
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
+    private static Direction moveAxis, extrusionFace;
     static final String AXIS = "key.builders_workshop.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
     private static KeyMapping axisKey;
@@ -178,6 +180,8 @@ public final class WorkshopTarget {
             }
             return;
         }
+        extrusionFace = confirmed && extrude && !value.arrows().isEmpty()
+                ? value.arrows().values().iterator().next() : null;
         if (!value.equals(preview)) {
             preview = visual = value;
             rendered = false;
@@ -205,6 +209,7 @@ public final class WorkshopTarget {
     static MalletControls.RoofAxis nextRoofAxis() { return roofAxis.next(roofStyle); }
 
     static Direction arrowDirection(MalletPreview value) {
+        if (value.mode().equals("move") && moveAxis != null) return moveAxis;
         return moving() ? facing : value.facing();
     }
 
@@ -228,6 +233,7 @@ public final class WorkshopTarget {
         anchor = null;
         displayed = 0;
         anchorStack = null;
+        moveAxis = null;
         resetAxis();
     }
 
@@ -294,11 +300,15 @@ public final class WorkshopTarget {
                 retarget();
                 return true;
             }
+            if (preview.mode().equals("move") && preview.arrows().isEmpty()) return true;
             if (corners) selection = null; // The anchor now owns both points and Escape.
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
             controls.clear();
             anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape(),
                     preview.mode().equals("roof") || preview.roof() != null);
+            if (anchor.mode().equals("move")) {
+                moveAxis = preview.arrows().values().iterator().next();
+            }
             if (preview.roof() != null) roofStyle = preview.roof().style();
             facing = preview.facing();
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
@@ -331,8 +341,22 @@ public final class WorkshopTarget {
         controls.reset();
     }
 
+    private static boolean extruding() {
+        return selection != null && selection.capturesScroll() && extrusionFace != null;
+    }
+
     private static void advanceAxis() {
-        if (anchor.roofControls()) roofAxis = nextRoofAxis();
+        if (extruding()) {
+            // Predict the next face immediately so wheel input in this tick uses the new axis.
+            var next = FaceMotion.next(extrusionFace);
+            extrusionFace = cameraScroll(next,1) > 0 ? next.getOpposite() : next;
+            controls.chooseFace(extrusionFace);
+            if (preview != null) withdraw();
+            return;
+        }
+        if (anchor.mode().equals("move")) {
+            moveAxis = FaceMotion.next(moveAxis);
+        } else if (anchor.roofControls()) roofAxis = nextRoofAxis();
         else axis = nextAxis();
         controls.reset();
         refreshGhost();
@@ -340,7 +364,7 @@ public final class WorkshopTarget {
 
     private static void updateAxis() {
         int taps = axisTaps();
-        if (canAdjust() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
+        if (extruding() || canAdjust() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */
@@ -364,7 +388,7 @@ public final class WorkshopTarget {
         if (waitForRelease) return true;
         if (!previewReady() || !MalletControls.canUse(preview.mode(), anchored, preview.vertices().size(),
                 preview.selected().size(), preview.height())
-                || !preview.message().isBlank() && (preview.mode().equals("line")
+                || !preview.message().isBlank() && (preview.mode().equals("move") || preview.mode().equals("line")
                         || preview.mode().equals("circle") || preview.mode().equals("extrude")
                         || preview.mode().equals("roof") || preview.mode().equals("break"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
@@ -389,7 +413,7 @@ public final class WorkshopTarget {
     }
 
     public static boolean cycleAxis() {
-        if (!adjustInput() || anchor.radiusOnly()) return false;
+        if (!extruding() && (!adjustInput() || anchor.radiusOnly())) return false;
         updateAxis();
         advanceAxis();
         return true;
@@ -406,6 +430,24 @@ public final class WorkshopTarget {
         *///?}
     }
 
+    private static double cameraScroll(Direction direction, double delta) {
+        var renderer = Minecraft.getInstance().gameRenderer;
+        //? if >=26.3 {
+        /*var camera = renderer.mainCamera();
+        *///?} else {
+        var camera = renderer.getMainCamera();
+        //?}
+        var look = camera.rotation().transform(0,0,-1,new org.joml.Vector3f());
+        return MalletControls.cameraScroll(delta,look.x * direction.getStepX()
+                + look.y * direction.getStepY() + look.z * direction.getStepZ());
+    }
+
+    private static void consumeAxisInputs() {
+        // Wheel and Pick Block may arrive in the same tick, before vanilla handles the binding.
+        updateAxis();
+        while (Minecraft.getInstance().options.keyPickItem.consumeClick()) advanceAxis();
+    }
+
     public static boolean scroll(double delta) {
         if (delta == 0) return false;
         if (selection != null && selection.capturesScroll()) {
@@ -417,16 +459,21 @@ public final class WorkshopTarget {
                 discardSelection();
                 return false;
             }
-            controls.extrude(delta);
+            if (!extruding()) return true;
+            consumeAxisInputs();
+            controls.extrude(cameraScroll(extrusionFace,delta));
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }
         if (!adjustInput()) return false;
         if (anchor.radiusOnly()) return enqueue("radius", delta);
-        // A tap and wheel motion can both arrive before the next client tick.
-        updateAxis();
-        // A middle click can be queued for the vanilla Pick action later in this tick.
-        while (Minecraft.getInstance().options.keyPickItem.consumeClick()) advanceAxis();
+        consumeAxisInputs();
+        if (anchor.mode().equals("move")) {
+            var positive = FaceMotion.positive(moveAxis.getAxis());
+            controls.translate("move" + positive.getAxis().name(),cameraScroll(positive,delta));
+            if (controls.adjusting() && preview != null) withdraw();
+            return true;
+        }
         return enqueue(activeAxis(anchor.shape()), delta);
     }
 

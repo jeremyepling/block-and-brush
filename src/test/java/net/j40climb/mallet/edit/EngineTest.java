@@ -388,6 +388,54 @@ class EngineTest {
     }
 
     @Test
+    void maximumSizeEditEvictsEarlierHistoryAndSurvivesReloadAndReplay() {
+        var stock = new Source(MAX_CELLS + 2);
+        stock.items.put(WHITE, MAX_CELLS + 2);
+        var materialSource = Materials.fromSources(List.of(stock));
+        var earlierPiece = new Cell(WHITE, Piece.create(Role.LINE));
+        var first = START.offset(0, 0, -1);
+        var second = first.offset(1, 0, 0);
+        var earlier = new Plan("line", List.of(new Change(first, EMPTY, earlierPiece),
+                new Change(second, EMPTY, earlierPiece)));
+        engine.apply(OWNER, false, world, materialSource, earlier);
+        var earlierBlocks = Map.of(first, WHITE, second, WHITE);
+
+        var layer = new Cell(WHITE, Piece.create(Role.WALL));
+        var changes = new ArrayList<Change>(MAX_CELLS + 1);
+        var expected = new HashMap<>(earlierBlocks);
+        for (int i = 0; i < MAX_CELLS; i++) {
+            var point = START.offset(i % 256, 0, i / 256);
+            changes.add(new Change(point, EMPTY, layer));
+            expected.put(point, WHITE);
+        }
+        var plan = new Plan("extrude", changes);
+        engine.apply(OWNER, false, world, materialSource, plan);
+        assertEquals(List.of(plan), store.state.timeline(OWNER).undo().stream().map(Journal.Entry::plan).toList());
+        assertEquals(expected, world.blocks);
+        assertEquals(0, stock.count(WHITE));
+
+        engine = new Engine(store);
+        assertEquals(MAX_CELLS, engine.members(world, layer.piece()).size());
+        engine.replay(OWNER, false, world, materialSource, false);
+        assertEquals(earlierBlocks, world.blocks);
+        assertEquals(Set.of(first, second), engine.memberCells(world, earlierPiece.piece()).keySet());
+        assertEquals(MAX_CELLS, stock.count(WHITE));
+        assertEquals("Nothing to undo", assertThrows(IllegalStateException.class,
+                () -> engine.replay(OWNER, false, world, materialSource, false)).getMessage());
+        assertEquals(List.of(plan), store.state.timeline(OWNER).redo().stream().map(Journal.Entry::plan).toList());
+
+        engine = new Engine(store);
+        engine.replay(OWNER, false, world, materialSource, true);
+        assertEquals(expected, world.blocks);
+        assertEquals(MAX_CELLS, engine.members(world, layer.piece()).size());
+        assertEquals(0, stock.count(WHITE));
+        assertEquals(List.of(plan), store.state.timeline(OWNER).undo().stream().map(Journal.Entry::plan).toList());
+
+        changes.add(new Change(START.offset(0, 1, 0), EMPTY, layer));
+        assertThrows(IllegalStateException.class, () -> new Plan("extrude", changes));
+    }
+
+    @Test
     void duplicateStorageLinksCannotDoubleCountAndPartialAppliesAreRestored() {
         bag.items.put(WHITE, 10);
         pack.items.put(WHITE, 9);
@@ -553,6 +601,50 @@ class EngineTest {
         var colors = Patterns.paint(selection.cells(),selection.normals(),
                 BrushSettings.defaults(mode,List.of(RED),seed),p -> false);
         return Planner.paint(mode,selection.cells(),colors).orElseThrow();
+    }
+
+    @Test void staleExtrudeSourceRefusesBeforePaymentAndCanBeRetried() {
+        var neighbor = START.offset(1,0,0);
+        world.blocks.put(START,WHITE);
+        world.blocks.put(neighbor,WHITE);
+        bag.items.put(WHITE,2);
+        var sources = Map.of(START,read.apply(START),neighbor,read.apply(neighbor));
+        var plan = Extrusion.preview(sources,1,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan();
+        world.blocks.put(neighbor,RED);
+        var failure = assertThrows(IllegalStateException.class,
+                () -> engine.applySelected(OWNER,false,world,materials,plan,sources));
+        assertEquals("Surface changed. Select again",failure.getMessage());
+        assertEquals(Map.of(START,WHITE,neighbor,RED),world.blocks);
+        assertEquals(2,bag.count(WHITE));
+        assertTrue(store.state.timeline(OWNER).undo().isEmpty());
+        world.blocks.put(neighbor,WHITE);
+        engine.applySelected(OWNER,false,world,materials,plan,sources);
+        assertEquals(0,bag.count(WHITE));
+        assertEquals(4,world.blocks.size());
+        undo();
+        assertEquals(2,bag.count(WHITE));
+        assertEquals(Map.of(START,WHITE,neighbor,WHITE),world.blocks);
+    }
+
+    @Test void overlappingMovePreservesLayersThroughReloadUndoAndRedo() {
+        var piece = Piece.create(Role.LINE);
+        var base = new Cell(WHITE,piece);
+        var upper = new Cell(WHITE,piece,1);
+        var top = START.offset(0,1,0);
+        var end = START.offset(0,2,0);
+        bag.items.put(WHITE,2);
+        apply(new Plan("line",List.of(new Change(START,EMPTY,base), new Change(top,EMPTY,upper))));
+        var box = MalletPlanner.moveBox(START,top,new Point(0,1,0),read,engine::indexedMembers);
+        var plan = box.preview().requirePlan();
+        assertTrue(plan.costs().isEmpty());
+        engine.applySelected(OWNER,false,world,materials,plan,box.sources());
+        engine = new Engine(store);
+        assertEquals(Map.of(top,base,end,upper),engine.memberCells(world,piece));
+        undo();
+        assertEquals(Map.of(START,base,top,upper),engine.memberCells(world,piece));
+        redo();
+        assertEquals(Map.of(top,base,end,upper),engine.memberCells(world,piece));
+        assertEquals(0,bag.count(WHITE));
     }
 
     private void apply(Plan plan) { engine.apply(OWNER, false, world, materials, plan); }

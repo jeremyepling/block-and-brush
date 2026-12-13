@@ -11,9 +11,9 @@ record MalletImpact(int place, int remove, int skipped, int retained, int obstru
                 return new MalletImpact(0, 0, blocked, 0, 0);
             return new MalletImpact(0, 0, 0, 0, error.equals("Clear the highlighted blocks") ? blocked : 0);
         }
-        // Edit footprints are the final shape. Removed blocks lie outside it.
+        // Edit and Move footprints are the destination shape. Removed blocks lie outside it.
         // Break and carving instead use the removed cells as their footprint.
-        int retained = mode.equals("edit") ? Math.max(0, footprint - placements - blocked) : 0;
+        int retained = (mode.equals("edit") || mode.equals("move")) ? Math.max(0, footprint - placements - blocked) : 0;
         return new MalletImpact(placements, removed, blocked, retained, 0);
     }
 

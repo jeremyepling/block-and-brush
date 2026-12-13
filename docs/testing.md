@@ -2,11 +2,17 @@
 
 Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
 
+### Automated checks without launching the game
+
+Run the eight Stonecutter targets with `:test` and `:assemble` and both 26.1.2 `:compilePlaytestJava` tasks with `-PskipPlaytestSync`. For pushes explicitly requesting no game launches, include `[unit-only]` in the commit message. This skips only the push workflow’s GameTest server step. Pull requests and manual runs retain it.
+
+MoveBoxTest covers signed offsets, air, overlap, collisions, layers, saved roofs and inverse plans. MalletControlsTest checks camera-relative signs, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
+
 ### Directional Extrude and Roof on 26.3 Fabric
 
-Select a north face, scroll once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.
+Face south, select a north face, scroll down once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.
 
-In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. On a rectangle, Cone must reach the midpoint of each side with the same bounds as Gable. Repeat with a square and verify a centered circle. Adjust rise and overhang, confirm the footprint and costs, apply, then stay in Roof and left-click the saved piece. Adjust, apply and undo. Check that ordinary supports start a fresh roof and that a saved roof can serve as the second corner. The Mallet wheel should offer Outline, Circle, Extrude, Roof and Break plus Undo and Redo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
+In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. On a rectangle, Cone must reach the midpoint of each side with the same bounds as Gable. Repeat with a square and verify a centered circle. Adjust rise and overhang, confirm the footprint and costs, apply, then stay in Roof and left-click the saved piece. Adjust, apply and undo. Check that ordinary supports start a fresh roof and that a saved roof can serve as the second corner. The Mallet wheel should offer Outline, Circle, Extrude, Roof, Break and Move plus Undo and Redo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
 
 ### Outline, Circle and Extrude on 26.3 Fabric
 
@@ -63,4 +69,4 @@ The [shared patch action](https://github.com/jeremyepling/minecraft-workspace/bl
 
 ### Extrude burst and Creative HUD
 
-Select two different materials, leaving one outward destination occupied. Send 96 positive wheel steps and 95 negative steps in a single client tick. Check that Use stays unavailable while pending, the rendered distance settles at +1, and Resources reports one placement and one skipped block. Scroll down two steps and verify two removals. Creative hides material counts, stock and refunds. In Survival, check costs against the world and inventory after apply and undo. Repeat with a changed hover group before another selection to verify the server rescans on click.
+Select two different materials, leaving one outward destination occupied. Facing the selected face, send 96 downward wheel steps and 95 upward steps in a single client tick. Check that Use stays unavailable while pending, the rendered distance settles at +1, and Resources reports one placement and one skipped block. Scroll up two steps and verify two removals. Creative hides material counts, stock and refunds. In Survival, check costs against the world and inventory after apply and undo. Repeat with a changed hover group before another selection to verify the server rescans on click.

@@ -26,6 +26,13 @@ class MalletImpactTest {
         assertEquals(new MalletImpact(0, 0, 0, 16, 0), MalletImpact.of("edit", 16, 0, 0, 0, "Nothing to change"));
     }
 
+    @Test void movingASelectionCountsOnlyTheCellsThatChange() {
+        assertEquals(new MalletImpact(6, 6, 0, 3, 0), MalletImpact.of("move", 9, 6, 6, 0, ""));
+        assertEquals(new MalletImpact(0, 0, 0, 9, 0), MalletImpact.of("move", 9, 0, 0, 0, "Nothing to change"));
+        assertEquals(new MalletImpact(0, 0, 0, 0, 2),
+                MalletImpact.of("move", 9, 0, 0, 2, "Clear the highlighted blocks"));
+    }
+
     @Test void failedEditsAndUnavailableCellsDoNotPromisePartialChanges() {
         assertEquals(new MalletImpact(0, 0, 0, 0, 2),
                 MalletImpact.of("edit", 16, 4, 4, 2, "Clear the highlighted blocks"));

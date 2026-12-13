@@ -23,7 +23,7 @@ final class MalletControls {
     }
 
     static boolean usesCorners(String mode) {
-        return mode.equals("break") || mode.equals("roof");
+        return net.j40climb.mallet.Tool.usesCorners(mode);
     }
 
     static boolean finishBreak(String mode, boolean anchored, int points) {
@@ -33,7 +33,7 @@ final class MalletControls {
     static boolean canUse(String mode, boolean anchored, int points, int selected, int height) {
         return switch (mode) {
             case "line" -> points > 0;
-            case "circle", "roof" -> anchored;
+            case "circle", "roof", "move" -> anchored;
             case "break" -> points == 0 || points == 1;
             case "extrude" -> selected > 0 && height != 0;
             default -> true;
@@ -43,7 +43,7 @@ final class MalletControls {
     /** Keep the resolved shape for Edit even while a replacement preview is in flight. */
     record Anchor(long id, String mode, String shape, boolean roofControls) {
         boolean radiusOnly() { return shape.equals("circle"); }
-        boolean adjustable() { return roofControls || radiusOnly() || MalletControls.adjustable(shape); }
+        boolean adjustable() { return mode.equals("move") || roofControls || radiusOnly() || MalletControls.adjustable(shape); }
     }
 
     enum RoofAxis {
@@ -98,6 +98,12 @@ final class MalletControls {
         }
     }
 
+    // Project the camera forward vector onto the selected axis. At grazing angles
+    // default to pulling outward rather than reversing on floating-point jitter.
+    static double cameraScroll(double delta, double projection) {
+        return projection > 0.001 ? delta : -delta;
+    }
+
     int steps(String next, double delta) {
         if (!next.equals(axis) || remainder * delta < 0) remainder = 0;
         axis = next;
@@ -112,19 +118,28 @@ final class MalletControls {
         if (n != 0) queue.addLast(new Step(axis, n));
     }
 
-    /** Merge only unsent same-sign Extrude steps. Reversals matter at the world bounds. */
+    void chooseFace(net.minecraft.core.Direction face) {
+        reset();
+        queue.addLast(net.j40climb.mallet.FaceMotion.choose(face));
+    }
+
     void extrude(double delta) {
-        int amount = steps("height", delta);
+        translate("height",delta);
+    }
+
+    /** Merge only unsent steps on the same axis. Reversals matter at world bounds. */
+    void translate(String field, double delta) {
+        int amount = steps(field, delta);
         if (amount == 0) return;
         if (queue.size() > (pending() ? sent : 0)) {
             Step tail = queue.getLast();
-            if (tail.axis().equals("height") && Integer.signum(tail.steps()) == Integer.signum(amount)
+            if (tail.axis().equals(field) && Integer.signum(tail.steps()) == Integer.signum(amount)
                     && Math.abs(tail.steps() + amount) <= Step.MAX) {
                 queue.removeLast();
                 amount += tail.steps();
             }
         }
-        queue.addLast(new Step("height", amount));
+        queue.addLast(new Step(field, amount));
     }
 
     boolean adjusting() { return !queue.isEmpty(); }

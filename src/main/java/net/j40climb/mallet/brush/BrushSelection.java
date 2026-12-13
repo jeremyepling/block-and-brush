@@ -94,7 +94,10 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         queue.add(start);
         while (!queue.isEmpty()) {
             var p = queue.removeFirst();
-            if (!visited.add(p) || !exposed.test(p) || !first.equals(read.apply(p))) continue;
+            if (!visited.add(p) || !exposed.test(p)) continue;
+            Cell cell = read.apply(p);
+            // The layer records construction history, so it can differ across a connected face.
+            if (cell == null || !first.block().equals(cell.block()) || !Objects.equals(first.piece(),cell.piece())) continue;
             members.add(p);
             limit(members.size());
             for (var step : STEPS) if (dot(step,face) == 0)

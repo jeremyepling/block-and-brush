@@ -53,14 +53,9 @@ public record Plan(String operation, List<Change> changes) {
             Objects.requireNonNull(point);
             Objects.requireNonNull(before);
             Objects.requireNonNull(after);
-            if (before.block.equals(after.block) && !roofMetadataChange(before,after))
-                throw new IllegalArgumentException("Unchanged block");
-        }
-        private static boolean roofMetadataChange(Cell before, Cell after) {
-            var a = before.piece();
-            var b = after.piece();
-            return a != null && b != null && a.roof() != null && b.roof() != null
-                    && a.id().equals(b.id()) && !a.equals(b);
+            // Overlapping translations may exchange identical materials with different
+            // ownership or layer tags. Engine commits those tags without a world write.
+            if (before.equals(after)) throw new IllegalArgumentException("Unchanged block");
         }
         Change reversed() { return new Change(point, after, before); }
     }

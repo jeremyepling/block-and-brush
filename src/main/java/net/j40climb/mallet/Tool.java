@@ -4,7 +4,7 @@ import java.util.List;
 
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
-    MALLET("mallet", "line", "circle", "extrude", "roof", "break"),
+    MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
     BRUSH("paintbrush", "paint", "texture", "gradient", "weather", "depth", "sample", "single"),
     SHEARS("gardening_shears", "grow");
 
@@ -41,6 +41,10 @@ public enum Tool {
         if (this != BRUSH) return modes.getFirst();
         return preset != null ? preset : "texture";
     }
+    public static boolean usesCorners(String mode) {
+        return mode.equals("break") || mode.equals("move") || mode.equals("roof");
+    }
+
     // Preserve the line ID in journals and network snapshots.
     public static String commandName(String mode) {
         return mode.equals("line") ? "outline" : mode;

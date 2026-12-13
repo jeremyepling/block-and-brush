@@ -30,6 +30,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         var cutting = new HashSet<>(preview.removed());
         var blocked = new HashSet<>(preview.blocked());
         if (preview.mode().equals("break") || preview.mode().equals("opening")) cutting.addAll(placing);
+        boolean movingBox = preview.mode().equals("move");
+        if (movingBox) cutting.clear(); // Sources are moved, not carved.
         placing.removeAll(cutting);
         placing.removeAll(blocked);
         cutting.removeAll(blocked);
@@ -50,7 +52,14 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         WorkshopTarget.trace(lines, selected, WorkshopOutline.PREVIEW);
         WorkshopTarget.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
         var faces = mesh.update(preview, cutting);
-        preview.arrows().forEach((source,normal) -> extrusionArrow(lines,source,normal,preview.height(),placing));
+        preview.arrows().forEach((source,normal) -> {
+            if (movingBox) {
+                var end = source.offset(preview.moveX(),preview.moveY(),preview.moveZ());
+                var axis = WorkshopTarget.adjusting() ? arrowDirection : normal;
+                extrusionArrow(lines,end,axis,0,placing);
+                extrusionArrow(lines,end,axis.getOpposite(),0,placing);
+            } else extrusionArrow(lines,source,normal,preview.height(),placing);
+        });
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape())) {
             var roof = preview.roof();
             if (roof == null) arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
@@ -122,7 +131,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             preview.placements().forEach((point,id) -> blocks.put(
                     new BlockPos(point.x(),point.y(),point.z()), WorkshopStates.decode(id)));
             preview.blocked().forEach(blocks::remove);
-            preview.selected().forEach(blocks::remove);
+            if (!preview.mode().equals("move")) preview.selected().forEach(blocks::remove);
             // A light neutral model keeps the warning visible even over very dark blocks.
             for (var pos : cutting)
                 blocks.put(pos, WorkshopStates.decode("minecraft:white_wool"));

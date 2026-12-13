@@ -3,6 +3,7 @@ package net.j40climb.mallet.brush;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.j40climb.mallet.Tool;
+import net.j40climb.mallet.edit.Extrusion;
 import net.j40climb.mallet.edit.Plan.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,6 +24,24 @@ class BrushSelectionTest {
         assertFalse(patch.cells().containsKey(new Point(1,1,0)));
         assertThrows(IllegalStateException.class,
                 () -> BrushSelection.surface(START,NORTH,p -> WOOL,p -> true));
+    }
+
+    @Test void connectedSurfaceSpansAnExtrudedOutlineAndKeepsItsLayers() {
+        var outline = Piece.create(Role.LINE);
+        var wall = new HashMap<Point,Cell>();
+        for (int x = 0; x < 3; x++) wall.put(START.offset(x,0,0),new Cell(WOOL.block(),outline));
+        var extrusion = Extrusion.preview(wall,2,Tool.Tier.BASIC,wall::containsKey);
+        extrusion.plan().changes().forEach(change -> wall.put(change.point(),change.after()));
+        assertEquals(9,wall.size());
+        assertEquals(2,wall.get(START.offset(0,2,0)).lineLayer());
+
+        var world = new HashMap<>(wall);
+        world.put(START.offset(3,0,0),new Cell(WOOL.block(),Piece.create(Role.LINE)));
+        world.put(START.offset(3,1,0),new Cell("minecraft:red_wool",outline,1));
+
+        var surface = BrushSelection.surface(START,NORTH,world::get,p -> true);
+        assertEquals(wall,surface.cells());
+        assertDoesNotThrow(() -> surface.check(world::get));
     }
 
     @Test void rectanglePicksAcrossAHoleAndAddDoesNotDoubleBill() {

@@ -86,6 +86,16 @@ public final class Engine {
         apply(player,creative,world,stock,plan,Map.of());
     }
 
+    /** Extrusions and overlapping moves may read selected blocks they never write. */
+    public void applySelected(UUID player, boolean creative, World world, Materials stock, Plan plan,
+                              Map<Point,Cell> selected) {
+        for (var entry : selected.entrySet()) {
+            if (!read(world,entry.getKey()).equals(entry.getValue()))
+                throw new IllegalStateException("Surface changed. Select again");
+        }
+        apply(player,creative,world,stock,plan);
+    }
+
     public BrushSettings treatment(UUID id) { return state.treatments().get(id); }
 
     public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan,

@@ -1,6 +1,8 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import net.j40climb.mallet.FaceMotion;
+import net.minecraft.core.Direction;
 import static net.j40climb.mallet.client.MalletControls.Axis.*;
 import net.j40climb.mallet.BrushPackets.Step;
 import net.j40climb.mallet.client.MalletControls.RoofAxis;
@@ -9,6 +11,54 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void cameraRelativePushPullWorksFromBothSidesAndAtGrazingAngles() {
+        for (double delta : List.of(-1.0, .25, 1.0)) {
+            assertEquals(-delta,MalletControls.cameraScroll(delta,-.9));
+            assertEquals(delta,MalletControls.cameraScroll(delta,.9));
+            assertEquals(-delta,MalletControls.cameraScroll(delta,1e-7));
+        }
+    }
+
+    @Test void cycleExtrusionKeepsSignedDistanceAndOrdersWheelStepsAcrossRetries() {
+        for (var first : Direction.values()) {
+            var second = FaceMotion.next(first);
+            var third = FaceMotion.next(second);
+            assertNotEquals(first.getAxis(),second.getAxis());
+            assertNotEquals(first.getAxis(),third.getAxis());
+            assertEquals(first.getAxis(),FaceMotion.next(third).getAxis());
+            for (int distance : List.of(-3,0,4)) {
+                var start = new FaceMotion(first,distance);
+                var next = start.adjust(List.of(FaceMotion.choose(second)),64);
+                assertEquals(new FaceMotion(second,distance),next);
+                assertEquals(start,next.adjust(List.of(FaceMotion.choose(first)),64));
+            }
+        }
+        var controls = new MalletControls();
+        controls.extrude(.75);
+        controls.chooseFace(Direction.WEST);
+        controls.extrude(.25);
+        controls.extrude(2);
+        var batch = controls.begin(1);
+        controls.complete(1,false);
+        assertEquals(batch,controls.begin(2));
+        assertEquals(new FaceMotion(Direction.WEST,5),new FaceMotion(Direction.UP,3).adjust(batch,64));
+        assertThrows(IllegalArgumentException.class,() -> new FaceMotion(Direction.UP,3)
+                .adjust(List.of(new Step("height",1),new Step("faceX",2)),64));
+    }
+
+    @Test void moveCombinesAxesWithoutReusingThePreviousSelection() {
+        assertTrue(MalletControls.usesCorners("move"));
+        assertFalse(MalletControls.canUse("move",false,1,4,1));
+        assertTrue(new MalletControls.Anchor(1,"move","move",false).adjustable());
+        var controls = new MalletControls();
+        controls.translate("moveX",2);
+        controls.translate("moveX",1);
+        controls.translate("moveZ",-2);
+        assertEquals(List.of(new Step("moveX",3),new Step("moveZ",-2)),controls.begin(1));
+        controls.clear();
+        assertTrue(controls.begin(2).isEmpty());
+    }
+
     @Test void rapidExtrusionCombinesDetentsWithoutCancellingReversalsAtLimits() {
         var controls = new MalletControls();
         for (int i = 0; i < 96; i++) controls.extrude(1);

@@ -36,7 +36,8 @@ class BrushUpgradeTest {
         assertEquals("extrude", Tool.MALLET.select("circle", "next"));
         assertEquals("roof", Tool.MALLET.select("extrude", "next"));
         assertEquals("break", Tool.MALLET.select("roof", "next"));
-        assertEquals("line", Tool.MALLET.select("break", "next"));
+        assertEquals("move", Tool.MALLET.select("break", "next"));
+        assertEquals("line", Tool.MALLET.select("move", "next"));
     }
 
     @Test void outlineShortcutKeepsTheLegacyIdAndOnlyTheBrushHasSingle() {

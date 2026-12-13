@@ -42,7 +42,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
@@ -56,9 +56,16 @@ In **Circle**, left-click the center of a horizontal ring. The honey square mark
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 
 1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. This selects matching blocks connected by faces or horizontal diagonal corners. The search follows stacked blocks too. A line or ring can connect to neighboring builds of the same material.
-2. Left-click more groups to add them. All groups follow the first face until you apply or cancel. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
-3. Scroll to change the shared distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks.
+2. Left-click more groups to add them. All groups share an axis and distance. Middle-click or tap Backtick to cycle the axis and keep the signed distance. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
+3. Scroll up to push away from the camera or down to pull toward it. Looking down at a top face, scroll down to raise a wall. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
+
+### Move
+
+1. Left-click the first corner, then the opposite corner, just as in Break. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
+2. Scroll up to push away from the camera or down to pull toward it. Middle-click or tap Backtick to switch axes. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
+3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. A red obstruction blocks the whole move. You can overlap the starting box.
+4. The move costs no materials and takes one undo step. A complete saved roof retains its controls at its new location. A moved fragment becomes a separate paintable detail.
 
 ### Roof
 
@@ -122,7 +129,7 @@ The offhand selects the Mallet material and can supply the starting Paintbrush c
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
 
-History is shared across your tools within each dimension. It keeps up to 100 operations and 16,384 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
+History is shared across your tools within each dimension. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
 
 ## Development
 
