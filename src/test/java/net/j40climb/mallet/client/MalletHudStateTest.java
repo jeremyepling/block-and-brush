@@ -1,0 +1,47 @@
+package net.j40climb.mallet.client;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MalletHudStateTest {
+    @Test void cornerActionsKeepTheMouseButtonsAndDescribeTheCurrentStep() {
+        assertEquals("pick_start", MalletHudState.cornerAction(false, 0, false));
+        assertEquals("pick_end", MalletHudState.cornerAction(false, 1, false));
+        assertEquals("change_end", MalletHudState.cornerAction(true, 1, false));
+        var first = MalletHudState.of("roof", false, 1, 0, 0, false, true, true);
+        assertEquals("first_set", first.stage());
+        assertFalse(first.cycle());
+        assertFalse(first.enabled());
+        var roof = MalletHudState.of("roof", true, 1, 0, 0, false, true, true);
+        assertTrue(roof.cycle());
+        assertTrue(roof.enabled());
+        assertEquals("build", roof.use());
+        assertEquals("adjusting", roof.stage());
+        var cut = MalletHudState.of("break", true, 1, 0, 0, false, false, true);
+        assertEquals("locked", cut.stage());
+        assertFalse(cut.cycle());
+        assertTrue(cut.enabled());
+        assertEquals("break_blocks", cut.use());
+    }
+
+    @Test void extrusionScrollRequiresSelectionAndDoesNotCycle() {
+        assertTrue(MalletHudState.of("extrude", false, 0, 0, 0, false, false, true).scroll().isEmpty());
+        var selected = MalletHudState.of("extrude", false, 0, 2, 0, false, false, true);
+        assertFalse(selected.enabled());
+        assertFalse(selected.cycle());
+        assertEquals("scroll_extrude", selected.scroll());
+        var cut = MalletHudState.of("extrude", false, 0, 2, -1, false, false, true);
+        assertEquals("carve", cut.use());
+        assertTrue(cut.enabled());
+    }
+
+    @Test void invalidEditStillShowsControlsAndOutlineCanClose() {
+        var edit = MalletHudState.of("edit", true, 0, 0, 1, false, true, false);
+        assertTrue(edit.cycle());
+        assertFalse(edit.enabled());
+        var line = MalletHudState.of("line", false, 3, 0, 0, true, false, true);
+        assertTrue(line.enabled());
+        assertEquals("close_line", line.use());
+        assertEquals("drawing", line.stage());
+    }
+}

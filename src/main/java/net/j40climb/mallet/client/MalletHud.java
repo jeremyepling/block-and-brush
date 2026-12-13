@@ -12,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -110,141 +109,96 @@ final class MalletHud {
         boolean selected = extrude && !p.selected().isEmpty();
         int points = p.vertices().size();
         boolean drawing = line && points > 0;
-        boolean showScroll = selected || circle && adjusting;
         if (line) toggle = drawing ? "add_point" : "start_line";
-        if (extrude) toggle = selected ? "add_selection" : "select";
+        if (extrude) toggle = selected ? "add_selection" : "select_group";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
-        if (breaking) toggle = adjusting ? "reposition_corner" : points == 0 ? "first_corner" : "second_corner";
-        if (placingRoof) {
-            if (adjusting) toggle = "reposition_corner";
-            else if (cone) toggle = points == 0 ? "set_center" : "roof_edge";
-            else toggle = points == 0 ? "roof_first_corner" : "roof_second_corner";
-        }
+        if (breaking || placingRoof)
+            toggle = MalletHudState.cornerAction(adjusting, points, cone);
         boolean adjustable = roof == null && !placingRoof && MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && (adjustable || roof != null);
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
-        boolean offset = roof == null && (moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
+        boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
         int more = p.costs().size() - supplies.size();
         boolean ready = p.message().isBlank();
         boolean unchanged = edit && p.message().equals("Nothing to change");
-        boolean showAction = adjusting || !unchanged && !(ready && (circle || placingRoof || breaking && points > 0));
         int skipped = ready ? p.blocked().size() : 0;
-        boolean showRoofControls = roof != null && adjusting;
         boolean coneHint = placingRoof && cone && adjusting;
-        boolean roofCount = roof != null && ready && !p.footprint().isEmpty();
-        Direction extrudeDirection = extrude ? p.arrows().values().stream().findFirst().orElse(null) : null;
-        int body = (showAction ? 12 : 0) + (showScroll ? 12 : 0) + (skipped > 0 ? 12 : 0)
-                + (adjustable && adjusting ? (moving && edit ? 50 : 38) : 0)
-                + (showRoofControls ? 54 : roof != null ? 12 : 0) + (extrudeDirection != null ? 12 : 0)
-                + (coneHint ? 12 : 0) + (roofCount ? 12 : 0)
-                + (offset ? 12 : 0)
-                + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
-        int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
-                : extrude && p.height() >= 0 ? WorkshopOutline.PREVIEW
-                : breaking || !placingRoof && p.footprint().isEmpty() || extrude && p.height() < 0
-                        ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
-        g.fill(6, 6, RIGHT + 6, 38 + body, 0xdc18191b);
-        g.fill(6, 6, 8, 38 + body, accent);
-        int y = 11;
-        control(g, font, attack, toggle, y, adjusting ? WheelPalette.HONEY : QUIET);
-        y += 12;
-        if (showScroll) {
-            text(g, font, label(circle ? "circle_radius" : "extrude_distance"), LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
+        var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
+                p.closing(), adjustable || roof != null, ready);
+        boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
+        int controlHeight = 24 + (hud.cycle() ? 12 : 0) + (hud.scroll().isEmpty() ? 0 : 12)
+                + (modifiers ? 12 : 0) + (coneHint ? 12 : 0);
+        int y = section(g, font, 6, "controls", hud.cancel() ? label("cancel") : "", controlHeight);
+        control(g, font, attack, toggle, y, TEXT);
+        control(g, font, use, hud.use(), y + 12, hud.enabled() ? TEXT : 0xff999999);
+        y += 24;
+        if (hud.cycle()) {
+            control(g, font, mc.options.keyPickItem, "cycle", y, TEXT, WorkshopTarget.axisKey());
             y += 12;
         }
-        if (showRoofControls) {
-            var active = WorkshopTarget.roofAxis();
-            control(g, font, mc.options.keyPickItem, "cycle", y, TEXT, WorkshopTarget.axisKey(), label(active.action));
-            roofOptions(g, font, p, active, y + 13);
-            y += 54;
+        if (!hud.scroll().isEmpty()) {
+            text(g, font, label(hud.scroll()), LEFT, y, RIGHT - LEFT, QUIET);
+            y += 12;
+        }
+        if (modifiers) {
+            String active = WorkshopTarget.activeAxis(p.shape());
+            if (moving) {
+                choice(g, font, LEFT, y, "Ctrl", label("sideways"), active.equals("right"));
+                choice(g, font, HALF, y, "Alt", label("vertical"), active.equals("up"));
+            } else {
+                choice(g, font, LEFT, y, "Ctrl", label("preset"), active.equals("preset"));
+                if (p.shape().equals("roof"))
+                    choice(g, font, HALF, y, "Alt", label("rise"), active.equals("rise"));
+            }
+            y += 12;
         }
         if (coneHint) {
             text(g, font, label("roof_cone_hint"), LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
         }
-        if (adjustable && adjusting) {
-            String active = WorkshopTarget.activeAxis(p.shape());
-            String size = depth ? label("depth") : label("height");
-            String action = switch (active) {
-                case "height" -> size;
-                case "forward" -> label("move");
-                case "right" -> label("sideways");
-                case "up" -> label("vertical");
-                default -> label(active);
-            };
-            control(g, font, mc.options.keyPickItem, "cycle", y, TEXT, WorkshopTarget.axisKey(), action);
-            var options = MalletControls.Axis.options(p.mode());
-            int width = (RIGHT - LEFT) / options.size();
-            for (int i = 0; i < options.size(); i++) {
-                var axis = options.get(i);
-                String name = switch (axis) {
-                    case WIDTH -> label("width");
-                    case HEIGHT -> size;
-                    case MOVE -> label("move");
-                };
-                option(g, font, LEFT + width * i, y + 13, width, name, axis == WorkshopTarget.axis());
-            }
-            if (moving) {
-                choice(g, font, LEFT, y + 27, "", label("forward"), active.equals("forward"));
-                if (edit) {
-                    choice(g, font, LEFT, y + 39, "Ctrl", label("sideways"), active.equals("right"));
-                    choice(g, font, HALF, y + 39, "Alt", label("vertical"), active.equals("up"));
-                }
-            } else {
-                choice(g, font, LEFT, y + 27, "Ctrl", label("preset"), active.equals("preset"));
-                if (p.shape().equals("roof"))
-                    choice(g, font, HALF, y + 27, "Alt", label("rise") + " " + p.rise(), active.equals("rise"));
-            }
-            y += moving && edit ? 50 : 38;
-        }
-        if (showAction) {
-            if (!ready) text(g, font, unchanged ? label("adjust") : p.message(), LEFT, y, RIGHT - LEFT, unchanged ? TEXT : WARNING);
-            else if (breaking) {
-                int count = p.removed().size();
-                control(g, font, use, count == 1 ? "remove_one" : "remove_many", y, TEXT, count);
-            } else if (line && !drawing) text(g, font, label("line_hint"), LEFT, y, RIGHT - LEFT, TEXT);
-            else if (extrude && (!selected || p.height() == 0)) text(g, font, label("extrude_hint"), LEFT, y, RIGHT - LEFT, TEXT);
-            else control(g, font, use, line ? p.closing() ? "close_line" : "build_line" : "use", y, TEXT);
-            y += 12;
-        }
-        g.fill(LEFT, y, RIGHT, y + 1, 0x776e736d);
-        y += 4;
+
+        int stateHeight = 12 + (roof != null ? hud.cycle() ? 42 : 12 : hud.cycle() ? 15 : 0)
+                + (offset ? 12 : 0) + (!ready && !unchanged || skipped > 0 ? 12 : 0);
+        y = section(g, font, y + 4, "state", label(hud.stage()), stateHeight);
         String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
         if (roof != null) title += "  ·  " + roofStyle(roof);
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
         if (selected || breaking) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
-        if (adjustable) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
-                + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
-        String detail = roof != null ? roofDimensions(p)
+        String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
                 : breaking ? p.width() + "×" + p.height() + "×" + p.length()
                 : circle ? label("radius") + " " + p.width()
-                : extrude ? label("distance") + " " + signed(p.height())
-                : line || placingRoof ? ""
-                : label(WorkshopTarget.arrowDirection(p).getSerializedName());
-        g.fill(LEFT - 3, y - 2, RIGHT + 3, y + 10, 0xff353535);
+                : extrude ? label("distance") + " " + signed(p.height()) : "";
+        if (adjustable && p.rise() > 0) detail += "  " + label("rise") + " " + p.rise();
         int titleX = LEFT;
         if (roof != null) {
             roofIcon(g, roof.style(), LEFT, y + 1, WheelPalette.HONEY);
             titleX += 15;
         }
         text(g, font, title, titleX, y, RIGHT - titleX - font.width(detail) - 4, WheelPalette.HONEY);
-        text(g, font, detail, RIGHT - font.width(detail), y, RIGHT - LEFT, accent);
+        text(g, font, detail, RIGHT - font.width(detail), y, RIGHT - LEFT, TEXT);
         y += 12;
-        if (roof != null && !showRoofControls) {
+        if (hud.cycle() && roof != null) {
+            roofOptions(g, font, p, WorkshopTarget.roofAxis(), y + 2);
+            y += 42;
+        } else if (hud.cycle()) {
+            var options = MalletControls.Axis.options(p.mode());
+            int width = (RIGHT - LEFT) / options.size();
+            for (int i = 0; i < options.size(); i++) {
+                var axis = options.get(i);
+                String name = switch (axis) {
+                    case WIDTH -> label("width");
+                    case HEIGHT -> label(depth ? "depth" : "height");
+                    case MOVE -> label("move");
+                };
+                option(g, font, LEFT + width * i, y + 2, width, name, axis == WorkshopTarget.axis());
+            }
+            y += 15;
+        } else if (roof != null) {
             String amounts = label("rise") + " " + roof.rise() + "  ·  "
                     + label("overhang") + " " + roof.overhang() + "  ·  "
                     + label("elevation") + " " + signed(roof.elevation());
             text(g, font, amounts, LEFT, y, RIGHT - LEFT, QUIET);
-            y += 12;
-        }
-        if (roofCount) {
-            int blocks = p.footprint().size();
-            text(g, font, label(blocks == 1 ? "one_block" : "blocks", blocks), LEFT, y, RIGHT - LEFT, QUIET);
-            y += 12;
-        }
-        if (extrudeDirection != null) {
-            text(g, font, label("direction", label(extrudeDirection.getSerializedName())), LEFT, y, RIGHT - LEFT, accent);
             y += 12;
         }
         if (offset) {
@@ -252,10 +206,23 @@ final class MalletHud {
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
             y += 12;
         }
+        if (!ready && !unchanged || skipped > 0) {
+            String warning = skipped > 0 ? label(skipped == 1 ? "skip_one" : "skip_many", skipped) : p.message();
+            text(g, font, warning, LEFT, y, RIGHT - LEFT, WARNING);
+            y += 12;
+        }
+
+        int blocks = p.placements().size() + p.removed().size();
+        String count = blocks == 0 ? "" : label(blocks == 1 ? "one_block" : "blocks", blocks);
+        int resourceHeight = p.creative() || supplies.isEmpty() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0);
+        y = section(g, font, y + 4, "resources", count, resourceHeight);
         if (p.creative()) {
             text(g, font, Component.translatable("brush.builders_workshop.creative").getString(),
                     LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
+        } else if (supplies.isEmpty()) {
+            String status = unchanged ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+            text(g, font, label(status), LEFT, y, RIGHT - LEFT, QUIET);
         } else {
             for (var s : supplies) {
                 String amount = s.cost < 0 ? Component.translatable("brush.builders_workshop.refund", -s.cost).getString()
@@ -271,8 +238,14 @@ final class MalletHud {
                 y += 12;
             }
         }
-        if (skipped > 0)
-            text(g, font, label(skipped == 1 ? "skip_one" : "skip_many", skipped), LEFT, y, RIGHT - LEFT, WARNING);
+    }
+
+    private static int section(GuiGraphicsExtractor g, Font font, int top, String key, String status, int height) {
+        g.fill(6, top, RIGHT + 6, top + 13, 0xf0353535);
+        g.fill(6, top + 13, RIGHT + 6, top + 18 + height, 0xdc18191b);
+        text(g, font, label(key), LEFT, top + 3, RIGHT - LEFT - font.width(status) - 4, TEXT);
+        text(g, font, status, RIGHT - font.width(status), top + 3, RIGHT - LEFT, QUIET);
+        return top + 17;
     }
 
     private static String roofStyle(Roof roof) {
@@ -303,7 +276,7 @@ final class MalletHud {
             var axis = settings.get(i);
             int x = LEFT + (i - 1) % 2 * halfWidth;
             int row = y + 14 + (i - 1) / 2 * 14;
-            option(g, font, x, row, halfWidth, label(axis.action) + " " + roofValue(p, axis), axis == active);
+            option(g, font, x, row, halfWidth, (label(axis.action) + " " + roofValue(p, axis)).stripTrailing(), axis == active);
         }
     }
 
@@ -313,16 +286,9 @@ final class MalletHud {
             case STYLE -> roofStyle(roof);
             case RISE -> Integer.toString(roof.rise());
             case OVERHANG -> Integer.toString(roof.overhang());
-            case ROTATION -> label(p.facing().getSerializedName());
+            case ROTATION -> "";
             case ELEVATION -> signed(roof.elevation());
         };
-    }
-
-    private static String roofDimensions(MalletPreview p) {
-        String detail = p.width() > 0 && p.length() > 0 ? p.width() + "×" + p.length() : "";
-        if (MalletControls.RoofAxis.rotates(p.roof().style()))
-            return (detail.isEmpty() ? "" : detail + "  ·  ") + label(p.facing().getSerializedName());
-        return detail;
     }
 
     private static String signed(int amount) {

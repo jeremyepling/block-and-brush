@@ -63,7 +63,7 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 ### Roof
 
 1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
-2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. For Cone, the first click is the center and the second sets the radius before overhang. Left-click again to reposition the second point.
+2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. For Cone, the first click is the center and the second sets the radius before overhang. Left-click again to change the end point.
 3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. Scroll adjusts the honey-highlighted setting. The HUD underlines the current roof style and shows the available settings in cycle order. Flat uses rise for the rim. Only Gable and Shed need rotation. Elevation moves the entire roof vertically.
 4. Right-click to build or press Escape to cancel. **Edit** reopens these settings on a built roof. Roofs from older saves retain their original controls.
 
@@ -77,7 +77,7 @@ Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses
 
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the first corner, then left-click the opposite corner. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. Left-click again to reposition the second corner, right-click to remove the marked blocks together, or press Escape to cancel. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
-While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move > Width**. The rebindable **Backtick** key below Esc does the same thing. Tap once, release, then scroll. The HUD shows the active scroll action and what comes next. Changing tools or leaving adjustment returns you to Width. Outside adjustment, Pick Block keeps its usual behavior.
+While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move > Width**. The rebindable **Backtick** key below Esc does the same thing. Tap once, release, then scroll. The Mallet HUD groups mouse actions under Controls. Current state shows the mode, dimensions and highlighted setting. Resources lists material costs, stock and refunds. Dimmed actions become available when the selection is ready. Changing tools or leaving adjustment returns you to Width. Outside adjustment, Pick Block keeps its usual behavior.
 
 | Selection | Scroll up | Scroll down |
 | --- | --- | --- |
