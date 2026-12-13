@@ -16,6 +16,16 @@ Aim to preview a Mallet edit, then right-click once to build. The Paintbrush ope
 
 The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
 
+## Try a 5×5 hut
+
+Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
+
+1. Face into the hut. In **Wall**, click the ground at the center of the front edge for a 5×4 wall. Build a second parallel wall four blocks farther back, leaving three empty rows between them.
+2. Turn 90 degrees to face a side. Aim at the ground halfway between the two wall ends. Press **X**, scroll down two steps to **3×4**, then press **X** again. Fill each side gap with a wall. Check the width before each click.
+3. Face the front wall. Choose **Opening** and click its bottom center block to cut a 3×2 entrance. For a single door, narrow the preview to 1×2 first.
+4. From above the front wall, face toward the back. Choose **Roof** and aim at the top face of the front wall’s center block. The arrow should point toward the back wall. Check that the 5×5 roof covers both walls, then right-click.
+5. Double-tap **C** for **Single** and fill the triangular gaps under each end of the roof. Use **U** to undo a misplaced piece.
+
 ## Controls
 
 Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
@@ -35,9 +45,9 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ## Mallet
 
-Aim at a surface with your building material in the offhand. Cyan shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
+Aim at a surface with your building material in the offhand. Purple shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
-Scroll normally to switch hotbar slots, even while aiming. Press **X** to enter adjustment mode. The HUD shows **Adjusting** and highlights the active axis. Press **X** again to return to the hotbar. Changing tools or opening a menu also exits adjustment mode. Rebind it in Controls under **Toggle Mallet adjustment mode**.
+Scroll normally to switch hotbar slots, even while aiming. **X · Adjust** means the wheel still controls your hotbar. Press **X** to enter adjustment mode. The HUD shows **Adjusting** and highlights the active axis. Press **X** again to return to the hotbar. Changing tools or opening a menu also exits adjustment mode. Rebind it in Controls under **Toggle Mallet adjustment mode**.
 
 | While adjusting | Resize | Move in Edit |
 | --- | --- | --- |

@@ -89,7 +89,7 @@ final class MalletHud {
                 + (offset ? 12 : 0) + (edit && adjusting ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
-                : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : MalletGhost.CYAN;
+                : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
         g.fill(6, 6, RIGHT + 6, 37 + body, 0xdc18191b);
         g.fill(6, 6, 8, 37 + body, accent);
         String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");

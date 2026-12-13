@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class WorkshopTarget {
     public record Line(double x1, double y1, double z1, double x2, double y2, double z2, int color) {
         Line(double x1, double y1, double z1, double x2, double y2, double z2) {
-            this(x1, y1, z1, x2, y2, z2, MalletGhost.CYAN);
+            this(x1, y1, z1, x2, y2, z2, WorkshopOutline.PREVIEW);
         }
     }
     private record Aim(BlockPos pos, Direction side, BlockState state) {}
@@ -331,7 +331,7 @@ public final class WorkshopTarget {
             if (!state.getShape(level,pos).isEmpty()) return blockLines(new Aim(pos,Direction.UP,state));
         }
         var result = new ArrayList<Line>();
-        trace(result,blocks,MalletGhost.CYAN);
+        trace(result,blocks,WorkshopOutline.PREVIEW);
         return List.copyOf(result);
     }
 

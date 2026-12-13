@@ -246,7 +246,7 @@ final class ReachPlaytest {
                 require(ghost.footprint().contains(pos), "Retargeted ghost missed " + pos);
             return true;
         });
-        test.frame("14a-retargeted-wall", image -> cyanWall(image, 35));
+        test.frame("14a-retargeted-wall", image -> purpleWall(image, 35));
         test.client("release the rejected Use after the new ghost rendered", mc -> {
             mc.options.keyUse.setDown(false);
             require(mc.player.getInventory().getSelectedSlot() == 1, "Rapid scroll switched slots");
@@ -344,7 +344,7 @@ final class ReachPlaytest {
                         && ghost.footprint().contains(AIM.offset(-3, y, -1)), "Wrong move at row " + y);
             return true;
         });
-        test.frame("16c-mallet-move-right", image -> cyanWall(image, 60));
+        test.frame("16c-mallet-move-right", image -> purpleWall(image, 60));
         test.server("move preview left the wall in place", p -> checkWall(p, 4, 0));
         click("commit the move with Use", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("move the red wall and preserve the white wall", p -> checkWall(p, 4, -1));
@@ -484,7 +484,7 @@ final class ReachPlaytest {
             int run = 0;
             boolean left = false;
             for (int x = 480; x < 800; x++) {
-                run = cyan(image.getPixel(x, y)) ? run + 1 : 0;
+                run = purple(image.getPixel(x, y)) ? run + 1 : 0;
                 if (run < 4) continue;
                 if (x < 640 - offset) left = true;
                 if (left && x > 640 + offset) {
@@ -496,16 +496,18 @@ final class ReachPlaytest {
         return rows >= 20;
     }
 
-    private static boolean cyan(int pixel) {
-        return (pixel >> 16 & 255) < 100 && (pixel >> 8 & 255) > 170 && (pixel & 255) > 180;
+    static boolean purple(int pixel) {
+        // Allow slight fog tint on Hammer purple (#AC72ED) at the reach limit.
+        return Math.abs((pixel >> 16 & 255) - 0xac) <= 10 && Math.abs((pixel >> 8 & 255) - 0x72) <= 10
+                && Math.abs((pixel & 255) - 0xed) <= 10;
     }
 
-    private static boolean cyanWall(NativeImage image, int offset) {
+    private static boolean purpleWall(NativeImage image, int offset) {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
-        // Count cyan on both sides of the crosshair. A one-block cursor cannot pass as a surface.
+        // Count purple on both sides of the crosshair. A one-block cursor cannot pass as a surface.
         int left = 0, right = 0;
         for (int x = 480; x < 800; x++) for (int y = 155; y < 400; y++) {
-            if (cyan(image.getPixel(x, y))) {
+            if (purple(image.getPixel(x, y))) {
                 if (x < 640 - offset) left++;
                 if (x > 640 + offset) right++;
             }

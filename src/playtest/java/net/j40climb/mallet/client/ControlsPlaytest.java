@@ -260,8 +260,7 @@ final class ControlsPlaytest {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
         int left = 0, right = 0;
         for (int x = 0; x < image.getWidth(); x++) for (int y = 140; y < 460; y++) {
-            int p = image.getPixel(x, y);
-            if ((p >> 16 & 255) < 100 && (p >> 8 & 255) > 170 && (p & 255) > 180) {
+            if (ReachPlaytest.purple(image.getPixel(x, y))) {
                 if (x < 510) left++;
                 if (x > 770) right++;
             }

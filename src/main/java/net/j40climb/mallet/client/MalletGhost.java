@@ -8,7 +8,7 @@ import net.minecraft.core.Direction;
 
 /** Only the exposed faces and outer edges of each group are needed to render the preview. */
 public record MalletGhost(List<Line> lines, List<Face> faces) {
-    static final int CYAN = 0xff26f2ff, CUT = 0xffff9245, BLOCKED = 0xffff4444;
+    static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, Direction normal, int color) {}
 
     static MalletGhost build(MalletPreview preview) {
@@ -21,7 +21,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         placing.removeAll(cutting);
         placing.removeAll(blocked);
         cutting.removeAll(blocked);
-        addGroup(lines, faces, placing, CYAN);
+        addGroup(lines, faces, placing, WorkshopOutline.PREVIEW);
         addGroup(lines, faces, cutting, CUT);
         addGroup(lines, faces, blocked, BLOCKED);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
@@ -31,7 +31,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
 
     private static void addGroup(List<Line> lines, List<Face> faces, Set<BlockPos> group, int color) {
         WorkshopTarget.trace(lines, group, color);
-        int fill = (color & 0xffffff) | (color == CYAN ? 0x38000000 : 0x66000000);
+        int fill = (color & 0xffffff) | (color == WorkshopOutline.PREVIEW ? 0x38000000 : 0x66000000);
         for (var direction : Direction.values()) {
             for (var pos : group) {
                 if (!group.contains(pos.relative(direction))) faces.add(new Face(pos, direction, fill));

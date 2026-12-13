@@ -15,6 +15,8 @@ import java.util.List;
 
 /** Keep a dark border around the colored stroke against both light and dark terrain. */
 public final class WorkshopOutline {
+    // Match Hammer's charge bar without requiring Hammer to be installed.
+    static final int PREVIEW = 0xFFAC72ED;
     private static final float STROKE_SCALE = 2.0F;
     private static final float BORDER_SCALE = STROKE_SCALE + 1.2F;
     // Corners indexed by their x, y, z bits. Wind outward around each face.
