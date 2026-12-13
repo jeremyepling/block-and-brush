@@ -10,11 +10,14 @@ import static net.j40climb.mallet.edit.Plan.*;
 public final class CirclePlanner {
     private CirclePlanner() {}
 
+    // The midpoint ring has four quadrants of round(sqrt(2) * radius) cells each.
+    public static final int MAX_RADIUS = (int) ((MAX_CELLS / 4 + 0.5) / Math.sqrt(2));
+
     public static MalletPlanner.Preview build(Point center, int radius, String material,
                                               Tier tier, Predicate<Point> occupied) {
         var size = new Settings(radius,1,1,0,0,0,0);
-        if (radius < 1 || radius > tier.width)
-            return MalletPlanner.invalid("circle",size,List.of(center),"Choose a radius from 1 to " + tier.width);
+        if (radius < 1 || radius > MAX_RADIUS)
+            return MalletPlanner.invalid("circle",size,List.of(center),"Choose a radius from 1 to " + MAX_RADIUS);
         if (center.x() < Integer.MIN_VALUE + radius || center.x() > Integer.MAX_VALUE - radius
                 || center.z() < Integer.MIN_VALUE + radius || center.z() > Integer.MAX_VALUE - radius)
             return MalletPlanner.invalid("circle",size,List.of(center),"Circle outside world bounds");

@@ -27,9 +27,9 @@ class CirclePlannerTest {
         assertEquals(Map.of(WOOL,12),view.requirePlan().costs());
     }
 
-    @Test void everyRadiusIsSymmetricOneBlockThickAndBoundedBeforeQueryingTheWorld() {
+    @Test void largerRingsAreSymmetricOneBlockThickAndBoundedBeforeQueryingTheWorld() {
         for (Tier tier : Tier.values()) {
-            for (int r = 1; r <= tier.width; r++) {
+            for (int r = 1; r <= 24; r++) {
                 var view = CirclePlanner.build(CENTER,r,WOOL,tier,p -> false);
                 var ring = view.footprint();
                 assertEquals(ring.size(),view.requirePlan().changes().size());
@@ -43,7 +43,7 @@ class CirclePlannerTest {
                     assertTrue(ring.contains(CENTER.offset(-z,0,x)));
                 }
             }
-            for (int radius : List.of(0,-1,tier.width + 1,Integer.MAX_VALUE)) {
+            for (int radius : List.of(0,-1,CirclePlanner.MAX_RADIUS + 1,Integer.MAX_VALUE)) {
                 assertFalse(CirclePlanner.build(CENTER,radius,WOOL,tier,p -> {
                     throw new AssertionError("Queried invalid circle");
                 }).valid());
@@ -83,12 +83,13 @@ class CirclePlannerTest {
         assertEquals(21,down.removed().size());
     }
 
-    @Test void totalFootprintCanLimitHeightBeforeTheTierHeightCap() {
+    @Test void raisedRingCanExceedTierPresetsButMustFitThePreview() {
         var original = new LinkedHashMap<Point,Cell>();
         CirclePlanner.build(CENTER,5,WOOL,Tier.BASIC,p -> false).requirePlan().changes()
                 .forEach(c -> original.put(c.point(),c.after()));
         assertEquals(28,original.size());
-        assertFalse(PathPlanner.resize(original,3,null,Tier.BASIC,p -> false).valid());
+        assertFalse(PathPlanner.resize(original,MAX_HEIGHT,null,Tier.BASIC,p -> false).valid());
+        assertEquals(Map.of(WOOL,252),PathPlanner.resize(original,10,null,Tier.BASIC,p -> false).requirePlan().costs());
         assertEquals(Map.of(WOOL,28),PathPlanner.resize(original,2,null,Tier.BASIC,p -> false).requirePlan().costs());
     }
 }

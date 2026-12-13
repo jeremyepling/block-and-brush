@@ -22,13 +22,13 @@ Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your off
 
 1. Face into the hut. In **Wall**, right-click the ground at the center of the front edge for a 5×4 wall. Build a second parallel wall four blocks farther back, leaving three empty rows between them.
 2. Turn 90 degrees to face a side. Aim at the ground halfway between the two wall ends. Left-click to anchor the wall, scroll down two steps to **3×4**, then right-click to build. Turn to the other side and right-click to fill the second gap with the same width.
-3. Face the front wall. Choose **Opening** and right-click its bottom center block to cut a 3×2 entrance. For a single door, narrow the preview to 1×2 first.
+3. Face the front wall. Choose **Break**. Left-click the bottom center block, then the block directly above it. Check the two red X marks and right-click to cut the doorway.
 4. From above the front wall, face toward the back. Choose **Roof** and aim at the top face of the front wall’s center block. The arrow should point toward the back wall. Check that the 5×5 roof covers both walls, then right-click.
 5. Double-tap **C** for **Single** and fill the triangular gaps under each end of the roof. Use **U** to undo a misplaced piece.
 
 ## Controls
 
-Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
+Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Looking into the sky or beyond reach keeps the last preview visible. Aim back within reach to build. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
 Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
@@ -42,7 +42,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Line** draws connected segments. **Circle** builds hollow rings. **Extrude** raises or carves connected groups. **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** starts with a 3×2 cut at its bottom center. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
+| Mallet | **Line** draws connected segments. **Circle** builds hollow rings. **Extrude** raises or carves connected groups. **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block or a box between two corners. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
@@ -57,32 +57,34 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 
 1. Left-click a block to select matching blocks connected by faces or horizontal diagonal corners. The search follows stacked blocks too. A line or ring can connect to neighboring builds of the same material.
 2. Left-click more groups to add them. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
-3. Scroll to change one height for all groups. At **+1**, every selected column gains one copy of its top block if the destination is free. **0** makes no change. At **−1**, the top selected block of each column turns orange for removal. Carving stops at gaps and never removes unselected blocks.
+3. Scroll to change one height for all groups. At **+1**, every selected column gains one copy of its top block if the destination is free. **0** makes no change. At **−1**, the top selected block of each column shows a red X for removal. Carving stops at gaps and never removes unselected blocks.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
 
-Aim at a surface with your building material in the offhand. The Mallet previews blocks at 70% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Orange outlines mark removals and red outlines mark obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
+Aim at a surface with your building material in the offhand. The Mallet previews blocks at 80% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Red shading and an X on each exposed face mark removals. A plain red outline marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
 **Right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Stay within 30 blocks of the original target. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
 
-Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor. **Break** and **Single** can be anchored for inspection and leave scrolling on the hotbar. Left-click never mines with either tool. Use **Break** and right-click to remove one block, or **Opening** to cut a rectangle.
+Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor. **Single** can be anchored for inspection.
+
+In **Break**, right-click a block to remove just that block. For a larger cut, left-click the first corner, then left-click the opposite corner. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. Left-click again to reposition the second corner, right-click to remove the marked blocks together, or press Escape to cancel. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
 While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move > Width**. The rebindable **Backtick** key below Esc does the same thing. Tap once, release, then scroll. The HUD shows the active scroll action and what comes next. Changing tools or leaving adjustment returns you to Width. Outside adjustment, Pick Block keeps its usual behavior.
 
 | Selection | Scroll up | Scroll down |
 | --- | --- | --- |
 | Width | Widen | Narrow |
-| Height | Taller wall or opening, deeper floor or roof | Shorter wall or opening, shallower floor or roof |
+| Height | Taller wall, deeper floor or roof | Shorter wall, shallower floor or roof |
 | Move | Push one block away along your horizontal facing | Pull one block closer |
 
 While flying in Creative, left-click to anchor a wall, middle-click once and scroll up to raise the wall height. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
 
-Walls, floors and roofs support Move before placement and in Edit. Openings alternate between width and height on the targeted wall. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
+Walls, floors and roofs support Move before placement and in Edit. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
 
 For example, aim with a basic Mallet in Wall mode. Left-click and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
 To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Left-click and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Press **Esc** to discard adjustments. **Undo** reverses the whole edit.
 
-An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. A tier must support the original and new dimensions. Each move is limited to the tier’s maximum width per axis. A heavily cut roof may no longer have enough of its gable left to infer its shape.
+An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. You can resize or move beyond the starting preset while the affected chunks remain loaded. A heavily cut roof may no longer have enough of its gable left to infer its shape.
 
 ## Paintbrush
 
@@ -113,7 +115,9 @@ For a **Mallet**, place three planks across the top, a plank on either side of a
 
 Upgrade either tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
 
-| Tier | Wall | Floor and roof footprint | Maximum changed blocks per action |
+Mallet tiers set the starting dimensions. You can adjust past those presets on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
+
+| Tier | Starting wall | Starting floor and roof | Paintbrush change limit |
 | --- | --- | --- | --- |
 | Basic | 5×4 | 5×5 | 64 |
 | Reinforced | 9×6 | 9×9 | 512 |

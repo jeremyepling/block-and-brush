@@ -25,6 +25,7 @@ final class MalletControls {
         return switch (shape) {
             case "line" -> points > 0;
             case "circle" -> anchored;
+            case "break" -> points == 0 || anchored;
             case "extrude" -> selected > 0 && height != 0;
             default -> true;
         };

@@ -3,6 +3,7 @@ package net.j40climb.mallet.edit;
 import java.util.List;
 import java.util.Set;
 import net.j40climb.mallet.edit.Plan.Point;
+import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static net.j40climb.mallet.Tool.Tier.BASIC;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,7 +37,8 @@ class LineDraftTest {
     }
 
     @Test void rejectOverlongSegmentWithoutChangingTheDraft() {
-        assertThrows(IllegalStateException.class, () -> draft.add(c.offset(BASIC.limit,0,0),BASIC));
+        assertThrows(IllegalStateException.class, () -> draft.add(c.offset(MAX_CELLS,0,0),BASIC));
+        assertEquals(207,draft.add(c.offset(200,0,0),BASIC).base(c.offset(200,0,0),BASIC).size());
         assertEquals(List.of(a,b,c),draft.vertices());
     }
 }

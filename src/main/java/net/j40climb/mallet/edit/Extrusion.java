@@ -38,8 +38,8 @@ public final class Extrusion {
                 Cell cell = read.apply(next);
                 if (!item(cell.block()).equals(material)) continue;
                 cells.put(next,cell);
-                if (cells.size() > tier.limit)
-                    throw new IllegalStateException("Choose a smaller connected group (maximum " + tier.limit + ")");
+                if (cells.size() > MAX_CELLS)
+                    throw new IllegalStateException("Choose a smaller connected group (maximum " + MAX_CELLS + ")");
                 queue.addLast(next);
             }
         }
@@ -47,22 +47,22 @@ public final class Extrusion {
     }
 
     public static Map<Point,Cell> include(Map<Point,Cell> selected, Map<Point,Cell> candidate, Tier tier) {
-        tier.check(selected.size());
-        tier.check(candidate.size());
+        checkSize(selected.size());
+        checkSize(candidate.size());
         var combined = new LinkedHashMap<>(selected);
         candidate.forEach((p,cell) -> {
             Cell previous = combined.putIfAbsent(p,cell);
             if (previous != null && !previous.equals(cell))
                 throw new IllegalStateException("Selection changed. Select it again");
-            tier.check(combined.size());
+            checkSize(combined.size());
         });
         return Collections.unmodifiableMap(combined);
     }
 
     public static Preview preview(Map<Point,Cell> selected, int height, Tier tier, Predicate<Point> occupied) {
         var size = new Settings(selected.size(),height,1,0,0,0,0);
-        if (selected.size() > tier.limit || Math.abs((long)height) > tier.wallHeight)
-            return MalletPlanner.invalid(MODE,size,List.of(),"Extrusion exceeds this Mallet's limits");
+        if (selected.size() > MAX_CELLS || Math.abs((long)height) > MAX_HEIGHT)
+            return MalletPlanner.invalid(MODE,size,List.of(),"Extrusion exceeds the world or preview bounds");
         if (height == 0)
             return new Preview(MODE,size,Set.of(),Set.of(),Set.of(),Map.of(),Map.of(),null,"");
         if (selected.isEmpty() || selected.containsValue(EMPTY))
@@ -79,8 +79,8 @@ public final class Extrusion {
                     return MalletPlanner.invalid(MODE,size,List.of(),"Extrusion outside world bounds");
                 Point destination = top.offset(0,layer,0);
                 if (!selected.containsKey(destination)) sources.putIfAbsent(destination,top);
-                if (sources.size() > tier.limit)
-                    return MalletPlanner.invalid(MODE,size,List.of(),"This tool supports up to " + tier.limit + " blocks");
+                if (sources.size() > MAX_CELLS)
+                    return MalletPlanner.invalid(MODE,size,List.of(),"One preview supports up to " + MAX_CELLS + " blocks");
             }
         }
         return extend(selected,sources,size,tier,occupied);
@@ -127,7 +127,7 @@ public final class Extrusion {
             Cell source = selected.get(top);
             Piece piece = source.piece();
             int layer = 0;
-            if (piece != null && piece.role().layered() && source.lineLayer() + size.height() < tier.wallHeight) {
+            if (piece != null && piece.role().layered() && source.lineLayer() + size.height() < MAX_HEIGHT) {
                 layer = source.lineLayer() + p.y() - top.y();
             } else {
                 if (!walls.containsKey(top)) {

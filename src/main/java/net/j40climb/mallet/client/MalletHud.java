@@ -61,13 +61,16 @@ final class MalletHud {
         if (brush) {
             var selected = BrushClient.selection();
             if (selected == null && WorkshopTarget.lines().isEmpty()) return;
-            g.fill(6, 6, RIGHT + 6, 49, 0xdc18191b);
-            g.fill(6, 6, 8, 49, WorkshopOutline.PREVIEW);
-            if (selected == null) control(g, mc.font, attack, "select", 11, TEXT);
-            else text(g, mc.font, selected.label(), LEFT, 11, RIGHT - LEFT, TEXT);
+            int bottom = selected == null ? 49 : 53;
+            g.fill(6, 6, RIGHT + 6, bottom, 0xdc18191b);
+            g.fill(6, 6, 8, bottom, WorkshopOutline.PREVIEW);
+            control(g, mc.font, attack, selected == null ? "select" : "toggle_surface", 11, TEXT);
             if (selected == null) control(g, mc.font, mc.options.keyPickItem, "sample", 23, QUIET);
-            else control(g, mc.font, attack, "toggle_surface", 23, QUIET);
-            control(g, mc.font, use, BrushClient.ready() ? "use" : "paint", 35, WheelPalette.HONEY);
+            control(g, mc.font, use, BrushClient.ready() ? "use" : "paint", selected == null ? 35 : 23, WheelPalette.HONEY);
+            if (selected != null) {
+                g.fill(LEFT, 35, RIGHT, 36, 0x776e736d);
+                text(g, mc.font, selected.label(), LEFT, 39, RIGHT - LEFT, TEXT);
+            }
             return;
         }
         String toggle = adjusting ? "release" : "anchor";
@@ -86,6 +89,7 @@ final class MalletHud {
                     .limit(3).map(id -> Supply.of(p, id)).toList();
         }
         var font = mc.font;
+        boolean breaking = p.mode().equals("break");
         boolean line = p.shape().equals("line");
         boolean circle = p.shape().equals("circle");
         boolean extrude = p.shape().equals("extrude");
@@ -96,35 +100,27 @@ final class MalletHud {
         if (line) toggle = drawing ? "add_point" : "start_line";
         if (extrude) toggle = selected ? "add_selection" : "select";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
+        if (breaking) toggle = adjusting ? "reposition_corner" : points == 0 ? "first_corner" : "second_corner";
         boolean adjustable = MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && adjustable;
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0;
         int more = p.costs().size() - supplies.size();
-        int skipped = p.message().isBlank() ? p.blocked().size() : 0;
-        int body = 12 + (showScroll ? 12 : 0) + (skipped > 0 ? 12 : 0)
+        boolean ready = p.message().isBlank();
+        boolean unchanged = edit && p.message().equals("Nothing to change");
+        boolean showAction = adjusting || !unchanged && !(ready && (circle || breaking && points > 0));
+        int skipped = ready ? p.blocked().size() : 0;
+        int body = (showAction ? 12 : 0) + (showScroll ? 12 : 0) + (skipped > 0 ? 12 : 0)
                 + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
                 + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
                 : extrude && p.height() >= 0 ? WorkshopOutline.PREVIEW
-                : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
-        g.fill(6, 6, RIGHT + 6, 37 + body, 0xdc18191b);
-        g.fill(6, 6, 8, 37 + body, accent);
-        String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
-        if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
-        if (selected) title += "  ·  " + label("selected", p.selected().size());
-        if (adjustable) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
-                + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
-        String detail = circle ? label("radius") + " " + p.width()
-                : extrude ? label("height") + " " + (p.height() > 0 ? "+" : "") + p.height()
-                : line ? ""
-                : label(WorkshopTarget.arrowDirection(p).getSerializedName());
-        text(g, font, title, LEFT, 11, RIGHT - LEFT - font.width(detail) - 4, TEXT);
-        text(g, font, detail, RIGHT - font.width(detail), 11, RIGHT - LEFT, accent);
-        g.fill(LEFT, 22, RIGHT, 23, 0x776e736d);
-        int y = 26;
+                : breaking || p.footprint().isEmpty() || extrude && p.height() < 0 ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
+        g.fill(6, 6, RIGHT + 6, 38 + body, 0xdc18191b);
+        g.fill(6, 6, 8, 38 + body, accent);
+        int y = 11;
         control(g, font, attack, toggle, y, adjusting ? WheelPalette.HONEY : QUIET);
         y += 12;
         if (showScroll) {
@@ -156,6 +152,31 @@ final class MalletHud {
             }
             y += moving && !edit ? 25 : 37;
         }
+        if (showAction) {
+            if (!ready) text(g, font, unchanged ? label("adjust") : p.message(), LEFT, y, RIGHT - LEFT, unchanged ? TEXT : WARNING);
+            else if (breaking) {
+                int count = p.removed().size();
+                control(g, font, use, count == 1 ? "remove_one" : "remove_many", y, TEXT, count);
+            } else if (line && !drawing) text(g, font, label("line_hint"), LEFT, y, RIGHT - LEFT, TEXT);
+            else if (extrude && (!selected || p.height() == 0)) text(g, font, label("extrude_hint"), LEFT, y, RIGHT - LEFT, TEXT);
+            else control(g, font, use, line ? p.closing() ? "close_line" : "build_line" : "use", y, TEXT);
+            y += 12;
+        }
+        g.fill(LEFT, y, RIGHT, y + 1, 0x776e736d);
+        y += 4;
+        String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
+        if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
+        if (selected || breaking) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
+        if (adjustable) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
+                + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
+        String detail = breaking ? p.width() + "×" + p.height() + "×" + p.length()
+                : circle ? label("radius") + " " + p.width()
+                : extrude ? label("height") + " " + (p.height() > 0 ? "+" : "") + p.height()
+                : line ? ""
+                : label(WorkshopTarget.arrowDirection(p).getSerializedName());
+        text(g, font, title, LEFT, y, RIGHT - LEFT - font.width(detail) - 4, TEXT);
+        text(g, font, detail, RIGHT - font.width(detail), y, RIGHT - LEFT, accent);
+        y += 12;
         if (offset) {
             String xyz = "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
@@ -180,17 +201,8 @@ final class MalletHud {
                 y += 12;
             }
         }
-        if (skipped > 0) {
+        if (skipped > 0)
             text(g, font, label(skipped == 1 ? "skip_one" : "skip_many", skipped), LEFT, y, RIGHT - LEFT, WARNING);
-            y += 12;
-        }
-        boolean ready = p.message().isBlank();
-        boolean unchanged = edit && p.message().equals("Nothing to change");
-        if (!adjusting && (unchanged || circle && ready)) return;
-        if (!ready) text(g, font, unchanged ? label("adjust") : p.message(), LEFT, y, RIGHT - LEFT, unchanged ? TEXT : WARNING);
-        else if (line && !drawing) text(g, font, label("line_hint"), LEFT, y, RIGHT - LEFT, TEXT);
-        else if (extrude && (!selected || p.height() == 0)) text(g, font, label("extrude_hint"), LEFT, y, RIGHT - LEFT, TEXT);
-        else control(g, font, use, line ? p.closing() ? "close_line" : "build_line" : "use", y, TEXT);
     }
 
     // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.

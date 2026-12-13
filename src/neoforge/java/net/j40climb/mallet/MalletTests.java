@@ -306,7 +306,7 @@ public final class MalletTests {
         var wall = new SharedWall(helper, alice, bob, piece, reserved);
         wall.check("build", WALL, false);
 
-        malletClick(helper, alice, "opening", WALL, Direction.SOUTH, "hover", 0);
+        malletClick(helper, alice, "break", WALL, Direction.SOUTH, "hover", 0);
         wall.check("cut", WALL, true);
         malletClick(helper, bob, "edit", WALL.east(2), Direction.SOUTH, "forward", 1);
         wall.check("move", WALL.north(), true);
@@ -314,7 +314,7 @@ public final class MalletTests {
         // Keep the level and both players live, but discard the dimension's in-memory history and index.
         var file = BuildService.journal(level);
         var saved = file.load();
-        wall.history(saved.timelines().get(alice.getUUID()), List.of("wall", "opening"), List.of(), "Alice");
+        wall.history(saved.timelines().get(alice.getUUID()), List.of("wall", "break"), List.of(), "Alice");
         wall.history(saved.timelines().get(bob.getUUID()), List.of("edit"), List.of(), "Bob");
         var before = BuildService.engine(level);
         BuildService.unloadForTest(level);
@@ -328,7 +328,7 @@ public final class MalletTests {
         wall.undo(alice, 1);
         wall.check("Alice's retry", WALL, false);
         var restored = file.load().timelines();
-        wall.history(restored.get(alice.getUUID()), List.of("wall"), List.of("opening"), "Alice");
+        wall.history(restored.get(alice.getUUID()), List.of("wall"), List.of("break"), "Alice");
         wall.history(restored.get(bob.getUUID()), List.of(), List.of("edit"), "Bob");
     }
 
@@ -359,7 +359,7 @@ public final class MalletTests {
             for (int x = 1; x <= 7; x++) for (int y = 1; y <= 5; y++) for (int z = 1; z <= 7; z++) {
                 var pos = new BlockPos(x, y, z);
                 int dx = Math.abs(x - base.getX());
-                boolean present = z == base.getZ() && dx <= 2 && y <= 4 && !(cut && dx <= 1 && y <= 2);
+                boolean present = z == base.getZ() && dx <= 2 && y <= 4 && !(cut && dx == 0 && y == base.getY());
                 helper.assertBlockPresent(present ? WHITE_WOOL : Blocks.AIR, pos);
                 if (present) {
                     var p = helper.absolutePos(pos);
@@ -380,7 +380,7 @@ public final class MalletTests {
                     step + " wrong saved piece: " + saved);
             int a = alice.getInventory().countItem(WHITE_WOOL.asItem());
             int b = bob.getInventory().countItem(WHITE_WOOL.asItem());
-            helper.assertTrue(a == (cut ? 6 : 0) && b == 0, step + " white wool: Alice " + a + ", Bob " + b);
+            helper.assertTrue(a == (cut ? 1 : 0) && b == 0, step + " white wool: Alice " + a + ", Bob " + b);
             helper.assertTrue(ItemStack.matches(reserved, bob.getInventory().getItem(9))
                             && bob.getInventory().countItem(RED_WOOL.asItem()) == reserved.getCount()
                             && alice.getInventory().countItem(RED_WOOL.asItem()) == 0,

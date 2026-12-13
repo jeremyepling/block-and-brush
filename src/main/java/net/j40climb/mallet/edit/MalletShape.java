@@ -1,7 +1,6 @@
 package net.j40climb.mallet.edit;
 
 import java.util.*;
-import net.j40climb.mallet.Tool.Tier;
 import net.j40climb.mallet.edit.MalletPlanner.Settings;
 import net.j40climb.mallet.edit.Plan.Point;
 
@@ -58,8 +57,8 @@ record MalletShape(Point base, int dx, int dz, Settings size) {
         int width = across.getMax() - across.getMin() + 1;
         int length = forward.getMax() - forward.getMin() + 1;
         int height = up.getMax() - up.getMin() + 1;
-        if (width < 1 || width > Tier.MASTERWORK.width || length < 1 || length > Tier.MASTERWORK.width
-                || height < 1 || height > Tier.MASTERWORK.wallHeight) return null;
+        if (width < 1 || width > Plan.MAX_CELLS || length < 1 || length > Plan.MAX_CELLS
+                || height < 1 || height > Plan.MAX_HEIGHT) return null;
         int rise = shape.equals("roof") ? height - 1 : 0;
         if (shape.equals("floor") && height != 1 || shape.equals("wall") && length != 1
                 || shape.equals("roof") && (rise < 1 || rise > left(width))) return null;

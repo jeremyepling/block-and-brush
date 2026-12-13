@@ -19,8 +19,8 @@ import net.minecraft.core.Direction;
 /** Only the exposed faces and outer edges of each group are needed to render the preview. */
 public record MalletGhost(List<Line> lines, List<Face> faces) {
     static final int BORDER = 0x80ffffff;
-    private static final int MATERIAL_ALPHA = Math.round(255 * 0.70f) << 24;
-    static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
+    private static final int MATERIAL_ALPHA = Math.round(255 * 0.80f) << 24;
+    static final int CUT = 0xffff3030, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, BakedQuad quad, int color) {}
 
     static MalletGhost build(MalletPreview preview, Direction arrowDirection, Mesh mesh) {
@@ -44,34 +44,53 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         WorkshopTarget.trace(lines, placing, BORDER);
         WorkshopTarget.trace(lines, preview.extension(), WheelPalette.HONEY);
         WorkshopTarget.trace(lines, cutting, CUT);
+        crosses(lines, cutting);
         WorkshopTarget.trace(lines, blocked, BLOCKED);
         WorkshopTarget.trace(lines, selected, WorkshopOutline.PREVIEW);
         WorkshopTarget.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
-        var faces = mesh.update(preview);
+        var faces = mesh.update(preview, cutting);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
             arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
         return new MalletGhost(List.copyOf(lines), faces);
     }
 
+    // Offset the X beyond both the block and the red tint to prevent depth flicker.
+    static void crosses(List<Line> lines, Set<BlockPos> cutting) {
+        for (var pos : cutting) for (var side : DIRECTIONS) {
+            if (cutting.contains(pos.relative(side))) continue;
+            double x = pos.getX() + .5 + .504 * side.getStepX();
+            double y = pos.getY() + .5 + .504 * side.getStepY();
+            double z = pos.getZ() + .5 + .504 * side.getStepZ();
+            for (int sign = -1; sign <= 1; sign += 2) {
+                double dx = side.getStepX() == 0 ? .44 : 0;
+                double dy = side.getStepY() == 0 ? .44 * sign : 0;
+                double dz = side.getStepZ() != 0 ? 0 : side.getStepX() != 0 ? .44 : .44 * sign;
+                lines.add(new Line(x-dx,y-dy,z-dz,x+dx,y+dy,z+dz,CUT));
+            }
+        }
+    }
+
     /** One live preview only. A model depends on its state and which neighbors hide its faces. */
     static final class Mesh {
-        private record Tile(BlockState state, int hidden, List<Face> faces) {}
+        private record Tile(BlockState state, int hidden, boolean removal, List<Face> faces) {}
         private final Map<BlockPos,Tile> tiles = new HashMap<>();
         private MalletPreview source;
+        private Set<BlockPos> removals = Set.of();
         private List<Face> faces = List.of();
 
         void clear() {
             tiles.clear();
             source = null;
+            removals = Set.of();
             faces = List.of();
         }
 
-        List<Face> update(MalletPreview preview) {
-            if (source != null && source.placements().equals(preview.placements())
+        List<Face> update(MalletPreview preview, Set<BlockPos> cutting) {
+            if (source != null && removals.equals(cutting) && source.placements().equals(preview.placements())
                     && source.blocked().equals(preview.blocked())
                     && source.selected().equals(preview.selected())) return faces;
             var mc = Minecraft.getInstance();
-            if (mc.level == null || preview.placements().isEmpty()) {
+            if (mc.level == null || (preview.placements().isEmpty() && cutting.isEmpty())) {
                 clear();
                 return faces;
             }
@@ -80,6 +99,9 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                     new BlockPos(point.x(),point.y(),point.z()), WorkshopStates.decode(id)));
             preview.blocked().forEach(blocks::remove);
             preview.selected().forEach(blocks::remove);
+            // A light neutral model keeps the warning visible even over very dark blocks.
+            for (var pos : cutting)
+                blocks.put(pos, WorkshopStates.decode("minecraft:white_wool"));
             tiles.keySet().retainAll(blocks.keySet());
             var result = new ArrayList<Face>();
             blocks.forEach((pos,state) -> {
@@ -91,19 +113,21 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                         hidden |= 1 << side.ordinal();
                 }
                 var tile = tiles.get(pos);
-                if (tile == null || tile.state() != state || tile.hidden() != hidden) {
-                    tile = new Tile(state,hidden,bake(mc,pos,state,hidden));
+                boolean removal = cutting.contains(pos);
+                if (tile == null || tile.removal() != removal || tile.state() != state || tile.hidden() != hidden) {
+                    tile = new Tile(state,hidden,removal,bake(mc,pos,state,hidden,removal));
                     tiles.put(pos,tile);
                 }
                 result.addAll(tile.faces());
             });
             source = preview;
+            removals = Set.copyOf(cutting);
             faces = List.copyOf(result);
             return faces;
         }
     }
 
-    private static List<Face> bake(Minecraft mc, BlockPos pos, BlockState state, int hidden) {
+    private static List<Face> bake(Minecraft mc, BlockPos pos, BlockState state, int hidden, boolean removal) {
         var faces = new ArrayList<Face>();
         var random = RandomSource.create(0);
         //? if >=26.1 {
@@ -142,7 +166,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                 int r = (color >> 16 & 255) * shade / 100;
                 int g = (color >> 8 & 255) * shade / 100;
                 int b = (color & 255) * shade / 100;
-                faces.add(new Face(pos,quad,MATERIAL_ALPHA | r << 16 | g << 8 | b));
+                faces.add(new Face(pos,quad,removal ? 0x73ff1717 : MATERIAL_ALPHA | r << 16 | g << 8 | b));
             }
         }
         return List.copyOf(faces);

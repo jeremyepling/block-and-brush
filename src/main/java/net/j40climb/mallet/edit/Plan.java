@@ -1,10 +1,16 @@
 package net.j40climb.mallet.edit;
 
-import net.j40climb.mallet.Tool.Tier;
 import java.util.*;
 
 /** The exact preview, payment and replay unit. Only reversible one-item block states enter here. */
 public record Plan(String operation, List<Change> changes) {
+    // A transaction must fit in a single preview and reversible history entry.
+    public static final int MAX_CELLS = 32_768;
+    public static final int MAX_HEIGHT = 4096; // signed 12-bit BlockPos Y span
+    public static void checkSize(int changes) {
+        if (changes > MAX_CELLS) throw new IllegalStateException("Too many blocks for one preview (" + MAX_CELLS + ")");
+    }
+
     public enum Role {
         WALL, ROOF, FLOOR, DETAIL, VEGETATION, LINE, CIRCLE;
         public boolean layered() { return this == LINE || this == CIRCLE; }
@@ -28,7 +34,7 @@ public record Plan(String operation, List<Change> changes) {
         public Cell {
             Objects.requireNonNull(block);
             if (AIR.equals(block) && piece != null) throw new IllegalArgumentException("Tagged air");
-            if (lineLayer < 0 || lineLayer >= Tier.MASTERWORK.wallHeight
+            if (lineLayer < 0 || lineLayer >= MAX_HEIGHT
                     || lineLayer != 0 && (piece == null || !piece.role().layered()))
                 throw new IllegalArgumentException("Invalid line layer");
         }
@@ -48,7 +54,7 @@ public record Plan(String operation, List<Change> changes) {
         Objects.requireNonNull(operation);
         changes = List.copyOf(changes);
         if (changes.isEmpty()) throw new IllegalStateException("Nothing to change");
-        Tier.MASTERWORK.check(changes.size());
+        checkSize(changes.size());
         var seen = new HashSet<Point>();
         for (var c : changes) if (!seen.add(c.point)) throw new IllegalArgumentException("Duplicate position");
     }

@@ -10,15 +10,14 @@ import static net.j40climb.mallet.edit.Plan.*;
 public final class PathPlanner {
     private PathPlanner() {}
 
-    public static final int MAX_VERTICES = 128;
+    public static final int MAX_VERTICES = MAX_CELLS;
 
     public static Set<Point> line(List<Point> points, Tier tier) {
         if (points.isEmpty()) throw new IllegalStateException("Choose a starting point");
-        int limit = Math.min(MAX_VERTICES,tier.limit);
         // At the cap a final click may close the path at any earlier vertex.
-        if (points.size() > limit + 1 || points.size() == limit + 1
-                && !points.subList(0,limit).contains(points.getLast()))
-            throw new IllegalStateException("Choose up to " + limit + " points");
+        if (points.size() > MAX_VERTICES + 1 || points.size() == MAX_VERTICES + 1
+                && !points.subList(0,MAX_VERTICES).contains(points.getLast()))
+            throw new IllegalStateException("Choose up to " + MAX_VERTICES + " points");
         var cells = new LinkedHashSet<Point>();
         Point start = points.getFirst();
         cells.add(start);
@@ -29,12 +28,12 @@ public final class PathPlanner {
             long dz = (long) end.z() - start.z();
             long steps = Math.max(Math.abs(dx),Math.max(Math.abs(dy),Math.abs(dz)));
             // The longest axis alone visits steps + 1 distinct cells.
-            if (steps >= tier.limit)
-                throw new IllegalStateException("This tool supports up to " + tier.limit + " blocks");
+            if (steps >= MAX_CELLS)
+                throw new IllegalStateException("Path exceeds " + MAX_CELLS + " blocks");
             for (int step = 1; step <= steps; step++) {
                 cells.add(start.offset(interpolate(dx,step,steps),interpolate(dy,step,steps),
                         interpolate(dz,step,steps)));
-                tier.check(cells.size());
+                checkSize(cells.size());
             }
             start = end;
         }
@@ -48,29 +47,38 @@ public final class PathPlanner {
 
     /** Height includes the path itself. Vertical segments can overlap later layers. */
     public static Set<Point> raised(Set<Point> base, int height, Tier tier) {
-        return Collections.unmodifiableSet(layers(base,height,tier).keySet());
+        return Collections.unmodifiableSet(layers(base,height).keySet());
     }
 
-    private static Map<Point,Integer> layers(Set<Point> base, int height, Tier tier) {
+    private static Map<Point,Integer> layers(Set<Point> base, int height) {
         if (base.isEmpty()) throw new IllegalStateException("Choose a starting point");
-        tier.check(base.size());
-        if (height < 1 || height > tier.wallHeight)
-            throw new IllegalStateException("Choose a height from 1 to " + tier.wallHeight);
+        checkSize(base.size());
+        if (height < 1 || height > MAX_HEIGHT)
+            throw new IllegalStateException("Choose a height from 1 to " + MAX_HEIGHT);
         var cells = new LinkedHashMap<Point,Integer>();
-        for (int layer = 0; layer < height; layer++) {
-            for (Point p : base) {
-                if (p.y() > Integer.MAX_VALUE - layer)
+        for (Point p : base) cells.put(p,0);
+        // A vertical segment can overlap thousands of its own layers. Only newly
+        // reached cells can contribute another cell above them on the next pass.
+        Collection<Point> frontier = base;
+        for (int layer = 1; layer < height; layer++) {
+            var next = new ArrayList<Point>();
+            for (Point p : frontier) {
+                if (p.y() == Integer.MAX_VALUE)
                     throw new IllegalStateException("Wall outside world bounds");
-                cells.putIfAbsent(p.offset(0,layer,0),layer);
-                tier.check(cells.size());
+                Point above = p.offset(0,1,0);
+                if (cells.putIfAbsent(above,layer) == null) {
+                    checkSize(cells.size());
+                    next.add(above);
+                }
             }
+            frontier = next;
         }
         return cells;
     }
 
     public static MalletPlanner.Preview build(Set<Point> base, int height, String material,
                                               Tier tier, Predicate<Point> occupied) {
-        var layers = layers(base,height,tier);
+        var layers = layers(base,height);
         var size = new Settings(base.size(),height,1,0,0,0,0);
         return MalletPlanner.construction("line",size,tier,layers.keySet(),Piece.create(Role.LINE),
                 material,occupied,Map.of(),layers::get);
@@ -89,9 +97,9 @@ public final class PathPlanner {
         if (piece == null || !piece.role().layered())
             return MalletPlanner.invalid("line",Settings.DEFAULT,List.of(),"Choose a Mallet line or circle");
         String shape = piece.role() == Role.CIRCLE ? "circle" : "line";
+        if (original.size() > MAX_CELLS)
+            return MalletPlanner.invalid(shape,Settings.DEFAULT,List.of(),"Piece exceeds the preview bounds");
         int previous = height(original);
-        if (original.size() > tier.limit || previous > tier.wallHeight)
-            return MalletPlanner.invalid(shape,Settings.DEFAULT,List.of(),"Piece exceeds this Mallet's limits");
         var base = new LinkedHashSet<Point>();
         for (var entry : original.entrySet()) {
             Point p = entry.getKey();
@@ -103,7 +111,7 @@ public final class PathPlanner {
         var size = new Settings(base.size(),height,1,0,0,0,0);
         Map<Point,Integer> layers;
         try {
-            layers = layers(base,height,tier);
+            layers = layers(base,height);
         } catch (IllegalStateException failure) {
             return MalletPlanner.invalid(shape,size,original.keySet(),failure.getMessage());
         }

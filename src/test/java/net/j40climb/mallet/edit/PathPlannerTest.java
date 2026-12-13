@@ -32,7 +32,7 @@ class PathPlannerTest {
     @Test void onlyClosingAtAnExistingVertexMayExceedTheVertexCap() {
         for (Tier tier : Tier.values()) {
             var points = new ArrayList<Point>();
-            int limit = Math.min(tier.limit,128);
+            int limit = MAX_CELLS;
             for (int i = 0; i < limit; i++) points.add(START.offset(i,0,0));
             points.add(points.get(1));
             assertEquals(limit,line(points,tier).size());
@@ -45,29 +45,29 @@ class PathPlannerTest {
     }
 
     @Test void boundsApplyToTheWholePathBeforeAnyWorldQueries() {
-        var corner = START.offset(63,0,0);
-        assertEquals(64,line(List.of(START,corner,START),Tier.BASIC).size());
+        var corner = START.offset(MAX_CELLS - 1,0,0);
+        assertEquals(MAX_CELLS,line(List.of(START,corner,START),Tier.BASIC).size());
         assertThrows(IllegalStateException.class,() -> line(List.of(START,corner,corner.offset(0,1,0)),Tier.BASIC));
         assertThrows(IllegalStateException.class,() -> line(List.of(),Tier.BASIC));
         assertThrows(IllegalStateException.class,() -> line(List.of(
                 new Point(Integer.MIN_VALUE,0,0),new Point(Integer.MAX_VALUE,0,0)),Tier.MASTERWORK));
-        var large = line(List.of(START,START.offset(64,0,0)),Tier.REINFORCED);
-        assertThrows(IllegalStateException.class,() -> build(large,1,WOOL,Tier.BASIC,p -> {
-            throw new AssertionError("Read an out-of-tier footprint");
+        var large = line(List.of(START,START.offset(MAX_CELLS / 2,0,0)),Tier.REINFORCED);
+        assertThrows(IllegalStateException.class,() -> build(large,2,WOOL,Tier.BASIC,p -> {
+            throw new AssertionError("Read an oversized footprint");
         }));
     }
 
-    @Test void raisingIncludesTheBaseOnceAndCountsOnlyUniqueCellsAgainstTheTier() {
+    @Test void raisingIncludesTheBaseOnceAndCountsOnlyUniqueCells() {
         var vertical = line(List.of(START,START.offset(0,60,0)),Tier.BASIC);
         assertEquals(vertical,raised(vertical,1,Tier.BASIC));
         var wall = raised(vertical,4,Tier.BASIC);
         assertEquals(64,wall.size());
         for (int y = 0; y < 64; y++) assertTrue(wall.contains(START.offset(0,y,0)));
-        assertThrows(IllegalStateException.class,() -> raised(wall,2,Tier.BASIC));
+        assertEquals(65,raised(wall,2,Tier.BASIC).size());
         assertThrows(IllegalStateException.class,() -> raised(Set.of(new Point(0,Integer.MAX_VALUE,0)),2,Tier.BASIC));
         for (Tier tier : Tier.values()) {
-            assertEquals(tier.wallHeight,raised(Set.of(START),tier.wallHeight,tier).size());
-            assertThrows(IllegalStateException.class,() -> raised(Set.of(START),tier.wallHeight + 1,tier));
+            assertEquals(MAX_HEIGHT,raised(Set.of(START),MAX_HEIGHT,tier).size());
+            assertThrows(IllegalStateException.class,() -> raised(Set.of(START),MAX_HEIGHT + 1,tier));
             assertThrows(IllegalStateException.class,() -> raised(Set.of(START),0,tier));
         }
     }
@@ -161,7 +161,7 @@ class PathPlannerTest {
         assertFalse(resize(Map.of(point,new Cell(WOOL,piece,1)),1,null,Tier.BASIC,p -> false).valid());
         assertFalse(resize(Map.of(START,base,point,new Cell(WOOL,Piece.create(Role.LINE))),
                 2,null,Tier.BASIC,p -> false).valid());
-        for (int height : List.of(0,1,5)) {
+        for (int height : List.of(0,1,MAX_HEIGHT + 1)) {
             var invalid = resize(Map.of(START,base),height,null,Tier.BASIC,p -> false);
             assertFalse(invalid.valid());
             assertTrue(invalid.costs().isEmpty());

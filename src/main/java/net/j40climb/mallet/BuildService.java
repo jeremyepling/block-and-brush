@@ -63,8 +63,10 @@ public final class BuildService {
         }
 
         void validateReach(Plan plan) {
-            // A floor or roof may run away from a reachable anchor. Check each piece
-            // separately so adding one nearby surface cannot authorize a distant one.
+            // Mallet anchors are ray-checked when acquired. The resulting geometry and its
+            // undo may extend across loaded chunks. validateCell still checks every position.
+            if (Tool.MALLET.modes.contains(plan.operation())) return;
+            // Other tools must independently reach each selected piece.
             var near = new HashSet<Piece>();
             var distant = new HashMap<Piece,Point>();
             for (var change : plan.changes()) {

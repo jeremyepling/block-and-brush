@@ -38,18 +38,18 @@ class ExtrusionTest {
             visited.add(p);
             return WHITE;
         }));
-        assertEquals(65,visited.size());
-        assertTrue(failure.getMessage().contains("64"));
+        assertEquals(MAX_CELLS + 1,visited.size());
+        assertTrue(failure.getMessage().contains(Integer.toString(MAX_CELLS)));
         var full = new HashMap<Point,Cell>();
-        for (int i = 0; i < 64; i++) full.put(START.offset(i,0,0),WHITE);
+        for (int i = 0; i < MAX_CELLS; i++) full.put(START.offset(i,0,0),WHITE);
         var selected = include(Map.of(),full,Tier.BASIC);
-        assertThrows(IllegalStateException.class,() -> include(selected,Map.of(START.offset(64,0,0),RED),Tier.BASIC));
+        assertThrows(IllegalStateException.class,() -> include(selected,Map.of(START.offset(MAX_CELLS,0,0),RED),Tier.BASIC));
         assertEquals(full,selected);
         assertEquals(full,include(selected,Map.of(START,WHITE),Tier.BASIC));
         assertThrows(IllegalStateException.class,() -> include(selected,
                 Map.of(START,new Cell(WHITE.block(),Piece.create(Role.WALL))),Tier.BASIC));
         full.clear();
-        assertEquals(64,selected.size());
+        assertEquals(MAX_CELLS,selected.size());
     }
 
     @Test void overlappingRunsAlwaysCopyNearestTopAndNeverReadOrChargeSelectedBlocks() {
@@ -121,17 +121,30 @@ class ExtrusionTest {
         assertEquals(selected.keySet(),preview(selected,-4,Tier.BASIC,p -> true).removed());
     }
 
+    @Test void basicMalletCanRaiseAndCarveTallLinesWithoutLosingStructure() {
+        var line = Piece.create(Role.LINE);
+        var selected = new HashMap<Point,Cell>();
+        selected.put(START,new Cell(WHITE.block(),line));
+        var raised = preview(selected,320,Tier.BASIC,p -> false).requirePlan();
+        for (var change : raised.changes()) selected.put(change.point(),change.after());
+        assertEquals(new Cell(WHITE.block(),line,320),selected.get(START.offset(0,320,0)));
+        var carved = preview(selected,-320,Tier.BASIC,p -> true).requirePlan();
+        assertEquals(Map.of(WHITE.block(),-320),carved.costs());
+        assertEquals(Set.copyOf(raised.inverse().changes()), Set.copyOf(carved.changes()));
+    }
+
     @Test void unavailableAndOverLimitPreviewsCannotBeCommittedAndRetryStaysAvailable() {
         var selected = Map.of(START,WHITE);
         var idle = preview(selected,0,Tier.BASIC,p -> true);
         assertNull(idle.plan());
         assertTrue(idle.error().isEmpty());
         assertTrue(idle.costs().isEmpty());
-        for (int height : List.of(-5,5,Integer.MIN_VALUE,Integer.MAX_VALUE))
+        for (int height : List.of(-MAX_HEIGHT-1,MAX_HEIGHT+1,Integer.MIN_VALUE,Integer.MAX_VALUE))
             assertFalse(preview(selected,height,Tier.BASIC,p -> false).valid());
         var large = new HashMap<Point,Cell>();
         for (int i = 0; i < 33; i++) large.put(START.offset(i,0,0),WHITE);
-        assertFalse(preview(large,2,Tier.BASIC,p -> { throw new AssertionError("Over limit"); }).valid());
+        assertEquals(66,preview(large,2,Tier.BASIC,p -> false).requirePlan().changes().size());
+        assertFalse(preview(large,1024,Tier.BASIC,p -> { throw new AssertionError("Over limit"); }).valid());
         assertFalse(preview(Map.of(new Point(0,Integer.MAX_VALUE,0),WHITE),1,Tier.BASIC,p -> false).valid());
         var full = preview(selected,2,Tier.BASIC,p -> true);
         assertFalse(full.valid());

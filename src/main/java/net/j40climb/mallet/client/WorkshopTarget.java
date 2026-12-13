@@ -90,7 +90,7 @@ public final class WorkshopTarget {
 
     private static void resetAim() {
         recenter = null;
-        if (anchor != null) release(Action.RELEASE);
+        if (anchor != null) release(anchor.mode().equals("break") ? Action.CANCEL : Action.RELEASE);
         aim = null;
         surface = Set.of();
         pending = 0;
@@ -158,7 +158,7 @@ public final class WorkshopTarget {
             return;
         }
         boolean extrude = value.shape().equals("extrude");
-        boolean confirmed = extrude ? !value.selected().isEmpty() : !value.vertices().isEmpty();
+        boolean confirmed = extrude ? !value.selected().isEmpty() : anchor == null && !value.vertices().isEmpty();
         selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, true) : null;
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
@@ -238,6 +238,12 @@ public final class WorkshopTarget {
 
     public static boolean toggleAnchor() {
         if (adjusting()) {
+            if (anchor.mode().equals("break")) {
+                selection = new Selection(anchorStack,false,true);
+                release(Action.RELEASE);
+                resetAim();
+                return true;
+            }
             boolean reposition = anchor.radiusOnly();
             if (reposition && !previewReady()) return true;
             resetAim();
@@ -253,7 +259,8 @@ public final class WorkshopTarget {
             recenter = null;
             acknowledge();
             boolean extrude = preview.shape().equals("extrude");
-            if (extrude || preview.shape().equals("line")) {
+            boolean cutting = preview.mode().equals("break");
+            if (extrude || preview.shape().equals("line") || cutting && preview.vertices().isEmpty()) {
                 if (extrude && preview.candidate().isEmpty()) return true;
                 BrushNetwork.mallet(displayed,extrude ? Action.SELECT : Action.POINT);
                 selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, !preview.selected().isEmpty());
@@ -261,6 +268,7 @@ public final class WorkshopTarget {
                 retarget();
                 return true;
             }
+            if (cutting) selection = null; // The anchor now owns both corners and Escape.
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
             controls.clear();
             anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape());
@@ -419,6 +427,16 @@ public final class WorkshopTarget {
             resetAim();
         }
         var hit = ToolTarget.pick(mc.player);
+        if (hit == null && visual != null && owner.item().tool == Tool.MALLET
+                && MalletWheelInput.screen(mc) == null && ItemStack.matches(material, mc.player.getOffhandItem())) {
+            // Keep the rendered snapshot, never its build permission. Reacquiring even
+            // the same block must request and render a fresh server offer.
+            if (aim != null) {
+                retarget();
+                aim = null;
+            }
+            return;
+        }
         if (hit == null || MalletWheelInput.screen(mc) != null) {
             resetAim();
             return;

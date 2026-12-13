@@ -10,6 +10,9 @@ import static net.j40climb.mallet.edit.Plan.*;
 /** Pure Mallet plan shared by aiming, placement and edits to remembered pieces. */
 public final class MalletPlanner {
     private MalletPlanner() {}
+    // Largest distance between two packed BlockPos coordinates on each axis.
+    private static final int HORIZONTAL_SPAN = (1 << 26) - 1;
+    private static final int VERTICAL_SPAN = MAX_HEIGHT - 1;
 
     /** Zero dimensions inherit the tier preset, or the existing geometry when editing. */
     public record Settings(int width, int height, int length, int rise, int moveX, int moveY, int moveZ) {
@@ -33,14 +36,15 @@ public final class MalletPlanner {
         }
 
         private boolean fits(String shape, Tier tier) {
-            int move = canMove(shape) ? tier.width : 0;
-            if (width < 1 || width > tier.width || height < 1 || height > tier.wallHeight
-                    || length < 1 || length > tier.width || moveX < -move || moveX > move
-                    || moveY < -move || moveY > move || moveZ < -move || moveZ > move) return false;
+            if (width < 1 || width > MAX_CELLS || height < 1 || height > MAX_HEIGHT
+                    || length < 1 || length > MAX_CELLS || (long) width * height * length > MAX_CELLS
+                    || Math.abs((long) moveX) > HORIZONTAL_SPAN || Math.abs((long) moveZ) > HORIZONTAL_SPAN
+                    || Math.abs((long) moveY) > VERTICAL_SPAN) return false;
+            if (!canMove(shape) && (moveX != 0 || moveY != 0 || moveZ != 0)) return false;
             return switch (shape) {
                 case "wall", "opening" -> length == 1 && rise == 0;
                 case "floor" -> height == 1 && rise == 0;
-                case "roof" -> height == 1 && rise >= 1 && rise <= (width - 1) / 2;
+                case "roof" -> height == 1 && rise >= 1 && rise <= Math.min(VERTICAL_SPAN,(width - 1) / 2);
                 default -> equals(defaults(shape,tier));
             };
         }
@@ -108,16 +112,16 @@ public final class MalletPlanner {
         switch (field) {
             case "preset" -> { return preset(shape,tier,s,steps); }
             case "width" -> {
-                w = Math.clamp((long) w + steps, roof ? 3 : 1, tier.width);
+                w = Math.clamp((long) w + steps, roof ? 3 : 1, MAX_CELLS);
                 if (roof) r = Math.min(r, (w - 1) / 2);
             }
             case "height" -> { if (shape.equals("wall") || shape.equals("opening"))
-                h = Math.clamp((long) h + steps, 1, tier.wallHeight); }
-            case "length" -> { if (roof || shape.equals("floor")) l = Math.clamp((long) l + steps, 1, tier.width); }
-            case "rise" -> { if (roof) r = Math.clamp((long) r + steps, 1, (w - 1) / 2); }
-            case "moveX" -> x = Math.clamp((long) x + steps, -tier.width, tier.width);
-            case "moveY" -> y = Math.clamp((long) y + steps, -tier.width, tier.width);
-            case "moveZ" -> z = Math.clamp((long) z + steps, -tier.width, tier.width);
+                h = Math.clamp((long) h + steps, 1, MAX_HEIGHT); }
+            case "length" -> { if (roof || shape.equals("floor")) l = Math.clamp((long) l + steps, 1, MAX_CELLS); }
+            case "rise" -> { if (roof) r = Math.clamp((long) r + steps, 1, Math.min(VERTICAL_SPAN,(w - 1) / 2)); }
+            case "moveX" -> x = Math.clamp((long) x + steps, -HORIZONTAL_SPAN, HORIZONTAL_SPAN);
+            case "moveY" -> y = Math.clamp((long) y + steps, -VERTICAL_SPAN, VERTICAL_SPAN);
+            case "moveZ" -> z = Math.clamp((long) z + steps, -HORIZONTAL_SPAN, HORIZONTAL_SPAN);
             default -> throw new IllegalArgumentException("Unknown Mallet adjustment");
         }
         return new Settings(w,h,l,r,x,y,z);
@@ -146,13 +150,13 @@ public final class MalletPlanner {
                 case ROOF -> "roof";
                 default -> "";
             };
-            if (shape.isEmpty() || members.size() > Tier.MASTERWORK.limit)
+            if (shape.isEmpty() || members.size() > MAX_CELLS)
                 return invalid(mode,settings,List.of(anchor),"Aim at a Mallet wall, floor or roof");
             var frame = MalletShape.infer(shape,members,dx,dz);
             if (frame == null) return invalid(shape,settings,members,"Cannot determine the shape of this piece");
             var size = settings.resolve(frame.size());
             if (!frame.size().fits(shape,tier) || !size.fits(shape,tier))
-                return invalid(shape,size,members,"Piece or adjustment exceeds this Mallet's limits");
+                return invalid(shape,size,members,"Piece or adjustment exceeds the preview bounds");
             var original = new LinkedHashMap<Point,Cell>();
             for (Point p : members) {
                 Cell cell = scan.at(p);
@@ -192,12 +196,36 @@ public final class MalletPlanner {
                 Map.of(),p -> 0);
     }
 
+    /** Break every non-air cell inside both corners, regardless of piece membership. */
+    public static Preview box(Point first, Point second, Tier tier, Function<Point,Cell> read) {
+        long width = Math.abs((long) first.x() - second.x()) + 1;
+        long height = Math.abs((long) first.y() - second.y()) + 1;
+        long length = Math.abs((long) first.z() - second.z()) + 1;
+        if (width > MAX_CELLS || height > MAX_HEIGHT || length > MAX_CELLS || width * height * length > MAX_CELLS)
+            return invalid("break",Settings.DEFAULT,List.of(first,second),"Box exceeds the preview bounds");
+
+        var size = new Settings((int) width,(int) height,(int) length,0,0,0,0);
+        var min = new Point(Math.min(first.x(),second.x()),Math.min(first.y(),second.y()),Math.min(first.z(),second.z()));
+        var scan = new Scan(read,p -> false);
+        var cells = new LinkedHashMap<Point,Cell>();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                for (int z = 0; z < length; z++) {
+                    Point p = min.offset(x,y,z);
+                    Cell cell = scan.at(p);
+                    if (!cell.equals(EMPTY)) cells.put(p,cell);
+                }
+            }
+        }
+        return finish("break","break",size,tier,cells.keySet(),cells,Map.of(),scan);
+    }
+
     /** Ordinary builds and freeform paths share the same skip, payment and membership rules. */
     static Preview construction(String shape, Settings size, Tier tier, Set<Point> footprint, Piece piece,
                                 String material, Predicate<Point> occupied, Map<Point,Cell> original,
                                 ToIntFunction<Point> layer) {
-        if (footprint.size() > tier.limit)
-            return invalid(shape,size,List.of(),"This tool supports up to " + tier.limit + " blocks");
+        if (footprint.size() > MAX_CELLS)
+            return invalid(shape,size,List.of(),"Preview exceeds " + MAX_CELLS + " blocks");
         if (footprint.isEmpty())
             return invalid(shape,size,original.keySet(),"Adjustment would remove the entire piece");
         var scan = new Scan(p -> EMPTY,occupied);
@@ -266,7 +294,8 @@ public final class MalletPlanner {
             if (!before.equals(after)) changes.add(new Change(p,before,after));
         });
         if (scan.error.isEmpty() && changes.isEmpty()) scan.error = "Nothing to change";
-        if (changes.size() > tier.limit) scan.error = "This tool supports up to " + tier.limit + " blocks";
+        if (changes.size() > MAX_CELLS)
+            return invalid(shape,size,List.of(),"Edit exceeds " + MAX_CELLS + " changes");
         Plan proposal = changes.isEmpty() ? null : new Plan(mode,changes);
         // Keep the visual proposal even when an obstruction prevents a commit.
         var placements = new LinkedHashMap<Point,String>();

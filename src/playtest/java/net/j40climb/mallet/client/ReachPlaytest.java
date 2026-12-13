@@ -64,8 +64,8 @@ final class ReachPlaytest {
             if (!mc.player.getOffhandItem().is(Blocks.RED_WOOL.asItem())
                     || ghost == null || !ghost.mode().equals("wall") || !ghost.message().isEmpty()
                     || ghost.footprint().size() != 20 || faces.isEmpty()) return false;
-            require(faces.stream().allMatch(face -> (face.color() >>> 24) == Math.round(255 * .70f)),
-                    "Mallet material faces did not use 70% opacity");
+            require(faces.stream().allMatch(face -> (face.color() >>> 24) == Math.round(255 * .80f)),
+                    "Mallet material faces did not use 80% opacity");
             requireHalfOpacityWall();
             for (var pos : BrushPlaytest.positions())
                 require(ghost.footprint().contains(pos.north().above()), "Unexpected preview at " + pos);

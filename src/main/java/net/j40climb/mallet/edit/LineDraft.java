@@ -37,7 +37,7 @@ public record LineDraft(List<Point> vertices) {
     public List<Point> guide(Point target, Tier tier) {
         if (vertices.isEmpty() || vertices.contains(target)) return List.of();
         var start = vertices.getLast();
-        // Only show the active segment, even if the candidate path exceeds this tier.
+        // Only show the active segment, even if the candidate path exceeds the preview budget.
         return PathPlanner.line(List.of(start,target),tier).stream().filter(p -> !p.equals(start)).toList();
     }
 }

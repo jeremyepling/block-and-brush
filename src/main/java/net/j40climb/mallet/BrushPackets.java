@@ -3,6 +3,7 @@ package net.j40climb.mallet;
 import java.util.*;
 import net.j40climb.mallet.brush.*;
 import net.j40climb.mallet.edit.Plan.Point;
+import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import net.minecraft.core.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -143,7 +144,7 @@ public final class BrushPackets {
     public record Seen(long id, Action action) {
         public Seen(long id) { this(id,Action.DISPLAY); }
         static final CustomPacketPayload.Type<Scoped<Seen>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v9"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v10"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Seen>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -154,7 +155,7 @@ public final class BrushPackets {
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v9"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v10"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -198,7 +199,7 @@ public final class BrushPackets {
     }
 
     private static void blocks(RegistryFriendlyByteBuf b, Map<Point,String> blocks) {
-        // Palette compression keeps a full 4096-cell preview well under the packet limit.
+        // Share state names across the preview.
         Map<String,Integer> states = new LinkedHashMap<>();
         for (String block : blocks.values()) states.computeIfAbsent(block,k -> states.size());
         b.writeVarInt(states.size());
@@ -212,9 +213,9 @@ public final class BrushPackets {
 
     private static Map<Point,String> blocks(RegistryFriendlyByteBuf b) {
         List<String> states = new ArrayList<>();
-        for (int i=count(b,4096); i>0; i--) states.add(b.readUtf(256));
+        for (int i=count(b,MAX_CELLS); i>0; i--) states.add(b.readUtf(256));
         Map<Point,String> blocks = new HashMap<>();
-        for (int i=count(b,4096); i>0; i--) {
+        for (int i=count(b,MAX_CELLS); i>0; i--) {
             var p = b.readBlockPos();
             blocks.put(new Point(p.getX(),p.getY(),p.getZ()),states.get(b.readVarInt()));
         }
@@ -223,12 +224,32 @@ public final class BrushPackets {
 
     private static void positions(RegistryFriendlyByteBuf b, List<BlockPos> positions) {
         b.writeVarInt(positions.size());
-        for (var pos : positions) b.writeBlockPos(pos);
+        // Small deltas keep tall previews compact without changing vertex order.
+        var previous = BlockPos.ZERO;
+        for (var pos : positions) {
+            delta(b,pos.getX()-previous.getX());
+            delta(b,pos.getY()-previous.getY());
+            delta(b,pos.getZ()-previous.getZ());
+            previous = pos;
+        }
+    }
+
+    private static void delta(RegistryFriendlyByteBuf b, int n) {
+        b.writeVarInt((n << 1) ^ (n >> 31));
+    }
+
+    private static int delta(RegistryFriendlyByteBuf b) {
+        int n = b.readVarInt();
+        return (n >>> 1) ^ -(n & 1);
     }
 
     private static List<BlockPos> positions(RegistryFriendlyByteBuf b) {
         List<BlockPos> positions = new ArrayList<>();
-        for (int i=count(b,4096); i>0; i--) positions.add(b.readBlockPos());
+        var previous = BlockPos.ZERO;
+        for (int i=count(b,MAX_CELLS); i>0; i--) {
+            previous = previous.offset(delta(b),delta(b),delta(b));
+            positions.add(previous);
+        }
         return positions;
     }
 
@@ -245,7 +266,7 @@ public final class BrushPackets {
 
     private static Map<String,Integer> counts(RegistryFriendlyByteBuf b) {
         Map<String,Integer> values = new TreeMap<>();
-        for (int i=count(b,1024); i>0; i--) values.put(b.readUtf(80),b.readVarInt());
+        for (int i=count(b,MAX_CELLS); i>0; i--) values.put(b.readUtf(80),b.readVarInt());
         return values;
     }
 

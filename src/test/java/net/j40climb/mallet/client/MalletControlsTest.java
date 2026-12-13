@@ -7,6 +7,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void breakBoxNeedsBothCornersBeforeUse() {
+        assertTrue(MalletControls.canUse("break",false,0,0,1));
+        assertFalse(MalletControls.canUse("break",false,1,0,1));
+        assertTrue(MalletControls.canUse("break",true,1,0,1));
+    }
+
     @Test void circleMustPinItsCenter() {
         var center = new MalletControls.Anchor(1,"circle","circle");
         assertTrue(center.radiusOnly());
