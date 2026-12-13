@@ -170,7 +170,14 @@ public final class WorkshopTarget {
                 controls.reset();
             }
         }
-        if (controls.adjusting()) return;
+        if (controls.adjusting()) {
+            // Show progress during continuous scrolling, without granting Use on an intermediate offer.
+            if (extrude && !value.equals(visual)) {
+                visual = value;
+                refreshGhost(value);
+            }
+            return;
+        }
         if (!value.equals(preview)) {
             preview = visual = value;
             rendered = false;
@@ -202,8 +209,11 @@ public final class WorkshopTarget {
     }
 
     private static void refreshGhost() {
-        if (preview == null) return;
-        ghost = MalletGhost.build(preview, arrowDirection(preview), mesh);
+        if (preview != null) refreshGhost(preview);
+    }
+
+    private static void refreshGhost(MalletPreview value) {
+        ghost = MalletGhost.build(value, arrowDirection(value), mesh);
         hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
     }
 
@@ -356,12 +366,19 @@ public final class WorkshopTarget {
                 preview.selected().size(), preview.height())
                 || !preview.message().isBlank() && (preview.mode().equals("line")
                         || preview.mode().equals("circle") || preview.mode().equals("extrude")
-                        || preview.mode().equals("roof"))) {
+                        || preview.mode().equals("roof") || preview.mode().equals("break"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             return true;
         }
         acknowledge();
-        if (anchored) {
+        boolean finishBreak = MalletControls.finishBreak(preview.mode(), anchored, preview.vertices().size());
+        if (anchored || finishBreak) {
+            if (finishBreak) {
+                // Lock and commit the same rendered offer in order. The server rechecks
+                // the ray and both supports, and rejects BUILD if ANCHOR failed.
+                BrushNetwork.mallet(displayed, Action.ANCHOR);
+                selection = null;
+            }
             BrushNetwork.mallet(displayed,Action.BUILD);
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             forgetAnchor();
@@ -394,9 +411,15 @@ public final class WorkshopTarget {
         if (selection != null && selection.capturesScroll()) {
             var mc = Minecraft.getInstance();
             if (MalletWheelInput.screen(mc) != null) return false;
-            updateAim(mc, MalletWheelInput.Context.capture(mc.player));
-            if (selection == null) return false;
-            return enqueue("height", delta);
+            // Validate ownership immediately. The tick resolves the ray once for the whole burst.
+            if (level != mc.level || owner == null || !owner.equals(MalletWheelInput.Context.capture(mc.player))
+                    || mc.player.getMainHandItem() != selection.stack()) {
+                discardSelection();
+                return false;
+            }
+            controls.extrude(delta);
+            if (controls.adjusting() && preview != null) withdraw();
+            return true;
         }
         if (!adjustInput()) return false;
         if (anchor.radiusOnly()) return enqueue("radius", delta);
@@ -505,10 +528,13 @@ public final class WorkshopTarget {
                 if (preview.shape().equals("circle")) toggleAnchor();
             }
             // No hover may replace a pending adjustment. A stream of detents costs at most one batch per tick.
-            if (!controls.pending() && (controls.adjusting() || delay == 0 && (preview == null || rendered && age >= 10))) {
+            boolean scrolling = selection != null && selection.capturesScroll() && controls.adjusting();
+            if (!controls.pending() && (controls.adjusting() ? !scrolling || delay == 0
+                    : delay == 0 && (preview == null || rendered && age >= 10))) {
                 long id = ++serial;
                 BrushNetwork.mallet(id,aim.pos,aim.side,controls.begin(id),anchor == null ? 0 : anchor.id());
-                delay = 2;
+                // Coalesce a fast wheel into at most ten geometry rebuilds per second.
+                delay = !scrolling && selection != null && selection.capturesScroll() ? 1 : 2;
                 age = 0;
             }
         } else if (delay == 0 && age >= (!requested ? 2 : pending != 0 ? 7 : 22)) {

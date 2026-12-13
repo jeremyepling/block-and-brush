@@ -93,7 +93,7 @@ final class MalletHud {
         if (last != p) {
             last = p;
             // Show shortages first, then required items, then refunds. IDs break ties consistently.
-            supplies = p.costs().keySet().stream().sorted(Comparator
+            supplies = p.creative() ? List.of() : p.costs().keySet().stream().sorted(Comparator
                     .<String>comparingInt(id -> Math.max(0, p.costs().get(id) - p.stock().getOrDefault(id, 0))).reversed()
                     .thenComparingInt(id -> -p.costs().get(id)).thenComparing(id -> id))
                     .limit(3).map(id -> Supply.of(p, id)).toList();
@@ -119,10 +119,12 @@ final class MalletHud {
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
-        int more = p.costs().size() - supplies.size();
+        int more = p.creative() ? 0 : p.costs().size() - supplies.size();
         boolean ready = p.message().isBlank();
         boolean unchanged = edit && p.message().equals("Nothing to change");
-        int skipped = ready ? p.blocked().size() : 0;
+        var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
+                p.removed().size(), p.blocked().size(), p.message());
+        boolean warning = !ready && !unchanged && impact.skipped() == 0;
         boolean coneHint = placingRoof && cone && adjusting;
         var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
                 p.closing(), adjustable || roof != null, ready);
@@ -159,7 +161,7 @@ final class MalletHud {
         }
 
         int stateHeight = 12 + (roof != null ? hud.cycle() ? 42 : 12 : hud.cycle() ? 15 : 0)
-                + (offset ? 12 : 0) + (!ready && !unchanged || skipped > 0 ? 12 : 0);
+                + (offset ? 12 : 0) + (warning ? 12 : 0);
         y = section(g, font, y + 4, "state", label(hud.stage()), stateHeight);
         String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
         if (roof != null) title += "  ·  " + roofStyle(roof);
@@ -206,22 +208,31 @@ final class MalletHud {
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
             y += 12;
         }
-        if (!ready && !unchanged || skipped > 0) {
-            String warning = skipped > 0 ? label(skipped == 1 ? "skip_one" : "skip_many", skipped) : p.message();
-            text(g, font, warning, LEFT, y, RIGHT - LEFT, WARNING);
+        if (warning) {
+            text(g, font, p.message(), LEFT, y, RIGHT - LEFT, WARNING);
             y += 12;
         }
 
-        int blocks = p.placements().size() + p.removed().size();
-        String count = blocks == 0 ? "" : label(blocks == 1 ? "one_block" : "blocks", blocks);
-        int resourceHeight = p.creative() || supplies.isEmpty() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0);
-        y = section(g, font, y + 4, "resources", count, resourceHeight);
-        if (p.creative()) {
-            text(g, font, Component.translatable("brush.builders_workshop.creative").getString(),
-                    LEFT, y, RIGHT - LEFT, QUIET);
+        if (!impact.visible(p.creative())) return;
+        String changes = impact.place() > 0 ? label("place_count", impact.place()) : "";
+        if (impact.remove() > 0)
+            changes += (changes.isEmpty() ? "" : "  /  ") + label("remove_count", impact.remove());
+        int materials = p.creative() ? 0 : supplies.isEmpty() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0);
+        int resourceHeight = materials + (impact.hasDetails() ? 12 : 0);
+        y = section(g, font, y + 4, "resources", changes, resourceHeight);
+        if (impact.hasDetails()) {
+            if (impact.skipped() > 0)
+                text(g, font, label(impact.skipped() == 1 ? "skip_one" : "skip_many", impact.skipped()),
+                        LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
+            if (impact.obstructed() > 0)
+                text(g, font, label("blocked_count", impact.obstructed()), LEFT, y, RIGHT - LEFT, WARNING);
+            if (impact.retained() > 0)
+                text(g, font, label("unchanged_count", impact.retained()), LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
-        } else if (supplies.isEmpty()) {
-            String status = unchanged ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+        }
+        if (p.creative()) return;
+        if (supplies.isEmpty()) {
+            String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
             text(g, font, label(status), LEFT, y, RIGHT - LEFT, QUIET);
         } else {
             for (var s : supplies) {
@@ -242,7 +253,7 @@ final class MalletHud {
 
     private static int section(GuiGraphicsExtractor g, Font font, int top, String key, String status, int height) {
         g.fill(6, top, RIGHT + 6, top + 13, 0xf0353535);
-        g.fill(6, top + 13, RIGHT + 6, top + 18 + height, 0xdc18191b);
+        if (height > 0) g.fill(6, top + 13, RIGHT + 6, top + 18 + height, 0xdc18191b);
         text(g, font, label(key), LEFT, top + 3, RIGHT - LEFT - font.width(status) - 4, TEXT);
         text(g, font, status, RIGHT - font.width(status), top + 3, RIGHT - LEFT, QUIET);
         return top + 17;

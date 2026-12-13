@@ -20,7 +20,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
                 : drawing ? "drawing" : extruding ? "selection" : corner ? "first_set" : "aiming";
         String use = switch (mode) {
             case "line" -> closing ? "close_line" : "build_line";
-            case "break" -> "break_blocks";
+            case "break" -> MalletControls.finishBreak(mode, anchored, points) ? "finish_break" : "break_blocks";
             case "extrude" -> height < 0 ? "carve" : "extend";
             case "edit" -> "apply_edit";
             default -> "build";

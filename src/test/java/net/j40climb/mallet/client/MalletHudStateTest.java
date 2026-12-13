@@ -17,6 +17,10 @@ class MalletHudStateTest {
         assertTrue(roof.enabled());
         assertEquals("build", roof.use());
         assertEquals("adjusting", roof.stage());
+        var live = MalletHudState.of("break", false, 1, 0, 0, false, false, true);
+        assertTrue(live.enabled());
+        assertEquals("finish_break", live.use());
+        assertFalse(MalletHudState.of("break", false, 1, 0, 0, false, false, false).enabled());
         var cut = MalletHudState.of("break", true, 1, 0, 0, false, false, true);
         assertEquals("locked", cut.stage());
         assertFalse(cut.cycle());

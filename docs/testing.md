@@ -60,3 +60,7 @@ The NeoForge brush GameTest also round-trips the Creative materials and rotated 
 ## Main builds
 
 The [shared patch action](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/release-management.md) advances `mod_version` once per push that changes packaged content. Wait for **Main patch**, then fast-forward your local `main` before building playtest jars. An explicit version increase in the same push takes precedence.
+
+### Extrude burst and Creative HUD
+
+Select two different materials, leaving one outward destination occupied. Send 96 positive wheel steps and 95 negative steps in a single client tick. Check that Use stays unavailable while pending, the rendered distance settles at +1, and Resources reports one placement and one skipped block. Scroll down two steps and verify two removals. Creative hides material counts, stock and refunds. In Survival, check costs against the world and inventory after apply and undo. Repeat with a changed hover group before another selection to verify the server rescans on click.

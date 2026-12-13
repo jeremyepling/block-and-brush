@@ -44,6 +44,10 @@ final class MalletService {
         ItemStack selectionTool;
         BlockPos axisOrigin;
         Direction axis;
+        BlockPos hoverHit;
+        BlockState hoverState;
+        int hoverTick;
+        Map<Point,Cell> hoverGroup = Map.of();
 
         void clearSelection() {
             selected = Map.of();
@@ -51,6 +55,8 @@ final class MalletService {
             selectionTool = null;
             axisOrigin = null;
             axis = null;
+            hoverHit = null;
+            hoverGroup = Map.of();
         }
 
         void clearLine() {
@@ -446,11 +452,23 @@ final class MalletService {
                     throw new IllegalArgumentException("Select a surface first");
                 session.height = Math.clamp((long)session.height + step.steps(),-level.getHeight(),level.getHeight());
             }
-            try {
-                candidate = connected(world,hit,item.tier);
-            } catch (IllegalStateException invalid) {
-                // Looking at an oversized or unsupported neighbor must not disable the current selection.
-                if (session.selected.isEmpty()) error = reason(invalid);
+            // Height never changes group membership. Reuse the hover only within a short
+            // burst on the same support. SELECT always rescans and compares the entire group.
+            var state = level.getBlockState(hit);
+            if (!steps.isEmpty() && hit.equals(session.hoverHit) && state == session.hoverState
+                    && player.tickCount - session.hoverTick < 10) {
+                candidate = session.hoverGroup;
+            } else {
+                try {
+                    candidate = connected(world,hit,item.tier);
+                } catch (IllegalStateException invalid) {
+                    // An oversized neighbor must not disable the existing selection.
+                    if (session.selected.isEmpty()) error = reason(invalid);
+                }
+                session.hoverHit = hit.immutable();
+                session.hoverState = state;
+                session.hoverTick = player.tickCount;
+                session.hoverGroup = candidate;
             }
             var axis = session.axis == null ? face : session.axis;
             var normal = new Point(axis.getStepX(),axis.getStepY(),axis.getStepZ());

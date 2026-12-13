@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void rapidExtrusionCombinesDetentsWithoutCancellingReversalsAtLimits() {
+        var controls = new MalletControls();
+        for (int i = 0; i < 96; i++) controls.extrude(1);
+        for (int i = 0; i < 95; i++) controls.extrude(-1);
+        assertEquals(List.of(new Step("height", 96), new Step("height", -95)), controls.begin(1));
+        for (int i = 0; i < 65; i++) controls.extrude(-1);
+        assertTrue(controls.complete(1, true));
+        assertEquals(List.of(new Step("height", -65)), controls.begin(2));
+        controls.retargetExtrude();
+        controls.extrude(-1);
+        assertFalse(controls.complete(2, false));
+        assertEquals(List.of(new Step("height", -65), new Step("height", -1)), controls.begin(3));
+        assertTrue(controls.complete(3, true));
+        assertFalse(controls.adjusting());
+    }
+
+    @Test void fractionalExtrusionBurstsRespectWireBounds() {
+        var controls = new MalletControls();
+        for (int i = 0; i < 520; i++) controls.extrude(.25);
+        assertEquals(List.of(new Step("height", 128), new Step("height", 2)), controls.begin(1));
+    }
+
     @Test void hudShowsExactlyTheReachableSettingsInScrollCycleOrder() {
         for (var style : Roof.Style.values()) {
             var options = RoofAxis.options(style);
@@ -25,9 +47,14 @@ class MalletControlsTest {
         assertEquals(List.of(WIDTH, HEIGHT), MalletControls.Axis.options("opening"));
     }
 
-    @Test void breakBoxNeedsBothCornersBeforeUse() {
+    @Test void breakCanFinishTheLiveBoxOrUseALockedCorner() {
         assertTrue(MalletControls.canUse("break",false,0,0,1));
-        assertFalse(MalletControls.canUse("break",false,1,0,1));
+        assertTrue(MalletControls.canUse("break",false,1,0,1));
+        assertTrue(MalletControls.finishBreak("break",false,1));
+        assertFalse(MalletControls.finishBreak("break",false,0));
+        assertFalse(MalletControls.finishBreak("break",true,1));
+        assertFalse(MalletControls.finishBreak("roof",false,1));
+        assertFalse(MalletControls.canUse("roof",false,1,0,1));
         assertTrue(MalletControls.canUse("break",true,1,0,1));
     }
 

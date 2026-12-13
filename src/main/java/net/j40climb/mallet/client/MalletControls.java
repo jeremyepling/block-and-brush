@@ -26,11 +26,15 @@ final class MalletControls {
         return mode.equals("break") || mode.equals("roof");
     }
 
+    static boolean finishBreak(String mode, boolean anchored, int points) {
+        return mode.equals("break") && !anchored && points == 1;
+    }
+
     static boolean canUse(String mode, boolean anchored, int points, int selected, int height) {
         return switch (mode) {
             case "line" -> points > 0;
             case "circle", "roof" -> anchored;
-            case "break" -> points == 0 || anchored;
+            case "break" -> points == 0 || points == 1;
             case "extrude" -> selected > 0 && height != 0;
             default -> true;
         };
@@ -106,6 +110,21 @@ final class MalletControls {
     void enqueue(String axis, double delta) {
         int n = steps(axis, delta);
         if (n != 0) queue.addLast(new Step(axis, n));
+    }
+
+    /** Merge only unsent same-sign Extrude steps. Reversals matter at the world bounds. */
+    void extrude(double delta) {
+        int amount = steps("height", delta);
+        if (amount == 0) return;
+        if (queue.size() > (pending() ? sent : 0)) {
+            Step tail = queue.getLast();
+            if (tail.axis().equals("height") && Integer.signum(tail.steps()) == Integer.signum(amount)
+                    && Math.abs(tail.steps() + amount) <= Step.MAX) {
+                queue.removeLast();
+                amount += tail.steps();
+            }
+        }
+        queue.addLast(new Step("height", amount));
     }
 
     boolean adjusting() { return !queue.isEmpty(); }
