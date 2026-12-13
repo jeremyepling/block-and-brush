@@ -41,6 +41,9 @@ public final class WorkshopTarget {
     private static boolean axisHeld;
     private static MalletControls.Axis axis = MalletControls.Axis.WIDTH;
     private static ItemStack anchorStack;
+    // Unlike an anchor, a line survives a miss and follows the next ray. Only the server owns its points.
+    private static ItemStack lineStack;
+    private static Aim recenter;
     private static MalletControls.Anchor anchor;
     private static boolean rendered, waitForRelease;
     private static long unseen, displayed;
@@ -80,6 +83,7 @@ public final class WorkshopTarget {
     }
 
     private static void resetAim() {
+        recenter = null;
         if (anchor != null) release(Action.RELEASE);
         aim = null;
         surface = Set.of();
@@ -87,13 +91,15 @@ public final class WorkshopTarget {
         hover = List.of();
         age = 0;
         requested = false;
-        controls.clear();
+        if (lineStack != null) controls.retargetLine();
+        else controls.clear();
         clearPreview();
     }
 
     private static void clearPreview() {
         // Switching tools, losing aim or starting an adjustment withdraws the previous Use permission.
-        if (displayed != 0 && Minecraft.getInstance().getConnection() != null) BrushNetwork.mallet(0,Action.DISPLAY);
+        var mc = Minecraft.getInstance();
+        if (displayed != 0 && mc.level == level && mc.getConnection() != null) BrushNetwork.mallet(0,Action.DISPLAY);
         displayed = 0;
         preview = null;
         unseen = 0;
@@ -104,6 +110,7 @@ public final class WorkshopTarget {
 
     public static void invalidateMallet() {
         if (owner != null && owner.item().tool == Tool.MALLET) {
+            lineStack = null;
             forgetAnchor();
             resetAim();
             delay = 0;
@@ -122,13 +129,17 @@ public final class WorkshopTarget {
     }
 
     public static void receive(long id, MalletPreview value) {
-        if (!aimingMallet() || !controls.complete(id, value != null)) return;
+        boolean aimed = aimingMallet();
+        // Even after a miss, retire height changes that the server processed before the ray moved.
+        if (!controls.complete(id, value != null) || !aimed) return;
         if (value == null) {
             // The server still has an older ray or was busy. Only retry a rejected batch.
             clearPreview();
             delay = 1;
             return;
         }
+        lineStack = value.shape().equals("line") && !value.vertices().isEmpty()
+                ? Minecraft.getInstance().player.getMainHandItem() : null;
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
             preview = value;
@@ -182,7 +193,24 @@ public final class WorkshopTarget {
         delay = 0;
     }
 
+    private static void discardLine() {
+        var mc = Minecraft.getInstance();
+        if (mc.level == level && mc.getConnection() != null) BrushNetwork.mallet(0,Action.DISCARD);
+        lineStack = null;
+        displayed = 0;
+        delay = 0;
+        resetAim();
+    }
+
     public static boolean cancelAnchor() {
+        if (recenter != null) {
+            resetAim();
+            return true;
+        }
+        if (lineStack != null) {
+            discardLine();
+            return true;
+        }
         if (!adjusting()) return false;
         release(Action.CANCEL);
         resetAim();
@@ -191,12 +219,28 @@ public final class WorkshopTarget {
 
     public static boolean toggleAnchor() {
         if (adjusting()) {
+            boolean reposition = anchor.radiusOnly();
+            if (reposition && !previewReady()) return true;
             resetAim();
+            // Wait for a rendered offer at the clicked center before pinning it again.
+            if (reposition && aimingMallet()) {
+                recenter = aim;
+                delay = 0;
+            }
             return true;
         }
         if (!aimingMallet()) return false;
         if (previewReady()) {
+            recenter = null;
             acknowledge();
+            if (preview.shape().equals("line")) {
+                BrushNetwork.mallet(displayed,Action.POINT);
+                lineStack = Minecraft.getInstance().player.getMainHandItem();
+                displayed = 0;
+                resetAim();
+                delay = 0;
+                return true;
+            }
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
             controls.clear();
             anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape());
@@ -237,7 +281,7 @@ public final class WorkshopTarget {
 
     private static void updateAxis() {
         int taps = axisTaps();
-        if (canAdjust()) for (int i = 0; i < taps; i++) advanceAxis();
+        if (canAdjust() && !anchor.heightOnly() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */
@@ -259,7 +303,8 @@ public final class WorkshopTarget {
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (!previewReady()) {
+        if (!previewReady() || (preview.mode().equals("line") || preview.mode().equals("circle")) && !preview.message().isBlank()
+                || !MalletControls.canUse(preview.shape(), anchored, !preview.vertices().isEmpty())) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             return true;
         }
@@ -275,7 +320,7 @@ public final class WorkshopTarget {
     }
 
     public static boolean cycleAxis() {
-        if (!adjustInput()) return false;
+        if (!adjustInput() || anchor.heightOnly() || anchor.radiusOnly()) return false;
         updateAxis();
         advanceAxis();
         return true;
@@ -292,12 +337,25 @@ public final class WorkshopTarget {
     }
 
     public static boolean scroll(double delta) {
-        if (delta == 0 || !adjustInput()) return false;
+        if (delta == 0) return false;
+        if (lineStack != null) {
+            var mc = Minecraft.getInstance();
+            if (MalletWheelInput.screen(mc) != null) return false;
+            updateAim(mc, MalletWheelInput.Context.capture(mc.player));
+            if (lineStack == null) return false;
+            return enqueue("height", delta);
+        }
+        if (!adjustInput()) return false;
+        if (anchor.radiusOnly()) return enqueue("radius", delta);
+        if (anchor.heightOnly()) return enqueue("height", delta);
         // A tap and wheel motion can both arrive before the next client tick.
         updateAxis();
         // A middle click can be queued for the vanilla Pick action later in this tick.
         while (Minecraft.getInstance().options.keyPickItem.consumeClick()) advanceAxis();
-        String axis = activeAxis(anchor.shape());
+        return enqueue(activeAxis(anchor.shape()), delta);
+    }
+
+    private static boolean enqueue(String axis, double delta) {
         if (axis.isEmpty()) return false;
         controls.enqueue(axis, delta);
         if (controls.adjusting() && preview != null) clearPreview();
@@ -306,6 +364,7 @@ public final class WorkshopTarget {
 
     public static void lock(List<BlockPos> blocks) {
         var mc = Minecraft.getInstance();
+        if (lineStack != null) discardLine();
         resetAim();
         level = mc.level;
         owner = MalletWheelInput.Context.capture(mc.player);
@@ -320,6 +379,9 @@ public final class WorkshopTarget {
     }
 
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
+        if (lineStack != null && (level != mc.level || next == null || !next.equals(owner)
+                || mc.player.getMainHandItem() != lineStack || mc.player.getOffhandItem().getItem() != material.getItem()))
+            discardLine();
         if (next == null || !next.equals(owner) || mc.level != level) {
             // The server already withdrew the old level's offer. Never send its withdrawal in the new level.
             if (level != mc.level) forgetAnchor();
@@ -374,6 +436,10 @@ public final class WorkshopTarget {
         age++;
         if (owner.item().tool == Tool.MALLET) {
             acknowledge();
+            if (recenter != null && recenter.equals(aim) && previewReady()) {
+                recenter = null;
+                if (preview.shape().equals("circle")) toggleAnchor();
+            }
             // No hover may replace a pending adjustment. A stream of detents costs at most one batch per tick.
             if (!controls.pending() && (controls.adjusting() || delay == 0 && (preview == null || rendered && age >= 10))) {
                 long id = ++serial;

@@ -29,7 +29,7 @@ abstract class WorkshopOutlineMixin {
         var faces = WorkshopTarget.faces();
         if (!faces.isEmpty()) collector.submitCustomGeometry(stack, WorkshopOutline.MATERIAL,
                 (pose, vertices) -> WorkshopOutline.fill(faces, camera, pose, vertices));
-        if (WorkshopOutline.SHADERS.getAsBoolean()) {
+        if (WorkshopOutline.useQuads(lines)) {
             collector.submitCustomGeometry(stack, WorkshopOutline.PREVIEW_QUADS,
                     (pose, vertices) -> WorkshopOutline.shaderPreview(lines, state.cameraRenderState, pose, vertices));
             ci.cancel();
@@ -52,7 +52,7 @@ abstract class WorkshopOutlineMixin {
             var camera = state.cameraRenderState.pos;
             var faces = WorkshopTarget.faces();
             if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera, stack.last(), buffers.getBuffer(WorkshopOutline.MATERIAL));
-            if (WorkshopOutline.SHADERS.getAsBoolean()) {
+            if (WorkshopOutline.useQuads(lines)) {
                 WorkshopOutline.shaderPreview(lines, state.cameraRenderState, stack.last(),
                         buffers.getBuffer(WorkshopOutline.PREVIEW_QUADS));
                 ci.cancel();

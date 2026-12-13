@@ -21,6 +21,7 @@ final class RadialButton extends Button {
     private final WheelAction action;
     private final Identifier icon;
     private final WheelPalette palette;
+    private final WheelLabel layout;
 
     RadialButton(RadialWedge wedge, Component label, WheelAction action, WheelPalette palette, OnPress press) {
         super(wedge.labelX() - 8, wedge.labelY() - 8, 16, 16, label, press, DEFAULT_NARRATION);
@@ -28,6 +29,8 @@ final class RadialButton extends Button {
         this.action = action;
         this.icon = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, action.iconPath());
         this.palette = palette;
+        var font = Minecraft.getInstance().font;
+        layout = WheelLabel.fit(wedge, font.width(label), font.lineHeight);
     }
 
     WheelAction action() { return action; }
@@ -58,11 +61,8 @@ final class RadialButton extends Button {
         int rim = highlighted ? palette.metal() : WheelPalette.RIM;
         WheelSector.draw(g, wedge, face, rim, minecraft.getWindow().getGuiScale());
         var font = minecraft.font;
-        int x = wedge.labelX(), y = wedge.labelY();
-        int size = wedge.outer() >= 120 ? 24 : wedge.outer() >= 95 ? 20 : 16;
-        float textScale = wedge.outer() >= 120 && font.width(getMessage()) * 1.25f <= wedge.labelWidth() ? 1.25f : 1;
-        int top = y - (size + 2 + Math.round(font.lineHeight * textScale)) / 2;
-        push(g, x, top, size / 16f);
+        int x = wedge.labelX();
+        push(g, x, layout.top(), layout.iconSize() / 16f);
         //? if <26.1 {
         /*g.blit(icon, -8, 0, 0, 0, 16, 16, 16, 16);
         *///?} else {
@@ -73,7 +73,7 @@ final class RadialButton extends Button {
         *///?}
         //?}
         pop(g);
-        push(g, x, top + size + 2, textScale);
+        push(g, x, layout.textY(), layout.scale());
         g.centeredText(font, getMessage(), 0, 0, highlighted ? WheelPalette.HONEY : WheelPalette.LABEL);
         pop(g);
     }

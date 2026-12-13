@@ -138,12 +138,12 @@ public final class BrushPackets {
     }
 
     /** Anchor and build refer to displayed revisions. Release and cancel refer to the original anchor. */
-    public enum Action { DISPLAY, ANCHOR, RELEASE, CANCEL, BUILD }
+    public enum Action { DISPLAY, ANCHOR, RELEASE, CANCEL, BUILD, POINT, DISCARD }
 
     public record Seen(long id, Action action) {
         public Seen(long id) { this(id,Action.DISPLAY); }
         static final CustomPacketPayload.Type<Scoped<Seen>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v6"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v8"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Seen>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -154,7 +154,7 @@ public final class BrushPackets {
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v7"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v8"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -180,6 +180,9 @@ public final class BrushPackets {
                     counts(b,v.stock());
                     b.writeBoolean(v.creative());
                     b.writeUtf(v.message(),1024);
+                    positions(b,v.vertices());
+                    positions(b,v.extension());
+                    b.writeBoolean(v.closing());
                 }, b -> {
                     long id = b.readVarLong();
                     return new Ghost(id, !b.readBoolean() ? null : new MalletPreview(
@@ -187,7 +190,7 @@ public final class BrushPackets {
                             b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                             b.readVarInt(), b.readVarInt(), b.readVarInt(),
                             positions(b), positions(b), positions(b), blocks(b), counts(b), counts(b),
-                            b.readBoolean(), b.readUtf(1024)));
+                            b.readBoolean(), b.readUtf(1024), positions(b), positions(b), b.readBoolean()));
                 }));
     }
 

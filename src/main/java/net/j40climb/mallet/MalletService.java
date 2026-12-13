@@ -31,6 +31,20 @@ final class MalletService {
     /** A periodic stock refresh may be in flight while the player clicks the displayed plan. */
     private static final class Session {
         Offer offered, displayed, anchor;
+        LineDraft line = LineDraft.EMPTY;
+        ItemStack lineTool;
+        Item lineMaterial;
+
+        void clearLine() {
+            line = LineDraft.EMPTY;
+            lineTool = null;
+            lineMaterial = null;
+        }
+
+        boolean ownsLine(ServerPlayer player) {
+            return lineTool == player.getMainHandItem() && lineMaterial == player.getOffhandItem().getItem();
+        }
+
         long last;
         int tick = -1, count;
         boolean networked;
@@ -53,6 +67,7 @@ final class MalletService {
     private static void invalidate(ServerPlayer player) {
         var session = SESSIONS.get(player);
         if (session == null) return;
+        session.clearLine();
         session.offered = session.displayed = session.anchor = null;
         if (session.networked) BrushNetwork.reply(player,new BrushPackets.Ghost(0,null));
     }
@@ -81,10 +96,11 @@ final class MalletService {
                     ToolItem.feedback(player,view.message().isEmpty() ? "Piece changed. Adjust again" : view.message());
                     return;
                 }
-            } else if (request.steps().isEmpty()) {
+            } else if (request.steps().isEmpty() || item.mode(player).equals("line")
+                    && !session.line.vertices().isEmpty() && session.ownsLine(player)) {
                 var ray = ToolTarget.pick(player);
                 if (ray != null && ray.getBlockPos().equals(request.target()) && ray.getDirection() == request.face())
-                    view = offer(player,request.id(),request.target(),request.face(),List.of(),ray.getLocation());
+                    view = offer(player,request.id(),request.target(),request.face(),request.steps(),ray.getLocation());
             }
         }
         if (view == null && anchor == null) session.offered = session.displayed = null;
@@ -108,7 +124,27 @@ final class MalletService {
         var anchor = session.anchor;
         switch (request.action()) {
             case DISPLAY -> accept(player,request.id());
+            case DISCARD -> {
+                if (anchor == null && !session.line.vertices().isEmpty()) reset(player);
+            }
+            case POINT -> {
+                if (anchor != null || shown == null || shown.id() != request.id()
+                        || !shown.result().view().shape().equals("line") || !validAnchor(player,shown)
+                        || !aimed(player,shown.hit(),shown.face())) return;
+                var item = ToolItem.held(player);
+                if (item.tool != Tool.MALLET || !item.mode(player).equals("line")) return;
+                session.offered = session.displayed = null;
+                var pos = shown.hit().relative(shown.face());
+                try {
+                    session.line = session.line.add(new Point(pos.getX(),pos.getY(),pos.getZ()),item.tier);
+                    session.lineTool = shown.tool();
+                    session.lineMaterial = shown.material();
+                } catch (IllegalStateException invalid) {
+                    ToolItem.feedback(player,reason(invalid));
+                }
+            }
             case ANCHOR -> {
+                if (shown != null && shown.result().view().shape().equals("line")) return;
                 if (anchor != null) return;
                 if (shown == null || shown.id() != request.id() || shown.result().draft() == null
                         || !validAnchor(player,shown)) {
@@ -171,7 +207,8 @@ final class MalletService {
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             String mode = ToolItem.held(player).mode(player);
             var view = new MalletPreview(mode,mode,looking,0,0,0,0,0,0,0,
-                    List.of(),List.of(),List.of(hit),Map.of(),Map.of(),Map.of(),player.isCreative(),reason(invalid));
+                    List.of(),List.of(),List.of(hit),Map.of(),Map.of(),Map.of(),player.isCreative(),reason(invalid),
+                    positions(session.line.vertices()),List.of(),false);
             result = new Evaluation(view,null,null);
         }
         session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
@@ -212,6 +249,13 @@ final class MalletService {
             var result = shown.result();
             if (!result.view().message().isEmpty()) return result.view().message();
             var draft = result.draft();
+            if (result.view().mode().equals("circle") && anchor == null) return WAIT;
+            if (result.view().mode().equals("line")) {
+                if (draft.context().piece() != null) {
+                    if (anchor == null) return WAIT;
+                } else if (session.line.vertices().isEmpty() || !session.ownsLine(player)
+                        || !result.view().vertices().equals(positions(session.line.vertices()))) return WAIT;
+            }
             ServerLevel level = player.level();
             var item = ToolItem.held(player);
             var context = draft.context();
@@ -240,7 +284,7 @@ final class MalletService {
     }
 
     private static void finishDraft(ServerPlayer player, Draft draft) {
-        if (draft.context().piece() != null) DRAFTS.remove(player);
+        if (draft.context().piece() != null || draft.context().mode().equals("line")) DRAFTS.remove(player);
         else DRAFTS.put(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),draft.original()));
     }
 
@@ -255,18 +299,33 @@ final class MalletService {
         var world = new BuildService.World(level,player);
         var engine = BuildService.engine(level);
         String mode = item.mode(player);
+        var session = SESSIONS.get(player);
+        boolean line = mode.equals("line");
+        boolean circle = mode.equals("circle");
+        if (!line || !session.ownsLine(player)) session.clearLine();
+        // Ordinary terrain, including a chest or unsupported state, can still be a support.
+        Piece selected = null;
+        if (circle || line && session.line.vertices().isEmpty()) {
+            try {
+                var tagged = engine.read(world,new Point(hit.getX(),hit.getY(),hit.getZ())).piece();
+                if (tagged != null && tagged.role() == (circle ? Role.CIRCLE : Role.LINE)) selected = tagged;
+            } catch (IllegalStateException unsupported) {
+                // A state outside the journal's palette cannot be a live piece member.
+            }
+        }
+        boolean resize = selected != null;
         boolean edit = mode.equals("edit");
         boolean place = !edit && !mode.equals("opening") && !mode.equals("break");
-        BlockPos origin = place ? hit.relative(face) : hit;
+        BlockPos origin = place && !resize ? hit.relative(face) : hit;
         var anchor = new Point(origin.getX(),origin.getY(),origin.getZ());
-        Piece piece = edit ? engine.read(world,anchor).piece() : null;
+        Piece piece = edit ? engine.read(world,anchor).piece() : selected;
         if (edit && piece == null) throw new IllegalStateException("Aim at a Mallet wall, floor or roof");
         var context = new Context(level.dimension().identifier().toString(),item.tier,mode,piece);
         var draft = DRAFTS.get(player);
         if (draft != null && !draft.context().equals(context)) draft = null;
         Direction facing = looking;
-        Map<Point,Cell> original = edit ? engine.memberCells(world,piece) : Map.of();
-        if (edit) {
+        Map<Point,Cell> original = piece != null ? engine.memberCells(world,piece) : Map.of();
+        if (piece != null) {
             if (draft != null && !draft.original().equals(original)) {
                 DRAFTS.remove(player);
                 throw new IllegalStateException("Piece changed. Adjust again");
@@ -276,7 +335,7 @@ final class MalletService {
         }
         Settings size = draft == null ? Settings.DEFAULT : draft.size();
         int dx = facing.getStepX(), dz = facing.getStepZ();
-        if (!edit && draft != null && draft.facing() != facing)
+        if (!edit && !line && !circle && draft != null && draft.facing() != facing)
             size = size.reorient(draft.facing().getStepX(),draft.facing().getStepZ(),dx,dz);
         String material = null;
         String error = "";
@@ -287,16 +346,58 @@ final class MalletService {
                 error = "Choose a supported full block";
             }
         }
-        // Resolve dimensions and the final adjusted shape against one server-thread snapshot.
-        var cells = new HashMap<>(original);
-        java.util.function.Function<Point,Cell> read = point ->
-                cells.computeIfAbsent(point,p -> engine.read(world,p));
-        var geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read,world::occupied);
-        if (!steps.isEmpty()) {
+        MalletPlanner.Preview geometry;
+        List<BlockPos> guide = List.of();
+        boolean closing = false;
+        if (circle && !resize) {
+            int radius = draft == null ? 2 : draft.size().width();
+            for (var step : steps) {
+                if (!step.axis().equals("radius")) throw new IllegalArgumentException("Scroll for radius");
+                radius = Math.clamp((long)radius + step.steps(),1,item.tier.width);
+            }
+            geometry = CirclePlanner.build(anchor,radius,material,item.tier,world::occupied);
             size = geometry.resolved();
-            for (var step : steps)
-                size = adjust(geometry.shape(),item.tier,size,step.axis(),step.steps(),looking,edit);
+            guide = List.of(origin.immutable());
+        } else if (line || resize) {
+            int height = session.line.height();
+            if (resize) height = draft != null && session.anchor != null
+                    ? draft.size().height() : PathPlanner.height(original);
+            for (var step : steps) {
+                if (!step.axis().equals("height")) throw new IllegalArgumentException("Scroll for height");
+                if (resize) {
+                    height = Math.clamp((long)height + step.steps(),1,item.tier.wallHeight);
+                } else {
+                    session.line = session.line.scroll(step.steps(),item.tier);
+                    height = session.line.height();
+                }
+            }
+            size = new Settings(1,height,1,0,0,0,0);
+            try {
+                if (resize) {
+                    geometry = PathPlanner.resize(original,height,material,item.tier,world::occupied);
+                } else {
+                    var path = session.line;
+                    closing = path.closes(anchor);
+                    var base = path.base(anchor,item.tier);
+                    geometry = PathPlanner.build(base,height,material,item.tier,world::occupied);
+                    guide = positions(path.guide(anchor,item.tier));
+                }
+            } catch (IllegalStateException problem) {
+                var cells = resize ? original.keySet() : Set.of(anchor);
+                geometry = new MalletPlanner.Preview("line",size,cells,Set.of(),cells,Map.of(),Map.of(),null,reason(problem));
+            }
+        } else {
+            // Resolve dimensions and the final adjusted shape against one server-thread snapshot.
+            var cells = new HashMap<>(original);
+            java.util.function.Function<Point,Cell> read = point ->
+                    cells.computeIfAbsent(point,p -> engine.read(world,p));
             geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read,world::occupied);
+            if (!steps.isEmpty()) {
+                size = geometry.resolved();
+                for (var step : steps)
+                    size = adjust(geometry.shape(),item.tier,size,step.axis(),step.steps(),looking,edit);
+                geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read,world::occupied);
+            }
         }
         var next = new Draft(context,size,facing,Map.copyOf(original));
         DRAFTS.put(player,next);
@@ -326,9 +427,10 @@ final class MalletService {
         var s = geometry.resolved();
         var stock = new HashMap<>(materials.stock());
         stock.keySet().retainAll(geometry.costs().keySet());
-        var view = new MalletPreview(mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
+        var view = new MalletPreview(mode,resize ? mode + "_resize" : geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
-                positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error);
+                positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
+                positions(session.line.vertices()),guide,closing);
         return new Evaluation(view,geometry.plan(),next);
     }
 

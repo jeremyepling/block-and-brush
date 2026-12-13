@@ -1,6 +1,14 @@
 # Verifying Builder’s Workshop
 
-Use JDK 25 and the local wrapper. Run `./gradlew :26.1.2-neoforge:test :26.1.2-neoforge:assemble -PskipPlaytestSync` and repeat for Fabric. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
+Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
+
+### Line and Circle on 26.3 Fabric
+
+Run LineDraftTest, PathPlannerTest, CirclePlannerTest, MalletControlsTest and EngineTest. In a disposable flat world, start with 20 wool in Survival. Left-click two positions four blocks apart, aim at a third point without clicking and scroll to height three. Confirm 15 blocks on Use and no blocks along the honey guide. Reselect in Line and lower to one. Expect 15 wool in inventory. Undo twice and verify 5 then 20 held, with no drops. Repeat with three points and right-click the first to close.
+
+With 64 wool in Circle, pin the center at radius two and scroll to three. Left-click elsewhere. Verify that only the new center is surrounded and the 16-block ring stays hollow. Reselect and raise one layer. Expect 32 wool left. Undo twice and verify both the floor and all 64 wool. Check occupied cells separately with the skip counter.
+
+### Wider compatibility checks
 
 Use `./scripts/test_brush.ps1 -Loader NeoForge -Ecosystem` and repeat with Fabric. Supply -ModsDir or -ModJars for isolated builds. Confirm all five loaded IDs, the held tool’s response to C and J, preview rejection after an external edit and material counts around apply and undo. Run the standalone brush case without -Ecosystem. Filter the NeoForge server tests with `-PgameTestFilter=builders_workshop:survival_*`.
 

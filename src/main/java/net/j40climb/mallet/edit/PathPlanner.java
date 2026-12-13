@@ -1,0 +1,114 @@
+package net.j40climb.mallet.edit;
+
+import java.util.*;
+import java.util.function.Predicate;
+import net.j40climb.mallet.Tool.Tier;
+import net.j40climb.mallet.edit.MalletPlanner.Settings;
+import static net.j40climb.mallet.edit.Plan.*;
+
+/** Bounded geometry for Mallet paths. Each cell belongs to its first visit along the path. */
+public final class PathPlanner {
+    private PathPlanner() {}
+
+    public static final int MAX_VERTICES = 128;
+
+    public static Set<Point> line(List<Point> points, Tier tier) {
+        if (points.isEmpty()) throw new IllegalStateException("Choose a starting point");
+        int limit = Math.min(MAX_VERTICES,tier.limit);
+        // At the cap a final click may close the path at any earlier vertex.
+        if (points.size() > limit + 1 || points.size() == limit + 1
+                && !points.subList(0,limit).contains(points.getLast()))
+            throw new IllegalStateException("Choose up to " + limit + " points");
+        var cells = new LinkedHashSet<Point>();
+        Point start = points.getFirst();
+        cells.add(start);
+        for (int i = 1; i < points.size(); i++) {
+            Point end = points.get(i);
+            long dx = (long) end.x() - start.x();
+            long dy = (long) end.y() - start.y();
+            long dz = (long) end.z() - start.z();
+            long steps = Math.max(Math.abs(dx),Math.max(Math.abs(dy),Math.abs(dz)));
+            // The longest axis alone visits steps + 1 distinct cells.
+            if (steps >= tier.limit)
+                throw new IllegalStateException("This tool supports up to " + tier.limit + " blocks");
+            for (int step = 1; step <= steps; step++) {
+                cells.add(start.offset(interpolate(dx,step,steps),interpolate(dy,step,steps),
+                        interpolate(dz,step,steps)));
+                tier.check(cells.size());
+            }
+            start = end;
+        }
+        return Collections.unmodifiableSet(cells);
+    }
+
+    // Round half-block ties toward positive world coordinates, even when walking backwards.
+    private static int interpolate(long delta, int step, long steps) {
+        return (int) Math.floorDiv(delta * step + steps / 2,steps);
+    }
+
+    /** Height includes the path itself. Vertical segments can overlap later layers. */
+    public static Set<Point> raised(Set<Point> base, int height, Tier tier) {
+        return Collections.unmodifiableSet(layers(base,height,tier).keySet());
+    }
+
+    private static Map<Point,Integer> layers(Set<Point> base, int height, Tier tier) {
+        if (base.isEmpty()) throw new IllegalStateException("Choose a starting point");
+        tier.check(base.size());
+        if (height < 1 || height > tier.wallHeight)
+            throw new IllegalStateException("Choose a height from 1 to " + tier.wallHeight);
+        var cells = new LinkedHashMap<Point,Integer>();
+        for (int layer = 0; layer < height; layer++) {
+            for (Point p : base) {
+                if (p.y() > Integer.MAX_VALUE - layer)
+                    throw new IllegalStateException("Wall outside world bounds");
+                cells.putIfAbsent(p.offset(0,layer,0),layer);
+                tier.check(cells.size());
+            }
+        }
+        return cells;
+    }
+
+    public static MalletPlanner.Preview build(Set<Point> base, int height, String material,
+                                              Tier tier, Predicate<Point> occupied) {
+        var layers = layers(base,height,tier);
+        var size = new Settings(base.size(),height,1,0,0,0,0);
+        return MalletPlanner.construction("line",size,tier,layers.keySet(),Piece.create(Role.LINE),
+                material,occupied,Map.of(),layers::get);
+    }
+
+    public static int height(Map<Point,Cell> original) {
+        return original.values().stream().mapToInt(Cell::lineLayer).max().orElse(-1) + 1;
+    }
+
+    /** Extend only above the old height. Openings and occupied cells skipped on earlier builds stay untouched. */
+    public static MalletPlanner.Preview resize(Map<Point,Cell> original, int height, String material,
+                                               Tier tier, Predicate<Point> occupied) {
+        if (original.isEmpty())
+            return MalletPlanner.invalid("line",Settings.DEFAULT,List.of(),"Choose a Mallet line or circle");
+        var piece = original.values().iterator().next().piece();
+        if (piece == null || !piece.role().layered())
+            return MalletPlanner.invalid("line",Settings.DEFAULT,List.of(),"Choose a Mallet line or circle");
+        String shape = piece.role() == Role.CIRCLE ? "circle" : "line";
+        int previous = height(original);
+        if (original.size() > tier.limit || previous > tier.wallHeight)
+            return MalletPlanner.invalid(shape,Settings.DEFAULT,List.of(),"Piece exceeds this Mallet's limits");
+        var base = new LinkedHashSet<Point>();
+        for (var entry : original.entrySet()) {
+            Point p = entry.getKey();
+            Cell cell = entry.getValue();
+            if (!piece.equals(cell.piece()) || p.y() < Integer.MIN_VALUE + cell.lineLayer())
+                return MalletPlanner.invalid(shape,Settings.DEFAULT,original.keySet(),"Choose a single Mallet piece");
+            base.add(p.offset(0,-cell.lineLayer(),0));
+        }
+        var size = new Settings(base.size(),height,1,0,0,0,0);
+        Map<Point,Integer> layers;
+        try {
+            layers = layers(base,height,tier);
+        } catch (IllegalStateException failure) {
+            return MalletPlanner.invalid(shape,size,original.keySet(),failure.getMessage());
+        }
+        layers.entrySet().removeIf(entry -> entry.getValue() < previous && !original.containsKey(entry.getKey()));
+        if (material == null && height > previous) material = MalletPlanner.dominant(original.values());
+        return MalletPlanner.construction(shape,size,tier,layers.keySet(),piece,material,occupied,original,layers::get);
+    }
+}

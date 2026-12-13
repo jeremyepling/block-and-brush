@@ -40,6 +40,14 @@ public final class WorkshopOutline {
         }
     }
 
+    /** Vanilla's line pass can render a translucent border nearly white. Use the blended
+     * texture pass for translucent edges and keep vanilla strokes for opaque tools. */
+    public static boolean useQuads(List<WorkshopTarget.Line> lines) {
+        if (SHADERS.getAsBoolean()) return true;
+        for (var line : lines) if ((line.color() >>> 24) < 255) return true;
+        return false;
+    }
+
     public static void shaderPreview(List<WorkshopTarget.Line> lines,
             net.minecraft.client.renderer.state.level.CameraRenderState state, PoseStack.Pose pose, VertexConsumer vertices) {
         var camera = state.pos;

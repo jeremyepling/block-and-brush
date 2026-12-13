@@ -3,6 +3,7 @@ package net.j40climb.mallet.edit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import net.j40climb.mallet.Tool.Tier;
 import static net.j40climb.mallet.edit.Plan.*;
 
@@ -178,20 +179,46 @@ public final class MalletPlanner {
             }
             return finish(mode,mode,size,tier,footprint,cells,Map.of(),scan);
         }
+        if (mode.equals("grow"))
+            return place(mode,mode,size,tier,frame,Map.of(),Piece.create(Role.VEGETATION),material,scan);
         Role role = switch (mode) {
             case "wall" -> Role.WALL;
             case "floor" -> Role.FLOOR;
             case "roof" -> Role.ROOF;
             case "single" -> Role.DETAIL;
-            case "grow" -> Role.VEGETATION;
             default -> throw new IllegalArgumentException("Unknown Mallet mode");
         };
-        return place(mode,mode,size,tier,frame,Map.of(),Piece.create(role),material,scan);
+        return construction(mode,size,tier,frame.project(size).keySet(),Piece.create(role),material,occupied,
+                Map.of(),p -> 0);
+    }
+
+    /** Ordinary builds and freeform paths share the same skip, payment and membership rules. */
+    static Preview construction(String shape, Settings size, Tier tier, Set<Point> footprint, Piece piece,
+                                String material, Predicate<Point> occupied, Map<Point,Cell> original,
+                                ToIntFunction<Point> layer) {
+        if (footprint.size() > tier.limit)
+            return invalid(shape,size,List.of(),"This tool supports up to " + tier.limit + " blocks");
+        if (footprint.isEmpty())
+            return invalid(shape,size,original.keySet(),"Adjustment would remove the entire piece");
+        var scan = new Scan(p -> EMPTY,occupied);
+        var target = new LinkedHashMap<Point,Cell>();
+        for (Point p : footprint) {
+            if (original.containsKey(p)) {
+                target.put(p,original.get(p));
+                continue;
+            }
+            if (scan.skipOccupied(p)) continue;
+            if (material == null || material.equals(AIR)) scan.error = "Hold a building block in your offhand";
+            else target.put(p,new Cell(material,piece,layer.applyAsInt(p)));
+        }
+        if (target.isEmpty() && scan.error.isEmpty())
+            scan.error = footprint.size() == 1 ? "Block occupied" : "All " + footprint.size() + " blocks occupied";
+        return finish(original.isEmpty() ? shape : "edit",shape,size,tier,footprint,original,target,scan);
     }
 
     /** Only full blocks (plain IDs or pillars with an axis) can seed an extension.
      * Ties follow the state name so changing the aimed member can't change costs. */
-    private static String dominant(Collection<Cell> cells) {
+    static String dominant(Collection<Cell> cells) {
         var counts = new TreeMap<String,Integer>();
         for (Cell cell : cells) {
             String id = cell.block();
@@ -216,9 +243,7 @@ public final class MalletPlanner {
             Point p = entry.getKey(), from = entry.getValue();
             if (from != null && !original.containsKey(from)) continue; // Keep an opening.
             footprint.add(p);
-            if (!mode.equals("edit") && !mode.equals("grow")) {
-                if (scan.skipOccupied(p)) continue;
-            } else if (!original.containsKey(p) && !scan.at(p).equals(EMPTY)) {
+            if (!original.containsKey(p) && !scan.at(p).equals(EMPTY)) {
                 scan.block(p,"Clear the highlighted blocks");
             }
             if (from != null) target.put(p,original.get(from));
@@ -226,8 +251,6 @@ public final class MalletPlanner {
             else scan.error = mode.equals("edit") ? "No full block to extend" : "Hold a building block in your offhand";
         }
         if (footprint.isEmpty()) return invalid(shape,size,original.keySet(),"Adjustment would remove the entire piece");
-        if (target.isEmpty() && scan.error.isEmpty() && scan.blocked.size() == footprint.size())
-            scan.error = footprint.size() == 1 ? "Block occupied" : "All " + footprint.size() + " blocks occupied";
         return finish(mode,shape,size,tier,footprint,original,target,scan);
     }
 
@@ -254,7 +277,7 @@ public final class MalletPlanner {
                 proposal == null ? Map.of() : proposal.costs(), scan.error.isEmpty() ? proposal : null, scan.error);
     }
 
-    private static Preview invalid(String shape, Settings size, Collection<Point> cells, String error) {
+    static Preview invalid(String shape, Settings size, Collection<Point> cells, String error) {
         return new Preview(shape,size,Set.copyOf(cells),Set.of(),Set.copyOf(cells),Map.of(),Map.of(),null,error);
     }
 

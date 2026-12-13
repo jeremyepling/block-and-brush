@@ -510,6 +510,7 @@ public final class MalletTests {
 
     private static void exerciseConfirmation(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "mallet");
+        ToolItem.setMode(player, "wall");
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 40));
         helper.setBlock(WALL.below(), Blocks.STONE);
         helper.setBlock(WALL.north(3).below(), Blocks.STONE);

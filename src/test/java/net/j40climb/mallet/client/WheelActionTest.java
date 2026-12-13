@@ -10,8 +10,9 @@ import org.junit.jupiter.api.Test;
 class WheelActionTest {
     @Test
     void malletModesAndHistoryUseDistinctServerCommands() {
-        assertEquals(List.of("mallet mode wall", "mallet mode roof", "mallet mode break",
-                        "mallet mode opening", "mallet mode single", "mallet mode floor", "mallet mode edit", "mallet undo", "mallet redo"),
+        assertEquals(List.of("mallet mode line", "mallet mode circle", "mallet mode wall", "mallet mode roof",
+                        "mallet mode break", "mallet mode opening", "mallet mode single", "mallet mode floor",
+                        "mallet mode edit", "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.MALLET).stream().map(WheelAction::command).toList());
     }
 
@@ -22,6 +23,26 @@ class WheelActionTest {
                         "mallet mode single", "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.BRUSH).stream().map(WheelAction::command).toList());
         assertTrue(WheelAction.forTool(Tool.SHEARS).isEmpty());
+    }
+
+    @Test
+    void malletLabelsFitTheAngledWedgesBelowTheirIcons() {
+        var actions = WheelAction.forTool(Tool.MALLET);
+        int[] widths = {18, 30, 18, 24, 30, 39, 31, 26, 20, 24, 24};
+        assertEquals(actions.size(), widths.length);
+        for (int radius = 96; radius <= 138; radius++) {
+            for (int i = 0; i < actions.size(); i++) {
+                var wedge = new RadialWheel(0, 0, radius).wedge(i, actions.size());
+                var label = WheelLabel.fit(wedge, widths[i], 9);
+                assertTrue(label.scale() >= .75f);
+                double half = widths[i] * label.scale() / 2;
+                for (int y : new int[]{label.textY(), label.textY() + Math.round(9 * label.scale()) - 1}) {
+                    for (int sign : new int[]{-1, 1}) {
+                        assertTrue(wedge.painted(wedge.labelX() + sign * half, y), actions.get(i).id() + " at " + radius);
+                    }
+                }
+            }
+        }
     }
 
     @Test

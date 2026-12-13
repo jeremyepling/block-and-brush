@@ -85,6 +85,16 @@ final class MalletHud {
                     .limit(3).map(id -> Supply.of(p, id)).toList();
         }
         var font = mc.font;
+        boolean line = p.shape().equals("line");
+        boolean circle = p.shape().equals("circle");
+        boolean ring = p.shape().equals("circle_resize");
+        boolean resize = ring || p.shape().equals("line_resize");
+        int points = p.vertices().size();
+        boolean drawing = line && points > 0;
+        boolean showScroll = drawing || (circle || resize) && adjusting;
+        if (line) toggle = label(drawing ? "add_point" : "start_line", attack);
+        if (resize && !adjusting) toggle = label(ring ? "select_circle" : "select_line", attack);
+        if (circle) toggle = label(adjusting ? "move_center" : "set_center", attack);
         boolean adjustable = MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && adjustable;
         boolean moving = adjusting && WorkshopTarget.moving();
@@ -92,23 +102,31 @@ final class MalletHud {
         boolean offset = moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0;
         int more = p.costs().size() - supplies.size();
         int skipped = p.message().isBlank() ? p.blocked().size() : 0;
-        int body = 12 + (skipped > 0 ? 12 : 0) + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
+        int body = 12 + (showScroll ? 12 : 0) + (skipped > 0 ? 12 : 0)
+                + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
                 + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
                 : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
         g.fill(6, 6, RIGHT + 6, 37 + body, 0xdc18191b);
         g.fill(6, 6, 8, 37 + body, accent);
-        String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
+        String title = resize ? label(ring ? "resize_circle" : "resize_line") : mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
+        if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
         if (adjustable) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
                 + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
-        String facing = label(WorkshopTarget.arrowDirection(p).getSerializedName());
-        text(g, font, title, LEFT, 11, RIGHT - LEFT - font.width(facing) - 4, TEXT);
-        text(g, font, facing, RIGHT - font.width(facing), 11, RIGHT - LEFT, accent);
+        String detail = circle ? label("radius") + " " + p.width()
+                : line || resize ? label("height") + " " + p.height()
+                : label(WorkshopTarget.arrowDirection(p).getSerializedName());
+        text(g, font, title, LEFT, 11, RIGHT - LEFT - font.width(detail) - 4, TEXT);
+        text(g, font, detail, RIGHT - font.width(detail), 11, RIGHT - LEFT, accent);
         g.fill(LEFT, 22, RIGHT, 23, 0x776e736d);
         int y = 26;
         text(g, font, toggle, LEFT, y, RIGHT - LEFT, adjusting ? WheelPalette.HONEY : QUIET);
         y += 12;
+        if (showScroll) {
+            text(g, font, label(circle ? "circle_radius" : drawing ? "line_height" : "resize_height"), LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
+            y += 12;
+        }
         if (adjustable && adjusting) {
             String active = WorkshopTarget.activeAxis(p.shape());
             String size = depth ? label("depth") : label("height");
@@ -164,10 +182,12 @@ final class MalletHud {
             y += 12;
         }
         boolean ready = p.message().isBlank();
-        boolean unchanged = edit && p.message().equals("Nothing to change");
-        if (unchanged && !adjusting) return;
+        boolean unchanged = (edit || resize) && p.message().equals("Nothing to change");
+        if (unchanged && (!adjusting || resize)) return;
+        if ((resize || circle) && ready && !adjusting) return;
         String hint = ready ? label("use", use)
                 : unchanged ? label("adjust") : p.message();
+        if (line && ready) hint = !drawing ? label("line_hint") : label(p.closing() ? "close_line" : "build_line", use);
         text(g, font, hint, LEFT, y, RIGHT - LEFT, ready || unchanged ? TEXT : WARNING);
     }
 

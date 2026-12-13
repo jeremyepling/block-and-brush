@@ -5,7 +5,10 @@ import java.util.*;
 
 /** The exact preview, payment and replay unit. Only reversible one-item block states enter here. */
 public record Plan(String operation, List<Change> changes) {
-    public enum Role { WALL, ROOF, FLOOR, DETAIL, VEGETATION }
+    public enum Role {
+        WALL, ROOF, FLOOR, DETAIL, VEGETATION, LINE, CIRCLE;
+        public boolean layered() { return this == LINE || this == CIRCLE; }
+    }
     public record Piece(UUID id, Role role) {
         public Piece { Objects.requireNonNull(id); Objects.requireNonNull(role); }
         public static Piece create(Role role) { return new Piece(UUID.randomUUID(), role); }
@@ -19,12 +22,17 @@ public record Plan(String operation, List<Change> changes) {
         int properties = block.indexOf('[');
         return properties < 0 ? block : block.substring(0, properties);
     }
-    public record Cell(String block, Piece piece) {
+    /** Vertical offset from this column's original path. Older journals default to layer zero. */
+    public record Cell(String block, Piece piece, int lineLayer) {
+        public Cell(String block, Piece piece) { this(block,piece,0); }
         public Cell {
             Objects.requireNonNull(block);
             if (AIR.equals(block) && piece != null) throw new IllegalArgumentException("Tagged air");
+            if (lineLayer < 0 || lineLayer >= Tier.MASTERWORK.wallHeight
+                    || lineLayer != 0 && (piece == null || !piece.role().layered()))
+                throw new IllegalArgumentException("Invalid line layer");
         }
-        public Cell painted(String material) { return new Cell(material, piece); }
+        public Cell painted(String material) { return new Cell(material,piece,lineLayer); }
     }
     public static final Cell EMPTY = new Cell(AIR, null);
     public record Change(Point point, Cell before, Cell after) {

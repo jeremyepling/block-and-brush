@@ -19,7 +19,6 @@ class BrushUpgradeTest {
         assertEquals("texture", fresh.mode());
         assertEquals("patches", fresh.pattern());
         assertEquals(45, fresh.intensity());
-        assertEquals("wall", Tool.MALLET.mode(null, null));
 
         String paint = Tool.BRUSH.select(initial, "paint");
         var solid = BrushSettings.defaults(Tool.BRUSH.mode(paint, "texture"), mix, 17);
@@ -29,6 +28,13 @@ class BrushUpgradeTest {
         var surface = Map.of(point, new Cell("minecraft:white_wool", null));
         assertEquals(Map.of(point, "minecraft:red_wool"), Patterns.paint(surface, Map.of(), solid, p -> false));
         assertEquals("texture", Tool.BRUSH.select(paint, "next"));
+    }
+
+    @Test void freshMalletStartsWithLineAndCyclesThroughCircleToWall() {
+        assertEquals("line", Tool.MALLET.mode(null, null));
+        assertEquals("circle", Tool.MALLET.select("line", "next"));
+        assertEquals("wall", Tool.MALLET.select("circle", "next"));
+        assertEquals("line", Tool.MALLET.select("edit", "next"));
     }
 
     @Test void decodedFlatPresetSuppliesTheModeUntilThePlayerChoosesAnother() {

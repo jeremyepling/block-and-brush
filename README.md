@@ -42,12 +42,21 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** starts with a 3×2 cut at its bottom center. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
+| Mallet | **Line** draws connected segments. **Circle** builds hollow rings. **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** starts with a 3×2 cut at its bottom center. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
 
-Aim at a surface with your building material in the offhand. The Mallet previews blocks at 70% opacity inside a thin white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Orange outlines mark removals and red outlines mark obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
+**Line** is the default. Hold building blocks in your offhand and left-click the surface under each corner. The honey guide shows the next segment. Left-click adds it. Scroll after your first point to raise the entire path. Height includes the original row.
+
+* Right-click a different surface to build only the points you clicked. Right-click an earlier point to connect back to it and build. A closed outline stays hollow.
+* Press Escape to discard an unfinished line. Switching tools or dimensions also clears it.
+* To change a finished line, left-click any of its blocks in Line mode. Scroll to raise or lower the whole piece and right-click to apply. Shrinking stops at the original row and refunds the removed materials in Survival. One undo reverses the whole build or resize.
+
+
+In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring. Left-click the finished ring to select it, scroll to adjust height and right-click to apply.
+
+Aim at a surface with your building material in the offhand. The Mallet previews blocks at 70% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Orange outlines mark removals and red outlines mark obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
 **Right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Stay within 30 blocks of the original target. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
 

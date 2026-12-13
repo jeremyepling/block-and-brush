@@ -34,6 +34,42 @@ class EngineTest {
     private Engine engine = new Engine(store);
     private final Function<Point, Cell> read = p -> engine.read(world, p);
 
+    @Test void resizedLineKeepsItsLayersPaintAndRefundsThroughReloadAndReplay(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("line.json"));
+        engine = new Engine(file);
+        bag.items.put(WHITE,6);
+        bag.items.put(RED,1);
+        Point step = START.offset(1,1,0);
+        Point skipped = START.offset(0,1,0);
+        Point painted = step.offset(0,1,0);
+        world.set(skipped,WHITE);
+        apply(PathPlanner.build(Set.of(START,step),2,WHITE,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        Piece piece = read.apply(START).piece();
+        apply(Planner.paint("paint",Map.of(painted,read.apply(painted)),Map.of(painted,RED)).orElseThrow());
+        engine = new Engine(file);
+        assertEquals(new Cell(RED,piece,1),read.apply(painted));
+        assertEquals(Map.of(WHITE,4,RED,0),bag.items);
+        apply(PathPlanner.resize(engine.memberCells(world,piece),3,null,Tool.Tier.BASIC,
+                world.blocks::containsKey).requirePlan());
+        var tall = engine.memberCells(world,piece);
+        assertEquals(5,tall.size());
+        assertEquals(new Cell(WHITE,piece,2),tall.get(step.offset(0,2,0)));
+        assertEquals(Map.of(WHITE,2,RED,0),bag.items);
+
+        apply(PathPlanner.resize(tall,1,null,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        assertEquals(Set.of(START,step),engine.memberCells(world,piece).keySet());
+        assertEquals(Map.of(WHITE,4,RED,1),bag.items);
+        engine = new Engine(file);
+        undo();
+        assertEquals(tall,engine.memberCells(world,piece));
+        assertEquals(Map.of(WHITE,2,RED,0),bag.items);
+        engine = new Engine(file);
+        redo();
+        assertEquals(Map.of(START,WHITE,step,WHITE,skipped,WHITE),world.blocks);
+        assertEquals(new Cell(WHITE,null),read.apply(skipped));
+        assertEquals(Map.of(WHITE,4,RED,1),bag.items);
+    }
+
     @Test
     void movedWallBlocksWindowUndoAndRestoredWindowBlocksMoveRedoAcrossReload(@TempDir Path dir) {
         var file = new FileStore(dir.resolve("shared.json"));

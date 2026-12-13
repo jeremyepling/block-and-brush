@@ -57,7 +57,7 @@ final class ReachPlaytest {
         aim(10.5);
         MaterialSample[] samples = new MaterialSample[2];
         materialFrame("material-01-empty-hand", scale, samples, 0);
-        test.select(1);
+        selectWall();
         test.client("resolve the full 5 by 4 Mallet preview", mc -> {
             var ghost = WorkshopTarget.preview();
             var faces = WorkshopTarget.faces();
@@ -66,6 +66,7 @@ final class ReachPlaytest {
                     || ghost.footprint().size() != 20 || faces.isEmpty()) return false;
             require(faces.stream().allMatch(face -> (face.color() >>> 24) == Math.round(255 * .70f)),
                     "Mallet material faces did not use 70% opacity");
+            requireHalfOpacityWall();
             for (var pos : BrushPlaytest.positions())
                 require(ghost.footprint().contains(pos.north().above()), "Unexpected preview at " + pos);
             return true;
@@ -192,7 +193,7 @@ final class ReachPlaytest {
             p.setGameMode(GameType.CREATIVE);
             return true;
         });
-        test.select(1);
+        selectWall();
         aim(30.5);
         test.client("hide the target beyond 30 blocks", mc -> WorkshopTarget.lines().isEmpty());
         click("try the Mallet beyond 30 blocks", InputConstants.MOUSE_BUTTON_RIGHT);
@@ -265,10 +266,25 @@ final class ReachPlaytest {
         new ToolComparisonPlaytest(test).steps();
     }
 
+    private void selectWall() {
+        test.select(1);
+        test.client("select Wall for the Mallet comparison", mc -> {
+            mc.getConnection().sendCommand("mallet mode wall");
+            return true;
+        });
+        test.feedback("mallet · wall");
+    }
+
+    private static void requireHalfOpacityWall() {
+        require(WorkshopTarget.lines().stream().filter(line -> line.color() == 0x80ffffff).count() == 12,
+                "Expected all 12 wall edges to use 50% white");
+    }
+
     private void wallPreview() {
         test.client("preview the entire wall before placing", mc -> {
             var ghost = WorkshopTarget.preview();
             if (ghost == null || !ghost.mode().equals("wall") || ghost.footprint().size() != 20) return false;
+            requireHalfOpacityWall();
             for (var pos : BrushPlaytest.positions())
                 require(ghost.footprint().contains(pos.north().above()), "Missing ghost at " + pos);
             return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
@@ -885,7 +901,9 @@ final class ReachPlaytest {
     }
 
     private static boolean white(int pixel) {
-        return minimumChannel(pixel) >= 240;
+        // Half-white edges pick up the red wool or sky behind them. Exclude unblended blue sky.
+        int red = pixel >> 16 & 255, blue = pixel & 255;
+        return minimumChannel(pixel) >= 128 && red >= 165 && blue - red <= 48;
     }
 
     private static boolean warning(NativeImage image, boolean removal) {
