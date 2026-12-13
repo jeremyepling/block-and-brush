@@ -99,6 +99,15 @@ class ExtrusionTest {
         }
     }
 
+    @Test void hoverReuseExpiresEvenWhenCrossingSeams() {
+        Point neighbor = START.offset(1,0,1);
+        var group = Map.of(START,WHITE,neighbor,WHITE);
+        assertTrue(reusable(group,neighbor,9));
+        assertFalse(reusable(group,neighbor,10));
+        assertFalse(reusable(group,START,-1));
+        assertFalse(reusable(group,START.offset(0,1,0),1));
+    }
+
     @Test void oversizedSelectionStopsExploringAtTheLimitAndCannotMutateAnExistingSelection() {
         var visited = new HashSet<Point>();
         var failure = assertThrows(IllegalStateException.class,() -> surface(START,new Point(0,1,0),p -> {

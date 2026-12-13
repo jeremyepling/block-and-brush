@@ -18,6 +18,10 @@ public final class Extrusion {
             new Point(1,0,1),new Point(-1,0,1),new Point(1,0,-1),new Point(-1,0,-1),
             new Point(0,1,0),new Point(0,-1,0));
 
+    public static boolean reusable(Map<Point,Cell> group, Point hit, int age) {
+        return age >= 0 && age < 10 && group.containsKey(hit);
+    }
+
     /** Item identity connects different orientations and pieces. Keep their exact source cells for commit. */
     public static Map<Point,Cell> surface(Point start, Point normal, Function<Point,Cell> read,
                                           Predicate<Point> exposedSpace) {

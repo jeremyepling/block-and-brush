@@ -30,7 +30,10 @@ class MalletGhostTest {
         var ghost = MalletGhost.build(shifted,Direction.EAST,new MalletGhost.Mesh(),true);
         var expected = new ArrayList<WorkshopTarget.Line>();
         OutlineEdges.trace(expected,source,WorkshopOutline.PREVIEW);
-        assertEquals(expected,ghost.lines().stream().filter(l -> l.color() == WorkshopOutline.PREVIEW).toList());
+        // The box shortcut and the general tracer enumerate identical edges in different orders.
+        var purple = ghost.lines().stream().filter(l -> l.color() == WorkshopOutline.PREVIEW).toList();
+        assertEquals(expected.size(),purple.size());
+        assertEquals(Set.copyOf(expected),Set.copyOf(purple));
         var red = new ArrayList<WorkshopTarget.Line>();
         OutlineEdges.trace(red,List.of(occupied),MalletGhost.CUT);
         MalletGhost.crosses(red,Set.of(occupied));

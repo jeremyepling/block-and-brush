@@ -28,6 +28,9 @@ public final class WorkshopTarget {
     private static MalletWheelInput.Context owner;
     private static Aim aim;
     private static List<Line> hover = List.of(), locked = List.of();
+    private static final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
+    private static final FirstPoint cursor = new FirstPoint();
+    private static boolean localMarker;
     private static Set<BlockPos> surface = Set.of();
     private static long serial, pending;
     private static int age, delay;
@@ -72,7 +75,17 @@ public final class WorkshopTarget {
 
     /** Only the outline pass can mark a ghost as drawn. A network reply or HUD read is insufficient. */
     public static List<Line> renderLines() {
+        localMarker = false;
         var result = lines();
+        // Render-only prediction. Never acknowledge a server offer using a local marker.
+        if (!result.isEmpty() && visual != null && aim != null && selection == null && anchor == null
+                && visual.vertices().isEmpty() && FirstPoint.supports(visual.mode())) {
+            var hit = ToolTarget.pick(Minecraft.getInstance().player);
+            if (hit != null && (preview == null || !hit.getBlockPos().equals(aim.pos) || hit.getDirection() != aim.side)) {
+                localMarker = true;
+                return cursor.lines(visual.mode(),hit.getBlockPos(),hit.getDirection());
+            }
+        }
         if (preview != null && !result.isEmpty()) rendered = true;
         return result;
     }
@@ -97,6 +110,8 @@ public final class WorkshopTarget {
         if (anchor != null) release(MalletControls.usesCorners(anchor.mode()) ? Action.CANCEL : Action.RELEASE);
         aim = null;
         surface = Set.of();
+        brushOutline.clear();
+        localMarker = false;
         pending = 0;
         hover = List.of();
         age = 0;
@@ -148,7 +163,7 @@ public final class WorkshopTarget {
     }
 
     public static List<MalletGhost.Face> faces() {
-        return visualPreview() == null ? List.of() : ghost.faces();
+        return localMarker || visualPreview() == null ? List.of() : ghost.faces();
     }
 
     public static void receive(long id, MalletPreview value) {
@@ -619,7 +634,7 @@ public final class WorkshopTarget {
             if (!state.getShape(level,pos).isEmpty()) return blockLines(new Aim(pos,Direction.UP,state));
         }
         var result = new ArrayList<Line>();
-        OutlineEdges.trace(result,blocks,WorkshopOutline.PREVIEW);
+        brushOutline.trace(result,new HashSet<>(blocks),WorkshopOutline.PREVIEW);
         return List.copyOf(result);
     }
 }

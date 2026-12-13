@@ -44,7 +44,6 @@ final class MalletService {
         ItemStack selectionTool;
         BlockPos axisOrigin;
         Direction axis;
-        BlockPos hoverHit;
         Direction hoverFace;
         BlockState hoverState;
         int hoverTick;
@@ -56,7 +55,6 @@ final class MalletService {
             selectionTool = null;
             axisOrigin = null;
             axis = null;
-            hoverHit = null;
             hoverGroup = Map.of();
         }
 
@@ -390,6 +388,7 @@ final class MalletService {
         if (!line || !session.ownsLine(player)) session.clearLine();
         boolean extrude = mode.equals("extrude");
         if (!extrude || session.selectionTool != player.getMainHandItem()) session.clearSelection();
+        if (extrude) session.selectionTool = player.getMainHandItem();
         Map<Point,Cell> candidate = Map.of();
         // A second corner always belongs to the new roof, even when it lands on an older roof.
         Piece savedRoof = roofing && session.corner == null ? engine.roofAt(world,point(hit)) : null;
@@ -486,12 +485,11 @@ final class MalletService {
                 session.axis = motion.face();
                 session.height = motion.distance();
             }
-            // Height never changes group membership. Reuse the hover only within a short
-            // burst on the same support. SELECT always rescans and compares the entire group.
+            // Moving over the same surface still needs a new aimed offer. SELECT always rescans.
+            // Never extend the TTL on a cache hit, even while continuously scrolling.
             var state = level.getBlockState(hit);
-            if (!steps.isEmpty() && hit.equals(session.hoverHit) && face == session.hoverFace
-                    && state == session.hoverState
-                    && player.tickCount - session.hoverTick < 10) {
+            if (face == session.hoverFace && state == session.hoverState
+                    && Extrusion.reusable(session.hoverGroup,point(hit),player.tickCount - session.hoverTick)) {
                 candidate = session.hoverGroup;
             } else {
                 try {
@@ -500,7 +498,6 @@ final class MalletService {
                     // An oversized neighbor must not disable the existing selection.
                     if (session.selected.isEmpty()) error = reason(invalid);
                 }
-                session.hoverHit = hit.immutable();
                 session.hoverFace = face;
                 session.hoverState = state;
                 session.hoverTick = player.tickCount;

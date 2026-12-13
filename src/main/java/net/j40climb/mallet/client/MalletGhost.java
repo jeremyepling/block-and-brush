@@ -59,7 +59,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         candidate.removeAll(blocked);
         placing.removeAll(selected);
         placing.removeAll(candidate);
-        OutlineEdges.trace(lines, placing, BORDER);
+        mesh.placement.trace(lines,placing,BORDER,preview.moveX(),preview.moveY(),preview.moveZ());
         if (movingBox) {
             var replacements = new HashSet<>(preview.moveReplacements());
             OutlineEdges.trace(lines, replacements, CUT);
@@ -68,8 +68,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         OutlineEdges.trace(lines, cutting, CUT);
         crosses(lines, cutting);
         OutlineEdges.trace(lines, blocked, BLOCKED);
-        OutlineEdges.trace(lines, selected, WorkshopOutline.PREVIEW);
-        OutlineEdges.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
+        mesh.selection.trace(lines,selected,WorkshopOutline.PREVIEW);
+        mesh.candidate.trace(lines,candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
             if (movingBox) {
@@ -125,6 +125,9 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
 
     /** One live preview only. A model depends on its state and which neighbors hide its faces. */
     static final class Mesh {
+        private final OutlineEdges.Cache placement = new OutlineEdges.Cache();
+        private final OutlineEdges.Cache selection = new OutlineEdges.Cache();
+        private final OutlineEdges.Cache candidate = new OutlineEdges.Cache();
         private record Tile(BlockState state, int hidden, boolean removal, List<Face> faces) {}
         private final Map<BlockPos,Tile> tiles = new HashMap<>();
         private MalletPreview source;
@@ -132,10 +135,33 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         private List<Face> faces = List.of();
 
         void clear() {
+            placement.clear();
+            selection.clear();
+            candidate.clear();
+            clearTiles();
+        }
+
+        private void clearTiles() {
             tiles.clear();
             source = null;
             removals = Set.of();
             faces = List.of();
+        }
+
+        /** Geometry changes affect the changed voxel and only its six face neighbors. */
+        static Set<BlockPos> dirty(Set<BlockPos> before, Set<BlockPos> after, Set<BlockPos> changed) {
+            var dirty = new HashSet<BlockPos>();
+            for (BlockPos pos : before) if (!after.contains(pos)) touch(dirty,after,pos);
+            for (BlockPos pos : after) if (!before.contains(pos) || changed.contains(pos)) touch(dirty,after,pos);
+            return dirty;
+        }
+
+        private static void touch(Set<BlockPos> dirty, Set<BlockPos> after, BlockPos pos) {
+            if (after.contains(pos)) dirty.add(pos);
+            for (var side : DIRECTIONS) {
+                BlockPos adjacent = pos.relative(side);
+                if (after.contains(adjacent)) dirty.add(adjacent);
+            }
         }
 
         List<Face> update(MalletPreview preview, Set<BlockPos> cutting) {
@@ -143,12 +169,12 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                     && source.blocked().equals(preview.blocked())
                     && source.selected().equals(preview.selected())) return faces;
             if (preview.placements().isEmpty() && cutting.isEmpty()) {
-                clear();
+                clearTiles();
                 return faces;
             }
             var mc = Minecraft.getInstance();
             if (mc.level == null) {
-                clear();
+                clearTiles();
                 return faces;
             }
             var blocks = new LinkedHashMap<BlockPos,BlockState>();
@@ -158,10 +184,17 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             if (!preview.mode().equals("move")) preview.selected().forEach(blocks::remove);
             // A light neutral model keeps the warning visible even over very dark blocks.
             for (var pos : cutting)
-                blocks.put(pos, WorkshopStates.decode("minecraft:white_wool"));
+                blocks.put(pos,WorkshopStates.decode("minecraft:white_wool"));
+            var changed = new HashSet<BlockPos>();
+            blocks.forEach((pos,state) -> {
+                var tile = tiles.get(pos);
+                if (tile != null && (tile.state() != state || tile.removal() != cutting.contains(pos))) changed.add(pos);
+            });
+            var dirty = tiles.isEmpty() ? blocks.keySet() : dirty(tiles.keySet(),blocks.keySet(),changed);
             tiles.keySet().retainAll(blocks.keySet());
             var result = new ArrayList<Face>();
-            blocks.forEach((pos,state) -> {
+            for (var pos : dirty) {
+                var state = blocks.get(pos);
                 int hidden = 0;
                 for (var side : DIRECTIONS) {
                     var neighbor = pos.relative(side);
@@ -175,8 +208,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                     tile = new Tile(state,hidden,removal,bake(mc,pos,state,hidden,removal));
                     tiles.put(pos,tile);
                 }
-                result.addAll(tile.faces());
-            });
+            }
+            for (var pos : blocks.keySet()) result.addAll(tiles.get(pos).faces());
             source = preview;
             removals = Set.copyOf(cutting);
             faces = List.copyOf(result);

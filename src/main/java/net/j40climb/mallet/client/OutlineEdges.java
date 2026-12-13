@@ -13,21 +13,100 @@ final class OutlineEdges {
 
     static final double PAD = .003;
 
+    /** Retain one layer per live outline. A translated Move can reuse every merged edge. */
+    static final class Cache {
+        private Set<BlockPos> cells = Set.of();
+        private List<Line> lines = List.of();
+        private int color;
+        private int x,y,z;
+
+        void clear() {
+            cells = Set.of();
+            lines = List.of();
+        }
+
+        void trace(List<Line> result, Set<BlockPos> blocks, int color) {
+            trace(result,blocks,color,0,0,0);
+        }
+
+        void trace(List<Line> result, Set<BlockPos> blocks, int color, int x, int y, int z) {
+            if (blocks.isEmpty()) {
+                clear();
+                return;
+            }
+            int dx = x-this.x, dy = y-this.y, dz = z-this.z;
+            boolean same = color == this.color && cells.size() == blocks.size();
+            if (same && dx == 0 && dy == 0 && dz == 0 && cells.equals(blocks)) {
+                result.addAll(lines);
+                return;
+            }
+            var next = new ArrayList<Line>();
+            if (same && cells.stream().allMatch(p -> blocks.contains(p.offset(dx,dy,dz)))) {
+                for (var l : lines) next.add(new Line(l.x1()+dx,l.y1()+dy,l.z1()+dz,
+                        l.x2()+dx,l.y2()+dy,l.z2()+dz,color));
+            } else OutlineEdges.trace(next,blocks,color);
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.color = color;
+            cells = Set.copyOf(blocks);
+            lines = List.copyOf(next);
+            result.addAll(lines);
+        }
+    }
+
+    private static final List<Edge> CUBE = trace(List.of(new Point(0,0,0)));
+
     static void trace(List<Line> result, Collection<BlockPos> blocks, int color) {
         if (blocks.isEmpty()) return;
+        if (blocks.size() == 1) {
+            emit(result,CUBE,blocks.iterator().next(),color);
+            return;
+        }
+        if (blocks instanceof Set<?> && box(result,blocks,color)) return;
         var points = new ArrayList<Point>(blocks.size());
         for (var p : blocks) points.add(new Point(p.getX(),p.getY(),p.getZ()));
-        for (var edge : OutlineEdges.trace(points)) {
-            int axis = edge.axis();
-            double x = edge.start().x(), y = edge.start().y(), z = edge.start().z();
-            double a = edge.offsetA() * PAD, b = edge.offsetB() * PAD;
-            int n = edge.length();
-            result.add(switch (axis) {
-                case 0 -> new Line(x-PAD,y+a,z+b,x+n+PAD,y+a,z+b,color);
-                case 1 -> new Line(x+b,y-PAD,z+a,x+b,y+n+PAD,z+a,color);
-                default -> new Line(x+a,y+b,z-PAD,x+a,y+b,z+n+PAD,color);
-            });
+        emit(result,trace(points),BlockPos.ZERO,color);
+    }
+
+    // Unique cells fill a rectangular volume iff their count equals its volume.
+    private static boolean box(List<Line> result, Collection<BlockPos> blocks, int color) {
+        int x = Integer.MAX_VALUE, y = x, z = x;
+        int u = Integer.MIN_VALUE, v = u, w = u;
+        for (var p : blocks) {
+            x = Math.min(x,p.getX());
+            y = Math.min(y,p.getY());
+            z = Math.min(z,p.getZ());
+            u = Math.max(u,p.getX());
+            v = Math.max(v,p.getY());
+            w = Math.max(w,p.getZ());
         }
+        long width = (long)u-x+1, height = (long)v-y+1, depth = (long)w-z+1;
+        if (width > blocks.size() || width*height > blocks.size() || width*height*depth != blocks.size())
+            return false;
+        for (var edge : CUBE) {
+            var start = edge.start();
+            var p = new Point(x+start.x()*(int)width,y+start.y()*(int)height,z+start.z()*(int)depth);
+            int n = (int)(edge.axis() == 0 ? width : edge.axis() == 1 ? height : depth);
+            emitEdge(result,new Edge(p,edge.axis(),n,edge.offsetA(),edge.offsetB()),BlockPos.ZERO,color);
+        }
+        return true;
+    }
+
+    private static void emit(List<Line> result, List<Edge> edges, BlockPos origin, int color) {
+        for (var edge : edges) emitEdge(result,edge,origin,color);
+    }
+
+    private static void emitEdge(List<Line> result, Edge edge, BlockPos origin, int color) {
+        int axis = edge.axis();
+        double x = edge.start().x()+origin.getX(), y = edge.start().y()+origin.getY(), z = edge.start().z()+origin.getZ();
+        double a = edge.offsetA() * PAD, b = edge.offsetB() * PAD;
+        int n = edge.length();
+        result.add(switch (axis) {
+            case 0 -> new Line(x-PAD,y+a,z+b,x+n+PAD,y+a,z+b,color);
+            case 1 -> new Line(x+b,y-PAD,z+a,x+b,y+n+PAD,z+a,color);
+            default -> new Line(x+a,y+b,z-PAD,x+a,y+b,z+n+PAD,color);
+        });
     }
 
     private static Point shift(Point p, int axis, int along, int a, int b) {

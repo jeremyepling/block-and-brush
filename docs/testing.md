@@ -70,3 +70,7 @@ The [shared patch action](https://github.com/jeremyepling/minecraft-workspace/bl
 ### Extrude burst and Creative HUD
 
 Select two different materials, leaving one outward destination occupied. Send 96 upward wheel steps and 95 downward steps in a single client tick. Check that Use stays unavailable while pending, the rendered distance settles at +1, and Resources reports one placement and one skipped block. Turn the camera, then scroll down two steps and verify two removals. Creative hides material counts, stock and refunds. In Survival, check costs against the world and inventory after apply and undo. Repeat with a changed hover group before another selection to verify the server rescans on click.
+
+## Preview performance
+
+Run PreviewReuseTest and ExtrusionTest on Fabric 26.3. To repeat the synthetic connected-face benchmark, set WORKSHOP_BENCHMARK=1 in the environment and run the Gradle task `:26.3-fabric:test --tests '*SurfaceBenchmark' --rerun-tasks` through the workspace build wrapper. Read SurfaceBenchmark's XML standard output. Each size has 15 warmups and 31 timed full searches over an in-memory wool plane, then 100,000 membership checks. These measurements exclude Minecraft world access, serialization, network latency, rendering and server click validation. Compare like-sized fixtures and avoid timing gates in CI.
