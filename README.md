@@ -47,7 +47,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ## Mallet
 
-Aim at a surface with your building material in the offhand. Translucent block textures show what will be placed inside the thin purple outline. Edit previews use the materials and orientations of the moved blocks. Orange outlines mark removals and red outlines mark obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
+Aim at a surface with your building material in the offhand. The Mallet previews blocks at 70% opacity inside a thin white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Orange outlines mark removals and red outlines mark obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
 **Right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Stay within 30 blocks of the original target. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
 

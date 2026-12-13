@@ -91,7 +91,8 @@ final class MalletHud {
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0;
         int more = p.costs().size() - supplies.size();
-        int body = 12 + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
+        int skipped = p.message().isBlank() ? p.blocked().size() : 0;
+        int body = 12 + (skipped > 0 ? 12 : 0) + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
                 + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
@@ -157,6 +158,10 @@ final class MalletHud {
                 text(g, font, label("more", more), LEFT, y, RIGHT - LEFT, QUIET);
                 y += 12;
             }
+        }
+        if (skipped > 0) {
+            text(g, font, label(skipped == 1 ? "skip_one" : "skip_many", skipped), LEFT, y, RIGHT - LEFT, WARNING);
+            y += 12;
         }
         boolean ready = p.message().isBlank();
         boolean unchanged = edit && p.message().equals("Nothing to change");

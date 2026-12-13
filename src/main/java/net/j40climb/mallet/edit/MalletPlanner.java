@@ -2,6 +2,7 @@ package net.j40climb.mallet.edit;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.j40climb.mallet.Tool.Tier;
 import static net.j40climb.mallet.edit.Plan.*;
 
@@ -123,7 +124,14 @@ public final class MalletPlanner {
 
     public static Preview preview(String mode, Point anchor, int dx, int dz, String material, Tier tier,
                                   Settings settings, Collection<Point> members, Function<Point,Cell> read) {
-        var scan = new Scan(read);
+        return preview(mode,anchor,dx,dz,material,tier,settings,members,read,p -> !read.apply(p).equals(EMPTY));
+    }
+
+    /** New construction only needs occupancy. Never decode or claim an existing block. */
+    public static Preview preview(String mode, Point anchor, int dx, int dz, String material, Tier tier,
+                                  Settings settings, Collection<Point> members, Function<Point,Cell> read,
+                                  Predicate<Point> occupied) {
+        var scan = new Scan(read,occupied);
         if (!mode.equals("break") && Math.abs((long) dx) + Math.abs((long) dz) != 1)
             return invalid(mode,settings,List.of(anchor),"Choose a horizontal facing");
         if (mode.equals("edit")) {
@@ -208,12 +216,18 @@ public final class MalletPlanner {
             Point p = entry.getKey(), from = entry.getValue();
             if (from != null && !original.containsKey(from)) continue; // Keep an opening.
             footprint.add(p);
-            if (!original.containsKey(p) && !scan.at(p).equals(EMPTY)) scan.block(p,"Clear the highlighted blocks");
+            if (!mode.equals("edit") && !mode.equals("grow")) {
+                if (scan.skipOccupied(p)) continue;
+            } else if (!original.containsKey(p) && !scan.at(p).equals(EMPTY)) {
+                scan.block(p,"Clear the highlighted blocks");
+            }
             if (from != null) target.put(p,original.get(from));
             else if (material != null && !material.equals(AIR)) target.put(p,new Cell(material,piece));
             else scan.error = mode.equals("edit") ? "No full block to extend" : "Hold a building block in your offhand";
         }
         if (footprint.isEmpty()) return invalid(shape,size,original.keySet(),"Adjustment would remove the entire piece");
+        if (target.isEmpty() && scan.error.isEmpty() && scan.blocked.size() == footprint.size())
+            scan.error = footprint.size() == 1 ? "Block occupied" : "All " + footprint.size() + " blocks occupied";
         return finish(mode,shape,size,tier,footprint,original,target,scan);
     }
 
@@ -250,14 +264,33 @@ public final class MalletPlanner {
         final Set<Point> blocked = new LinkedHashSet<>();
         String error = "";
 
-        Scan(Function<Point,Cell> read) { this.read = read; }
+        final Predicate<Point> occupied;
+
+        Scan(Function<Point,Cell> read, Predicate<Point> occupied) {
+            this.read = read;
+            this.occupied = occupied;
+        }
+
+        boolean skipOccupied(Point p) {
+            try {
+                if (!occupied.test(p)) return false;
+                blocked.add(p);
+            } catch (IllegalStateException failure) {
+                unavailable(p,failure);
+            }
+            return true;
+        }
+
+        void unavailable(Point p, IllegalStateException failure) {
+            String message = failure.getMessage();
+            block(p,message == null || message.isBlank() ? "Unavailable block" : message);
+        }
 
         Cell at(Point p) {
             try {
                 return read.apply(p);
             } catch (IllegalStateException failure) {
-                String message = failure.getMessage();
-                block(p,message == null || message.isBlank() ? "Unavailable block" : message);
+                unavailable(p,failure);
                 return EMPTY;
             }
         }

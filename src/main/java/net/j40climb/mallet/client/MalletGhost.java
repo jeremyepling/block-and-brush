@@ -18,6 +18,8 @@ import net.minecraft.core.Direction;
 
 /** Only the exposed faces and outer edges of each group are needed to render the preview. */
 public record MalletGhost(List<Line> lines, List<Face> faces) {
+    static final int BORDER = 0xffffffff;
+    private static final int MATERIAL_ALPHA = Math.round(255 * 0.70f) << 24;
     static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, BakedQuad quad, int color) {}
 
@@ -31,7 +33,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         placing.removeAll(cutting);
         placing.removeAll(blocked);
         cutting.removeAll(blocked);
-        WorkshopTarget.trace(lines, placing, WorkshopOutline.PREVIEW);
+        WorkshopTarget.trace(lines, placing, BORDER);
         WorkshopTarget.trace(lines, cutting, CUT);
         WorkshopTarget.trace(lines, blocked, BLOCKED);
         var blocks = new HashMap<BlockPos,BlockState>();
@@ -93,7 +95,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                     int r = (color >> 16 & 255) * shade / 100;
                     int g = (color >> 8 & 255) * shade / 100;
                     int b = (color & 255) * shade / 100;
-                    faces.add(new Face(pos,quad,0x7a000000 | r << 16 | g << 8 | b));
+                    faces.add(new Face(pos,quad,MATERIAL_ALPHA | r << 16 | g << 8 | b));
                 }
             }
         });

@@ -98,7 +98,12 @@ class MalletPlannerTest {
         world.put(target,new Cell(RED,null));
         var blocked = build("wall",moved);
         assertEquals(Set.of(target),blocked.blocked());
-        assertThrows(IllegalStateException.class,blocked::requirePlan);
+        assertEquals(Map.of(WOOL,5),blocked.costs());
+        assertFalse(blocked.placements().containsKey(target));
+        execute(blocked.requirePlan());
+        assertEquals(RED,read(target).block());
+        execute(blocked.requirePlan().inverse());
+        assertEquals(Map.of(ORIGIN,new Cell(RED,null),target,new Cell(RED,null)),world);
         world.remove(target);
         var plan = build("wall",moved).requirePlan();
         assertEquals(Map.of(WOOL,6),plan.costs());
@@ -107,6 +112,29 @@ class MalletPlannerTest {
         assertEquals(RED,read(ORIGIN).block());
         execute(plan.inverse());
         assertEquals(Map.of(ORIGIN,new Cell(RED,null)),world);
+    }
+
+    @Test void constructionNeverClaimsOccupiedCellsEvenIfTheyMatchTheMaterial() {
+        for (String mode : List.of("wall","floor","roof")) {
+            world.clear();
+            var points = build(mode,Settings.DEFAULT).footprint();
+            var existing = new Cell(WOOL,Piece.create(Role.WALL));
+            points.stream().limit(2).forEach(p -> world.put(p,existing));
+            var before = Map.copyOf(world);
+            var proposal = build(mode,Settings.DEFAULT);
+            assertEquals(before.keySet(),proposal.blocked());
+            assertEquals(Map.of(WOOL,points.size()-2),proposal.costs());
+            var plan = proposal.requirePlan();
+            execute(plan);
+            var full = build(mode,Settings.DEFAULT);
+            assertFalse(full.valid());
+            assertEquals(points,full.blocked());
+            assertTrue(full.costs().isEmpty());
+            execute(plan.inverse());
+            assertEquals(before,world);
+            execute(plan);
+            before.forEach((p,cell) -> assertEquals(cell,read(p)));
+        }
     }
 
     @Test void presetsAndScrollKeepDimensionsAndPitchInsideEachTier() {
@@ -142,9 +170,10 @@ class MalletPlannerTest {
         });
         assertEquals(Set.of(ORIGIN,other),view.blocked());
         assertEquals(20,view.footprint().size());
-        assertEquals(view.footprint(),view.placements().keySet());
+        assertEquals(18,view.placements().size());
+        assertTrue(java.util.Collections.disjoint(view.blocked(),view.placements().keySet()));
         assertEquals(Set.of(WOOL),Set.copyOf(view.placements().values()));
-        assertEquals(Map.of(WOOL,20),view.costs());
+        assertEquals(Map.of(WOOL,18),view.costs());
         assertThrows(IllegalStateException.class,view::requirePlan);
         var missing = preview("wall",ORIGIN,0,-1,null,Tier.BASIC,Settings.DEFAULT,List.of(),this::read);
         assertEquals(view.footprint(),missing.footprint());
@@ -227,7 +256,7 @@ class MalletPlannerTest {
         assertEquals(6,move.removed().size());
         assertEquals(24,move.footprint().size());
         assertEquals("minecraft:oak_log[axis=x]",move.placements().get(ORIGIN.offset(1,0,0)));
-        assertTrue(Collections.disjoint(move.removed(),move.placements().keySet()));
+        assertTrue(java.util.Collections.disjoint(move.removed(),move.placements().keySet()));
         assertFalse(move.placements().containsKey(ORIGIN.offset(2,0,-1)));
         assertTrue(move.requirePlan().costs().isEmpty());
         execute(move.requirePlan());

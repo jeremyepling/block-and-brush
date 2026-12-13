@@ -291,12 +291,12 @@ final class MalletService {
         var cells = new HashMap<>(original);
         java.util.function.Function<Point,Cell> read = point ->
                 cells.computeIfAbsent(point,p -> engine.read(world,p));
-        var geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read);
+        var geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read,world::occupied);
         if (!steps.isEmpty()) {
             size = geometry.resolved();
             for (var step : steps)
                 size = adjust(geometry.shape(),item.tier,size,step.axis(),step.steps(),looking,edit);
-            geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read);
+            geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read,world::occupied);
         }
         var next = new Draft(context,size,facing,Map.copyOf(original));
         DRAFTS.put(player,next);

@@ -44,10 +44,16 @@ public final class BuildService {
             if (!player.isCreative() && Pigments.creativeOnly(id))
                 throw new IllegalStateException("Creative-only material " + id);
         }
-        public String block(Point point) {
+        private BlockPos loaded(Point point) {
             BlockPos p = pos(point);
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)) throw new IllegalStateException("Outside loaded world");
-            String id = WorkshopStates.encode(level.getBlockState(p));
+            return p;
+        }
+        boolean occupied(Point point) {
+            return !level.getBlockState(loaded(point)).isAir();
+        }
+        public String block(Point point) {
+            String id = WorkshopStates.encode(level.getBlockState(loaded(point)));
             checkMaterial(id);
             return id;
         }

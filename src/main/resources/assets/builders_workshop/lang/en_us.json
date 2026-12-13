@@ -109,6 +109,8 @@
   "mallet.builders_workshop.move": "Move",
   "mallet.builders_workshop.offset": "Offset %s",
   "mallet.builders_workshop.scroll": "Scroll",
+  "mallet.builders_workshop.skip_one": "Skipping %s occupied block",
+  "mallet.builders_workshop.skip_many": "Skipping %s occupied blocks",
   "mallet.builders_workshop.use": "%s to apply",
   "mallet.builders_workshop.supply": "%s needed · %s held",
   "mallet.builders_workshop.more": "+%s more materials",

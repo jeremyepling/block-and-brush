@@ -395,9 +395,10 @@ public final class WorkshopTarget {
         var shape = hit.state.getShape(level,p);
         if (shape.isEmpty()) return List.of();
         var result = new ArrayList<Line>();
+        int color = owner != null && owner.item().tool == Tool.MALLET ? MalletGhost.BORDER : WorkshopOutline.PREVIEW;
         shape.forAllEdges((x,y,z,u,v,w) -> result.add(new Line(
                 p.getX()+expand(x),p.getY()+expand(y),p.getZ()+expand(z),
-                p.getX()+expand(u),p.getY()+expand(v),p.getZ()+expand(w))));
+                p.getX()+expand(u),p.getY()+expand(v),p.getZ()+expand(w),color)));
         return List.copyOf(result);
     }
 
