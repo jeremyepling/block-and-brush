@@ -317,8 +317,8 @@ final class BrushScreen extends Screen {
                 tip = label("select_" + action);
             }
         }
-        String pick = minecraft.options.keyPickItem.getTranslatedKeyMessage().getString();
-        center(g, fit(label("extend", pick), WIDTH), EDGE + WIDTH / 2, 117, QUIET);
+        String attack = minecraft.options.keyAttack.getTranslatedKeyMessage().getString();
+        center(g, fit(label("extend", attack), WIDTH), EDGE + WIDTH / 2, 117, QUIET);
     }
 
     private void picker(int index, int override) {
@@ -669,7 +669,7 @@ final class BrushScreen extends Screen {
     }
 
     private void minimize() {
-        BrushClient.remind(minecraft);
+        if (awaiting == 0) BrushClient.finish(minecraft, preview);
         onClose();
     }
 

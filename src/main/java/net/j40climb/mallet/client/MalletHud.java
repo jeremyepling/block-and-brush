@@ -47,16 +47,31 @@ final class MalletHud {
     *///?}
         var p = WorkshopTarget.preview();
         boolean adjusting = WorkshopTarget.adjusting();
-        if (p == null && !adjusting) return;
+        boolean brush = WorkshopTarget.brushTargeting();
+        if (p == null && !adjusting && !brush) return;
         var mc = Minecraft.getInstance();
         //? if <26.3 {
         if (mc.options.hideGui) return;
         //?} else {
         /*if (mc.gui.hud.isHidden()) return;
         *///?}
-        String toggle = label(adjusting ? "adjusting" : "start_adjust", WorkshopTarget.adjustmentKey());
+        var attack = mc.options.keyAttack.getTranslatedKeyMessage();
+        var use = mc.options.keyUse.getTranslatedKeyMessage();
+        if (brush) {
+            var selected = BrushClient.selection();
+            if (selected == null && WorkshopTarget.lines().isEmpty()) return;
+            g.fill(6, 6, RIGHT + 6, 49, 0xdc18191b);
+            g.fill(6, 6, 8, 49, WorkshopOutline.PREVIEW);
+            text(g, mc.font, selected == null ? label("select", attack) : selected.label(),
+                    LEFT, 11, RIGHT - LEFT, TEXT);
+            text(g, mc.font, selected == null ? label("sample", mc.options.keyPickItem.getTranslatedKeyMessage())
+                    : label("toggle_surface", attack), LEFT, 23, RIGHT - LEFT, QUIET);
+            text(g, mc.font, label(BrushClient.ready() ? "use" : "paint", use), LEFT, 35, RIGHT - LEFT, WheelPalette.HONEY);
+            return;
+        }
+        String toggle = label(adjusting ? "release" : "anchor", attack);
         if (p == null) {
-            // Keep the exit key visible while retargeting or waiting for the next ghost.
+            // Keep release visible while waiting for the adjusted preview.
             g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
             text(g, mc.font, toggle, LEFT, 11, RIGHT - LEFT, WheelPalette.HONEY);
             return;
@@ -76,7 +91,7 @@ final class MalletHud {
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0;
         int more = p.costs().size() - supplies.size();
-        int body = (adjustable || adjusting ? 12 : 0) + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
+        int body = 12 + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
                 + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
@@ -91,10 +106,8 @@ final class MalletHud {
         text(g, font, facing, RIGHT - font.width(facing), 11, RIGHT - LEFT, accent);
         g.fill(LEFT, 22, RIGHT, 23, 0x776e736d);
         int y = 26;
-        if (adjustable || adjusting) {
-            text(g, font, toggle, LEFT, y, RIGHT - LEFT, adjusting ? WheelPalette.HONEY : QUIET);
-            y += 12;
-        }
+        text(g, font, toggle, LEFT, y, RIGHT - LEFT, adjusting ? WheelPalette.HONEY : QUIET);
+        y += 12;
         if (adjustable && adjusting) {
             String active = WorkshopTarget.activeAxis(p.shape());
             String size = depth ? label("depth") : label("height");
@@ -148,7 +161,7 @@ final class MalletHud {
         boolean ready = p.message().isBlank();
         boolean unchanged = edit && p.message().equals("Nothing to change");
         if (unchanged && !adjusting) return;
-        String hint = ready ? label("use", mc.options.keyUse.getTranslatedKeyMessage())
+        String hint = ready ? label("use", use)
                 : unchanged ? label("adjust") : p.message();
         text(g, font, hint, LEFT, y, RIGHT - LEFT, ready || unchanged ? TEXT : WARNING);
     }

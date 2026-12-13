@@ -8,6 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.j40climb.mallet.ToolTarget;
 
 /** The level and equipped slot own the local view of a selection. Only a server reply supplies blocks. */
@@ -18,6 +19,7 @@ public final class BrushClient {
     private static ClientLevel level;
     private static MalletWheelInput.Context owner;
     private static BrushPreview locked;
+    private static long finished;
     private static boolean comparing;
     private static KeyMapping editKey;
     private static boolean reminded;
@@ -44,13 +46,12 @@ public final class BrushClient {
 
     public static boolean receive(BrushPreview preview) {
         var client = Minecraft.getInstance();
+        disarm(client);
         var context = MalletWheelInput.Context.capture(client.player);
         var screen = MalletWheelInput.screen(client);
         if (preview == null || client.level == null || !brush(context)
                 || preview.open() && screen != null && !(screen instanceof MalletWheelScreen)
                         && !(screen instanceof BrushScreen)) {
-            if (reminded && client.player != null) overlay(client,Component.empty());
-            reminded = false;
             locked = null;
             level = null;
             owner = null;
@@ -65,10 +66,6 @@ public final class BrushClient {
         if (!comparing) BrushTerrain.show(level, locked);
         if (screen instanceof BrushScreen editor) editor.refresh(preview);
         else if (preview.open() && (screen == null || screen instanceof MalletWheelScreen)) {
-            if (reminded) {
-                overlay(client,Component.empty());
-                reminded = false;
-            }
             MalletWheelInput.setScreen(client, new BrushScreen(preview));
         }
         return true;
@@ -88,14 +85,27 @@ public final class BrushClient {
         WorkshopTarget.tick(client);
         while (edit.consumeClick()) {
             if (MalletWheelInput.screen(client) == null && brush(context)) {
+                disarm(client);
                 if (locked == null) target(client, "sample");
                 else BrushNetwork.send("edit", locked.id(), null);
             }
         }
     }
 
-    static void remind(Minecraft client) {
-        if (editKey == null || locked == null || client.player == null) return;
+    static BrushPreview selection() { return locked; }
+
+    static boolean ready() { return locked != null && finished == locked.id(); }
+
+    private static void disarm(Minecraft client) {
+        finished = 0;
+        if (reminded && client.player != null) overlay(client,Component.empty());
+        reminded = false;
+    }
+
+    static void finish(Minecraft client, BrushPreview preview) {
+        if (locked != preview || !preview.message().isBlank() || preview.blocks().isEmpty()) return;
+        finished = preview.id();
+        if (editKey == null || client.player == null) return;
         reminded = true;
         overlay(client,Component.translatable("brush.builders_workshop.reminder", editKey.getTranslatedKeyMessage()));
     }
@@ -108,18 +118,49 @@ public final class BrushClient {
         *///?}
     }
 
+    private static boolean inWorld(Minecraft client) {
+        var context = MalletWheelInput.Context.capture(client.player);
+        return MalletWheelInput.screen(client) == null && brush(context);
+    }
+
+    public static boolean attack(Minecraft client) {
+        if (!inWorld(client)) return false;
+        target(client, "toggle");
+        return true;
+    }
+
+    public static boolean use(Minecraft client) {
+        if (!inWorld(client)) return false;
+        if (ready() && owner.equals(MalletWheelInput.Context.capture(client.player))) {
+            long id = finished;
+            disarm(client);
+            BrushNetwork.send("confirm", id, null);
+        } else target(client, "open");
+        return true;
+    }
+
     public static boolean pick(Minecraft client) {
-        if (!brush(MalletWheelInput.Context.capture(client.player))) return false;
-        target(client, locked == null ? "sample" : "add");
+        if (!inWorld(client)) return false;
+        target(client, "sample");
         return true;
     }
 
     private static void target(Minecraft client, String action) {
-        long id = locked == null ? 0 : locked.id();
+        long id = locked != null && owner.equals(MalletWheelInput.Context.capture(client.player)) ? locked.id() : 0;
         var hit = ToolTarget.pick(client.player);
         if (hit != null) {
+            disarm(client);
+            // Attack/Use run before the next movement tick. Publish the camera turn first
+            // so the server can validate this click against the same ray.
+            var player = client.player;
+            //? if >=26.1 {
+            player.connection.send(new ServerboundMovePlayerPacket.Rot(player.getYRot(), player.getXRot(),
+                    player.onGround(), player.horizontalCollision));
+            //?} else {
+            /*player.connection.send(new ServerboundMovePlayerPacket.Rot(player.getYRot(), player.getXRot(), player.onGround()));
+            *///?}
             BrushNetwork.target(action, id, hit.getBlockPos(), hit.getDirection());
-        } else if (!action.equals("add")) BrushNetwork.send(action, id, null);
+        } else if (action.equals("open") && id != 0) BrushNetwork.send(action, id, null);
     }
 
     static void compare(boolean original) {

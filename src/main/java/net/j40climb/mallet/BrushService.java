@@ -96,8 +96,17 @@ final class BrushService {
 
     static void packet(ServerPlayer player, Request request) {
         if (request.action().equals("click")) return;
-        // Adding is an aimed Pick Block gesture. A miss must never arm the next right-click.
-        if (request.action().equals("add") && request.target() == null) return;
+        if (request.action().equals("toggle") && request.target() == null) return;
+        Session active = SESSIONS.get(player);
+        if ((request.action().equals("confirm") || request.action().equals("apply"))
+                && (active == null || request.id() != active.revision || request.target() != null)) return;
+        // An existing selection owns the editor even if the crosshair has moved to another face or air.
+        if (request.action().equals("open") && active != null && active.selection != null && active.next.isEmpty()
+                && active.brush == player.getMainHandItem()) {
+            handle(player,new Request("edit",request.id(),null,null,null));
+            return;
+        }
+        if (request.action().equals("open") && request.target() == null) return;
         if (request.action().equals("cancel")) {
             Session current = SESSIONS.get(player);
             if (current == null || request.id() < current.start || request.id() > current.revision) return;
@@ -153,8 +162,8 @@ final class BrushService {
             }
             BrushNetwork.preview(player,respond(player,request));
         } catch (IllegalStateException | IllegalArgumentException error) {
-            // Clearing a minimized preview also dismisses its action-bar reminder.
-            clear(player);
+            // A failed pick (for example an unsupported sample) must not discard the selected surfaces.
+            if (!request.action().equals("sample") && !request.action().equals("toggle")) clear(player);
             ToolItem.feedback(player, Objects.toString(error.getMessage(),"Invalid brush request"));
         }
     }
@@ -207,9 +216,10 @@ final class BrushService {
     private BrushPreview run(Request request) {
         String action = request.action();
         if (request.target() != null) {
-            if (!Set.of("sample","add","click").contains(action)) throw new IllegalStateException("Invalid aim");
-            if (action.equals("click") && session.selection != null && session.next.isEmpty())
-                return apply(session.seen);
+            if (!Set.of("sample","click","toggle","open").contains(action))
+                throw new IllegalStateException("Invalid aim");
+            if ((action.equals("click") || action.equals("open")) && session.selection != null && session.next.isEmpty())
+                return preview(true);
             return select(request);
         }
         switch (action) {
@@ -222,12 +232,16 @@ final class BrushService {
                     default -> "Right-click to select · " + action;
                 };
                 ToolItem.feedback(player, prompt);
-                return session.selection == null ? null : preview(false);
+                return session.selection == null ? null : selectionOnly();
             }
         }
         if (session.selection == null) throw new IllegalStateException("Select a surface first");
         switch (action) {
             case "apply" -> { return apply(request.id()); }
+            case "confirm" -> {
+                if (session.seen != request.id()) throw new IllegalStateException("Inspect the latest preview before painting");
+                return apply(request.id());
+            }
             case "edit" -> {
                 session.next = "";
                 session.corner = null;
@@ -323,11 +337,15 @@ final class BrushService {
         Point face = new Point(side.getStepX(),side.getStepY(),side.getStepZ());
         Cell c = engine.read(world,p);
         if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
-        String kind = request.action().equals("click") ? session.next : request.action();
+        boolean toggle = request.action().equals("toggle");
+        String kind = switch (request.action()) {
+            case "click", "open", "toggle" -> session.next;
+            default -> request.action();
+        };
         var preset = preset();
         String mode = tool.mode(player,preset);
-        boolean sample = kind.equals("sample") || kind.isEmpty() && mode.equals("sample");
-        boolean adding = kind.equals("add") && session.selection != null;
+        boolean sample = kind.equals("sample") || !toggle && kind.isEmpty() && mode.equals("sample");
+        boolean extending = session.selection != null && toggle && kind.isEmpty();
         if (kind.equals("rectangle") && session.corner == null) {
             session.corner = p;
             session.cornerCell = c;
@@ -337,11 +355,24 @@ final class BrushService {
             ToolItem.feedback(player, "Mark the opposite corner on this face");
             return null;
         }
-        BrushSelection selected = resolve(p,face,c,kind,mode);
+        if (extending && session.selection.cells().containsKey(p)) {
+            session.selection = session.selection.deselect(p).orElse(null);
+            if (session.selection == null) {
+                // Keep the session range for another click already in transit. Retire the
+                // old plan immediately so its revision cannot paint the next selection.
+                session.plan = null;
+                session.settings = null;
+                session.seen = 0;
+                session.revision = ++sequence;
+                return null;
+            }
+        } else if (!sample || session.selection == null) {
+            BrushSelection selected = resolve(p,face,c,kind,mode);
+            session.selection = extending ? session.selection.plus(selected) : selected;
+        }
         session.next = "";
         session.corner = null;
-        session.selection = adding ? session.selection.plus(selected) : selected;
-        if (adding) {
+        if (extending) {
             if (session.automaticMix && player.isCreative())
                 session.settings = session.settings.resample(session.selection.cells().size());
         } else {
@@ -353,7 +384,7 @@ final class BrushService {
                     && player.getOffhandItem().isEmpty()) session.settings = remembered;
             else session.settings = defaults(c,sample);
         }
-        return preview(true);
+        return toggle && !sample ? selectionOnly() : preview(true);
     }
 
     /** Share exactly the same piece, connected-face and rectangle rules between hover and use. */
@@ -427,6 +458,18 @@ final class BrushService {
         return Planner.paint(settings.mode(),selection.cells(),proposed).orElse(null);
     }
 
+    private String label() {
+        return session.selection.label()+" · "+session.selection.cells().size()+" blocks";
+    }
+
+    /** A selection has an outline but no rendered replacement, charge or confirmable plan. */
+    private BrushPreview selectionOnly() {
+        session.plan = null;
+        session.revision = ++sequence;
+        return new BrushPreview(session.revision,label(),session.settings,Map.of(),Map.of(),Map.of(),
+                player.isCreative(),"",false);
+    }
+
     private BrushPreview preview(boolean open) {
         var materials = PlayerMaterials.resolve(player);
         Map<Point,String> blocks = new LinkedHashMap<>();
@@ -451,8 +494,7 @@ final class BrushService {
             session.plan = null;
         }
         session.revision = ++sequence;
-        String label = session.selection.label()+" · "+session.selection.cells().size()+" blocks";
-        return new BrushPreview(session.revision,label,session.settings,blocks,costs,
+        return new BrushPreview(session.revision,label(),session.settings,blocks,costs,
                 BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.shapes(7)),
                 player.isCreative(),message,open);
     }

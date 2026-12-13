@@ -83,8 +83,8 @@ final class EcosystemPlaytest {
         select(4);
         pressJ("Mallet");
         quiet("no editor on the Mallet");
-        ReachPlaytest.toggleAdjustment(test, true);
-        ReachPlaytest.toggleAdjustment(test, false);
+        ReachPlaytest.toggleAnchor(test, true);
+        ReachPlaytest.toggleAnchor(test, false);
         wheel("mallet", "wheel.builders_workshop.roof", "mallet · roof");
         select(0);
         test.client("tap X with the Paintbrush", mc -> {

@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.*;
 import net.j40climb.mallet.BrushNetwork;
+import net.j40climb.mallet.BrushPackets.Action;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolTarget;
@@ -34,18 +35,15 @@ public final class WorkshopTarget {
     private static List<MalletGhost.Face> faces = List.of();
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
-    static final String ADJUST = "key.builders_workshop.adjust";
-    static final int DEFAULT_ADJUST = com.mojang.blaze3d.platform.InputConstants.KEY_X;
     static final String AXIS = "key.builders_workshop.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
-    private static KeyMapping adjustKey, axisKey;
+    private static KeyMapping axisKey;
     private static boolean axisHeld;
     private static MalletControls.Axis axis = MalletControls.Axis.WIDTH;
-    private static ItemStack adjustingStack;
-    private static boolean adjustHeld;
-    private static String mode;
-    private static boolean rendered, acknowledged, waitForRelease;
-    private static long unseen;
+    private static ItemStack anchorStack;
+    private static MalletControls.Anchor anchor;
+    private static boolean rendered, waitForRelease;
+    private static long unseen, displayed;
     private static final double PAD = .003;
 
     private WorkshopTarget() {}
@@ -75,13 +73,14 @@ public final class WorkshopTarget {
 
     private static void acknowledge() {
         if (rendered && unseen != 0) {
-            BrushNetwork.seen(unseen);
-            acknowledged = true;
+            BrushNetwork.mallet(unseen,Action.DISPLAY);
+            displayed = unseen;
             unseen = 0;
         }
     }
 
     private static void resetAim() {
+        if (anchor != null) release(Action.RELEASE);
         aim = null;
         surface = Set.of();
         pending = 0;
@@ -94,8 +93,8 @@ public final class WorkshopTarget {
 
     private static void clearPreview() {
         // Switching tools, losing aim or starting an adjustment withdraws the previous Use permission.
-        if (acknowledged && Minecraft.getInstance().getConnection() != null) BrushNetwork.seen(0);
-        acknowledged = false;
+        if (displayed != 0 && Minecraft.getInstance().getConnection() != null) BrushNetwork.mallet(0,Action.DISPLAY);
+        displayed = 0;
         preview = null;
         unseen = 0;
         rendered = false;
@@ -105,11 +104,9 @@ public final class WorkshopTarget {
 
     public static void invalidateMallet() {
         if (owner != null && owner.item().tool == Tool.MALLET) {
-            acknowledged = false;
+            forgetAnchor();
             resetAim();
             delay = 0;
-            resetAxis();
-            mode = null;
         }
     }
 
@@ -132,9 +129,6 @@ public final class WorkshopTarget {
             delay = 1;
             return;
         }
-        mode = value.mode();
-        if (!mode.equals("edit") && !MalletControls.adjustable(mode)) stopAdjustment();
-        if (mode.equals("opening") && moving()) resetAxis();
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
             preview = value;
@@ -144,8 +138,7 @@ public final class WorkshopTarget {
         unseen = id;
     }
 
-    static void bindAdjustment(KeyMapping adjust, KeyMapping axis) {
-        adjustKey = adjust;
+    static void bindAdjustment(KeyMapping axis) {
         axisKey = axis;
     }
 
@@ -155,7 +148,7 @@ public final class WorkshopTarget {
 
     static boolean moving() { return axis == MalletControls.Axis.MOVE; }
 
-    static MalletControls.Axis nextAxis() { return axis.next(mode); }
+    static MalletControls.Axis nextAxis() { return axis.next(anchor.mode()); }
 
     static Direction arrowDirection(MalletPreview value) {
         return moving() ? facing : value.facing();
@@ -168,19 +161,58 @@ public final class WorkshopTarget {
         faces = ghost.faces();
     }
 
-    static String adjustmentKey() { return adjustKey.getTranslatedKeyMessage().getString(); }
-
     static boolean adjusting() {
-        if (adjustingStack == null) return false;
+        if (anchor == null) return false;
         var mc = Minecraft.getInstance();
         return owner != null && level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
-                && adjustingStack == mc.player.getMainHandItem() && MalletWheelInput.screen(mc) == null;
+                && anchorStack == mc.player.getMainHandItem() && MalletWheelInput.screen(mc) == null;
     }
 
-    private static void stopAdjustment() {
-        adjustingStack = null;
-        // Discard fractional trackpad motion, but keep complete steps awaiting a server reply.
+    private static void forgetAnchor() {
+        anchor = null;
+        displayed = 0;
+        anchorStack = null;
         resetAxis();
+    }
+
+    private static void release(Action action) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == level && mc.getConnection() != null) BrushNetwork.mallet(anchor.id(),action);
+        forgetAnchor();
+        delay = 0;
+    }
+
+    public static boolean cancelAnchor() {
+        if (!adjusting()) return false;
+        release(Action.CANCEL);
+        resetAim();
+        return true;
+    }
+
+    public static boolean toggleAnchor() {
+        if (adjusting()) {
+            resetAim();
+            return true;
+        }
+        if (!aimingMallet()) return false;
+        if (previewReady()) {
+            acknowledge();
+            // Ignore an older periodic refresh in flight when the player pins the displayed revision.
+            controls.clear();
+            anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape());
+            facing = preview.facing();
+            anchorStack = Minecraft.getInstance().player.getMainHandItem();
+            BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
+        }
+        return true;
+    }
+
+    private static boolean canAdjust() {
+        return adjusting() && anchor.adjustable();
+    }
+
+    private static boolean adjustInput() {
+        return anchor != null && aimingMallet() && canAdjust();
     }
 
     private static int axisTaps() {
@@ -193,10 +225,8 @@ public final class WorkshopTarget {
 
     private static void resetAxis() {
         axisTaps();
-        boolean wasMoving = moving();
         axis = MalletControls.Axis.WIDTH;
         controls.reset();
-        if (wasMoving && preview() != null) refreshGhost();
     }
 
     private static void advanceAxis() {
@@ -207,19 +237,7 @@ public final class WorkshopTarget {
 
     private static void updateAxis() {
         int taps = axisTaps();
-        if (adjusting()) for (int i = 0; i < taps; i++) advanceAxis();
-    }
-
-    private static void updateAdjustment(Minecraft mc) {
-        boolean pressed = false;
-        while (adjustKey.consumeClick()) pressed = true;
-        boolean toggle = pressed && !adjustHeld;
-        adjustHeld = adjustKey.isDown();
-        if (adjustingStack != null && !adjusting()) stopAdjustment();
-        if (!toggle || owner == null || owner.item().tool != Tool.MALLET || MalletWheelInput.screen(mc) != null) return;
-        if (adjustingStack != null) stopAdjustment();
-        else if (mode == null || mode.equals("edit") || MalletControls.adjustable(mode))
-            adjustingStack = mc.player.getMainHandItem();
+        if (canAdjust()) for (int i = 0; i < taps; i++) advanceAxis();
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */
@@ -231,21 +249,33 @@ public final class WorkshopTarget {
         return aim != null;
     }
 
+    static boolean previewReady() {
+        return rendered && !controls.adjusting() && preview() != null;
+    }
+
     public static boolean waitingForPreview() {
-        if (!aimingMallet()) return false;
+        boolean anchored = adjusting();
+        if (!aimingMallet()) return anchored;
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (controls.adjusting() || !rendered) {
+        if (!previewReady()) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             return true;
         }
         acknowledge();
+        if (anchored) {
+            BrushNetwork.mallet(displayed,Action.BUILD);
+            waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
+            forgetAnchor();
+            resetAim();
+            return true;
+        }
         return false;
     }
 
     public static boolean cycleAxis() {
-        if (!adjusting() || !aimingMallet()) return false;
+        if (!adjustInput()) return false;
         updateAxis();
         advanceAxis();
         return true;
@@ -254,23 +284,20 @@ public final class WorkshopTarget {
     static String activeAxis(String shape) {
         //? if >=26.1 {
         var mc = Minecraft.getInstance();
-        return axis.action(shape, "edit".equals(mode), mc.hasControlDown(), mc.hasAltDown());
+        return axis.action(shape, anchor.mode().equals("edit"), mc.hasControlDown(), mc.hasAltDown());
         //?} else {
-        /*return axis.action(shape, "edit".equals(mode),
+        /*return axis.action(shape, anchor.mode().equals("edit"),
                 net.minecraft.client.gui.screens.Screen.hasControlDown(), net.minecraft.client.gui.screens.Screen.hasAltDown());
         *///?}
     }
 
     public static boolean scroll(double delta) {
-        if (delta == 0 || !adjusting() || !aimingMallet()) return false;
+        if (delta == 0 || !adjustInput()) return false;
         // A tap and wheel motion can both arrive before the next client tick.
         updateAxis();
         // A middle click can be queued for the vanilla Pick action later in this tick.
         while (Minecraft.getInstance().options.keyPickItem.consumeClick()) advanceAxis();
-        // Until the new piece is known the server resolves Alt as rise on roofs and width elsewhere.
-        String shape = preview == null ? mode : preview.shape();
-        if ("edit".equals(shape)) shape = null;
-        String axis = activeAxis(shape);
+        String axis = activeAxis(anchor.shape());
         if (axis.isEmpty()) return false;
         controls.enqueue(axis, delta);
         if (controls.adjusting() && preview != null) clearPreview();
@@ -295,15 +322,18 @@ public final class WorkshopTarget {
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
         if (next == null || !next.equals(owner) || mc.level != level) {
             // The server already withdrew the old level's offer. Never send its withdrawal in the new level.
-            if (level != mc.level) acknowledged = false;
+            if (level != mc.level) forgetAnchor();
             level = mc.level;
             owner = next;
             locked = List.of();
             resetAim();
-            stopAdjustment();
-            mode = null;
         }
         if (owner == null || level == null || !locked.isEmpty()) return;
+        if (anchor != null) {
+            if (adjusting() && ItemStack.matches(material,mc.player.getOffhandItem())
+                    && level.hasChunkAt(aim.pos) && level.getBlockState(aim.pos) == aim.state) return;
+            resetAim();
+        }
         var hit = ToolTarget.pick(mc.player);
         if (hit == null || MalletWheelInput.screen(mc) != null) {
             resetAim();
@@ -339,7 +369,6 @@ public final class WorkshopTarget {
         if (!mc.options.keyUse.isDown()) waitForRelease = false;
         updateAim(mc, MalletWheelInput.Context.capture(mc.player));
         updateAxis();
-        updateAdjustment(mc);
         if (aim == null) return;
         if (delay > 0) delay--;
         age++;
@@ -348,7 +377,7 @@ public final class WorkshopTarget {
             // No hover may replace a pending adjustment. A stream of detents costs at most one batch per tick.
             if (!controls.pending() && (controls.adjusting() || delay == 0 && (preview == null || rendered && age >= 10))) {
                 long id = ++serial;
-                BrushNetwork.mallet(id,aim.pos,aim.side,controls.begin(id));
+                BrushNetwork.mallet(id,aim.pos,aim.side,controls.begin(id),anchor == null ? 0 : anchor.id());
                 delay = 2;
                 age = 0;
             }

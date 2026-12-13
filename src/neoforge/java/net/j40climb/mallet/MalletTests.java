@@ -683,8 +683,30 @@ public final class MalletTests {
         test.checkCatalog(wall);
         var painted = test.change("update", wall, BrushSettings.defaults("paint", List.of(RED), 17));
         helper.assertTrue(painted.costs().equals(Map.of(RED, 20, COBBLE, -20)), "Selection leaked into the roof");
-        var multiple = test.aim("add", eave, Direction.UP);
+        var selected = test.aim("toggle", eave, Direction.UP);
+        helper.assertTrue(!selected.open() && selected.blocks().isEmpty() && selected.costs().isEmpty()
+                && BrushService.outline(player).size() == 45, "Left click must select without painting or opening");
         test.refuse(painted, "Inspect the latest preview");
+        test.refuse(selected, "Inspect the latest preview");
+        test.aim("toggle", new BlockPos(4, 7, 3), Direction.UP);
+        helper.assertTrue(BrushService.outline(player).size() == 20, "Toggling another roof member kept the roof");
+        var sample = test.aim("sample", eave, Direction.UP);
+        helper.assertTrue(sample.open() && sample.settings().mix().getFirst().equals(COBBLE)
+                && BrushService.outline(player).size() == 20
+                && BrushService.outline(player).contains(helper.absolutePos(WALL)), "Sampling changed the wall selection");
+        helper.assertTrue(test.aim("toggle", WALL, Direction.SOUTH) == null && BrushService.outline(player).isEmpty(),
+                "Deselecting the last piece retained a lock");
+        test.checkStock(stock, "select, sample and deselect");
+        // Both toggles were sent before the deselection reply reached the player.
+        var next = BrushService.dispatch(player, new Request("toggle", sample.id(), null,
+                helper.absolutePos(eave), Direction.UP));
+        helper.assertTrue(!next.open() && BrushService.outline(player).size() == 25
+                && !BrushService.outline(player).contains(helper.absolutePos(WALL)), "Lost the queued roof selection");
+        test.refuse(sample, "Inspect the latest preview");
+        test.aim("toggle", WALL, Direction.SOUTH);
+        var editor = test.aim("open", WALL, Direction.SOUTH);
+        helper.assertTrue(editor.open() && BrushService.outline(player).size() == 45, "Right click replaced the selection");
+        var multiple = test.change("update", editor, painted.settings());
         test.roundTrip(multiple, both, stock, Map.of(RED, 45, COBBLE, -45));
         edit(helper, player, "undo", WALL);
 

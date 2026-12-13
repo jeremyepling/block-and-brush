@@ -5,7 +5,9 @@ import java.util.function.*;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** Locked surface snapshot. Unsupported cells are holes, never implicit replacements. */
-public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, String label) {
+public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, String label,
+                             Map<Point,Group> groups) {
+    public record Group(Point anchor, String label) {}
     private static final int LIMIT = 4096;
     private static final List<Point> STEPS = List.of(new Point(1,0,0),new Point(-1,0,0),
             new Point(0,1,0),new Point(0,-1,0),new Point(0,0,1),new Point(0,0,-1));
@@ -13,7 +15,8 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
     public BrushSelection {
         cells = Collections.unmodifiableMap(new LinkedHashMap<>(cells));
         normals = Map.copyOf(normals);
-        if (cells.isEmpty() || !cells.keySet().equals(normals.keySet()))
+        groups = Map.copyOf(groups);
+        if (cells.isEmpty() || !cells.keySet().equals(normals.keySet()) || !cells.keySet().equals(groups.keySet()))
             throw new IllegalStateException("No paintable blocks on that face");
         limit(cells.size());
     }
@@ -25,9 +28,26 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
     public BrushSelection plus(BrushSelection other) {
         var combined = new LinkedHashMap<>(cells);
         var faces = new LinkedHashMap<>(normals);
+        var membership = new HashMap<>(groups);
         other.cells.forEach(combined::putIfAbsent);
         other.normals.forEach(faces::putIfAbsent);
-        return new BrushSelection(combined,faces,"Multiple surfaces");
+        other.groups.forEach(membership::putIfAbsent);
+        return new BrushSelection(combined,faces,"Multiple surfaces",membership);
+    }
+
+    /** Remove the original stroke, even for a rectangle or a single block inside a larger face. */
+    public Optional<BrushSelection> deselect(Point hit) {
+        Group removed = Objects.requireNonNull(groups.get(hit));
+        var remaining = new LinkedHashMap<>(cells);
+        var faces = new HashMap<>(normals);
+        var membership = new HashMap<>(groups);
+        membership.values().removeIf(removed::equals);
+        if (membership.isEmpty()) return Optional.empty();
+        remaining.keySet().retainAll(membership.keySet());
+        faces.keySet().retainAll(membership.keySet());
+        String name = new HashSet<>(membership.values()).size() == 1
+                ? membership.values().iterator().next().label() : "Multiple surfaces";
+        return Optional.of(new BrushSelection(remaining,faces,name,membership));
     }
 
     public void check(Function<Point,Cell> read) {
@@ -53,11 +73,14 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         limit(members.size());
         var cells = new LinkedHashMap<Point,Cell>();
         var normals = new HashMap<Point,Point>();
+        var groups = new HashMap<Point,Group>();
+        Group group = members.isEmpty() ? null : new Group(members.iterator().next(), label);
         for (var p : members) {
             cells.put(p,read.apply(p));
             normals.put(p,face);
+            groups.put(p,group);
         }
-        return new BrushSelection(cells,normals,label);
+        return new BrushSelection(cells,normals,label,groups);
     }
 
     private static int dot(Point p, Point n) { return p.x()*n.x()+p.y()*n.y()+p.z()*n.z(); }

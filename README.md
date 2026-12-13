@@ -20,9 +20,9 @@ The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dr
 
 Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
 
-1. Face into the hut. In **Wall**, click the ground at the center of the front edge for a 5×4 wall. Build a second parallel wall four blocks farther back, leaving three empty rows between them.
-2. Turn 90 degrees to face a side. Aim at the ground halfway between the two wall ends. Press **X**, scroll down two steps to **3×4**, then press **X** again. Fill each side gap with a wall. Check the width before each click.
-3. Face the front wall. Choose **Opening** and click its bottom center block to cut a 3×2 entrance. For a single door, narrow the preview to 1×2 first.
+1. Face into the hut. In **Wall**, right-click the ground at the center of the front edge for a 5×4 wall. Build a second parallel wall four blocks farther back, leaving three empty rows between them.
+2. Turn 90 degrees to face a side. Aim at the ground halfway between the two wall ends. Left-click to anchor the wall, scroll down two steps to **3×4**, then right-click to build. Turn to the other side and right-click to fill the second gap with the same width.
+3. Face the front wall. Choose **Opening** and right-click its bottom center block to cut a 3×2 entrance. For a single door, narrow the preview to 1×2 first.
 4. From above the front wall, face toward the back. Choose **Roof** and aim at the top face of the front wall’s center block. The arrow should point toward the back wall. Check that the 5×5 roof covers both walls, then right-click.
 5. Double-tap **C** for **Single** and fill the triangular gaps under each end of the roof. Use **U** to undo a misplaced piece.
 
@@ -49,7 +49,9 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 Aim at a surface with your building material in the offhand. Purple shows the planned shape, orange shows removals and red marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
-Scroll normally to switch hotbar slots, even while aiming. **X · Adjust** means the wheel still controls your hotbar. Press **X** to enter adjustment mode. The HUD shows **Adjusting** and highlights the active axis. Press **X** again to return to the hotbar. Changing tools or opening a menu also exits adjustment mode. Rebind it in Controls under **Toggle Mallet adjustment mode**.
+**Right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Stay within 30 blocks of the original target. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
+
+Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor. **Break** and **Single** can be anchored for inspection and leave scrolling on the hotbar. Left-click never mines with either tool. Use **Break** and right-click to remove one block, or **Opening** to cut a rectangle.
 
 While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move > Width**. The rebindable **Backtick** key below Esc does the same thing. Tap once, release, then scroll. The HUD shows the active scroll action and what comes next. Changing tools or leaving adjustment returns you to Width. Outside adjustment, Pick Block keeps its usual behavior.
 
@@ -59,13 +61,13 @@ While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move 
 | Height | Taller wall or opening, deeper floor or roof | Shorter wall or opening, shallower floor or roof |
 | Move | Push one block away along your horizontal facing | Pull one block closer |
 
-While flying in Creative, press **X**, middle-click once and scroll up to raise the wall height. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
+While flying in Creative, left-click to anchor a wall, middle-click once and scroll up to raise the wall height. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
 
 Walls, floors and roofs support Move before placement and in Edit. Openings alternate between width and height on the targeted wall. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
 
-For example, aim with a basic Mallet in Wall mode. Press **X** and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
+For example, aim with a basic Mallet in Wall mode. Left-click and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
-To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Press **X** and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Choose Edit again to discard adjustments. **Undo** reverses the whole edit.
+To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Left-click and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Press **Esc** to discard adjustments. **Undo** reverses the whole edit.
 
 An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. A tier must support the original and new dimensions. Each move is limited to the tier’s maximum width per axis. A heavily cut roof may no longer have enough of its gable left to infer its shape.
 
@@ -73,7 +75,9 @@ An edit keeps the piece’s identity, paint and openings on surviving cells. New
 
 A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** on the wheel for patches or **Paint** for a **Solid** fill using the first shade. A saved mix keeps its pattern.
 
-Right-click a wall, floor or roof to lock the whole piece and open the editor. On a build made without the Mallet, the brush follows the exposed, connected face of the same material. **Select** offers **Mallet** for a whole remembered piece, **Surface** for a connected face, **Single** for one block and **Rectangle** for two corners on one plane. A rectangle can cross a window while leaving its opening intact. Press **Esc** to keep the selection locked, then middle-click another surface to include it in the same edit.
+**Left-click** a wall, floor or roof to select it without opening the editor. Left-click more surfaces to include them in the same edit, or click a selected surface again to remove it. **Right-click** to open the editor for the selection. For a single surface, right-click it directly. **Middle-click** samples a material for the current selection. On a build made without the Mallet, the brush follows the exposed, connected face of the same material.
+
+**Select** offers **Mallet** for a whole remembered piece, **Surface** for a connected face, **Single** for one block and **Rectangle** for two corners on one plane. A rectangle can cross a window while leaving its opening intact. Press **Esc** to keep the selection locked, then left-click another surface to include it in the same edit. Reopen the editor to check the new preview.
 
 In Creative, middle-click a fresh surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
 
@@ -86,7 +90,7 @@ Open a swatch to see matching shades followed by neighboring colors from the wid
 - **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
 - **Sample** or middle-click without a selection recalls a piece’s last treatment or suggests a mix based on the targeted block. **Save mix** stores the current settings on the held brush. **Reset** clears its preset. **Recall** retrieves the last applied treatment on the selected Mallet piece.
 
-Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click a block to confirm it, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 Gardening Shears, color-to-material mapping and external storage integrations are planned separately.
 

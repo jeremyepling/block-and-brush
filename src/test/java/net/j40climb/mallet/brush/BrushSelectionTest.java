@@ -42,6 +42,19 @@ class BrushSelectionTest {
                 () -> BrushSelection.rectangle(START,end.offset(0,0,1),NORTH,world::get,p -> true));
     }
 
+    @Test void deselectUsesTheOriginalStrokeAndPreservesOtherNormalsAndSnapshots() {
+        var end = START.offset(1,1,0);
+        var rectangle = BrushSelection.rectangle(START,end,NORTH,p -> WOOL,p -> true);
+        var cap = end.offset(0,1,0);
+        var up = new Point(0,1,0);
+        var single = BrushSelection.of(List.of(cap),up,p -> WOOL,"Single");
+        var both = rectangle.plus(single);
+        assertEquals(single,both.deselect(end).orElseThrow());
+        assertEquals(rectangle,both.deselect(cap).orElseThrow());
+        assertTrue(single.deselect(cap).isEmpty());
+        assertEquals(5,both.cells().size());
+    }
+
     @Test void capOfWallUsesViewerSideAndRoofUsesTopEvenWhenClickedFromSide() {
         var up = new Point(0,1,0);
         var row = List.of(START,START.offset(1,0,0));

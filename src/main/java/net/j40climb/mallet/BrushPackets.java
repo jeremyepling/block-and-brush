@@ -35,7 +35,7 @@ public final class BrushPackets {
 
     public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face) {
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v5"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v6"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
@@ -63,7 +63,7 @@ public final class BrushPackets {
      * Outline membership includes unchanged cells in sparse patterns. */
     public record Result(BrushPreview preview, long aim, List<BlockPos> outline) {
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v5"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v6"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -119,17 +119,21 @@ public final class BrushPackets {
     }
 
     /** An empty batch requests a hover. The server always owns the plan. */
-    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps) {
+    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor) {
         public static final int LIMIT = 32;
+        public Adjust(long id, BlockPos target, Direction face, List<Step> steps) {
+            this(id,target,face,steps,0);
+        }
         public Adjust {
             steps = List.copyOf(steps);
             if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
         }
         static final CustomPacketPayload.Type<Scoped<Adjust>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v5"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v6"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Adjust>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
+                    b.writeVarLong(r.anchor);
                     b.writeBlockPos(r.target);
                     b.writeEnum(r.face);
                     b.writeVarInt(r.steps.size());
@@ -139,26 +143,33 @@ public final class BrushPackets {
                     }
                 }, b -> {
                     long id = b.readVarLong();
+                    long anchor = b.readVarLong();
                     BlockPos target = b.readBlockPos();
                     Direction face = b.readEnum(Direction.class);
                     var steps = new ArrayList<Step>();
                     for (int i=count(b,LIMIT); i>0; i--) steps.add(new Step(b.readUtf(12),b.readVarInt()));
-                    return new Adjust(id,target,face,steps);
+                    return new Adjust(id,target,face,steps,anchor);
                 }));
     }
 
-    /** An outline pass has shown this revision. Zero withdraws the current preview. */
-    public record Seen(long id) {
+    /** Anchor and build refer to displayed revisions. Release and cancel refer to the original anchor. */
+    public enum Action { DISPLAY, ANCHOR, RELEASE, CANCEL, BUILD }
+
+    public record Seen(long id, Action action) {
+        public Seen(long id) { this(id,Action.DISPLAY); }
         static final CustomPacketPayload.Type<Scoped<Seen>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v5"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v6"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Seen>> CODEC = scoped(TYPE,StreamCodec.of(
-                (b,r) -> b.writeVarLong(r.id), b -> new Seen(b.readVarLong())));
+                (b,r) -> {
+                    b.writeVarLong(r.id);
+                    b.writeEnum(r.action);
+                }, b -> new Seen(b.readVarLong(),b.readEnum(Action.class))));
     }
 
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v5"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v6"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);

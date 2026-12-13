@@ -29,7 +29,7 @@ public final class BrushNetwork {
                 }
             }
             case Adjust adjust -> MalletService.packet(player,adjust);
-            case Seen seen -> MalletService.accept(player,seen.id());
+            case Seen seen -> MalletService.packet(player,seen);
             default -> throw new IllegalArgumentException("Invalid Workshop request");
         }
     }
@@ -59,12 +59,12 @@ public final class BrushNetwork {
         send(Request.TYPE,new Request(action,id,null,pos,face));
     }
 
-    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps) {
-        send(Adjust.TYPE,new Adjust(id,pos,side,steps));
+    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps, long anchor) {
+        send(Adjust.TYPE,new Adjust(id,pos,side,steps,anchor));
     }
 
-    public static void seen(long id) {
-        send(Seen.TYPE,new Seen(id));
+    public static void mallet(long id, Action action) {
+        send(Seen.TYPE,new Seen(id,action));
     }
 
     private static void receive(Ghost result) {

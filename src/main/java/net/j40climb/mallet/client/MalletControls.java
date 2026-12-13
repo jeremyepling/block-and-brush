@@ -20,6 +20,11 @@ final class MalletControls {
         };
     }
 
+    /** Keep the resolved shape for Edit even while a replacement preview is in flight. */
+    record Anchor(long id, String mode, String shape) {
+        boolean adjustable() { return MalletControls.adjustable(shape); }
+    }
+
     enum Axis {
         WIDTH, HEIGHT, MOVE;
 
@@ -32,14 +37,13 @@ final class MalletControls {
         }
 
         String action(String shape, boolean edit, boolean control, boolean alt) {
-            // Null means the first reply for this aim is still pending.
-            if (shape != null && !adjustable(shape)) return "";
+            if (!adjustable(shape)) return "";
             if (this == MOVE) {
                 if (edit) return control ? "right" : alt ? "up" : "forward";
                 if ("opening".equals(shape)) return "";
                 return "forward";
             }
-            if (alt && (shape == null || shape.equals("roof"))) return "rise";
+            if (alt && shape.equals("roof")) return "rise";
             return control ? "preset" : this == HEIGHT ? "height" : "width";
         }
     }

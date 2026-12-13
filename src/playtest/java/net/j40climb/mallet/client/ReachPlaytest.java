@@ -265,8 +265,30 @@ final class ReachPlaytest {
         });
         test.frame("14a-mallet-wall-ghost", image -> centeredWall(image, 75, true));
         hotbarRoundTrip(5);
-        toggleAdjustment(test, true);
-        retargetWall();
+        test.client("press the former X shortcut", mc -> {
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_X));
+            return true;
+        });
+        test.client("X leaves the hotbar active", mc -> {
+            require(!WorkshopTarget.adjusting(), "X still anchored the wall");
+            return true;
+        });
+        toggleAnchor(test, true);
+        test.client("narrow the anchored wall before cancelling", mc -> scroll(mc, -1, 1));
+        test.client("wait for the four-column draft", mc -> WorkshopTarget.previewReady()
+                && WorkshopTarget.preview().width() == 4);
+        test.client("cancel the anchor with Escape", mc ->
+                ControlsPlaytest.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS));
+        test.client("release Escape without opening the pause menu", mc ->
+                ControlsPlaytest.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE));
+        test.client("restore five columns and clear the anchor", mc -> {
+            require(!WorkshopTarget.adjusting() && mc.screen == null, "Escape left the anchor active");
+            return WorkshopTarget.previewReady() && WorkshopTarget.preview().width() == 5;
+        });
+        test.server("Escape left both planes untouched", p -> checkWall(p, 0, 0));
+        toggleAnchor(test, true);
+        anchoredWall();
+        toggleAnchor(test, true);
         pickAxis(Axis.HEIGHT);
         pickAxis(Axis.MOVE);
         moveWall(false, -1);
@@ -279,9 +301,9 @@ final class ReachPlaytest {
         });
         tapAxis(Axis.HEIGHT);
         tapAxis(Axis.MOVE);
-        toggleAdjustment(test, false);
+        toggleAnchor(test, false);
         hotbarRoundTrip(4);
-        toggleAdjustment(test, true);
+        toggleAnchor(test, true);
         test.client("scroll up to widen the same wall", mc -> scroll(mc, 1, 1));
         test.client("restore the full wall width", mc -> WorkshopTarget.preview() != null
                 && WorkshopTarget.preview().width() == 5);
@@ -315,18 +337,57 @@ final class ReachPlaytest {
             return p.level().setBlockAndUpdate(obstacle, Blocks.AIR.defaultBlockState());
         });
         test.select(1);
+        rejectedMove();
     }
 
-    static void toggleAdjustment(BrushPlaytest test, boolean enable) {
-        test.client("press X to " + (enable ? "enable" : "disable") + " Mallet adjustment", mc -> {
-            require(mc.screen == null && WorkshopTarget.adjusting() != enable, "Unexpected adjustment state before X");
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_X));
+    private void rejectedMove() {
+        toggleAnchor(test, true);
+        pickAxis(Axis.HEIGHT);
+        pickAxis(Axis.MOVE);
+        moveWall(false, -1);
+        var obstacle = AIM.north(2).east(2).above(2);
+        test.client("render the moved wall before obstructing it", mc -> WorkshopTarget.previewReady());
+        test.server("block the moved plane without touching its support", p ->
+                p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
+        test.client("receive the obstruction while still anchored", mc -> {
+            require(WorkshopTarget.adjusting(), "Obstruction released the anchor before Use");
+            return mc.level.getBlockState(obstacle).is(Blocks.STONE) && WorkshopTarget.previewReady();
+        });
+        click("try to build the obstructed anchored wall", InputConstants.MOUSE_BUTTON_RIGHT);
+        // No slot, mode, aim or world changes before the first ordinary hover. Any could hide a stale offset.
+        test.client("rejected anchored build clears Move on the first unanchored hover", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (WorkshopTarget.adjusting() || ghost == null) return false;
+            require(aimed(mc.player, AIM, 10.5) && ghost.moveZ() == 0 && ghost.footprint().size() == 20
+                    && ghost.blocked().isEmpty() && ghost.message().isBlank(), "Rejected Move leaked into hover " + ghost);
+            for (var pos : BrushPlaytest.positions())
+                require(ghost.footprint().contains(pos.north().above()), "Hover missed original wall at " + pos);
             return true;
         });
-        test.client("process the X binding", mc -> {
-            if (WorkshopTarget.adjusting() != enable) return false;
-            require(!WorkshopTarget.secondaryAxis() && !WorkshopTarget.moving(), "X did not reset to width");
+        test.server("refusal preserved both planes, the support and all Creative wool", p -> {
+            for (var pos : BrushPlaytest.positions()) {
+                var moved = pos.north(2).above();
+                require(p.level().getBlockState(pos).is(Blocks.WHITE_WOOL) && p.level().isEmptyBlock(pos.north().above())
+                        && p.level().getBlockState(moved).is(moved.equals(obstacle) ? Blocks.STONE : Blocks.AIR),
+                        "Rejected move changed " + pos);
+            }
+            require(p.isCreative() && p.getOffhandItem().getCount() == 20 && p.getOffhandItem().is(Blocks.RED_WOOL.asItem()),
+                    "Rejected move spent wool");
+            return p.level().removeBlock(obstacle, false);
+        });
+    }
+
+    static void toggleAnchor(BrushPlaytest test, boolean enable) {
+        test.client("left-click to " + (enable ? "anchor" : "release") + " the Mallet preview", mc -> {
+            require(mc.screen == null && WorkshopTarget.adjusting() != enable, "Unexpected anchor before Attack");
+            if (!WorkshopTarget.previewReady()) return false;
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
+        });
+        test.client("check the anchor after Attack", mc -> {
+            if (WorkshopTarget.adjusting() != enable) return false;
+            require(!WorkshopTarget.secondaryAxis() && !WorkshopTarget.moving(), "Attack did not reset to width");
+            return WorkshopTarget.previewReady();
         });
     }
 
@@ -381,7 +442,7 @@ final class ReachPlaytest {
         });
     }
 
-    private void retargetWall() {
+    private void anchoredWall() {
         test.client("retarget one column east and scroll four times before the next tick", mc -> {
             retarget(mc, AIM.east());
             for (int delta : new int[]{-1, -1, -1, 1}) scroll(mc, delta, 1);
@@ -394,8 +455,9 @@ final class ReachPlaytest {
             var ghost = WorkshopTarget.preview();
             if (ghost == null || ghost.width() != 3) return false;
             require(ghost.footprint().size() == 12 && ghost.message().isBlank(), "Wrong burst result " + ghost);
-            for (var pos : BlockPos.betweenClosed(AIM.north(), AIM.north().east(2).above(3)))
-                require(ghost.footprint().contains(pos), "Retargeted ghost missed " + pos);
+            for (var pos : BlockPos.betweenClosed(AIM.north().west(), AIM.north().east().above(3)))
+                require(ghost.footprint().contains(pos), "Anchor followed the cursor away from " + pos);
+            mc.player.setYRot(0);
             return true;
         });
         test.frame("14a-retargeted-wall", image -> purpleWall(image, 35));
@@ -408,19 +470,22 @@ final class ReachPlaytest {
             require(checkWall(p, 0, 0), "An early or held click built a wall");
             return true;
         });
-        click("confirm the rendered three-column wall", InputConstants.MOUSE_BUTTON_RIGHT);
-        test.server("only build the twelve retargeted blocks", p -> {
+        lookAway();
+        click("confirm the anchored three-column wall on a miss", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.server("only build the twelve anchored blocks", p -> {
             if (p.level().isEmptyBlock(AIM.north())) return false;
             for (int x = -2; x <= 3; x++) for (int y = 0; y < 4; y++) {
                 var pos = AIM.offset(x, y, -1);
-                require(p.level().getBlockState(pos).is(x >= 0 && x <= 2 ? Blocks.RED_WOOL : Blocks.AIR),
-                        "Use disagreed with the retargeted preview at " + pos);
+                require(p.level().getBlockState(pos).is(Math.abs(x) <= 1 ? Blocks.RED_WOOL : Blocks.AIR),
+                        "Use disagreed with the anchor at " + pos);
             }
             return true;
         });
         test.client("undo the narrow wall and face the original target", mc -> {
             if (!mc.level.getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
+            require(!WorkshopTarget.adjusting(), "Commit retained the anchor");
             mc.player.setYRot(0);
+            mc.player.setXRot(0);
             mc.getConnection().sendCommand("mallet undo");
             return true;
         });
@@ -428,6 +493,21 @@ final class ReachPlaytest {
         test.client("restore a five-column ghost at the original target", mc -> {
             var ghost = WorkshopTarget.preview();
             return aimed(mc.player, AIM, 10.5) && ghost != null && ghost.width() == 5 && ghost.message().isBlank();
+        });
+    }
+
+    private void lookAway() {
+        test.client("look west into empty sky", mc -> {
+            mc.player.setYRot(90);
+            mc.player.setXRot(-15);
+            return true;
+        });
+        test.server("confirm the server sees a miss facing west", p -> p.getDirection() == net.minecraft.core.Direction.WEST
+                && p.pick(30, 1, false).getType() == HitResult.Type.MISS);
+        test.client("keep the rendered anchor on a miss", mc -> {
+            require(mc.player.pick(30, 1, false).getType() == HitResult.Type.MISS && WorkshopTarget.adjusting(),
+                    "Camera turn released the anchor");
+            return WorkshopTarget.previewReady();
         });
     }
 
@@ -466,7 +546,7 @@ final class ReachPlaytest {
             if (!p.getAbilities().flying) return false;
             return p.level().removeBlock(support, false);
         });
-        toggleAdjustment(test, true);
+        toggleAnchor(test, true);
         test.client("tap backtick and scroll down before the next tick", mc -> {
             if (!mc.level.isEmptyBlock(support)) return false;
             requireFlying(mc.player);
@@ -501,6 +581,7 @@ final class ReachPlaytest {
             return ghost != null && ghost.mode().equals("edit") && ghost.height() == 4
                     && ghost.footprint().size() == 20 && ghost.removed().isEmpty();
         });
+        toggleAnchor(test, true);
         tapAxis(Axis.HEIGHT);
         tapAxis(Axis.MOVE);
         tapAxis(Axis.WIDTH);
@@ -522,10 +603,23 @@ final class ReachPlaytest {
         moveWall(true, -1);
         test.frame("16c-mallet-move-toward-player", image -> purpleWall(image, 60));
         test.server("move preview left the wall in place", p -> checkWall(p, 4, 0));
-        click("commit the move with Use", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.client("fly east while keeping the edit anchored", mc -> {
+            requireFlying(mc.player);
+            mc.player.setDeltaMovement(.4, 0, 0);
+            return true;
+        });
+        test.server("observe the flight before turning away", p -> {
+            requireFlying(p);
+            return p.getX() > 8;
+        });
+        lookAway();
+        // Turning west must not change the original south-facing scroll direction.
+        moveWall(true, 0);
+        moveWall(true, -1);
+        test.client("wait for the moved ghost to render after flight", mc -> WorkshopTarget.previewReady());
+        click("commit the move with Use on a miss", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("move the red wall and preserve the white wall", p -> checkWall(p, 4, -1));
         undoWall("move", AIM.north());
-        toggleAdjustment(test, false);
     }
 
     private static void requireFlying(Player player) {
@@ -622,7 +716,7 @@ final class ReachPlaytest {
             return ghost != null && ghost.mode().equals("roof") && ghost.footprint().size() == 25
                     && ghost.footprint().contains(farRidge) && ghost.blocked().isEmpty();
         });
-        toggleAdjustment(test, true);
+        toggleAnchor(test, true);
         tapAxis(Axis.HEIGHT);
         test.client("scroll down to shorten roof depth", mc -> scroll(mc, -1, 1));
         test.client("remove only the far roof row", mc -> {
@@ -633,7 +727,7 @@ final class ReachPlaytest {
         test.client("scroll up to restore roof depth", mc -> scroll(mc, 1, 1));
         test.client("restore the fifth roof row", mc -> WorkshopTarget.preview() != null
                 && WorkshopTarget.preview().footprint().contains(farRidge));
-        toggleAdjustment(test, false);
+        toggleAnchor(test, false);
         click("right-click the support with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("build all five roof rows including the far edge", p -> {
             if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;

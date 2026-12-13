@@ -22,12 +22,32 @@ class MalletControlsTest {
     }
 
     @Test
-    void retargetingKeepsTheCurrentAxisBeforeTheFirstReply() {
-        assertEquals("width", WIDTH.action(null,false,false,false));
-        assertEquals("height", HEIGHT.action(null,false,false,false));
-        assertEquals("forward", MOVE.action(null,false,false,false));
-        assertEquals("preset", WIDTH.action(null,false,true,false));
-        assertEquals("rise", HEIGHT.action(null,false,false,true));
+    void anchorCapturesTheResolvedEditShapeButLeavesBreakAndSingleOnTheHotbar() {
+        for (var shape : List.of("wall","roof","floor","opening"))
+            assertTrue(new MalletControls.Anchor(1,shape,shape).adjustable());
+        for (var shape : List.of("single","break","edit"))
+            assertFalse(new MalletControls.Anchor(2,shape,shape).adjustable());
+        var anchor = new MalletControls.Anchor(3,"edit","roof");
+        assertTrue(anchor.adjustable());
+        assertEquals("rise", HEIGHT.action(anchor.shape(),true,false,true));
+        assertEquals("right", MOVE.action(anchor.shape(),true,true,false));
+    }
+
+    @Test
+    void pinningDiscardsAnInFlightHoverAndReleaseDropsEveryUnconfirmedStep() {
+        var controls = new MalletControls();
+        controls.begin(1);
+        controls.clear();
+        controls.enqueue("width",-1);
+        assertEquals(List.of(new Step("width",-1)),controls.begin(2));
+        assertFalse(controls.complete(1,true));
+        controls.enqueue("height",1);
+        controls.enqueue("width",.75);
+        controls.clear();
+        controls.enqueue("width",.5);
+        assertTrue(controls.begin(3).isEmpty());
+        assertFalse(controls.complete(2,true));
+        assertTrue(controls.complete(3,true));
     }
 
     @Test

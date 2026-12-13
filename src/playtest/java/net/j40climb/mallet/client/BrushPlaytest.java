@@ -127,6 +127,15 @@ public final class BrushPlaytest {
             p.inventoryMenu.broadcastChanges();
             return true;
         });
+        client("left-click the whole wall in Paint mode", mc -> {
+            if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM))
+                return false;
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+            return true;
+        });
+        client("lock all 20 blocks before opening the sidebar", mc -> mc.screen == null
+                && BrushClient.selection() != null && BrushClient.selection().label().endsWith("20 blocks")
+                && BrushTerrain.current() == null);
         openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
@@ -143,25 +152,7 @@ public final class BrushPlaytest {
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
             return true;
         });
-        client("reopen the locked surface", mc -> {
-            if (!preview(mc)) return false;
-            lockedPaint = editor(mc).preview();
-            return true;
-        });
-        minimize();
-        client("middle-click the same locked wall", mc -> {
-            if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)) return false;
-            require(mc.screen == null && terrain(Blocks.RED_WOOL), "Lost the lock before middle-click");
-            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
-            return true;
-        });
-        client("adding the same surface preserves the stroke and charges for only 20 blocks", mc -> {
-            if (!(mc.screen instanceof BrushScreen screen)) return false;
-            var added = screen.preview();
-            require(added.id() > lockedPaint.id() && added.label().equals("Multiple surfaces · 20 blocks")
-                    && added.settings().equals(lockedPaint.settings()), "Expected a merged selection: " + added);
-            return preview(mc);
-        });
+        client("reopen the locked surface without applying it", BrushPlaytest::preview);
         click("open Depth", Tab.DEPTH.x, 32);
         click("increase depth", 161, 76);
         client("receive 5% depth", mc -> editor(mc).preview().settings().depth() == 5);
@@ -212,7 +203,7 @@ public final class BrushPlaytest {
             if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)
                     || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
                     || !wall(mc.level, Blocks.WHITE_WOOL)) return false;
-            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
     }

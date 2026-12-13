@@ -6,6 +6,7 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
+import java.util.Map;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyboardHandler;
@@ -50,10 +51,12 @@ final class ControlsPlaytest {
             if (dx == 1) test.frame("controls-brush-neighbor", ControlsPlaytest::nearOutline);
         }
 
+        selectSurfaces();
         hover("single");
         test.frame("controls-brush-wheel", image -> image.getWidth() == 1280);
         release("choose Single without clicking");
         test.feedback("paintbrush · single");
+        confirmPair();
         for (int i = 0; i < STROKES.size(); i++) paint(i);
 
         hover("undo");
@@ -133,6 +136,174 @@ final class ControlsPlaytest {
         test.client("Workshop controls complete", mc -> aimed(mc, AIM) && wholeWall());
     }
 
+    private void selectSurfaces() {
+        var blue = AIM.offset(-3, 0, -2);
+        test.chooseSolidPaint();
+        test.server("add a separate blue wool column within mining reach", p -> {
+            for (var pos : List.of(blue, blue.above())) {
+                require(p.level().isEmptyBlock(pos), "Expected empty space at " + pos);
+                p.level().setBlockAndUpdate(pos, Blocks.BLUE_WOOL.defaultBlockState());
+            }
+            return true;
+        });
+        test.client("hold Attack on the white wall", mc -> {
+            if (!aimed(mc, AIM) || !mc.level.getBlockState(blue).is(Blocks.BLUE_WOOL)) return false;
+            mc.options.keyAttack.setDown(true);
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+            return true;
+        });
+        selected(20);
+        int[] held = {0};
+        test.client("one held click cannot mine wool or toggle the wall repeatedly", mc -> {
+            require(aimed(mc, AIM) && !mc.gameMode.isDestroying() && BrushClient.selection() != null,
+                    "Attack leaked into mining or deselected the wall");
+            if (++held[0] < 25) return false;
+            mc.options.keyAttack.setDown(false);
+            return true;
+        });
+        test.openPreview();
+        test.minimize();
+        test.client("turn toward the blue column with a finished red preview", mc -> {
+            require(BrushClient.ready(), "Escape did not arm the white wall");
+            mc.player.setYRot((float) Math.toDegrees(Math.atan2(3, 2)));
+            return true;
+        });
+        toggle(blue, 22);
+        test.client("right-click after changing the selection", mc -> {
+            require(!BrushClient.ready(), "Adding blue left the previous stroke armed");
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+        test.client("inspect both surfaces and the shortage instead of applying the old wall", mc -> {
+            if (!(mc.screen instanceof BrushScreen editor)) return false;
+            var preview = editor.preview();
+            require(preview.blocks().size() == 22 && !preview.message().isBlank()
+                    && preview.costs().equals(Map.of("minecraft:red_wool", 22, "minecraft:white_wool", -20,
+                            "minecraft:blue_wool", -2)), "Wrong merged preview " + preview);
+            return true;
+        });
+        unchanged("reopening a changed selection never applied the earlier stroke", 0);
+        test.minimize();
+        toggle(blue, 20);
+        test.client("sample the deselected blue column with Pick Block", mc -> {
+            require(aimed(mc, blue), "Lost the blue column");
+            KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+            return true;
+        });
+        test.client("sample blue without changing the white wall selection", mc -> {
+            if (!(mc.screen instanceof BrushScreen editor)) return false;
+            var preview = editor.preview();
+            require(preview.label().endsWith("20 blocks") && preview.settings().mix().getFirst().equals("minecraft:blue_wool")
+                    && mc.player.getInventory().getSelectedSlot() == 0, "Wrong selected sample " + preview);
+            return true;
+        });
+        test.click("clear the sampled mix", 36, -15);
+        aim(AIM);
+        test.client("return to the unselected wall", mc -> aimed(mc, AIM) && BrushClient.selection() == null);
+        toggle(AIM, 20);
+        toggle(AIM, 0);
+        test.server("selection and sampling left both surfaces and stock intact", p -> {
+            require(ledger(p, 0), "Changed the wall or its cost before confirmation");
+            for (var pos : List.of(blue, blue.above())) {
+                require(p.level().getBlockState(pos).is(Blocks.BLUE_WOOL), "Changed the sample at " + pos);
+                p.level().removeBlock(pos, false);
+            }
+            return true;
+        });
+    }
+
+    private void toggle(BlockPos pos, int expected) {
+        test.client("left-click " + pos, mc -> {
+            if (!aimed(mc, pos)) return false;
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+            return true;
+        });
+        selected(expected);
+    }
+
+    private void selected(int count) {
+        test.client("select " + count + " blocks without a sidebar or painted preview", mc -> {
+            require(mc.screen == null, "Left-click opened the editor");
+            var selection = BrushClient.selection();
+            if (count == 0) return selection == null && BrushTerrain.current() == null;
+            if (selection == null || !selection.label().endsWith(count + " blocks")) return false;
+            require(BrushTerrain.current() == null && !WorkshopTarget.lines().isEmpty(), "Expected only an outline");
+            return true;
+        });
+    }
+
+    private void confirmPair() {
+        test.server("stock three blue wool to distinguish the new finish from the red offhand", p -> {
+            require(p.getInventory().getItem(9).isEmpty(), "Expected an empty inventory slot");
+            p.getInventory().setItem(9, new ItemStack(Blocks.BLUE_WOOL, 3));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        aim(AIM.west());
+        toggle(AIM.west(), 1);
+        aim(AIM);
+        toggle(AIM, 2);
+        test.client("open the two-block selection with Use", mc -> {
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+        test.client("start with two red blocks", mc -> mc.screen instanceof BrushScreen editor
+                && editor.preview().blocks().size() == 2
+                && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
+        test.click("open the red swatch", 20, 59);
+        test.click("choose blue for both selected cells", 41, 86);
+        test.client("receive a payable blue pair", mc -> mc.screen instanceof BrushScreen editor
+                && editor.preview().costs().equals(Map.of("minecraft:blue_wool", 2, "minecraft:white_wool", -2)));
+        test.minimize();
+        aim(AIM.east());
+        // No reselection, editor refresh or restocking until the post-Undo ledger has passed.
+        test.server("turn the server camera to an unselected third block", p ->
+                p.pick(4.5, 1, false) instanceof BlockHitResult hit && hit.getBlockPos().equals(AIM.east()));
+        int[] ticks = {0};
+        test.server("Escape alone keeps both blue cells pending and the original stock intact", p -> {
+            require(pairLedger(p, false), "Escape committed paint or spent stock before Use");
+            return ++ticks[0] >= 4;
+        });
+        test.client("confirm the original pair while aiming at a third block", mc -> {
+            var terrain = BrushTerrain.current();
+            require(aimed(mc, AIM.east()) && BrushClient.ready() && terrain != null && terrain.size() == 2
+                    && terrain.containsKey(AIM.asLong()) && terrain.containsKey(AIM.west().asLong())
+                    && terrain.values().stream().allMatch(state -> state.is(Blocks.BLUE_WOOL)), "Lost the blue pair");
+            mc.options.keyUse.setDown(true);
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+        test.server("only the original pair turned blue and refunded two white wool", p -> pairLedger(p, true));
+        int[] held = {0};
+        test.client("holding Use cannot reopen the sidebar or repeat the stroke", mc -> {
+            require(mc.screen == null, "Use reopened the sidebar");
+            if (++held[0] < 8 || BrushClient.selection() != null) return false;
+            mc.options.keyUse.setDown(false);
+            return key(mc, GLFW.GLFW_KEY_U, 0, GLFW.GLFW_PRESS);
+        });
+        test.client("release Undo", mc -> key(mc, GLFW.GLFW_KEY_U, 0, GLFW.GLFW_RELEASE));
+        test.feedback("undo · OK");
+        test.server("one Undo restores the full wall and both colors", p -> {
+            require(pairLedger(p, false), "Undo lost or duplicated the blue pair");
+            require(p.getInventory().getItem(9).getCount() == 3 && p.getInventory().getItem(9).is(Blocks.BLUE_WOOL.asItem()),
+                    "Expected blue back in its original stack");
+            p.getInventory().setItem(9, ItemStack.EMPTY);
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+    }
+
+    private static boolean pairLedger(ServerPlayer player, boolean applied) {
+        for (var pos : BrushPlaytest.positions()) {
+            boolean blue = applied && (pos.equals(AIM) || pos.equals(AIM.west()));
+            if (!player.level().getBlockState(pos).is(blue ? Blocks.BLUE_WOOL : Blocks.WHITE_WOOL)) return false;
+        }
+        var stock = player.getInventory();
+        return !player.isCreative() && stock.countItem(Blocks.RED_WOOL.asItem()) == 20
+                && stock.countItem(Blocks.WHITE_WOOL.asItem()) == (applied ? 2 : 0)
+                && stock.countItem(Blocks.BLUE_WOOL.asItem()) == (applied ? 1 : 3);
+    }
+
     private void paint(int index) {
         var target = STROKES.get(index);
         aim(target);
@@ -163,7 +334,7 @@ final class ControlsPlaytest {
         unchanged(name + " did not repeat", remaining);
     }
 
-    private static boolean key(Minecraft mc, int key, int mods, int action) {
+    static boolean key(Minecraft mc, int key, int mods, int action) {
         require(mc.screen == null, "Unexpected screen for shortcut " + mc.screen);
         try {
             var method = KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);

@@ -281,7 +281,7 @@ final class DimensionPlaytest {
 
     private void resize(int width) {
         wallPreview(5);
-        ReachPlaytest.toggleAdjustment(test, true);
+        ReachPlaytest.toggleAnchor(test, true);
         test.client("scroll to " + width + " columns", mc -> ReachPlaytest.scroll(mc, width - 5, 0));
         wallPreview(width);
     }
@@ -292,7 +292,7 @@ final class DimensionPlaytest {
             if (view == null || !view.mode().equals("wall") || view.width() != width) return false;
             require(view.message().isEmpty() && view.footprint().size() == 4 * width && view.footprint().contains(WALL),
                     "Invalid wall draft " + view);
-            return !WorkshopTarget.waitingForPreview();
+            return WorkshopTarget.previewReady();
         });
     }
 
@@ -337,7 +337,7 @@ final class DimensionPlaytest {
             if (hit == null || hit.getDirection() != Direction.NORTH || !hit.getBlockPos().equals(aim)) return false;
             require(BrushTerrain.current() == null && mc.player.getInventory().getSelectedSlot() == 0,
                     "Carried the previous brush terrain or switched slots");
-            require(!WorkshopTarget.adjusting(), "Carried Mallet adjustment mode into " + destination);
+            require(!WorkshopTarget.adjusting(), "Carried a Mallet anchor into " + destination);
             return true;
         });
         test.server("confirm player and chunks loaded in " + destination, p ->
