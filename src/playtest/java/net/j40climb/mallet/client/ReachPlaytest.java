@@ -5,6 +5,7 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.util.Set;
 import net.j40climb.mallet.brush.Pigments;
@@ -19,6 +20,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
@@ -29,6 +31,115 @@ final class ReachPlaytest {
 
     ReachPlaytest(BrushPlaytest test) {
         this.test = test;
+    }
+
+    void washOnly(boolean shaders, int scale) {
+        test.server("prepare the Creative Mallet comparison", p -> {
+            p.setGameMode(GameType.CREATIVE);
+            p.level().getGameRules().set(GameRules.ADVANCE_TIME, false, p.level().getServer());
+            p.level().getGameRules().set(GameRules.ADVANCE_WEATHER, false, p.level().getServer());
+            p.level().setBlockAndUpdate(new BlockPos(7, 100, -7), Blocks.OAK_PLANKS.defaultBlockState());
+            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
+            p.getInventory().setItem(1, new ItemStack(mallet));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        test.client("set the capture size and field of view", mc -> {
+            GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280 * scale, 720 * scale);
+            mc.options.fov().set(70);
+            mc.resizeGui();
+            return true;
+        });
+        test.select(2);
+        aim(10.5);
+        WashSample[] samples = new WashSample[2];
+        washFrame("wash-01-empty-hand", scale, samples, 0);
+        test.select(1);
+        test.client("resolve the full 5 by 4 Mallet preview", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null || !ghost.mode().equals("wall") || !ghost.message().isEmpty()
+                    || ghost.footprint().size() != 20 || WorkshopTarget.faces().isEmpty()) return false;
+            for (var pos : BrushPlaytest.positions())
+                require(ghost.footprint().contains(pos.north().above()), "Unexpected preview at " + pos);
+            return true;
+        });
+        washFrame("wash-02-mallet", scale, samples, 1);
+        test.client("Mallet wash complete", mc -> {
+            if (shaders) verifyShaders();
+            double delta = samples[1].tint() - samples[0].tint();
+            LogUtils.getLogger().info("Mallet wash: empty={}, preview={}, difference={}", samples[0].tint(), samples[1].tint(), delta);
+            if (scale == 3) {
+                int width = strokeWidth(samples[0].edge(), samples[1].edge());
+                LogUtils.getLogger().info("Mallet 4K stroke width: {} pixels", width);
+                require(width >= 4 && width <= 6, "Expected a 5-pixel Mallet stroke at 4K, got " + width);
+            }
+            require(delta >= 5, "No visible purple wash inside the outline. Tint difference " + delta);
+            return true;
+        });
+    }
+
+    private record WashSample(double tint, double[] edge) {}
+
+    private void washFrame(String name, int scale, WashSample[] samples, int index) {
+        int[] ticks = {0};
+        test.client("settle camera and lighting for " + name, mc -> {
+            if (mc.screen != null || mc.getOverlay() != null || !aimed(mc.player, AIM, 10.5)) return false;
+            if (index == 0 && (!mc.player.getMainHandItem().isEmpty() || !WorkshopTarget.lines().isEmpty())) return false;
+            if (index == 1 && WorkshopTarget.preview() == null) return false;
+            return ++ticks[0] >= 30;
+        });
+        test.frame(name, image -> {
+            if (image.getWidth() != 1280 * scale || image.getHeight() != 720 * scale) return false;
+            // The lowest row of the real wall lies below the ghost. Subtract its tint to
+            // control for exposure changes. Stay clear of all edges, the arrow and crosshair.
+            double tint = purpleTint(image, scale, 275, 375) - purpleTint(image, scale, 404, 425);
+            // Average 21 scanlines across the front left edge near (1513, 1037) at 4K.
+            double[] edge = new double[scale == 3 ? 21 : 0];
+            for (int i = 0; i < edge.length; i++) for (int y = 1027; y <= 1047; y++)
+                edge[i] += purpleTint(image.getPixel(1503 + i, y)) / 21;
+            samples[index] = new WashSample(tint, edge);
+            return true;
+        });
+    }
+
+    private static int strokeWidth(double[] empty, double[] preview) {
+        // Subtract the same sky pixels and the adjacent fill so the wash cannot count as a line.
+        int inside = preview.length - 1;
+        double fill = preview[inside] - empty[inside];
+        int run = 0, widest = 0;
+        for (int i = 0; i < preview.length; i++) {
+            run = preview[i] - empty[i] > fill + 10 ? run + 1 : 0;
+            widest = Math.max(widest, run);
+        }
+        return widest;
+    }
+
+    private static double purpleTint(int pixel) {
+        return ((pixel >> 16 & 255) + (pixel & 255)) / 2.0 - (pixel >> 8 & 255);
+    }
+
+    private static double purpleTint(NativeImage image, int scale, int top, int bottom) {
+        double total = 0;
+        int samples = 0;
+        for (int y = top; y < bottom; y++) for (int x = 555; x < 725; x++) {
+            if (Math.abs(x - 640) < 24) continue;
+            total += purpleTint(image.getPixel(x * scale, y * scale));
+            samples++;
+        }
+        return total / samples;
+    }
+
+    private static void verifyShaders() {
+        String iris = PlaytestLoader.version("iris"), sodium = PlaytestLoader.version("sodium");
+        LogUtils.getLogger().info("Mallet wash loaded Iris {} and Sodium {}", iris, sodium);
+        require(iris.startsWith("1.11.4") && sodium.startsWith("0.9.2"), "Unexpected shader mod versions");
+        try {
+            var api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            var irisApi = api.getMethod("getInstance").invoke(null);
+            require(Boolean.TRUE.equals(api.getMethod("isShaderPackInUse").invoke(irisApi)), "Iris shaders inactive");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot verify Iris shader state", e);
+        }
     }
 
     void steps() {

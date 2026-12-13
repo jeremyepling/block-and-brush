@@ -121,6 +121,8 @@ Read [the edit engine design](ARCHITECTURE.md) for the storage contract, failure
 
 The JUnit suite runs without a game window. The 26.x NeoForge server tests exercise the edit service and brush request handler with a Survival player. Run the server cases with `-PgameTestFilter=builders_workshop:survival_*`. For the 26.1.2 client, use the Minecraft workspace launcher with `-Kind ScriptedClient` and `-Run { ./scripts/test_brush.ps1 -Loader NeoForge }`. Repeat with `-Loader Fabric`. Add `-TravelOnly` to isolate travel and reconnect checks. The standalone run transfers a Survival player between the Overworld and Nether at identical coordinates, checks that selections expire, then builds and undoes a different wall in each dimension. It creates a disposable world and saves framebuffer captures under `.tmp/brush-studio`. Pass `-SodiumJar <path>` to the same script to test a 26.1.2 NeoForge Sodium jar. The script copies it into the disposable instance and checks the loaded version.
 
+Use `-WashOnly -Wash4K` for a fixed-camera comparison of an empty hand and a Mallet preview against white wool. Repeat with `-Shaders` to copy Iris 1.11.4, Sodium 0.9.2 and Complementary Reimagined r5.10 from the matching 26.1.2 profile into the disposable instance. The test checks the active shader pipeline and measures the change in purple tint inside the outline. At 3840 by 2160 it also checks that the edge is within one pixel of the five-pixel vanilla stroke. Omit `-Wash4K` for 1280 by 720.
+
 ## Engineering context
 
 [Architecture](ARCHITECTURE.md) · [Integrations](INTEGRATIONS.md) · [Testing](docs/testing.md) · [Ecosystem](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/ARCHITECTURE.md)

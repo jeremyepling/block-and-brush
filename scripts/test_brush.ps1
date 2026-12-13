@@ -6,6 +6,9 @@ param(
     [switch]$Ecosystem,
     [switch]$TravelOnly,
     [switch]$ControlsOnly,
+    [switch]$WashOnly,
+    [switch]$Wash4K,
+    [switch]$Shaders,
     [string]$ModsDir = "$env:APPDATA/ModrinthApp/profiles/26.1.2 $Loader/mods",
     [hashtable]$ModJars = @{},
     [ValidateNotNullOrEmpty()][string]$SodiumJar
@@ -15,9 +18,11 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($env:MINECRAFT_PLAYTEST_INPUT -ne 'hidden' -or $env:JAVA_TOOL_OPTIONS -notmatch 'mouse\.jar=hidden') {
     throw 'Run through workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient with the hidden mouse guard.'
 }
-if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$Ecosystem.IsPresent -gt 1) {
-    throw 'Choose only one of -TravelOnly, -ControlsOnly or -Ecosystem.'
+if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$Ecosystem.IsPresent + [int]$WashOnly.IsPresent -gt 1) {
+    throw 'Choose only one of -TravelOnly, -ControlsOnly, -WashOnly or -Ecosystem.'
 }
+if ($Shaders -and (!$WashOnly -or $SodiumJar)) { throw '-Shaders requires -WashOnly and supplies its own Sodium jar.' }
+if ($Wash4K -and !$WashOnly) { throw '-Wash4K requires -WashOnly.' }
 if ($SodiumJar -and $Loader -ne 'NeoForge') { throw '-SodiumJar requires NeoForge.' }
 if ($ModJars.Count -and !$Ecosystem) { throw '-ModJars requires -Ecosystem.' }
 
@@ -29,7 +34,27 @@ $result = Join-Path $game 'brush-studio.result'
 Write-Host "Disposable save, screenshots and log in $game"
 New-Item -ItemType Directory -Path $game | Out-Null
 if ($ControlsOnly) { New-Item -ItemType File -Path (Join-Path $game 'controls-only') | Out-Null }
-if ($SodiumJar -or $Ecosystem) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
+if ($WashOnly) { New-Item -ItemType File -Path (Join-Path $game 'wash-only') | Out-Null }
+if ($Wash4K) { New-Item -ItemType File -Path (Join-Path $game 'wash-4k') | Out-Null }
+if ($SodiumJar -or $Ecosystem -or $Shaders) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
+if ($Shaders) {
+    $profileRoot = Split-Path -Parent $ModsDir
+    $pack = 'ComplementaryReimagined_r5.10.zip'
+    $irisConfig = Join-Path $profileRoot 'config/iris.properties'
+    $settings = Get-Content -LiteralPath $irisConfig
+    if ($settings -notcontains 'enableShaders=true' -or $settings -notcontains "shaderPack=$pack") {
+        throw "Expected $pack enabled in $irisConfig"
+    }
+    $config = New-Item -ItemType Directory -Path (Join-Path $game 'config')
+    $packs = New-Item -ItemType Directory -Path (Join-Path $game 'shaderpacks')
+    Copy-Item -LiteralPath $irisConfig -Destination $config.FullName
+    Copy-Item -LiteralPath (Join-Path $profileRoot "shaderpacks/$pack") -Destination $packs.FullName
+    $platform = $Loader.ToLowerInvariant()
+    foreach ($jarName in "iris-$platform-1.11.4+mc26.1.2.jar", "sodium-$platform-0.9.2+mc26.1.2.jar") {
+        Copy-Item -LiteralPath (Join-Path $ModsDir $jarName) -Destination $mods.FullName
+    }
+    Write-Host "Testing $pack with Iris and Sodium copied from $profileRoot"
+}
 if ($Ecosystem) {
     $patterns = [ordered]@{
         hammer = "hammer-26.1.2-$Loader-*.jar"
@@ -80,13 +105,19 @@ try {
     if ($Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ecosystem complete' -Quiet)) {
         throw "Missing ecosystem assertions in $log"
     }
-    if (!$Ecosystem -and !$TravelOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop controls complete' -Quiet)) {
+    if ($WashOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Mallet wash complete' -Quiet)) {
+        throw "Missing Mallet wash assertions in $log"
+    }
+    if ($Shaders -and !(Select-String -LiteralPath $log -SimpleMatch "Using shaderpack: $pack" -Quiet)) {
+        throw "Iris did not report loading $pack in $log"
+    }
+    if (!$WashOnly -and !$Ecosystem -and !$TravelOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop controls complete' -Quiet)) {
         throw "Missing Workshop controls assertions in $log"
     }
-    if (!$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
+    if (!$WashOnly -and !$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
         throw "Missing Workshop reach assertions in $log"
     }
-    if (!$Ecosystem -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
+    if (!$WashOnly -and !$Ecosystem -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
         throw "Missing dimension transfer and refund assertions in $log"
     }
     if ($SodiumJar) {
@@ -96,6 +127,6 @@ try {
         Write-Host "Loaded $($loaded.Line.Trim()) from $($jar.Name)"
     }
     $cases = @(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ')
-    $scenario = if ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
+    $scenario = if ($WashOnly) { 'wash' } elseif ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
     Write-Host "Brush Studio passed $scenario ($Loader, $($cases.Count) checkpoints). See $log"
 } finally { Pop-Location }

@@ -27,8 +27,14 @@ abstract class WorkshopOutlineMixin {
         }
         var camera = state.cameraRenderState.pos;
         var faces = WorkshopTarget.faces();
+        if (WorkshopOutline.SHADERS.getAsBoolean()) {
+            collector.submitCustomGeometry(stack, WorkshopOutline.PREVIEW_QUADS,
+                    (pose, vertices) -> WorkshopOutline.shaderPreview(faces, lines, state.cameraRenderState, pose, vertices));
+            ci.cancel();
+            return;
+        }
         if (!faces.isEmpty()) collector.submitCustomGeometry(stack, RenderTypes.debugQuads(),
-                (pose, vertices) -> WorkshopOutline.fill(faces, camera, pose, vertices));
+                (pose, vertices) -> WorkshopOutline.fill(faces, camera, pose, vertices, false));
         collector.submitCustomGeometry(stack, RenderTypes.linesDepthBias(),
                 (pose, vertices) -> WorkshopOutline.draw(lines, camera, pose, vertices));
         ci.cancel();
@@ -45,7 +51,13 @@ abstract class WorkshopOutlineMixin {
         if (!translucent) {
             var camera = state.cameraRenderState.pos;
             var faces = WorkshopTarget.faces();
-            if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera, stack.last(), buffers.getBuffer(RenderTypes.debugQuads()));
+            if (WorkshopOutline.SHADERS.getAsBoolean()) {
+                WorkshopOutline.shaderPreview(faces, lines, state.cameraRenderState, stack.last(),
+                        buffers.getBuffer(WorkshopOutline.PREVIEW_QUADS));
+                ci.cancel();
+                return;
+            }
+            if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera, stack.last(), buffers.getBuffer(RenderTypes.debugQuads()), false);
             WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.lines()));
         }
         ci.cancel();
@@ -69,7 +81,7 @@ abstract class WorkshopOutlineMixin {
         var pose = new PoseStack().last();
         var faces = WorkshopTarget.faces();
         if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,
-                buffers.getBuffer(net.minecraft.client.renderer.RenderType.debugQuads()));
+                buffers.getBuffer(net.minecraft.client.renderer.RenderType.debugQuads()), false);
         WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()));
     }
 
