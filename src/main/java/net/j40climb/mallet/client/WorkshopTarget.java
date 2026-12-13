@@ -32,7 +32,11 @@ public final class WorkshopTarget {
     private static boolean requested;
     private static final MalletControls controls = new MalletControls();
     private static MalletPreview preview;
-    private static List<MalletGhost.Face> faces = List.of();
+    // The last drawn geometry is visual only. A retarget revokes preview immediately.
+    private static MalletPreview visual;
+    private static MalletGhost ghost;
+    private static final MalletGhost.Mesh mesh = new MalletGhost.Mesh();
+    private static List<BlockPos> selectedLine = List.of();
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
     static final String AXIS = "key.builders_workshop.axis";
@@ -93,10 +97,21 @@ public final class WorkshopTarget {
         requested = false;
         if (lineStack != null) controls.retargetLine();
         else controls.clear();
-        clearPreview();
+        withdraw();
+        visual = null;
+        ghost = null;
+        mesh.clear();
     }
 
-    private static void clearPreview() {
+    private static void retarget() {
+        recenter = null;
+        age = delay = 0;
+        if (lineStack != null) controls.retargetLine();
+        else controls.clear();
+        withdraw();
+    }
+
+    private static void withdraw() {
         // Switching tools, losing aim or starting an adjustment withdraws the previous Use permission.
         var mc = Minecraft.getInstance();
         if (displayed != 0 && mc.level == level && mc.getConnection() != null) BrushNetwork.mallet(0,Action.DISPLAY);
@@ -104,8 +119,6 @@ public final class WorkshopTarget {
         preview = null;
         unseen = 0;
         rendered = false;
-        faces = List.of();
-        if (aim != null) hover = blockLines(aim);
     }
 
     public static void invalidateMallet() {
@@ -118,14 +131,18 @@ public final class WorkshopTarget {
     }
 
     public static MalletPreview preview() {
-        if (preview == null || owner == null) return null;
+        return preview == null ? null : visualPreview();
+    }
+
+    static MalletPreview visualPreview() {
+        if (visual == null || owner == null) return null;
         Minecraft mc = Minecraft.getInstance();
         return level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
-                && MalletWheelInput.screen(mc) == null ? preview : null;
+                && MalletWheelInput.screen(mc) == null ? visual : null;
     }
 
     public static List<MalletGhost.Face> faces() {
-        return preview() == null ? List.of() : faces;
+        return visualPreview() == null ? List.of() : ghost.faces();
     }
 
     public static void receive(long id, MalletPreview value) {
@@ -134,7 +151,7 @@ public final class WorkshopTarget {
         if (!controls.complete(id, value != null) || !aimed) return;
         if (value == null) {
             // The server still has an older ray or was busy. Only retry a rejected batch.
-            clearPreview();
+            withdraw();
             delay = 1;
             return;
         }
@@ -142,7 +159,7 @@ public final class WorkshopTarget {
                 ? Minecraft.getInstance().player.getMainHandItem() : null;
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
-            preview = value;
+            preview = visual = value;
             rendered = false;
             refreshGhost();
         }
@@ -167,9 +184,10 @@ public final class WorkshopTarget {
 
     private static void refreshGhost() {
         if (preview == null) return;
-        var ghost = MalletGhost.build(preview, arrowDirection(preview));
+        var boundary = selectedLine.isEmpty() && preview.shape().equals("line_resize")
+                ? preview.footprint() : selectedLine;
+        ghost = MalletGhost.build(preview, arrowDirection(preview), mesh, boundary);
         hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
-        faces = ghost.faces();
     }
 
     static boolean adjusting() {
@@ -181,6 +199,7 @@ public final class WorkshopTarget {
 
     private static void forgetAnchor() {
         anchor = null;
+        selectedLine = List.of();
         displayed = 0;
         anchorStack = null;
         resetAxis();
@@ -237,7 +256,7 @@ public final class WorkshopTarget {
                 BrushNetwork.mallet(displayed,Action.POINT);
                 lineStack = Minecraft.getInstance().player.getMainHandItem();
                 displayed = 0;
-                resetAim();
+                retarget();
                 delay = 0;
                 return true;
             }
@@ -246,6 +265,7 @@ public final class WorkshopTarget {
             anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape());
             facing = preview.facing();
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
+            if (preview.shape().equals("line_resize")) selectedLine = preview.footprint();
             BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
         }
         return true;
@@ -358,7 +378,7 @@ public final class WorkshopTarget {
     private static boolean enqueue(String axis, double delta) {
         if (axis.isEmpty()) return false;
         controls.enqueue(axis, delta);
-        if (controls.adjusting() && preview != null) clearPreview();
+        if (controls.adjusting() && preview != null) withdraw();
         return true;
     }
 
@@ -417,10 +437,11 @@ public final class WorkshopTarget {
                 aim = current;
                 return;
             }
-            resetAim();
+            if (mallet && visual != null && ItemStack.matches(material,offhand)) retarget();
+            else resetAim();
             aim = current;
             if (mallet) {
-                hover = blockLines(current);
+                if (visual == null) hover = blockLines(current);
                 material = offhand.copy();
                 facing = mc.player.getDirection();
             }

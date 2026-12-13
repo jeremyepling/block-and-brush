@@ -515,9 +515,16 @@ final class ReachPlaytest {
 
     private void anchoredWall() {
         test.client("retarget one column east and scroll four times before the next tick", mc -> {
+            var before = WorkshopTarget.faces();
+            var hud = WorkshopTarget.visualPreview();
+            require(!before.isEmpty(), "Expected a textured wall before scrolling");
             retarget(mc, AIM.east());
             for (int delta : new int[]{-1, -1, -1, 1}) scroll(mc, delta, 1);
-            require(WorkshopTarget.preview() == null, "Kept a stale ghost during adjustment");
+            require(WorkshopTarget.preview() == null && !WorkshopTarget.previewReady(),
+                    "Kept permission to build the old wall during adjustment");
+            require(hud != null && hud == WorkshopTarget.visualPreview(), "Scrolling cleared the HUD");
+            require(WorkshopTarget.faces() == before && !WorkshopTarget.lines().isEmpty(),
+                    "The wall disappeared while waiting for the new dimensions");
             mc.options.keyUse.setDown(true);
             KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT));
             return true;

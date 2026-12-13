@@ -45,7 +45,7 @@ final class MalletHud {
     //?} else {
     /*static void draw(GuiGraphicsExtractor g) {
     *///?}
-        var p = WorkshopTarget.preview();
+        var p = WorkshopTarget.visualPreview();
         boolean adjusting = WorkshopTarget.adjusting();
         boolean brush = WorkshopTarget.brushTargeting();
         if (p == null && !adjusting && !brush) return;

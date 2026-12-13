@@ -23,9 +23,9 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
     static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, BakedQuad quad, int color) {}
 
-    static MalletGhost build(MalletPreview preview, Direction arrowDirection) {
+    static MalletGhost build(MalletPreview preview, Direction arrowDirection, Mesh mesh,
+                             List<BlockPos> selectedLine) {
         var lines = new ArrayList<Line>();
-        var faces = new ArrayList<Face>();
         var placing = new HashSet<>(preview.footprint());
         var cutting = new HashSet<>(preview.removed());
         var blocked = new HashSet<>(preview.blocked());
@@ -33,76 +33,113 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         placing.removeAll(cutting);
         placing.removeAll(blocked);
         cutting.removeAll(blocked);
+        if (!selectedLine.isEmpty()) placing.removeAll(new HashSet<>(selectedLine));
         WorkshopTarget.trace(lines, placing, BORDER);
         WorkshopTarget.trace(lines, preview.extension(), WheelPalette.HONEY);
         WorkshopTarget.trace(lines, cutting, CUT);
         WorkshopTarget.trace(lines, blocked, BLOCKED);
-        var blocks = new HashMap<BlockPos,BlockState>();
-        preview.placements().forEach((point, id) -> {
-            var pos = new BlockPos(point.x(), point.y(), point.z());
-            if (placing.contains(pos)) blocks.put(pos, WorkshopStates.decode(id));
-        });
-        collect(faces, blocks);
+        WorkshopTarget.trace(lines, selectedLine, WorkshopOutline.PREVIEW);
+        var faces = mesh.update(preview);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
             arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
-        return new MalletGhost(List.copyOf(lines), List.copyOf(faces));
+        return new MalletGhost(List.copyOf(lines), faces);
     }
 
-    // Resolve models once per changed preview. Keep the render callback independent
-    // of the live level, offhand and player rotation.
-    private static void collect(List<Face> faces, Map<BlockPos, BlockState> blocks) {
-        var mc = Minecraft.getInstance();
-        if (blocks.isEmpty() || mc.level == null) return;
+    /** One live preview only. A model depends on its state and which neighbors hide its faces. */
+    static final class Mesh {
+        private record Tile(BlockState state, int hidden, List<Face> faces) {}
+        private final Map<BlockPos,Tile> tiles = new HashMap<>();
+        private MalletPreview source;
+        private List<Face> faces = List.of();
+
+        void clear() {
+            tiles.clear();
+            source = null;
+            faces = List.of();
+        }
+
+        List<Face> update(MalletPreview preview) {
+            if (source != null && source.placements().equals(preview.placements())
+                    && source.blocked().equals(preview.blocked())) return faces;
+            var mc = Minecraft.getInstance();
+            if (mc.level == null || preview.placements().isEmpty()) {
+                clear();
+                return faces;
+            }
+            var blocks = new LinkedHashMap<BlockPos,BlockState>();
+            preview.placements().forEach((point,id) -> blocks.put(
+                    new BlockPos(point.x(),point.y(),point.z()), WorkshopStates.decode(id)));
+            preview.blocked().forEach(blocks::remove);
+            tiles.keySet().retainAll(blocks.keySet());
+            var result = new ArrayList<Face>();
+            blocks.forEach((pos,state) -> {
+                int hidden = 0;
+                for (var side : DIRECTIONS) {
+                    var neighbor = pos.relative(side);
+                    var adjacent = blocks.get(neighbor);
+                    if (adjacent != null && adjacent.isCollisionShapeFullBlock(mc.level,neighbor))
+                        hidden |= 1 << side.ordinal();
+                }
+                var tile = tiles.get(pos);
+                if (tile == null || tile.state() != state || tile.hidden() != hidden) {
+                    tile = new Tile(state,hidden,bake(mc,pos,state,hidden));
+                    tiles.put(pos,tile);
+                }
+                result.addAll(tile.faces());
+            });
+            source = preview;
+            faces = List.copyOf(result);
+            return faces;
+        }
+    }
+
+    private static List<Face> bake(Minecraft mc, BlockPos pos, BlockState state, int hidden) {
+        var faces = new ArrayList<Face>();
         var random = RandomSource.create(0);
         //? if >=26.1 {
         var parts = new ArrayList<BlockStateModelPart>();
         //?}
-        blocks.forEach((pos, state) -> {
-            long seed = state.getSeed(pos);
+        long seed = state.getSeed(pos);
+        //? if >=26.1 {
+        random.setSeed(seed);
+        mc.getModelManager().getBlockStateModelSet().get(state).collectParts(random, parts);
+        //?} else {
+        /*var model = mc.getBlockRenderer().getBlockModel(state);
+        *///?}
+        // A null cull direction includes inset slab and stair surfaces.
+        for (var side : SIDES) {
+            if (side != null && (hidden & (1 << side.ordinal())) != 0) continue;
             //? if >=26.1 {
-            parts.clear();
-            random.setSeed(seed);
-            mc.getModelManager().getBlockStateModelSet().get(state).collectParts(random, parts);
+            for (var part : parts) for (var quad : part.getQuads(side)) {
+                int color = 0xffffff;
+                if (quad.materialInfo().isTinted()) {
+                    var tint = mc.getBlockColors().getTintSource(state,quad.materialInfo().tintIndex());
+                    if (tint != null) color = tint.colorInWorld(state,mc.level,pos);
+                }
+                Direction direction = quad.direction();
             //?} else {
-            /*var model = mc.getBlockRenderer().getBlockModel(state);
+            /*random.setSeed(seed);
+            for (var quad : model.getQuads(state,side,random)) {
+                int color = quad.isTinted() ? mc.getBlockColors().getColor(state,mc.level,pos,quad.getTintIndex()) : 0xffffff;
+                Direction direction = quad.getDirection();
             *///?}
-            // A null cull direction includes inset slab and stair surfaces.
-            for (var side : SIDES) {
-                if (side != null) {
-                    var neighbor = pos.relative(side);
-                    var adjacent = blocks.get(neighbor);
-                    if (adjacent != null && adjacent.isCollisionShapeFullBlock(mc.level, neighbor)) continue;
-                }
-                //? if >=26.1 {
-                for (var part : parts) for (var quad : part.getQuads(side)) {
-                    int color = 0xffffff;
-                    if (quad.materialInfo().isTinted()) {
-                        var tint = mc.getBlockColors().getTintSource(state,quad.materialInfo().tintIndex());
-                        if (tint != null) color = tint.colorInWorld(state,mc.level,pos);
-                    }
-                    Direction direction = quad.direction();
-                //?} else {
-                /*random.setSeed(seed);
-                for (var quad : model.getQuads(state,side,random)) {
-                    int color = quad.isTinted() ? mc.getBlockColors().getColor(state,mc.level,pos,quad.getTintIndex()) : 0xffffff;
-                    Direction direction = quad.getDirection();
-                *///?}
-                    int shade = switch (direction) {
-                        case UP -> 100;
-                        case DOWN -> 58;
-                        case NORTH, SOUTH -> 88;
-                        case EAST, WEST -> 74;
-                    };
-                    int r = (color >> 16 & 255) * shade / 100;
-                    int g = (color >> 8 & 255) * shade / 100;
-                    int b = (color & 255) * shade / 100;
-                    faces.add(new Face(pos,quad,MATERIAL_ALPHA | r << 16 | g << 8 | b));
-                }
+                int shade = switch (direction) {
+                    case UP -> 100;
+                    case DOWN -> 58;
+                    case NORTH, SOUTH -> 88;
+                    case EAST, WEST -> 74;
+                };
+                int r = (color >> 16 & 255) * shade / 100;
+                int g = (color >> 8 & 255) * shade / 100;
+                int b = (color & 255) * shade / 100;
+                faces.add(new Face(pos,quad,MATERIAL_ALPHA | r << 16 | g << 8 | b));
             }
-        });
+        }
+        return List.copyOf(faces);
     }
 
-    private static final Direction[] SIDES = Arrays.copyOf(Direction.values(), 7);
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private static final Direction[] SIDES = Arrays.copyOf(DIRECTIONS, 7);
 
     private static void arrow(List<Line> lines, List<BlockPos> cells, List<BlockPos> removed, Direction direction) {
         var x = cells.stream().mapToInt(BlockPos::getX).summaryStatistics();
