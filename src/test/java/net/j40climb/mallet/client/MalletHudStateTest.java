@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MalletHudStateTest {
     @Test void cornerActionsKeepTheMouseButtonsAndDescribeTheCurrentStep() {
-        assertEquals("pick_start", MalletHudState.cornerAction(false, 0, false));
-        assertEquals("pick_end", MalletHudState.cornerAction(false, 1, false));
-        assertEquals("change_end", MalletHudState.cornerAction(true, 1, false));
+        assertEquals("pick_start", MalletHudState.cornerAction(false, 0));
+        assertEquals("pick_end", MalletHudState.cornerAction(false, 1));
+        assertEquals("change_end", MalletHudState.cornerAction(true, 1));
         var first = MalletHudState.of("roof", false, 1, 0, 0, true, true);
         assertEquals("first_set", first.stage());
         assertFalse(first.cycle());
@@ -35,7 +35,7 @@ class MalletHudStateTest {
         assertFalse(hover.breakBox());
         assertFalse(hover.cancel());
         assertEquals("aiming", hover.stage());
-        assertEquals("pick_start", MalletHudState.cornerAction(false, 0, false));
+        assertEquals("pick_start", MalletHudState.cornerAction(false, 0));
         assertTrue(hover.enabled());
         assertEquals("break_blocks", hover.use());
     }

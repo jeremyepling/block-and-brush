@@ -2,10 +2,10 @@ package net.j40climb.mallet.client;
 
 /** Describes the current gesture without predicting the next adjustment. */
 record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean breakBox) {
-    static String cornerAction(boolean anchored, int points, boolean cone) {
+    static String cornerAction(boolean anchored, int points) {
         if (anchored) return "change_end";
         if (points == 0) return "pick_start";
-        return cone ? "roof_edge" : "pick_end";
+        return "pick_end";
     }
 
     static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,

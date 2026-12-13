@@ -113,7 +113,7 @@ final class MalletHud {
         if (extrude) toggle = selected ? "add_selection" : "select_group";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
         if (breaking || placingRoof)
-            toggle = MalletHudState.cornerAction(adjusting, points, cone);
+            toggle = MalletHudState.cornerAction(adjusting, points);
         boolean adjustable = roof == null && !placingRoof && MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && (adjustable || roof != null);
         boolean moving = adjusting && WorkshopTarget.moving();

@@ -9,7 +9,22 @@ import static net.j40climb.mallet.edit.Plan.*;
 /** A shell above two wall-top clicks. Rotation runs clockwise from north along the ridge or uphill. */
 public record Roof(Style style, int rise, int overhang, int rotation, int elevation) {
     public enum Style { GABLE, HIP, CONE, SHED, FLAT }
-    public record Footprint(Point first, Point second, Roof roof) {}
+    public record Footprint(Point first, Point second, Roof roof, boolean corners) {
+        public Footprint(Point first, Point second, Roof roof) {
+            this(first,second,roof,true);
+        }
+
+        public Footprint {
+            // Older journals stored cones as center + edge. Normalize once, excluding overhang.
+            if (!corners && roof.style() == Style.CONE) {
+                int radius = Math.toIntExact(Math.round(Math.hypot((long) second.x() - first.x(),
+                        (long) second.z() - first.z())));
+                second = first.offset(radius,0,radius);
+                first = first.offset(-radius,0,-radius);
+            }
+            corners = true;
+        }
+    }
 
     public static Roof defaults(Point first, Point second, int rotation) {
         int facing = Math.floorMod(rotation,4);
@@ -72,12 +87,6 @@ public record Roof(Style style, int rise, int overhang, int rotation, int elevat
         long x = (long) Math.min(first.x(),second.x()) - overhang;
         long z = (long) Math.min(first.z(),second.z()) - overhang;
         long xs = Math.abs(dx) + 1 + 2L * overhang, zs = Math.abs(dz) + 1 + 2L * overhang;
-        if (style == Style.CONE) {
-            long radius = Math.round(Math.hypot(dx,dz)) + overhang;
-            x = first.x() - radius;
-            z = first.z() - radius;
-            xs = zs = 2 * radius + 1;
-        }
         long y = (long) first.y() + 1 + elevation;
         // A disk occupies at least half its bounding square. Check the exact count during generation.
         if (xs > MAX_CELLS || zs > MAX_CELLS || xs * zs > (style == Style.CONE ? 2L : 1L) * MAX_CELLS
@@ -87,8 +96,8 @@ public record Roof(Style style, int rise, int overhang, int rotation, int elevat
         int width = (int) (rotation % 2 == 0 ? xs : zs);
         int length = (int) (rotation % 2 == 0 ? zs : xs);
         int run = switch (style) {
-            case GABLE, CONE -> (width - 1) / 2;
-            case HIP -> (Math.min(width,length) - 1) / 2;
+            case GABLE -> (width - 1) / 2;
+            case HIP, CONE -> (Math.min(width,length) - 1) / 2;
             case SHED -> length - 1;
             case FLAT -> 0;
         };
@@ -104,7 +113,7 @@ public record Roof(Style style, int rise, int overhang, int rotation, int elevat
                 int step = switch (style) {
                     case GABLE -> rotation % 2 == 0 ? edgeX : edgeZ;
                     case HIP -> Math.min(edgeX,edgeZ);
-                    case CONE -> b.run - (int) Math.round(Math.hypot(x - b.run,z - b.run));
+                    case CONE -> coneStep(b,edgeX,edgeZ);
                     case SHED -> switch (rotation) {
                         case 0 -> b.run - z;
                         case 1 -> x;
@@ -122,6 +131,15 @@ public record Roof(Style style, int rise, int overhang, int rotation, int elevat
             }
         }
         return result;
+    }
+
+    // Mirror from the edges so even spans share two center cells. Scale both axes into
+    // the shorter radius, keeping the half-block rounding margin of a circular cone.
+    private static int coneStep(Bounds b, int edgeX, int edgeZ) {
+        int rx = (b.xSpan - 1) / 2, rz = (b.zSpan - 1) / 2;
+        double x = (rx - edgeX) * (b.run + 0.5) / (rx + 0.5);
+        double z = (rz - edgeZ) * (b.run + 0.5) / (rz + 0.5);
+        return b.run - (int) Math.round(Math.hypot(x,z));
     }
 
     private int height(int step, int run) {

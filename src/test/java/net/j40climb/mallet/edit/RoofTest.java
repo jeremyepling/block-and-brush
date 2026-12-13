@@ -40,10 +40,14 @@ class RoofTest {
         assertFalse(cells.contains(A.offset(2,2,3)));
     }
 
-    @Test void coneUsesFirstAsCenterAndTheHorizontalDistanceAsRadius() {
+    @Test void oldCenterAndEdgeConesReloadAsEquivalentSquareCorners() {
         var roof = new Roof(CONE,5,0,0,0);
-        var cells = roof.cells(A,A.offset(-3,9,4));
-        assertEquals(roof.cells(A,A.offset(5,0,0)),cells);
+        var gson = new com.google.gson.Gson();
+        var legacy = Map.of("first",A,"second",A.offset(-3,9,4),"roof",roof);
+        var saved = gson.fromJson(gson.toJson(legacy),Roof.Footprint.class);
+        assertEquals(new Roof.Footprint(A.offset(-5,0,-5),A.offset(5,0,5),roof),saved);
+        assertEquals(saved,gson.fromJson(gson.toJson(saved),Roof.Footprint.class));
+        var cells = roof.cells(saved.first(),saved.second());
         assertTrue(cells.contains(A.offset(0,6,0)));
         assertFalse(cells.contains(A.offset(0,5,0)));
         for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) {
@@ -51,7 +55,27 @@ class RoofTest {
             if (distance <= 5) assertTrue(cells.contains(A.offset(x,6-distance,z)));
             else assertFalse(cells.contains(A.offset(x,1,z)));
         }
-        assertTrue(roof.adjust("overhang",1,A,B).cells(A,A.offset(5,0,0)).contains(A.offset(-6,1,0)));
+        assertTrue(roof.adjust("overhang",1,A,B).cells(saved.first(),saved.second()).contains(A.offset(-6,1,0)));
+    }
+
+    @Test void cyclingToConeFitsAllFourEavesForEvenAndOddRectanglesAndSquares() {
+        for (int dx : List.of(4,5,14)) for (int dz : List.of(4,5,14)) {
+            Point end = A.offset(dx,0,dz);
+            var gable = Roof.defaults(A,end,0);
+            var cone = gable.adjust("style",2,A,end);
+            var view = cone.preview(A,end,WOOL,Tier.BASIC,p -> false);
+            assertEquals(gable.preview(A,end,WOOL,Tier.BASIC,p -> false).resolved(),view.resolved());
+            var cells = view.footprint();
+            assertEquals(cells,cone.cells(end,A));
+            assertEquals(cells,cone.adjust("rotation",1,A,end).cells(A,end));
+            assertTrue(cells.contains(A.offset(dx/2,1 + cone.rise(),dz/2)));
+            assertTrue(cells.contains(A.offset(dx/2,1,-1)));
+            assertTrue(cells.contains(A.offset(dx/2,1,dz+1)));
+            assertTrue(cells.contains(A.offset(-1,1,dz/2)));
+            assertTrue(cells.contains(A.offset(dx+1,1,dz/2)));
+            assertFalse(cells.contains(A.offset(-1,1,-1)));
+            assertEquals(Map.of(WOOL,cells.size()),view.requirePlan().costs());
+        }
     }
 
     @Test void shedHighSideRotatesClockwiseAndElevationMovesTheEntireShell() {
@@ -114,7 +138,7 @@ class RoofTest {
         assertTrue(cone.cells(A,new Point(Integer.MIN_VALUE,0,0)).isEmpty());
         assertEquals(MAX_CELLS,flat.cells(A,A.offset(255,0,127)).size());
         for (Roof roof : List.of(flat,cone,tall)) {
-            var end = roof == tall ? B : A.offset(255,0,128);
+            var end = roof == tall ? B : A.offset(255,0,200);
             var view = roof.preview(A,end,WOOL,Tier.BASIC,p -> fail("Read outside preview limit"));
             assertFalse(view.valid());
             assertTrue(view.costs().isEmpty());
