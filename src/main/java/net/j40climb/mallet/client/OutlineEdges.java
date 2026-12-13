@@ -1,6 +1,8 @@
 package net.j40climb.mallet.client;
 
 import java.util.*;
+import net.minecraft.core.BlockPos;
+import net.j40climb.mallet.client.WorkshopTarget.Line;
 import net.j40climb.mallet.edit.Plan.Point;
 
 /** A union of voxels has edges at corners, never along seams between coplanar faces. */
@@ -8,6 +10,25 @@ final class OutlineEdges {
     record Edge(Point start, int axis, int length, int offsetA, int offsetB) {}
 
     private OutlineEdges() {}
+
+    static final double PAD = .003;
+
+    static void trace(List<Line> result, Collection<BlockPos> blocks, int color) {
+        if (blocks.isEmpty()) return;
+        var points = new ArrayList<Point>(blocks.size());
+        for (var p : blocks) points.add(new Point(p.getX(),p.getY(),p.getZ()));
+        for (var edge : OutlineEdges.trace(points)) {
+            int axis = edge.axis();
+            double x = edge.start().x(), y = edge.start().y(), z = edge.start().z();
+            double a = edge.offsetA() * PAD, b = edge.offsetB() * PAD;
+            int n = edge.length();
+            result.add(switch (axis) {
+                case 0 -> new Line(x-PAD,y+a,z+b,x+n+PAD,y+a,z+b,color);
+                case 1 -> new Line(x+b,y-PAD,z+a,x+b,y+n+PAD,z+a,color);
+                default -> new Line(x+a,y+b,z-PAD,x+a,y+b,z+n+PAD,color);
+            });
+        }
+    }
 
     private static Point shift(Point p, int axis, int along, int a, int b) {
         return switch (axis) {

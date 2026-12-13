@@ -72,7 +72,7 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
 2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. Cone fits the same opposite corners and overhang as the other styles. It’s round on a square and oval on a rectangle. Left-click again to change the end point.
 3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. Scroll adjusts the honey-highlighted setting. The HUD underlines the current roof style and shows the available settings in cycle order. Flat uses rise for the rim. Only Gable and Shed need rotation. Elevation moves the entire roof vertically.
-4. Right-click to build or press Escape to cancel. To adjust a saved roof, stay in **Roof** and left-click one of its blocks before picking a start. Scroll to adjust, then right-click to apply. If you already picked a start, the next click always sets the opposite corner. Older roofs without saved settings cannot be reopened.
+4. Right-click to build or press Escape to cancel. In **Roof**, hover over a saved roof before picking a start. The purple outline shows the blocks that still belong to it. Left-click to adjust the roof. Scroll to adjust, then right-click to apply. If you already picked a start, the next click always sets the opposite corner. Older roofs without saved settings cannot be reopened.
 
 ### Other Mallet controls
 

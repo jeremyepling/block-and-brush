@@ -24,8 +24,23 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
     static final int CUT = 0xffff3030, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, BakedQuad quad, int color) {}
 
-    static MalletGhost build(MalletPreview preview, Direction arrowDirection, Mesh mesh) {
+    static boolean roofHover(MalletPreview value, boolean anchored) {
+        return !anchored && value != null && value.mode().equals("edit") && value.roof() != null
+                && value.blocked().isEmpty() && value.placements().isEmpty() && value.removed().isEmpty();
+    }
+
+    static boolean leftRoof(MalletPreview value, BlockPos hit) {
+        return roofHover(value,false) && (hit == null || !value.footprint().contains(hit));
+    }
+
+    static MalletGhost build(MalletPreview preview, Direction arrowDirection, Mesh mesh, boolean anchored) {
         var lines = new ArrayList<Line>();
+        if (roofHover(preview,anchored)) {
+            // RoofEdit supplies the live members, including paint and gaps, before any adjustment.
+            mesh.clear();
+            OutlineEdges.trace(lines,preview.footprint(),WorkshopOutline.PREVIEW);
+            return new MalletGhost(List.copyOf(lines),List.of());
+        }
         var placing = new HashSet<>(preview.footprint());
         var cutting = new HashSet<>(preview.removed());
         var blocked = new HashSet<>(preview.blocked());
@@ -44,22 +59,22 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         candidate.removeAll(blocked);
         placing.removeAll(selected);
         placing.removeAll(candidate);
-        WorkshopTarget.trace(lines, placing, BORDER);
+        OutlineEdges.trace(lines, placing, BORDER);
         if (movingBox) {
             var replacements = new HashSet<>(preview.extension());
-            WorkshopTarget.trace(lines, replacements, CUT);
+            OutlineEdges.trace(lines, replacements, CUT);
             crosses(lines,replacements);
-        } else WorkshopTarget.trace(lines, preview.extension(), WheelPalette.HONEY);
-        WorkshopTarget.trace(lines, cutting, CUT);
+        } else OutlineEdges.trace(lines, preview.extension(), WheelPalette.HONEY);
+        OutlineEdges.trace(lines, cutting, CUT);
         crosses(lines, cutting);
-        WorkshopTarget.trace(lines, blocked, BLOCKED);
-        WorkshopTarget.trace(lines, selected, WorkshopOutline.PREVIEW);
-        WorkshopTarget.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
+        OutlineEdges.trace(lines, blocked, BLOCKED);
+        OutlineEdges.trace(lines, selected, WorkshopOutline.PREVIEW);
+        OutlineEdges.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
             if (movingBox) {
                 var end = source.offset(preview.moveX(),preview.moveY(),preview.moveZ());
-                var axis = WorkshopTarget.adjusting() ? arrowDirection : normal;
+                var axis = anchored ? arrowDirection : normal;
                 extrusionArrow(lines,end,axis,0,placing);
                 extrusionArrow(lines,end,axis.getOpposite(),0,placing);
             } else extrusionArrow(lines,source,normal,preview.height(),placing);

@@ -58,7 +58,6 @@ public final class WorkshopTarget {
     private static MalletControls.Anchor anchor;
     private static boolean rendered, waitForRelease;
     private static long unseen, displayed;
-    private static final double PAD = .003;
 
     private WorkshopTarget() {}
 
@@ -218,7 +217,7 @@ public final class WorkshopTarget {
     }
 
     private static void refreshGhost(MalletPreview value) {
-        ghost = MalletGhost.build(value, arrowDirection(value), mesh);
+        ghost = MalletGhost.build(value, arrowDirection(value), mesh, anchor != null);
         hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
     }
 
@@ -313,6 +312,8 @@ public final class WorkshopTarget {
             facing = preview.facing();
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
             BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
+            // Pinning can leave the server preview identical while changing its presentation.
+            if (MalletGhost.roofHover(preview,false)) refreshGhost();
         }
         return true;
     }
@@ -520,7 +521,8 @@ public final class WorkshopTarget {
             resetAim();
         }
         var hit = ToolTarget.pick(mc.player);
-        if (hit == null && visual != null && owner.item().tool == Tool.MALLET
+        if (hit == null && visual != null && !MalletGhost.leftRoof(visual,null)
+                && owner.item().tool == Tool.MALLET
                 && MalletWheelInput.screen(mc) == null && ItemStack.matches(material, mc.player.getOffhandItem())) {
             // Keep the rendered snapshot, never its build permission. Reacquiring even
             // the same block must request and render a fresh server offer.
@@ -550,7 +552,9 @@ public final class WorkshopTarget {
                 aim = current;
                 return;
             }
-            if (mallet && visual != null && ItemStack.matches(material,offhand)) retarget();
+            // A saved roof hover belongs only to the pointed piece. Keep it across seams.
+            if (mallet && visual != null && !MalletGhost.leftRoof(visual,pos)
+                    && ItemStack.matches(material,offhand)) retarget();
             else resetAim();
             aim = current;
             if (mallet) {
@@ -605,7 +609,7 @@ public final class WorkshopTarget {
         return List.copyOf(result);
     }
 
-    private static double expand(double v) { return v + (v - .5) * (2 * PAD); }
+    private static double expand(double v) { return v + (v - .5) * (2 * OutlineEdges.PAD); }
 
     private static List<Line> linesFor(List<BlockPos> blocks) {
         if (blocks.isEmpty()) return List.of();
@@ -615,24 +619,7 @@ public final class WorkshopTarget {
             if (!state.getShape(level,pos).isEmpty()) return blockLines(new Aim(pos,Direction.UP,state));
         }
         var result = new ArrayList<Line>();
-        trace(result,blocks,WorkshopOutline.PREVIEW);
+        OutlineEdges.trace(result,blocks,WorkshopOutline.PREVIEW);
         return List.copyOf(result);
-    }
-
-    static void trace(List<Line> result, Collection<BlockPos> blocks, int color) {
-        if (blocks.isEmpty()) return;
-        var points = new ArrayList<net.j40climb.mallet.edit.Plan.Point>(blocks.size());
-        for (var p : blocks) points.add(new net.j40climb.mallet.edit.Plan.Point(p.getX(),p.getY(),p.getZ()));
-        for (var edge : OutlineEdges.trace(points)) {
-            int axis = edge.axis();
-            double x = edge.start().x(), y = edge.start().y(), z = edge.start().z();
-            double a = edge.offsetA() * PAD, b = edge.offsetB() * PAD;
-            int n = edge.length();
-            result.add(switch (axis) {
-                case 0 -> new Line(x-PAD,y+a,z+b,x+n+PAD,y+a,z+b,color);
-                case 1 -> new Line(x+b,y-PAD,z+a,x+b,y+n+PAD,z+a,color);
-                default -> new Line(x+a,y+b,z-PAD,x+a,y+b,z+n+PAD,color);
-            });
-        }
     }
 }

@@ -2,12 +2,53 @@ package net.j40climb.mallet.client;
 
 import java.util.ArrayList;
 import java.util.Set;
+import java.util.Map;
+import java.util.List;
+import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.edit.Plan.*;
+import net.j40climb.mallet.edit.Roof;
+import net.j40climb.mallet.edit.RoofEdit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletGhostTest {
+    @Test void roofHoverOutlinesOnlyRemainingMembersAndExpiresOutsideThePiece() {
+        var start = new Point(0,63,0);
+        var end = start.offset(4,0,4);
+        var roof = Roof.defaults(start,end,0);
+        var piece = Piece.roof(new Roof.Footprint(start,end,roof));
+        var eave = start.offset(-1,1,0);
+        var white = new Cell("minecraft:white_wool",piece);
+        var live = Map.of(eave,white,eave.offset(0,0,1),white.painted("minecraft:red_wool"),
+                eave.offset(0,0,3),white);
+        var saved = RoofEdit.preview(piece,live,roof,p -> fail("Hover must not infer nearby blocks"));
+        var blocks = saved.footprint().stream().map(p -> new BlockPos(p.x(),p.y(),p.z())).toList();
+        var hover = snapshot("edit",roof,blocks);
+        var ghost = MalletGhost.build(hover,Direction.NORTH,new MalletGhost.Mesh(),false);
+        assertTrue(ghost.faces().isEmpty());
+        // A continuous two-block run plus a separate block. No seams, fill or direction arrow.
+        assertEquals(24,ghost.lines().size());
+        assertTrue(ghost.lines().stream().allMatch(line -> line.color() == 0xffac72ed));
+        assertTrue(ghost.lines().stream().allMatch(line -> Math.max(line.z1(),line.z2()) < 2.01
+                || Math.min(line.z1(),line.z2()) > 2.99));
+        for (var block : blocks) assertFalse(MalletGhost.leftRoof(hover,block));
+        assertTrue(MalletGhost.leftRoof(hover,new BlockPos(-1,64,2)));
+        assertTrue(MalletGhost.leftRoof(hover,new BlockPos(-2,64,0)));
+        assertTrue(MalletGhost.leftRoof(hover,null));
+        assertFalse(MalletGhost.roofHover(hover,true));
+        var building = snapshot("roof",roof,blocks);
+        assertFalse(MalletGhost.roofHover(building,false));
+        assertFalse(MalletGhost.leftRoof(building,null));
+    }
+
+    private static MalletPreview snapshot(String mode, Roof roof, List<BlockPos> members) {
+        return new MalletPreview(mode,"roof",Direction.NORTH,7,1,7,3,0,0,0,members,List.of(),List.of(),
+                Map.of(),Map.of(),Map.of(),true,"Nothing to change",List.of(),List.of(),false,
+                List.of(),List.of(),Map.of(),roof);
+    }
+
     @Test void extrusionArrowFollowsTheFaceBeyondPlacementsAndStaysOnTheSourceForCarving() {
         var source = new BlockPos(-3,64,5);
         for (var normal : Direction.values()) {
