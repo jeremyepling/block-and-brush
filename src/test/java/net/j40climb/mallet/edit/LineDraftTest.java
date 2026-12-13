@@ -35,13 +35,8 @@ class LineDraftTest {
         assertTrue(path.base(b,BASIC).contains(b.offset(-1,0,1)));
     }
 
-    @Test void heightFollowsThePathAndClampsAtBothEnds() {
-        assertThrows(IllegalStateException.class, () -> LineDraft.EMPTY.scroll(1,BASIC));
-        var full = draft.scroll(99,BASIC);
-        assertEquals(BASIC.wallHeight,full.height());
-        assertEquals(1,full.scroll(-99,BASIC).height());
-        assertEquals(28,PathPlanner.raised(full.base(c,BASIC),full.height(),BASIC).size());
-        assertThrows(IllegalStateException.class, () -> full.add(c.offset(16,0,0),BASIC));
-        assertEquals(3,full.vertices().size());
+    @Test void rejectOverlongSegmentWithoutChangingTheDraft() {
+        assertThrows(IllegalStateException.class, () -> draft.add(c.offset(BASIC.limit,0,0),BASIC));
+        assertEquals(List.of(a,b,c),draft.vertices());
     }
 }

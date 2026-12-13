@@ -5,16 +5,11 @@ import net.j40climb.mallet.Tool.Tier;
 import net.j40climb.mallet.edit.Plan.Point;
 
 /** Only clicked vertices survive retargeting. A guide is never a paid change. */
-public record LineDraft(List<Point> vertices, int height) {
-    public static final LineDraft EMPTY = new LineDraft(List.of(),1);
+public record LineDraft(List<Point> vertices) {
+    public static final LineDraft EMPTY = new LineDraft(List.of());
 
     public LineDraft {
         vertices = List.copyOf(vertices);
-    }
-
-    public LineDraft scroll(int steps, Tier tier) {
-        if (vertices.isEmpty()) throw new IllegalStateException("Add the first point");
-        return new LineDraft(vertices, Math.clamp((long)height + steps,1,tier.wallHeight));
     }
 
     private List<Point> withEnd(Point target) {
@@ -26,8 +21,8 @@ public record LineDraft(List<Point> vertices, int height) {
     public LineDraft add(Point target, Tier tier) {
         if (vertices.contains(target)) throw new IllegalStateException("Right-click this point to finish");
         var points = withEnd(target);
-        PathPlanner.raised(PathPlanner.line(points,tier),height,tier);
-        return new LineDraft(points,height);
+        PathPlanner.line(points,tier);
+        return new LineDraft(points);
     }
 
     public boolean closes(Point target) {

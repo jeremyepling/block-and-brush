@@ -36,7 +36,6 @@ public final class WorkshopTarget {
     private static MalletPreview visual;
     private static MalletGhost ghost;
     private static final MalletGhost.Mesh mesh = new MalletGhost.Mesh();
-    private static List<BlockPos> selectedLine = List.of();
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
     static final String AXIS = "key.builders_workshop.axis";
@@ -45,8 +44,11 @@ public final class WorkshopTarget {
     private static boolean axisHeld;
     private static MalletControls.Axis axis = MalletControls.Axis.WIDTH;
     private static ItemStack anchorStack;
-    // Unlike an anchor, a line survives a miss and follows the next ray. Only the server owns its points.
-    private static ItemStack lineStack;
+    // A pending first click can be cancelled immediately. Only confirmed Extrude selections own scroll.
+    private record Selection(ItemStack stack, boolean extrude, boolean confirmed) {
+        boolean capturesScroll() { return extrude && confirmed; }
+    }
+    private static Selection selection;
     private static Aim recenter;
     private static MalletControls.Anchor anchor;
     private static boolean rendered, waitForRelease;
@@ -95,7 +97,7 @@ public final class WorkshopTarget {
         hover = List.of();
         age = 0;
         requested = false;
-        if (lineStack != null) controls.retargetLine();
+        if (selection != null && selection.capturesScroll()) controls.retargetExtrude();
         else controls.clear();
         withdraw();
         visual = null;
@@ -106,7 +108,7 @@ public final class WorkshopTarget {
     private static void retarget() {
         recenter = null;
         age = delay = 0;
-        if (lineStack != null) controls.retargetLine();
+        if (selection != null && selection.capturesScroll()) controls.retargetExtrude();
         else controls.clear();
         withdraw();
     }
@@ -123,7 +125,7 @@ public final class WorkshopTarget {
 
     public static void invalidateMallet() {
         if (owner != null && owner.item().tool == Tool.MALLET) {
-            lineStack = null;
+            selection = null;
             forgetAnchor();
             resetAim();
             delay = 0;
@@ -155,8 +157,9 @@ public final class WorkshopTarget {
             delay = 1;
             return;
         }
-        lineStack = value.shape().equals("line") && !value.vertices().isEmpty()
-                ? Minecraft.getInstance().player.getMainHandItem() : null;
+        boolean extrude = value.shape().equals("extrude");
+        boolean confirmed = extrude ? !value.selected().isEmpty() : !value.vertices().isEmpty();
+        selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, true) : null;
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
             preview = visual = value;
@@ -184,9 +187,7 @@ public final class WorkshopTarget {
 
     private static void refreshGhost() {
         if (preview == null) return;
-        var boundary = selectedLine.isEmpty() && preview.shape().equals("line_resize")
-                ? preview.footprint() : selectedLine;
-        ghost = MalletGhost.build(preview, arrowDirection(preview), mesh, boundary);
+        ghost = MalletGhost.build(preview, arrowDirection(preview), mesh);
         hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
     }
 
@@ -199,7 +200,6 @@ public final class WorkshopTarget {
 
     private static void forgetAnchor() {
         anchor = null;
-        selectedLine = List.of();
         displayed = 0;
         anchorStack = null;
         resetAxis();
@@ -212,10 +212,10 @@ public final class WorkshopTarget {
         delay = 0;
     }
 
-    private static void discardLine() {
+    private static void discardSelection() {
         var mc = Minecraft.getInstance();
         if (mc.level == level && mc.getConnection() != null) BrushNetwork.mallet(0,Action.DISCARD);
-        lineStack = null;
+        selection = null;
         displayed = 0;
         delay = 0;
         resetAim();
@@ -226,8 +226,8 @@ public final class WorkshopTarget {
             resetAim();
             return true;
         }
-        if (lineStack != null) {
-            discardLine();
+        if (selection != null) {
+            discardSelection();
             return true;
         }
         if (!adjusting()) return false;
@@ -252,12 +252,13 @@ public final class WorkshopTarget {
         if (previewReady()) {
             recenter = null;
             acknowledge();
-            if (preview.shape().equals("line")) {
-                BrushNetwork.mallet(displayed,Action.POINT);
-                lineStack = Minecraft.getInstance().player.getMainHandItem();
+            boolean extrude = preview.shape().equals("extrude");
+            if (extrude || preview.shape().equals("line")) {
+                if (extrude && preview.candidate().isEmpty()) return true;
+                BrushNetwork.mallet(displayed,extrude ? Action.SELECT : Action.POINT);
+                selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, !preview.selected().isEmpty());
                 displayed = 0;
                 retarget();
-                delay = 0;
                 return true;
             }
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
@@ -265,7 +266,6 @@ public final class WorkshopTarget {
             anchor = new MalletControls.Anchor(displayed,preview.mode(),preview.shape());
             facing = preview.facing();
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
-            if (preview.shape().equals("line_resize")) selectedLine = preview.footprint();
             BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
         }
         return true;
@@ -301,7 +301,7 @@ public final class WorkshopTarget {
 
     private static void updateAxis() {
         int taps = axisTaps();
-        if (canAdjust() && !anchor.heightOnly() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
+        if (canAdjust() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */
@@ -323,8 +323,10 @@ public final class WorkshopTarget {
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (!previewReady() || (preview.mode().equals("line") || preview.mode().equals("circle")) && !preview.message().isBlank()
-                || !MalletControls.canUse(preview.shape(), anchored, !preview.vertices().isEmpty())) {
+        if (!previewReady() || !MalletControls.canUse(preview.shape(), anchored, preview.vertices().size(),
+                preview.selected().size(), preview.height())
+                || !preview.message().isBlank() && (preview.mode().equals("line")
+                        || preview.mode().equals("circle") || preview.mode().equals("extrude"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             return true;
         }
@@ -340,7 +342,7 @@ public final class WorkshopTarget {
     }
 
     public static boolean cycleAxis() {
-        if (!adjustInput() || anchor.heightOnly() || anchor.radiusOnly()) return false;
+        if (!adjustInput() || anchor.radiusOnly()) return false;
         updateAxis();
         advanceAxis();
         return true;
@@ -358,16 +360,15 @@ public final class WorkshopTarget {
 
     public static boolean scroll(double delta) {
         if (delta == 0) return false;
-        if (lineStack != null) {
+        if (selection != null && selection.capturesScroll()) {
             var mc = Minecraft.getInstance();
             if (MalletWheelInput.screen(mc) != null) return false;
             updateAim(mc, MalletWheelInput.Context.capture(mc.player));
-            if (lineStack == null) return false;
+            if (selection == null) return false;
             return enqueue("height", delta);
         }
         if (!adjustInput()) return false;
         if (anchor.radiusOnly()) return enqueue("radius", delta);
-        if (anchor.heightOnly()) return enqueue("height", delta);
         // A tap and wheel motion can both arrive before the next client tick.
         updateAxis();
         // A middle click can be queued for the vanilla Pick action later in this tick.
@@ -384,7 +385,7 @@ public final class WorkshopTarget {
 
     public static void lock(List<BlockPos> blocks) {
         var mc = Minecraft.getInstance();
-        if (lineStack != null) discardLine();
+        if (selection != null) discardSelection();
         resetAim();
         level = mc.level;
         owner = MalletWheelInput.Context.capture(mc.player);
@@ -399,9 +400,10 @@ public final class WorkshopTarget {
     }
 
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
-        if (lineStack != null && (level != mc.level || next == null || !next.equals(owner)
-                || mc.player.getMainHandItem() != lineStack || mc.player.getOffhandItem().getItem() != material.getItem()))
-            discardLine();
+        if (selection != null && (level != mc.level || next == null || !next.equals(owner)
+                || mc.player.getMainHandItem() != selection.stack()
+                || !selection.extrude() && mc.player.getOffhandItem().getItem() != material.getItem()))
+            discardSelection();
         if (next == null || !next.equals(owner) || mc.level != level) {
             // The server already withdrew the old level's offer. Never send its withdrawal in the new level.
             if (level != mc.level) forgetAnchor();

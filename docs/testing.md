@@ -2,11 +2,11 @@
 
 Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
 
-### Line and Circle on 26.3 Fabric
+### Line, Circle and Extrude on 26.3 Fabric
 
-Run LineDraftTest, PathPlannerTest, CirclePlannerTest, MalletControlsTest and EngineTest. In a disposable flat world, start with 20 wool in Survival. Left-click two positions four blocks apart, aim at a third point without clicking and scroll to height three. Confirm 15 blocks on Use and no blocks along the honey guide. Reselect in Line and lower to one. Expect 15 wool in inventory. Undo twice and verify 5 then 20 held, with no drops. Repeat with three points and right-click the first to close.
+Run LineDraftTest, PathPlannerTest, CirclePlannerTest, ExtrusionTest, MalletControlsTest and EngineTest. Draw a flat line and check that scroll does not change height. Place a circle at radius three, verifying the empty center and 16 blocks. Hover a saved line and check the purple boundary without switching modes.
 
-With 64 wool in Circle, pin the center at radius two and scroll to three. Left-click elsewhere. Verify that only the new center is surrounded and the 16-block ring stays hollow. Reselect and raise one layer. Expect 32 wool left. Undo twice and verify both the floor and all 64 wool. Check occupied cells separately with the skip counter.
+Select Extrude explicitly. Stage two horizontally diagonal red blocks with a third red block stacked on one, two separate white blocks and a disconnected red control. Start with 8 red and 11 white wool in Survival. Select red, scroll to +1 and add white. Verify both groups preview at +1, then apply. Expect 6 red and 9 white in inventory. Undo once. Reselect both groups and scroll to −1. Only the four selected top blocks should turn orange. Apply, verify 10 red and 13 white, then undo and verify the original stacks and world. Check for zero drops and an unchanged control throughout.
 
 ### Wider compatibility checks
 

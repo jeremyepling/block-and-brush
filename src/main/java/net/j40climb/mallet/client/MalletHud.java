@@ -6,6 +6,7 @@ import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.ToolItem;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,25 +56,25 @@ final class MalletHud {
         //?} else {
         /*if (mc.gui.hud.isHidden()) return;
         *///?}
-        var attack = mc.options.keyAttack.getTranslatedKeyMessage();
-        var use = mc.options.keyUse.getTranslatedKeyMessage();
+        var attack = mc.options.keyAttack;
+        var use = mc.options.keyUse;
         if (brush) {
             var selected = BrushClient.selection();
             if (selected == null && WorkshopTarget.lines().isEmpty()) return;
             g.fill(6, 6, RIGHT + 6, 49, 0xdc18191b);
             g.fill(6, 6, 8, 49, WorkshopOutline.PREVIEW);
-            text(g, mc.font, selected == null ? label("select", attack) : selected.label(),
-                    LEFT, 11, RIGHT - LEFT, TEXT);
-            text(g, mc.font, selected == null ? label("sample", mc.options.keyPickItem.getTranslatedKeyMessage())
-                    : label("toggle_surface", attack), LEFT, 23, RIGHT - LEFT, QUIET);
-            text(g, mc.font, label(BrushClient.ready() ? "use" : "paint", use), LEFT, 35, RIGHT - LEFT, WheelPalette.HONEY);
+            if (selected == null) control(g, mc.font, attack, "select", 11, TEXT);
+            else text(g, mc.font, selected.label(), LEFT, 11, RIGHT - LEFT, TEXT);
+            if (selected == null) control(g, mc.font, mc.options.keyPickItem, "sample", 23, QUIET);
+            else control(g, mc.font, attack, "toggle_surface", 23, QUIET);
+            control(g, mc.font, use, BrushClient.ready() ? "use" : "paint", 35, WheelPalette.HONEY);
             return;
         }
-        String toggle = label(adjusting ? "release" : "anchor", attack);
+        String toggle = adjusting ? "release" : "anchor";
         if (p == null) {
             // Keep release visible while waiting for the adjusted preview.
             g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
-            text(g, mc.font, toggle, LEFT, 11, RIGHT - LEFT, WheelPalette.HONEY);
+            control(g, mc.font, attack, toggle, 11, WheelPalette.HONEY);
             return;
         }
         if (last != p) {
@@ -87,14 +88,14 @@ final class MalletHud {
         var font = mc.font;
         boolean line = p.shape().equals("line");
         boolean circle = p.shape().equals("circle");
-        boolean ring = p.shape().equals("circle_resize");
-        boolean resize = ring || p.shape().equals("line_resize");
+        boolean extrude = p.shape().equals("extrude");
+        boolean selected = extrude && !p.selected().isEmpty();
         int points = p.vertices().size();
         boolean drawing = line && points > 0;
-        boolean showScroll = drawing || (circle || resize) && adjusting;
-        if (line) toggle = label(drawing ? "add_point" : "start_line", attack);
-        if (resize && !adjusting) toggle = label(ring ? "select_circle" : "select_line", attack);
-        if (circle) toggle = label(adjusting ? "move_center" : "set_center", attack);
+        boolean showScroll = selected || circle && adjusting;
+        if (line) toggle = drawing ? "add_point" : "start_line";
+        if (extrude) toggle = selected ? "add_selection" : "select";
+        if (circle) toggle = adjusting ? "move_center" : "set_center";
         boolean adjustable = MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && adjustable;
         boolean moving = adjusting && WorkshopTarget.moving();
@@ -107,24 +108,27 @@ final class MalletHud {
                 + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
+                : extrude && p.height() >= 0 ? WorkshopOutline.PREVIEW
                 : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
         g.fill(6, 6, RIGHT + 6, 37 + body, 0xdc18191b);
         g.fill(6, 6, 8, 37 + body, accent);
-        String title = resize ? label(ring ? "resize_circle" : "resize_line") : mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
+        String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
+        if (selected) title += "  ·  " + label("selected", p.selected().size());
         if (adjustable) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
                 + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
         String detail = circle ? label("radius") + " " + p.width()
-                : line || resize ? label("height") + " " + p.height()
+                : extrude ? label("height") + " " + (p.height() > 0 ? "+" : "") + p.height()
+                : line ? ""
                 : label(WorkshopTarget.arrowDirection(p).getSerializedName());
         text(g, font, title, LEFT, 11, RIGHT - LEFT - font.width(detail) - 4, TEXT);
         text(g, font, detail, RIGHT - font.width(detail), 11, RIGHT - LEFT, accent);
         g.fill(LEFT, 22, RIGHT, 23, 0x776e736d);
         int y = 26;
-        text(g, font, toggle, LEFT, y, RIGHT - LEFT, adjusting ? WheelPalette.HONEY : QUIET);
+        control(g, font, attack, toggle, y, adjusting ? WheelPalette.HONEY : QUIET);
         y += 12;
         if (showScroll) {
-            text(g, font, label(circle ? "circle_radius" : drawing ? "line_height" : "resize_height"), LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
+            text(g, font, label(circle ? "circle_radius" : "extrude_height"), LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
             y += 12;
         }
         if (adjustable && adjusting) {
@@ -136,8 +140,7 @@ final class MalletHud {
                 case HEIGHT -> size;
                 case MOVE -> label("move");
             };
-            String key = mc.options.keyPickItem.getTranslatedKeyMessage().getString();
-            text(g, font, label("cycle", key, WorkshopTarget.axisKey(), next), LEFT, y, RIGHT - LEFT, QUIET);
+            control(g, font, mc.options.keyPickItem, "cycle", y, QUIET, WorkshopTarget.axisKey(), next);
             choice(g, font, LEFT, y + 12, label("scroll"), action,
                     active.equals("width") || active.equals("height") || active.equals("forward"));
             if (moving) {
@@ -182,13 +185,45 @@ final class MalletHud {
             y += 12;
         }
         boolean ready = p.message().isBlank();
-        boolean unchanged = (edit || resize) && p.message().equals("Nothing to change");
-        if (unchanged && (!adjusting || resize)) return;
-        if ((resize || circle) && ready && !adjusting) return;
-        String hint = ready ? label("use", use)
-                : unchanged ? label("adjust") : p.message();
-        if (line && ready) hint = !drawing ? label("line_hint") : label(p.closing() ? "close_line" : "build_line", use);
-        text(g, font, hint, LEFT, y, RIGHT - LEFT, ready || unchanged ? TEXT : WARNING);
+        boolean unchanged = edit && p.message().equals("Nothing to change");
+        if (!adjusting && (unchanged || circle && ready)) return;
+        if (!ready) text(g, font, unchanged ? label("adjust") : p.message(), LEFT, y, RIGHT - LEFT, unchanged ? TEXT : WARNING);
+        else if (line && !drawing) text(g, font, label("line_hint"), LEFT, y, RIGHT - LEFT, TEXT);
+        else if (extrude && (!selected || p.height() == 0)) text(g, font, label("extrude_hint"), LEFT, y, RIGHT - LEFT, TEXT);
+        else control(g, font, use, line ? p.closing() ? "close_line" : "build_line" : "use", y, TEXT);
+    }
+
+    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
+    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
+                                int y, int color, Object... suffix) {
+        int button = switch (binding.saveString()) {
+            case "key.mouse.left" -> 0;
+            case "key.mouse.middle" -> 1;
+            case "key.mouse.right" -> 2;
+            default -> -1;
+        };
+        Object[] args = new Object[suffix.length + 1];
+        args[0] = button < 0 ? binding.getTranslatedKeyMessage() : "";
+        System.arraycopy(suffix, 0, args, 1, suffix.length);
+        int x = LEFT;
+        if (button >= 0) {
+            mouse(g, x, y - 1, button);
+            x += 12;
+        }
+        text(g, font, label(key, args).stripLeading(), x, y, RIGHT - x, color);
+    }
+
+    private static void mouse(GuiGraphicsExtractor g, int x, int y, int button) {
+        int body = 0xffc8c8c8, inset = 0xff494949;
+        g.fill(x + 1, y, x + 8, y + 10, body);
+        g.fill(x, y + 1, x + 9, y + 9, body);
+        g.fill(x + 2, y + 10, x + 7, y + 11, body);
+        g.fill(x + 1, y + 1, x + 8, y + 6, 0xff222222);
+        for (int i = 0; i < 3; i++) {
+            int left = x + (i == 0 ? 1 : i == 1 ? 4 : 6);
+            g.fill(left, y + 1, left + (i == 1 ? 1 : 2), y + (i == 1 ? 4 : 5),
+                    i == button ? WheelPalette.HONEY : inset);
+        }
     }
 
     private static void choice(GuiGraphicsExtractor g, Font font, int x, int y, String key, String name, boolean active) {

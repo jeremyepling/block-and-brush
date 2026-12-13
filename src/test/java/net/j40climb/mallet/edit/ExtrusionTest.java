@@ -1,0 +1,147 @@
+package net.j40climb.mallet.edit;
+
+import java.util.*;
+import net.j40climb.mallet.Tool.Tier;
+import org.junit.jupiter.api.Test;
+import static net.j40climb.mallet.edit.Extrusion.*;
+import static net.j40climb.mallet.edit.Plan.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ExtrusionTest {
+    private static final Point START = new Point(-9,64,12);
+    private static final Cell WHITE = new Cell("minecraft:white_wool",null);
+    private static final Cell RED = new Cell("minecraft:red_wool",null);
+
+    @Test void selectionCrossesHorizontalDiagonalsAndVerticalFacesButNotVerticalDiagonals() {
+        Point corner = START.offset(1,0,1);
+        Point raised = corner.offset(0,1,0);
+        var logX = new Cell("minecraft:oak_log[axis=x]",Piece.create(Role.LINE));
+        var logZ = new Cell("minecraft:oak_log[axis=z]",Piece.create(Role.CIRCLE),1);
+        var expected = Map.of(START,logX,corner,logZ,raised,new Cell("minecraft:oak_log",null));
+        var world = new HashMap<>(expected);
+        world.put(START.offset(-1,1,0),logX);
+        world.put(START.offset(1,0,0),WHITE);
+        world.put(raised.offset(1,1,1),logZ);
+        var reads = new HashSet<Point>();
+        var result = connected(START,Tier.BASIC,p -> {
+            assertTrue(reads.add(p));
+            return world.getOrDefault(p,EMPTY);
+        });
+        assertEquals(expected,result);
+        assertThrows(UnsupportedOperationException.class,result::clear);
+        assertThrows(IllegalStateException.class,() -> connected(START,Tier.BASIC,p -> EMPTY));
+    }
+
+    @Test void oversizedSelectionStopsExploringAtTheLimitAndCannotMutateAnExistingSelection() {
+        var visited = new HashSet<Point>();
+        var failure = assertThrows(IllegalStateException.class,() -> connected(START,Tier.BASIC,p -> {
+            visited.add(p);
+            return WHITE;
+        }));
+        assertEquals(65,visited.size());
+        assertTrue(failure.getMessage().contains("64"));
+        var full = new HashMap<Point,Cell>();
+        for (int i = 0; i < 64; i++) full.put(START.offset(i,0,0),WHITE);
+        var selected = include(Map.of(),full,Tier.BASIC);
+        assertThrows(IllegalStateException.class,() -> include(selected,Map.of(START.offset(64,0,0),RED),Tier.BASIC));
+        assertEquals(full,selected);
+        assertEquals(full,include(selected,Map.of(START,WHITE),Tier.BASIC));
+        assertThrows(IllegalStateException.class,() -> include(selected,
+                Map.of(START,new Cell(WHITE.block(),Piece.create(Role.WALL))),Tier.BASIC));
+        full.clear();
+        assertEquals(64,selected.size());
+    }
+
+    @Test void overlappingRunsAlwaysCopyNearestTopAndNeverReadOrChargeSelectedBlocks() {
+        Point top = START.offset(0,1,0);
+        Point gap = START.offset(0,2,0);
+        Point higher = START.offset(0,3,0);
+        Point blocked = START.offset(0,5,0);
+        var log = new Cell("minecraft:oak_log[axis=z]",null);
+        var selected = new LinkedHashMap<Point,Cell>();
+        selected.put(START,WHITE);
+        selected.put(top,RED);
+        selected.put(higher,log);
+        var queried = new HashSet<Point>();
+        var view = preview(selected,3,Tier.BASIC,p -> {
+            assertFalse(selected.containsKey(p));
+            assertTrue(queried.add(p));
+            return blocked.equals(p);
+        });
+        assertEquals("extrude",view.shape());
+        assertEquals(3,view.resolved().height());
+        assertEquals(Set.of(blocked),view.blocked());
+        assertEquals(Set.of(gap,higher.offset(0,1,0),blocked,higher.offset(0,3,0)),queried);
+        assertEquals(Map.of(gap,RED.block(),higher.offset(0,1,0),log.block(),
+                higher.offset(0,3,0),log.block()),view.placements());
+        var plan = view.requirePlan();
+        assertEquals("extrude",plan.operation());
+        assertEquals(Map.of(RED.block(),1,"minecraft:oak_log",2),plan.costs());
+        assertEquals(Map.of(RED.block(),-1,"minecraft:oak_log",-2),plan.inverse().costs());
+        assertEquals(view.placements(),preview(selected.reversed(),3,Tier.BASIC,blocked::equals).placements());
+    }
+
+    @Test void oneHistoryEntryKeepsDistinctWallsAndExistingLayeredMembership() {
+        var line = Piece.create(Role.LINE);
+        var circle = Piece.create(Role.CIRCLE);
+        Point adjacent = START.offset(1,0,1), other = START.offset(5,0,0);
+        Point lineTop = START.offset(3,2,0), ringTop = START.offset(4,2,0);
+        var selected = Map.of(START,WHITE,adjacent,WHITE,other,WHITE,
+                lineTop,new Cell(RED.block(),line,1),ringTop,new Cell(RED.block(),circle));
+        var plan = preview(selected,2,Tier.BASIC,p -> false).requirePlan();
+        var cells = new HashMap<Point,Cell>();
+        plan.changes().forEach(c -> cells.put(c.point(),c.after()));
+        var wall = cells.get(START.offset(0,1,0)).piece();
+        assertEquals(Role.WALL,wall.role());
+        assertEquals(wall,cells.get(adjacent.offset(0,2,0)).piece());
+        assertNotEquals(wall,cells.get(other.offset(0,1,0)).piece());
+        assertEquals(new Cell(RED.block(),line,3),cells.get(lineTop.offset(0,2,0)));
+        assertEquals(new Cell(RED.block(),circle,2),cells.get(ringTop.offset(0,2,0)));
+        assertEquals(Map.of(WHITE.block(),6,RED.block(),4),plan.costs());
+    }
+
+    @Test void negativeHeightCarvesOnlySelectedTopsAndRefundsActualStates() {
+        Point middle = START.offset(0,1,0), top = START.offset(0,2,0), separate = START.offset(0,4,0);
+        var red = new Cell(RED.block(),Piece.create(Role.LINE),1);
+        var log = new Cell("minecraft:oak_log[axis=x]",null);
+        var selected = Map.of(START,WHITE,middle,red,top,log,separate,WHITE);
+        var one = preview(selected,-1,Tier.BASIC,p -> { throw new AssertionError("Only selected sources may be cut"); });
+        assertEquals(Set.of(top,separate),one.removed());
+        assertEquals(one.removed(),one.footprint());
+        assertEquals(Map.of("minecraft:oak_log",-1,WHITE.block(),-1),one.costs());
+        assertEquals(-1,one.resolved().height());
+        assertTrue(one.placements().isEmpty());
+        var two = preview(selected,-2,Tier.BASIC,p -> true);
+        assertEquals(Set.of(top,middle,separate),two.removed());
+        assertEquals(Map.of("minecraft:oak_log",-1,WHITE.block(),-1,RED.block(),-1),two.costs());
+        for (Change c : two.requirePlan().inverse().changes()) {
+            assertEquals(EMPTY,c.before());
+            assertEquals(selected.get(c.point()),c.after());
+        }
+        assertEquals(selected.keySet(),preview(selected,-4,Tier.BASIC,p -> true).removed());
+    }
+
+    @Test void unavailableAndOverLimitPreviewsCannotBeCommittedAndRetryStaysAvailable() {
+        var selected = Map.of(START,WHITE);
+        var idle = preview(selected,0,Tier.BASIC,p -> true);
+        assertNull(idle.plan());
+        assertTrue(idle.error().isEmpty());
+        assertTrue(idle.costs().isEmpty());
+        for (int height : List.of(-5,5,Integer.MIN_VALUE,Integer.MAX_VALUE))
+            assertFalse(preview(selected,height,Tier.BASIC,p -> false).valid());
+        var large = new HashMap<Point,Cell>();
+        for (int i = 0; i < 33; i++) large.put(START.offset(i,0,0),WHITE);
+        assertFalse(preview(large,2,Tier.BASIC,p -> { throw new AssertionError("Over limit"); }).valid());
+        assertFalse(preview(Map.of(new Point(0,Integer.MAX_VALUE,0),WHITE),1,Tier.BASIC,p -> false).valid());
+        var full = preview(selected,2,Tier.BASIC,p -> true);
+        assertFalse(full.valid());
+        assertTrue(full.costs().isEmpty());
+        var denied = preview(selected,2,Tier.BASIC,p -> {
+            if (p.y() == START.y() + 1) throw new IllegalStateException("Unavailable");
+            return false;
+        });
+        assertEquals("Unavailable",denied.error());
+        assertFalse(denied.valid());
+        assertEquals(Map.of(WHITE.block(),2),preview(selected,2,Tier.BASIC,p -> false).requirePlan().costs());
+    }
+}

@@ -21,19 +21,19 @@ final class MalletControls {
         };
     }
 
-    static boolean canUse(String shape, boolean anchored, boolean hasPoints) {
+    static boolean canUse(String shape, boolean anchored, int points, int selected, int height) {
         return switch (shape) {
-            case "line" -> hasPoints;
-            case "line_resize", "circle", "circle_resize" -> anchored;
+            case "line" -> points > 0;
+            case "circle" -> anchored;
+            case "extrude" -> selected > 0 && height != 0;
             default -> true;
         };
     }
 
     /** Keep the resolved shape for Edit even while a replacement preview is in flight. */
     record Anchor(long id, String mode, String shape) {
-        boolean heightOnly() { return shape.equals("line_resize") || shape.equals("circle_resize"); }
         boolean radiusOnly() { return shape.equals("circle"); }
-        boolean adjustable() { return heightOnly() || radiusOnly() || MalletControls.adjustable(shape); }
+        boolean adjustable() { return radiusOnly() || MalletControls.adjustable(shape); }
     }
 
     enum Axis {
@@ -85,8 +85,8 @@ final class MalletControls {
         return queue.stream().limit(sent).toList();
     }
 
-    /** The path owns height changes across aims. Retire sent steps once, but ignore the old ray's ghost. */
-    void retargetLine() {
+    /** Extrude keeps height changes across aims. Retire sent steps once, but ignore the old ray's ghost. */
+    void retargetExtrude() {
         if (pending() && sent > 0) retargeted = true;
         else pending = 0;
     }

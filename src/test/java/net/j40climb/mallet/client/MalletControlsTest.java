@@ -7,18 +7,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
-    @Test void circleMustPinItsCenterOrSelectAnExistingRing() {
+    @Test void circleMustPinItsCenter() {
         var center = new MalletControls.Anchor(1,"circle","circle");
-        var existing = new MalletControls.Anchor(2,"circle","circle_resize");
         assertTrue(center.radiusOnly());
-        assertFalse(center.heightOnly());
-        assertFalse(existing.radiusOnly());
-        assertTrue(existing.heightOnly());
-        for (var anchor : List.of(center,existing)) {
-            assertTrue(anchor.adjustable());
-            assertFalse(MalletControls.canUse(anchor.shape(),false,false));
-            assertTrue(MalletControls.canUse(anchor.shape(),true,false));
-        }
+        assertTrue(center.adjustable());
+        assertFalse(MalletControls.canUse("circle",false,0,0,1));
+        assertTrue(MalletControls.canUse("circle",true,0,0,1));
     }
 
     @Test
@@ -30,7 +24,7 @@ class MalletControlsTest {
         }
         assertEquals(WIDTH, HEIGHT.next("opening"));
         assertEquals("", MOVE.action("opening", false, false, false));
-        for (String shape : List.of("single","break","edit","line","")) {
+        for (String shape : List.of("single","break","edit","line","extrude","")) {
             for (var axis : MalletControls.Axis.values()) assertEquals("", axis.action(shape,false,false,false));
         }
     }
@@ -48,35 +42,33 @@ class MalletControlsTest {
     }
 
     @Test
-    void aNewLineNeedsPointsAndAnExistingLineNeedsAnAnchor() {
-        assertFalse(MalletControls.canUse("line", false, false));
-        assertTrue(MalletControls.canUse("line", false, true));
-        assertFalse(MalletControls.canUse("line_resize", false, true));
-        assertTrue(MalletControls.canUse("line_resize", true, false));
-        assertTrue(MalletControls.canUse("wall", false, false));
-        var anchor = new MalletControls.Anchor(1, "line", "line_resize");
-        assertTrue(anchor.adjustable());
-        assertTrue(anchor.heightOnly());
-        assertFalse(new MalletControls.Anchor(2, "edit", "wall").heightOnly());
+    void lineNeedsPointsAndExtrudeNeedsASelectionAndNonzeroHeight() {
+        assertFalse(MalletControls.canUse("line", false, 0, 5, 1));
+        assertTrue(MalletControls.canUse("line", false, 1, 0, 1));
+        assertTrue(MalletControls.canUse("wall", false, 0, 0, 4));
+        assertFalse(MalletControls.canUse("extrude", false, 1, 0, 2));
+        assertFalse(MalletControls.canUse("extrude", false, 0, 5, 0));
+        assertTrue(MalletControls.canUse("extrude", false, 0, 5, 1));
+        assertTrue(MalletControls.canUse("extrude", false, 0, 5, -1));
     }
 
     @Test
-    void lineRetargetKeepsHeightStepsButNeverDisplaysTheOldAim() {
+    void extrudeRetargetKeepsHeightStepsButNeverDisplaysTheOldAim() {
         var controls = new MalletControls();
         controls.enqueue("height", 2);
         assertEquals(List.of(new Step("height", 2)), controls.begin(1));
-        controls.retargetLine();
+        controls.retargetExtrude();
         controls.enqueue("height", -1);
-        controls.retargetLine();
+        controls.retargetExtrude();
         assertFalse(controls.complete(1, true));
         assertEquals(List.of(new Step("height", -1)), controls.begin(2));
-        controls.retargetLine();
+        controls.retargetExtrude();
         assertFalse(controls.complete(2, false));
         assertEquals(List.of(new Step("height", -1)), controls.begin(3));
         assertTrue(controls.complete(3, true));
         assertFalse(controls.adjusting());
         controls.begin(4); // A hover with no adjustments needn't delay a new aim.
-        controls.retargetLine();
+        controls.retargetExtrude();
         assertFalse(controls.pending());
         assertFalse(controls.complete(4, true));
     }

@@ -30,10 +30,11 @@ class BrushUpgradeTest {
         assertEquals("texture", Tool.BRUSH.select(paint, "next"));
     }
 
-    @Test void freshMalletStartsWithLineAndCyclesThroughCircleToWall() {
+    @Test void freshMalletStartsWithLineAndCyclesThroughCircleAndExtrudeToWall() {
         assertEquals("line", Tool.MALLET.mode(null, null));
         assertEquals("circle", Tool.MALLET.select("line", "next"));
-        assertEquals("wall", Tool.MALLET.select("circle", "next"));
+        assertEquals("extrude", Tool.MALLET.select("circle", "next"));
+        assertEquals("wall", Tool.MALLET.select("extrude", "next"));
         assertEquals("line", Tool.MALLET.select("edit", "next"));
     }
 

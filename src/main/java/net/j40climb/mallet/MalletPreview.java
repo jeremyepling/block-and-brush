@@ -13,7 +13,8 @@ public record MalletPreview(String mode, String shape, Direction facing,
                             List<BlockPos> footprint, List<BlockPos> removed, List<BlockPos> blocked,
                             Map<Point,String> placements, Map<String,Integer> costs, Map<String,Integer> stock,
                             boolean creative, String message,
-                            List<BlockPos> vertices, List<BlockPos> extension, boolean closing) {
+                            List<BlockPos> vertices, List<BlockPos> extension, boolean closing,
+                            List<BlockPos> selected, List<BlockPos> candidate) {
     public MalletPreview {
         footprint = List.copyOf(footprint);
         removed = List.copyOf(removed);
@@ -23,5 +24,7 @@ public record MalletPreview(String mode, String shape, Direction facing,
         stock = Map.copyOf(stock);
         vertices = List.copyOf(vertices);
         extension = List.copyOf(extension);
+        selected = List.copyOf(selected);
+        candidate = List.copyOf(candidate);
     }
 }

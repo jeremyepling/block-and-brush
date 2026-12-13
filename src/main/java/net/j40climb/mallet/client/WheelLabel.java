@@ -12,6 +12,8 @@ record WheelLabel(int iconSize, int top, float scale) {
         for (float scale = start; ; scale -= .125f) {
             int height = Math.round(lineHeight * scale);
             int top = wedge.labelY() - (size + 2 + height) / 2;
+            // Keep small labels near the center of narrow wedges without shrinking the text further.
+            if (scale == .75f) top -= 2;
             var label = new WheelLabel(size, top, scale);
             double half = width * scale / 2;
             int y = label.textY();

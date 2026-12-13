@@ -23,8 +23,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
     static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, BakedQuad quad, int color) {}
 
-    static MalletGhost build(MalletPreview preview, Direction arrowDirection, Mesh mesh,
-                             List<BlockPos> selectedLine) {
+    static MalletGhost build(MalletPreview preview, Direction arrowDirection, Mesh mesh) {
         var lines = new ArrayList<Line>();
         var placing = new HashSet<>(preview.footprint());
         var cutting = new HashSet<>(preview.removed());
@@ -33,12 +32,21 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         placing.removeAll(cutting);
         placing.removeAll(blocked);
         cutting.removeAll(blocked);
-        if (!selectedLine.isEmpty()) placing.removeAll(new HashSet<>(selectedLine));
+        var selected = new HashSet<>(preview.selected());
+        var candidate = new HashSet<>(preview.candidate());
+        candidate.removeAll(selected);
+        selected.removeAll(cutting);
+        selected.removeAll(blocked);
+        candidate.removeAll(cutting);
+        candidate.removeAll(blocked);
+        placing.removeAll(selected);
+        placing.removeAll(candidate);
         WorkshopTarget.trace(lines, placing, BORDER);
         WorkshopTarget.trace(lines, preview.extension(), WheelPalette.HONEY);
         WorkshopTarget.trace(lines, cutting, CUT);
         WorkshopTarget.trace(lines, blocked, BLOCKED);
-        WorkshopTarget.trace(lines, selectedLine, WorkshopOutline.PREVIEW);
+        WorkshopTarget.trace(lines, selected, WorkshopOutline.PREVIEW);
+        WorkshopTarget.trace(lines, candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
         var faces = mesh.update(preview);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
             arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
@@ -60,7 +68,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
 
         List<Face> update(MalletPreview preview) {
             if (source != null && source.placements().equals(preview.placements())
-                    && source.blocked().equals(preview.blocked())) return faces;
+                    && source.blocked().equals(preview.blocked())
+                    && source.selected().equals(preview.selected())) return faces;
             var mc = Minecraft.getInstance();
             if (mc.level == null || preview.placements().isEmpty()) {
                 clear();
@@ -70,6 +79,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             preview.placements().forEach((point,id) -> blocks.put(
                     new BlockPos(point.x(),point.y(),point.z()), WorkshopStates.decode(id)));
             preview.blocked().forEach(blocks::remove);
+            preview.selected().forEach(blocks::remove);
             tiles.keySet().retainAll(blocks.keySet());
             var result = new ArrayList<Face>();
             blocks.forEach((pos,state) -> {

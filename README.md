@@ -42,19 +42,23 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Line** draws connected segments. **Circle** builds hollow rings. **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** starts with a 3×2 cut at its bottom center. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
+| Mallet | **Line** draws connected segments. **Circle** builds hollow rings. **Extrude** raises or carves connected groups. **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block. **Opening** starts with a 3×2 cut at its bottom center. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
 
-**Line** is the default. Hold building blocks in your offhand and left-click the surface under each corner. The honey guide shows the next segment. Left-click adds it. Scroll after your first point to raise the entire path. Height includes the original row.
+**Line** is the default. Hold building blocks in your offhand and left-click the surface under each corner. The honey guide shows the next segment. Left-click adds it. Line draws a single row. Scroll still cycles your hotbar.
 
 * Right-click a different surface to build only the points you clicked. Right-click an earlier point to connect back to it and build. A closed outline stays hollow.
 * Press Escape to discard an unfinished line. Switching tools or dimensions also clears it.
-* To change a finished line, left-click any of its blocks in Line mode. Scroll to raise or lower the whole piece and right-click to apply. Shrinking stops at the original row and refunds the removed materials in Survival. One undo reverses the whole build or resize.
+In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 
+Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 
-In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring. Left-click the finished ring to select it, scroll to adjust height and right-click to apply.
+1. Left-click a block to select matching blocks connected by faces or horizontal diagonal corners. The search follows stacked blocks too. A line or ring can connect to neighboring builds of the same material.
+2. Left-click more groups to add them. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
+3. Scroll to change one height for all groups. At **+1**, every selected column gains one copy of its top block if the destination is free. **0** makes no change. At **−1**, the top selected block of each column turns orange for removal. Carving stops at gaps and never removes unselected blocks.
+4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
 
 Aim at a surface with your building material in the offhand. The Mallet previews blocks at 70% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Orange outlines mark removals and red outlines mark obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
