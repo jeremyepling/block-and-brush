@@ -142,11 +142,14 @@ class MalletPlannerTest {
         });
         assertEquals(Set.of(ORIGIN,other),view.blocked());
         assertEquals(20,view.footprint().size());
+        assertEquals(view.footprint(),view.placements().keySet());
+        assertEquals(Set.of(WOOL),Set.copyOf(view.placements().values()));
         assertEquals(Map.of(WOOL,20),view.costs());
         assertThrows(IllegalStateException.class,view::requirePlan);
         var missing = preview("wall",ORIGIN,0,-1,null,Tier.BASIC,Settings.DEFAULT,List.of(),this::read);
         assertEquals(view.footprint(),missing.footprint());
         assertTrue(missing.costs().isEmpty());
+        assertTrue(missing.placements().isEmpty());
         assertFalse(missing.valid());
     }
 
@@ -179,6 +182,7 @@ class MalletPlannerTest {
         String stair = "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]";
         world.put(ORIGIN,read(ORIGIN).painted(stair));
         var grow = new Settings(4,1,1,0,0,0,0);
+        assertEquals(Map.of(ORIGIN.offset(2,0,0),RED),edit(grow).placements());
         var a = edit(grow).requirePlan();
         var b = preview("edit",ORIGIN.offset(1,0,0),0,-1,null,Tier.BASIC,grow,
                 world.keySet(),this::read).requirePlan();
@@ -192,7 +196,9 @@ class MalletPlannerTest {
     @Test void shrinkExtendAndUndoKeepWallIdentityAndOpeningWithExactNetItemExchange() {
         execute(build("wall",Settings.DEFAULT).requirePlan());
         var piece = read(ORIGIN).piece();
-        execute(build("opening",Settings.DEFAULT).requirePlan());
+        var cut = build("opening",Settings.DEFAULT);
+        assertTrue(cut.placements().isEmpty());
+        execute(cut.requirePlan());
         Point painted = ORIGIN.offset(-2,3,0);
         world.put(painted,read(painted).painted(RED));
         var before = Map.copyOf(world);
@@ -220,6 +226,9 @@ class MalletPlannerTest {
         var move = edit(new Settings(0,0,0,0,1,0,0));
         assertEquals(6,move.removed().size());
         assertEquals(24,move.footprint().size());
+        assertEquals("minecraft:oak_log[axis=x]",move.placements().get(ORIGIN.offset(1,0,0)));
+        assertTrue(Collections.disjoint(move.removed(),move.placements().keySet()));
+        assertFalse(move.placements().containsKey(ORIGIN.offset(2,0,-1)));
         assertTrue(move.requirePlan().costs().isEmpty());
         execute(move.requirePlan());
         before.forEach((p,cell) -> assertEquals(cell,read(p.offset(1,0,0))));

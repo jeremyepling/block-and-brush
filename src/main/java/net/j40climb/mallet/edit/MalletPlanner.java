@@ -49,11 +49,12 @@ public final class MalletPlanner {
     }
 
     public record Preview(String shape, Settings resolved, Set<Point> footprint, Set<Point> removed,
-                          Set<Point> blocked, Map<String,Integer> costs, Plan plan, String error) {
+                          Set<Point> blocked, Map<Point,String> placements, Map<String,Integer> costs, Plan plan, String error) {
         public Preview {
             footprint = Set.copyOf(footprint);
             removed = Set.copyOf(removed);
             blocked = Set.copyOf(blocked);
+            placements = Map.copyOf(placements);
             costs = Map.copyOf(costs);
         }
         public boolean valid() { return plan != null; }
@@ -230,12 +231,17 @@ public final class MalletPlanner {
         if (scan.error.isEmpty() && changes.isEmpty()) scan.error = "Nothing to change";
         if (changes.size() > tier.limit) scan.error = "This tool supports up to " + tier.limit + " blocks";
         Plan proposal = changes.isEmpty() ? null : new Plan(mode,changes);
-        return new Preview(shape,size,Set.copyOf(footprint),removed,scan.blocked,
+        // Keep the visual proposal even when an obstruction prevents a commit.
+        var placements = new LinkedHashMap<Point,String>();
+        for (var change : changes) {
+            if (!change.after().equals(EMPTY)) placements.put(change.point(),change.after().block());
+        }
+        return new Preview(shape,size,Set.copyOf(footprint),removed,scan.blocked,placements,
                 proposal == null ? Map.of() : proposal.costs(), scan.error.isEmpty() ? proposal : null, scan.error);
     }
 
     private static Preview invalid(String shape, Settings size, Collection<Point> cells, String error) {
-        return new Preview(shape,size,Set.copyOf(cells),Set.of(),Set.copyOf(cells),Map.of(),null,error);
+        return new Preview(shape,size,Set.copyOf(cells),Set.of(),Set.copyOf(cells),Map.of(),Map.of(),null,error);
     }
 
     /** Unsupported states and unloaded cells block the action but don't truncate the preview. */

@@ -33,7 +33,7 @@ final class ReachPlaytest {
         this.test = test;
     }
 
-    void washOnly(boolean shaders, int scale) {
+    void materialPreviewOnly(boolean shaders, int scale) {
         test.server("prepare the Creative Mallet comparison", p -> {
             p.setGameMode(GameType.CREATIVE);
             p.level().getGameRules().set(GameRules.ADVANCE_TIME, false, p.level().getServer());
@@ -52,35 +52,45 @@ final class ReachPlaytest {
         });
         test.select(2);
         aim(10.5);
-        WashSample[] samples = new WashSample[2];
-        washFrame("wash-01-empty-hand", scale, samples, 0);
+        MaterialSample[] samples = new MaterialSample[2];
+        materialFrame("material-01-empty-hand", scale, samples, 0);
         test.select(1);
         test.client("resolve the full 5 by 4 Mallet preview", mc -> {
             var ghost = WorkshopTarget.preview();
-            if (ghost == null || !ghost.mode().equals("wall") || !ghost.message().isEmpty()
+            if (!mc.player.getOffhandItem().is(Blocks.RED_WOOL.asItem())
+                    || ghost == null || !ghost.mode().equals("wall") || !ghost.message().isEmpty()
                     || ghost.footprint().size() != 20 || WorkshopTarget.faces().isEmpty()) return false;
             for (var pos : BrushPlaytest.positions())
                 require(ghost.footprint().contains(pos.north().above()), "Unexpected preview at " + pos);
             return true;
         });
-        washFrame("wash-02-mallet", scale, samples, 1);
-        test.client("Mallet wash complete", mc -> {
+        materialFrame("material-02-mallet", scale, samples, 1);
+        test.client("Mallet material preview complete", mc -> {
             if (shaders) verifyShaders();
-            double delta = samples[1].tint() - samples[0].tint();
-            LogUtils.getLogger().info("Mallet wash: empty={}, preview={}, difference={}", samples[0].tint(), samples[1].tint(), delta);
+            double[] empty = samples[0].reds(), preview = samples[1].reds();
+            double total = 0, squares = 0;
+            for (int i = 0; i < preview.length; i++) {
+                double change = preview[i] - empty[i];
+                total += change;
+                squares += change * change;
+            }
+            double mean = total / preview.length;
+            double variation = Math.sqrt(squares / preview.length - mean * mean);
+            LogUtils.getLogger().info("Mallet material preview: red chroma change={}, variation={}", mean, variation);
+            require(mean >= 10, "No visible red wool inside the outline. Red chroma change " + mean);
+            require(variation >= 1.25, "No visible texture variation in the red preview. Variation " + variation);
             if (scale == 3) {
                 int width = strokeWidth(samples[0].edge(), samples[1].edge());
                 LogUtils.getLogger().info("Mallet 4K stroke width: {} pixels", width);
                 require(width >= 4 && width <= 6, "Expected a 5-pixel Mallet stroke at 4K, got " + width);
             }
-            require(delta >= 5, "No visible purple wash inside the outline. Tint difference " + delta);
             return true;
         });
     }
 
-    private record WashSample(double tint, double[] edge) {}
+    private record MaterialSample(double[] reds, double[] edge) {}
 
-    private void washFrame(String name, int scale, WashSample[] samples, int index) {
+    private void materialFrame(String name, int scale, MaterialSample[] samples, int index) {
         int[] ticks = {0};
         test.client("settle camera and lighting for " + name, mc -> {
             if (mc.screen != null || mc.getOverlay() != null || !aimed(mc.player, AIM, 10.5)) return false;
@@ -90,20 +100,25 @@ final class ReachPlaytest {
         });
         test.frame(name, image -> {
             if (image.getWidth() != 1280 * scale || image.getHeight() != 720 * scale) return false;
-            // The lowest row of the real wall lies below the ghost. Subtract its tint to
-            // control for exposure changes. Stay clear of all edges, the arrow and crosshair.
-            double tint = purpleTint(image, scale, 275, 375) - purpleTint(image, scale, 404, 425);
+            // Sample the interior of a red wool face in front of the white wool wall.
+            // The paired empty-hand samples remove the backdrop's color variation.
+            double[] reds = new double[27 * 39];
+            int sample = 0;
+            for (int y = 295; y < 334; y++) for (int x = 573; x < 600; x++) {
+                int pixel = image.getPixel(x * scale, y * scale);
+                reds[sample++] = (pixel >> 16 & 255) - ((pixel >> 8 & 255) + (pixel & 255)) / 2.0;
+            }
             // Average 21 scanlines across the front left edge near (1513, 1037) at 4K.
             double[] edge = new double[scale == 3 ? 21 : 0];
             for (int i = 0; i < edge.length; i++) for (int y = 1027; y <= 1047; y++)
                 edge[i] += purpleTint(image.getPixel(1503 + i, y)) / 21;
-            samples[index] = new WashSample(tint, edge);
+            samples[index] = new MaterialSample(reds, edge);
             return true;
         });
     }
 
     private static int strokeWidth(double[] empty, double[] preview) {
-        // Subtract the same sky pixels and the adjacent fill so the wash cannot count as a line.
+        // Subtract the same sky pixels and the adjacent fill to isolate the outline.
         int inside = preview.length - 1;
         double fill = preview[inside] - empty[inside];
         int run = 0, widest = 0;
@@ -118,20 +133,9 @@ final class ReachPlaytest {
         return ((pixel >> 16 & 255) + (pixel & 255)) / 2.0 - (pixel >> 8 & 255);
     }
 
-    private static double purpleTint(NativeImage image, int scale, int top, int bottom) {
-        double total = 0;
-        int samples = 0;
-        for (int y = top; y < bottom; y++) for (int x = 555; x < 725; x++) {
-            if (Math.abs(x - 640) < 24) continue;
-            total += purpleTint(image.getPixel(x * scale, y * scale));
-            samples++;
-        }
-        return total / samples;
-    }
-
     private static void verifyShaders() {
         String iris = PlaytestLoader.version("iris"), sodium = PlaytestLoader.version("sodium");
-        LogUtils.getLogger().info("Mallet wash loaded Iris {} and Sodium {}", iris, sodium);
+        LogUtils.getLogger().info("Mallet material preview loaded Iris {} and Sodium {}", iris, sodium);
         require(iris.startsWith("1.11.4") && sodium.startsWith("0.9.2"), "Unexpected shader mod versions");
         try {
             var api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
@@ -849,7 +853,8 @@ final class ReachPlaytest {
             for (int y = removal ? 150 : 215; y < (removal ? 255 : 310); y++) {
                 int pixel = image.getPixel(x, y);
                 int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-                if (r > 190 && b < 125 && (removal ? g > 105 && g < 185 : g < 105)) matches++;
+                if (removal ? r > 190 && b < 125 && g > 105 && g < 185
+                        : r >= 240 && Math.abs(g - 0x44) <= 18 && Math.abs(b - 0x44) <= 18) matches++;
             }
         return matches >= 10;
     }

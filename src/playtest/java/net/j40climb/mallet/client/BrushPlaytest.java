@@ -88,9 +88,9 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
-        if (Files.exists(game.resolve("wash-only"))) {
-            new ReachPlaytest(this).washOnly(Files.exists(game.resolve("config/iris.properties")),
-                    Files.exists(game.resolve("wash-4k")) ? 3 : 1);
+        if (Files.exists(game.resolve("material-preview-only"))) {
+            new ReachPlaytest(this).materialPreviewOnly(Files.exists(game.resolve("config/iris.properties")),
+                    Files.exists(game.resolve("material-preview-4k")) ? 3 : 1);
             return;
         }
         if (Boolean.getBoolean("builders_workshop.travelOnly")) {

@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import java.util.List;
+import net.j40climb.mallet.edit.Plan.Point;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,12 +11,13 @@ public record MalletPreview(String mode, String shape, Direction facing,
                             int width, int height, int length, int rise,
                             int moveX, int moveY, int moveZ,
                             List<BlockPos> footprint, List<BlockPos> removed, List<BlockPos> blocked,
-                            Map<String,Integer> costs, Map<String,Integer> stock,
+                            Map<Point,String> placements, Map<String,Integer> costs, Map<String,Integer> stock,
                             boolean creative, String message) {
     public MalletPreview {
         footprint = List.copyOf(footprint);
         removed = List.copyOf(removed);
         blocked = List.copyOf(blocked);
+        placements = Map.copyOf(placements);
         costs = Map.copyOf(costs);
         stock = Map.copyOf(stock);
     }

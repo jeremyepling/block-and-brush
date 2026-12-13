@@ -171,7 +171,7 @@ final class MalletService {
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             String mode = ToolItem.held(player).mode(player);
             var view = new MalletPreview(mode,mode,looking,0,0,0,0,0,0,0,
-                    List.of(),List.of(),List.of(hit),Map.of(),Map.of(),player.isCreative(),reason(invalid));
+                    List.of(),List.of(),List.of(hit),Map.of(),Map.of(),Map.of(),player.isCreative(),reason(invalid));
             result = new Evaluation(view,null,null);
         }
         session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
@@ -328,7 +328,7 @@ final class MalletService {
         stock.keySet().retainAll(geometry.costs().keySet());
         var view = new MalletPreview(mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
-                positions(blocked),geometry.costs(),stock,player.isCreative(),error);
+                positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error);
         return new Evaluation(view,geometry.plan(),next);
     }
 

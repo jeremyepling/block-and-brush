@@ -75,16 +75,7 @@ public final class BrushPackets {
                     b.writeLong(v.id());
                     b.writeUtf(v.label(),128);
                     put(b,v.settings());
-                    // Palette compression keeps a full 4096-cell preview well under the packet limit.
-                    Map<String,Integer> states = new LinkedHashMap<>();
-                    for (String block : v.blocks().values()) states.computeIfAbsent(block,k -> states.size());
-                    b.writeVarInt(states.size());
-                    for (String block : states.keySet()) b.writeUtf(block,256);
-                    b.writeVarInt(v.blocks().size());
-                    v.blocks().forEach((p,state) -> {
-                        b.writeBlockPos(new BlockPos(p.x(),p.y(),p.z()));
-                        b.writeVarInt(states.get(state));
-                    });
+                    blocks(b,v.blocks());
                     counts(b,v.costs());
                     counts(b,v.stock());
                     b.writeBoolean(v.creative());
@@ -98,13 +89,7 @@ public final class BrushPackets {
                     long id = b.readLong();
                     String label = b.readUtf(128);
                     var settings = get(b);
-                    List<String> states = new ArrayList<>();
-                    for (int i=count(b,4096); i>0; i--) states.add(b.readUtf(256));
-                    Map<Point,String> blocks = new HashMap<>();
-                    for (int i=count(b,4096); i>0; i--) {
-                        var p = b.readBlockPos();
-                        blocks.put(new Point(p.getX(),p.getY(),p.getZ()),states.get(b.readVarInt()));
-                    }
+                    var blocks = blocks(b);
                     return new Result(new BrushPreview(id,label,settings,blocks,counts(b),counts(b),
                             b.readBoolean(),b.readUtf(1024),b.readBoolean()),aim,outline);
                 }));
@@ -169,7 +154,7 @@ public final class BrushPackets {
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v6"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v7"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -190,6 +175,7 @@ public final class BrushPackets {
                     positions(b,v.footprint());
                     positions(b,v.removed());
                     positions(b,v.blocked());
+                    blocks(b,v.placements());
                     counts(b,v.costs());
                     counts(b,v.stock());
                     b.writeBoolean(v.creative());
@@ -200,9 +186,33 @@ public final class BrushPackets {
                             b.readUtf(16), b.readUtf(16), b.readEnum(Direction.class),
                             b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                             b.readVarInt(), b.readVarInt(), b.readVarInt(),
-                            positions(b), positions(b), positions(b), counts(b), counts(b),
+                            positions(b), positions(b), positions(b), blocks(b), counts(b), counts(b),
                             b.readBoolean(), b.readUtf(1024)));
                 }));
+    }
+
+    private static void blocks(RegistryFriendlyByteBuf b, Map<Point,String> blocks) {
+        // Palette compression keeps a full 4096-cell preview well under the packet limit.
+        Map<String,Integer> states = new LinkedHashMap<>();
+        for (String block : blocks.values()) states.computeIfAbsent(block,k -> states.size());
+        b.writeVarInt(states.size());
+        for (String block : states.keySet()) b.writeUtf(block,256);
+        b.writeVarInt(blocks.size());
+        blocks.forEach((p,state) -> {
+            b.writeBlockPos(new BlockPos(p.x(),p.y(),p.z()));
+            b.writeVarInt(states.get(state));
+        });
+    }
+
+    private static Map<Point,String> blocks(RegistryFriendlyByteBuf b) {
+        List<String> states = new ArrayList<>();
+        for (int i=count(b,4096); i>0; i--) states.add(b.readUtf(256));
+        Map<Point,String> blocks = new HashMap<>();
+        for (int i=count(b,4096); i>0; i--) {
+            var p = b.readBlockPos();
+            blocks.put(new Point(p.getX(),p.getY(),p.getZ()),states.get(b.readVarInt()));
+        }
+        return blocks;
     }
 
     private static void positions(RegistryFriendlyByteBuf b, List<BlockPos> positions) {

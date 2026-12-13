@@ -2,6 +2,16 @@ package net.j40climb.mallet.client;
 
 import java.util.*;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.WorkshopStates;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.state.BlockState;
+//? if >=26.1 {
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+//?} else {
+/*import net.minecraft.client.renderer.block.model.BakedQuad;
+*///?}
 import net.j40climb.mallet.client.WorkshopTarget.Line;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -9,7 +19,7 @@ import net.minecraft.core.Direction;
 /** Only the exposed faces and outer edges of each group are needed to render the preview. */
 public record MalletGhost(List<Line> lines, List<Face> faces) {
     static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
-    public record Face(BlockPos pos, Direction normal, int color) {}
+    public record Face(BlockPos pos, BakedQuad quad, int color) {}
 
     static MalletGhost build(MalletPreview preview, Direction arrowDirection) {
         var lines = new ArrayList<Line>();
@@ -21,23 +31,75 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         placing.removeAll(cutting);
         placing.removeAll(blocked);
         cutting.removeAll(blocked);
-        addGroup(lines, faces, placing, WorkshopOutline.PREVIEW);
-        addGroup(lines, faces, cutting, CUT);
-        addGroup(lines, faces, blocked, BLOCKED);
+        WorkshopTarget.trace(lines, placing, WorkshopOutline.PREVIEW);
+        WorkshopTarget.trace(lines, cutting, CUT);
+        WorkshopTarget.trace(lines, blocked, BLOCKED);
+        var blocks = new HashMap<BlockPos,BlockState>();
+        preview.placements().forEach((point, id) -> {
+            var pos = new BlockPos(point.x(), point.y(), point.z());
+            if (placing.contains(pos)) blocks.put(pos, WorkshopStates.decode(id));
+        });
+        collect(faces, blocks);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
             arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
         return new MalletGhost(List.copyOf(lines), List.copyOf(faces));
     }
 
-    private static void addGroup(List<Line> lines, List<Face> faces, Set<BlockPos> group, int color) {
-        WorkshopTarget.trace(lines, group, color);
-        int fill = (color & 0xffffff) | (color == WorkshopOutline.PREVIEW ? 0x38000000 : 0x66000000);
-        for (var direction : Direction.values()) {
-            for (var pos : group) {
-                if (!group.contains(pos.relative(direction))) faces.add(new Face(pos, direction, fill));
+    // Resolve models once per changed preview. Keep the render callback independent
+    // of the live level, offhand and player rotation.
+    private static void collect(List<Face> faces, Map<BlockPos, BlockState> blocks) {
+        var mc = Minecraft.getInstance();
+        if (blocks.isEmpty() || mc.level == null) return;
+        var random = RandomSource.create(0);
+        //? if >=26.1 {
+        var parts = new ArrayList<BlockStateModelPart>();
+        //?}
+        blocks.forEach((pos, state) -> {
+            long seed = state.getSeed(pos);
+            //? if >=26.1 {
+            parts.clear();
+            random.setSeed(seed);
+            mc.getModelManager().getBlockStateModelSet().get(state).collectParts(random, parts);
+            //?} else {
+            /*var model = mc.getBlockRenderer().getBlockModel(state);
+            *///?}
+            // A null cull direction includes inset slab and stair surfaces.
+            for (var side : SIDES) {
+                if (side != null) {
+                    var neighbor = pos.relative(side);
+                    var adjacent = blocks.get(neighbor);
+                    if (adjacent != null && adjacent.isCollisionShapeFullBlock(mc.level, neighbor)) continue;
+                }
+                //? if >=26.1 {
+                for (var part : parts) for (var quad : part.getQuads(side)) {
+                    int color = 0xffffff;
+                    if (quad.materialInfo().isTinted()) {
+                        var tint = mc.getBlockColors().getTintSource(state,quad.materialInfo().tintIndex());
+                        if (tint != null) color = tint.colorInWorld(state,mc.level,pos);
+                    }
+                    Direction direction = quad.direction();
+                //?} else {
+                /*random.setSeed(seed);
+                for (var quad : model.getQuads(state,side,random)) {
+                    int color = quad.isTinted() ? mc.getBlockColors().getColor(state,mc.level,pos,quad.getTintIndex()) : 0xffffff;
+                    Direction direction = quad.getDirection();
+                *///?}
+                    int shade = switch (direction) {
+                        case UP -> 100;
+                        case DOWN -> 58;
+                        case NORTH, SOUTH -> 88;
+                        case EAST, WEST -> 74;
+                    };
+                    int r = (color >> 16 & 255) * shade / 100;
+                    int g = (color >> 8 & 255) * shade / 100;
+                    int b = (color & 255) * shade / 100;
+                    faces.add(new Face(pos,quad,0x7a000000 | r << 16 | g << 8 | b));
+                }
             }
-        }
+        });
     }
+
+    private static final Direction[] SIDES = Arrays.copyOf(Direction.values(), 7);
 
     private static void arrow(List<Line> lines, List<BlockPos> cells, List<BlockPos> removed, Direction direction) {
         var x = cells.stream().mapToInt(BlockPos::getX).summaryStatistics();

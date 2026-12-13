@@ -11,11 +11,9 @@ import java.util.List;
 public final class WorkshopOutline {
     // Match Hammer's charge bar without requiring Hammer to be installed.
     static final int PREVIEW = 0xFFAC72ED;
-    // Corners indexed by their x, y, z bits. Wind outward around each face.
-    private static final int[] DOWN = {0,4,5,1}, UP = {2,3,7,6}, NORTH = {0,2,6,4},
-            SOUTH = {1,5,7,3}, WEST = {0,1,3,2}, EAST = {4,6,7,5};
-
     //? if >=26.1 {
+    public static final net.minecraft.client.renderer.rendertype.RenderType MATERIAL =
+            net.minecraft.client.renderer.rendertype.RenderTypes.text(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
     // Iris maps this full-bright translucent pipeline. Some packs discard debug quads
     // and replace the vanilla line width with a constant.
     public static final net.minecraft.client.renderer.rendertype.RenderType PREVIEW_QUADS =
@@ -42,10 +40,9 @@ public final class WorkshopOutline {
         }
     }
 
-    public static void shaderPreview(List<MalletGhost.Face> faces, List<WorkshopTarget.Line> lines,
+    public static void shaderPreview(List<WorkshopTarget.Line> lines,
             net.minecraft.client.renderer.state.level.CameraRenderState state, PoseStack.Pose pose, VertexConsumer vertices) {
         var camera = state.pos;
-        fill(faces, camera, pose, vertices, true);
         var window = net.minecraft.client.Minecraft.getInstance().getWindow();
         // Convert half a vanilla stroke from pixels to view space at unit depth.
         float scale = window.getAppropriateLineWidth() / (window.getHeight() * Math.abs(state.projectionMatrix.m11()));
@@ -78,31 +75,38 @@ public final class WorkshopOutline {
     }
     //?}
 
-    public static void fill(List<MalletGhost.Face> faces, Vec3 camera, PoseStack.Pose pose, VertexConsumer vertices, boolean shaded) {
+    public static void fill(List<MalletGhost.Face> faces, Vec3 camera, PoseStack.Pose pose, VertexConsumer vertices) {
         for (var face : faces) {
-            int[] corners = switch (face.normal()) {
-                case DOWN -> DOWN;
-                case UP -> UP;
-                case NORTH -> NORTH;
-                case SOUTH -> SOUTH;
-                case WEST -> WEST;
-                case EAST -> EAST;
-            };
-            var p = face.pos();
-            // Lift off the terrain without covering the edge stroke.
-            double x = p.getX() - camera.x + face.normal().getStepX() * .002;
-            double y = p.getY() - camera.y + face.normal().getStepY() * .002;
-            double z = p.getZ() - camera.z + face.normal().getStepZ() * .002;
-            int color = face.color();
-            if (shaded) {
-                // Preserve the tint through tonemapping, keeping blocked and cut faces translucent.
-                int alpha = Math.min(180, (color >>> 24) * 2);
-                color = (color & 0xffffff) | (alpha << 24);
-            }
-            for (int i : corners) {
-                vertices.addVertex(pose, (float)(x + (i >> 2)), (float)(y + (i >> 1 & 1)), (float)(z + (i & 1)))
-                        .setColor(color);
-                if (shaded) vertices.setUv(.5f, .5f).setLight(0xF000F0);
+            var quad = face.quad();
+            var pos = face.pos();
+            float x = (float)(pos.getX() - camera.x);
+            float y = (float)(pos.getY() - camera.y);
+            float z = (float)(pos.getZ() - camera.z);
+            //? if >=26.1 {
+            var n = quad.direction();
+            //?} else {
+            /*var n = quad.getDirection();
+            int[] data = quad.getVertices();
+            int stride = data.length / 4;
+            *///?}
+            for (int i = 0; i < 4; i++) {
+                //? if >=26.1 {
+                var point = quad.position(i);
+                float px = x + point.x(), py = y + point.y(), pz = z + point.z();
+                long uv = quad.packedUV(i);
+                float u = net.minecraft.client.model.geom.builders.UVPair.unpackU(uv);
+                float v = net.minecraft.client.model.geom.builders.UVPair.unpackV(uv);
+                //?} else {
+                /*int base = i * stride;
+                float px = x + Float.intBitsToFloat(data[base]);
+                float py = y + Float.intBitsToFloat(data[base+1]);
+                float pz = z + Float.intBitsToFloat(data[base+2]);
+                float u = Float.intBitsToFloat(data[base+4]), v = Float.intBitsToFloat(data[base+5]);
+                *///?}
+                // Draw only the near face, even on pipelines that disable culling.
+                if (i == 0 && px*n.getStepX() + py*n.getStepY() + pz*n.getStepZ() >= 0) break;
+                vertices.addVertex(pose, px + n.getStepX()*.001f, py + n.getStepY()*.001f, pz + n.getStepZ()*.001f)
+                        .setColor(face.color()).setUv(u,v).setLight(0xF000F0);
             }
         }
     }
