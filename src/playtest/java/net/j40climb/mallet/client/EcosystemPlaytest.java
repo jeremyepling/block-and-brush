@@ -8,13 +8,10 @@ import com.mojang.logging.LogUtils;
 import com.mojang.serialization.JsonOps;
 import java.util.List;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -112,8 +109,8 @@ final class EcosystemPlaytest {
                 p.level().setBlockAndUpdate(AIM, Blocks.BLUE_WOOL.defaultBlockState()));
         test.client("receive the external replacement", mc -> mc.level.getBlockState(AIM).is(Blocks.BLUE_WOOL));
         test.click("attempt Apply on the old preview", 120, -15);
-        test.client("receive stale selection rejection and discard the preview", mc -> mc.screen == null
-                && BrushTerrain.current() == null && chat(mc, "Surface changed. Select it again"));
+        test.feedback("Surface changed. Select it again");
+        test.client("discard the rejected preview", mc -> mc.screen == null && BrushTerrain.current() == null);
         test.server("preserve the replacement, 19 white blocks and all 20 red wool", p -> {
             for (var pos : BrushPlaytest.positions()) {
                 require(p.level().getBlockState(pos).is(pos.equals(AIM) ? Blocks.BLUE_WOOL : Blocks.WHITE_WOOL),
@@ -184,7 +181,7 @@ final class EcosystemPlaytest {
         if (confirmation == null) {
             test.server("Hammer accepted Walkable Tunnel", p -> walkable(p.getMainHandItem()));
         } else {
-            test.client("Workshop confirmed " + confirmation, mc -> latestMessage(mc, confirmation));
+            test.feedback(confirmation);
         }
         test.frame("ecosystem-" + item, image -> image.getWidth() == 1280);
         test.client("release C on " + item, mc -> {
@@ -205,26 +202,5 @@ final class EcosystemPlaytest {
     private static <T> boolean walkable(ItemStack stack, DataComponentType<T> mode) {
         return mode.codecOrThrow().encodeStart(JsonOps.INSTANCE, stack.get(mode)).getOrThrow()
                 .getAsJsonObject().get("shape").getAsString().equals("walkable_tunnel");
-    }
-
-    private static boolean chat(Minecraft mc, String expected) {
-        return messages(mc).stream().anyMatch(message -> message.content().getString().equals(expected));
-    }
-
-    static boolean latestMessage(Minecraft mc, String expected) {
-        var lines = messages(mc);
-        return !lines.isEmpty() && lines.getFirst().content().getString().equals(expected);
-    }
-
-    private static List<GuiMessage> messages(Minecraft mc) {
-        try {
-            var field = ChatComponent.class.getDeclaredField("allMessages");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            var messages = (List<GuiMessage>) field.get(mc.gui.getChat());
-            return messages;
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError("Cannot inspect server confirmation", e);
-        }
     }
 }

@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -21,13 +22,17 @@ import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -68,6 +73,7 @@ public final class BrushPlaytest {
     private long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
     private boolean finished;
     private BrushPreview sampled, lockedPaint;
+    private Component lastFeedback;
 
     private BrushPlaytest(Path game) {
         this.game = game;
@@ -188,8 +194,7 @@ public final class BrushPlaytest {
             mc.getConnection().sendCommand("mallet mode paint");
             return true;
         });
-        client("confirm solid Paint before locking the surface",
-                mc -> EcosystemPlaytest.latestMessage(mc, "paintbrush · paint"));
+        feedback("paintbrush · paint");
     }
 
     void openPreview() {
@@ -225,6 +230,7 @@ public final class BrushPlaytest {
             mc.getConnection().sendCommand("mallet undo");
             return true;
         });
+        feedback("undo · OK");
         server("restore all blocks and materials", p -> state(p, false));
         client("receive the restored white wall", mc -> wall(mc.level, Blocks.WHITE_WOOL));
         frame("05-undo", false);
@@ -470,6 +476,32 @@ public final class BrushPlaytest {
             if (!screen.mouseClicked(click, false)) return false; // Hit regions are refreshed on the next frame.
             screen.mouseReleased(click);
             return true;
+        });
+    }
+
+    void feedback(String expected) {
+        client("show only in the action bar: " + expected, mc -> {
+            try {
+                var history = ChatComponent.class.getDeclaredField("allMessages");
+                history.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                var lines = (List<GuiMessage>) history.get(mc.gui.getChat());
+                require(lines.stream().noneMatch(line -> expected.equals(line.content().getString())),
+                        "Workshop posted to chat: " + expected);
+
+                var text = Gui.class.getDeclaredField("overlayMessageString");
+                var time = Gui.class.getDeclaredField("overlayMessageTime");
+                text.setAccessible(true);
+                time.setAccessible(true);
+                var message = (Component) text.get(mc.gui);
+                // Consecutive Undo requests must each produce a new, still visible confirmation.
+                if (message == null || message == lastFeedback || time.getInt(mc.gui) <= 0
+                        || !expected.equals(message.getString())) return false;
+                lastFeedback = message;
+                return true;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("Cannot inspect the action bar and chat", e);
+            }
         });
     }
 

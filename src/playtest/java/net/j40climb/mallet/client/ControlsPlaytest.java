@@ -53,7 +53,7 @@ final class ControlsPlaytest {
         hover("single");
         test.frame("controls-brush-wheel", image -> image.getWidth() == 1280);
         release("choose Single without clicking");
-        test.client("the server confirmed Single", mc -> EcosystemPlaytest.latestMessage(mc, "paintbrush · single"));
+        test.feedback("paintbrush · single");
         for (int i = 0; i < STROKES.size(); i++) paint(i);
 
         hover("undo");
@@ -77,6 +77,7 @@ final class ControlsPlaytest {
         hover("undo");
         unchanged("hover alone did not trigger Undo", 4);
         release("undo once on the replacement brush");
+        test.feedback("undo · OK");
         restored("fresh brush wheel release", 3);
         shortcut("U with brush", GLFW.GLFW_KEY_U, 0, 2);
 
@@ -111,8 +112,14 @@ final class ControlsPlaytest {
             return true;
         });
         test.server("click acted before release", p -> ledger(p, 0));
+        test.feedback("undo · OK");
         release("consume release after an explicit click");
         unchanged("release after click did not redo", 0);
+        test.client("request Undo with empty history", mc -> {
+            MalletWheelInput.send(mc, "mallet undo");
+            return true;
+        });
+        test.feedback("undo · Nothing to undo");
         test.select(0);
         test.server("return the temporary Mallet and restore the original hotbar", p -> {
             p.getInventory().setItem(8, ItemStack.EMPTY);
@@ -122,8 +129,8 @@ final class ControlsPlaytest {
         aim(AIM);
         hover("paint");
         release("return to Paint");
-        test.client("Workshop controls complete", mc -> EcosystemPlaytest.latestMessage(mc, "paintbrush · paint")
-                && aimed(mc, AIM) && wholeWall());
+        test.feedback("paintbrush · paint");
+        test.client("Workshop controls complete", mc -> aimed(mc, AIM) && wholeWall());
     }
 
     private void paint(int index) {
@@ -150,6 +157,7 @@ final class ControlsPlaytest {
     private void shortcut(String name, int key, int mods, int remaining) {
         test.client("press " + name, mc -> key(mc, key, mods, GLFW.GLFW_PRESS));
         test.server(name + " undid one edit", p -> ledger(p, remaining));
+        test.feedback("undo · OK");
         test.client("repeat " + name, mc -> key(mc, key, mods, GLFW.GLFW_REPEAT));
         test.client("release " + name, mc -> key(mc, key, mods, GLFW.GLFW_RELEASE));
         unchanged(name + " did not repeat", remaining);

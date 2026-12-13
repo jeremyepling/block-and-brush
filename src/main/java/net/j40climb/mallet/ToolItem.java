@@ -72,8 +72,13 @@ public final class ToolItem extends Item {
         else MalletService.reset(player);
     }
 
-    private static void tell(ServerPlayer p, String text) {
-        p.sendSystemMessage(Component.literal(text));
+    /** Temporary tool feedback belongs above the hotbar, outside chat history. */
+    static void feedback(ServerPlayer player, String text) {
+        //? if >=26.1 {
+        player.sendOverlayMessage(Component.literal(text));
+        //?} else {
+        /*player.displayClientMessage(Component.literal(text), true);
+        *///?}
     }
 
     // Never let ordinary mining bypass undo, validation or material accounting.
@@ -123,16 +128,16 @@ public final class ToolItem extends Item {
             case BRUSH -> BrushService.click(player,hit,face);
             case MALLET -> {
                 String result = MalletService.click(player,hit,face);
-                if (!"OK".equals(result)) tell(player,result);
+                if (!"OK".equals(result)) feedback(player,result);
             }
-            case SHEARS -> tell(player,"Gardening Shears are unavailable");
+            case SHEARS -> feedback(player,"Gardening Shears are unavailable");
         }
     }
 
     static int history(ServerPlayer player, String command) {
         BrushService.clear(player);
         String result = BuildService.replay(player,command.equals("redo"));
-        tell(player,command+" · "+result);
+        feedback(player,command+" · "+result);
         return "OK".equals(result) ? 1 : 0;
     }
 
@@ -151,10 +156,10 @@ public final class ToolItem extends Item {
                 try {
                     var item = held(player);
                     setMode(player,choice);
-                    tell(player, item.tool.id + " · " + item.mode(player));
+                    feedback(player, item.tool.id + " · " + item.mode(player));
                     return 1;
                 } catch (IllegalStateException e) {
-                    tell(player, e.getMessage());
+                    feedback(player, e.getMessage());
                     return 0;
                 }
             }));

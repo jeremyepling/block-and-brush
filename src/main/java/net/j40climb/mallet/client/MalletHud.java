@@ -111,8 +111,8 @@ final class MalletHud {
             if (moving) {
                 choice(g, font, HALF, y + 12, "", label("forward"), active.equals("forward"));
                 if (edit) {
-                    choice(g, font, LEFT, y + 24, "Ctrl", label("right"), active.equals("right"));
-                    choice(g, font, HALF, y + 24, "Alt", label("up"), active.equals("up"));
+                    choice(g, font, LEFT, y + 24, "Ctrl", label("sideways"), active.equals("right"));
+                    choice(g, font, HALF, y + 24, "Alt", label("vertical"), active.equals("up"));
                 }
             } else {
                 choice(g, font, LEFT, y + 24, "Ctrl", label("preset"), active.equals("preset"));

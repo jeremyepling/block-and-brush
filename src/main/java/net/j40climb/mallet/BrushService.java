@@ -9,7 +9,6 @@ import net.j40climb.mallet.storage.Materials;
 import net.j40climb.mallet.storage.PlayerMaterials;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
@@ -114,7 +113,7 @@ final class BrushService {
         if (request.target() != null) {
             var block = ToolTarget.pick(player);
             if (block == null || !block.getBlockPos().equals(request.target()) || block.getDirection() != request.face()) {
-                player.sendSystemMessage(Component.literal("Aim directly at the surface"));
+                ToolItem.feedback(player, "Aim directly at the surface");
                 return;
             }
         }
@@ -154,8 +153,9 @@ final class BrushService {
             }
             BrushNetwork.preview(player,respond(player,request));
         } catch (IllegalStateException | IllegalArgumentException error) {
-            player.sendSystemMessage(Component.literal(Objects.toString(error.getMessage(),"Invalid brush request")));
+            // Clearing a minimized preview also dismisses its action-bar reminder.
             clear(player);
+            ToolItem.feedback(player, Objects.toString(error.getMessage(),"Invalid brush request"));
         }
     }
 
@@ -221,7 +221,7 @@ final class BrushService {
                     case "piece" -> "Right-click to select a Mallet build";
                     default -> "Right-click to select · " + action;
                 };
-                player.sendSystemMessage(Component.literal(prompt));
+                ToolItem.feedback(player, prompt);
                 return session.selection == null ? null : preview(false);
             }
         }
@@ -244,7 +244,7 @@ final class BrushService {
                     session.automaticMix = false;
                     BrushMemory.save(session.brush,session.settings);
                     ToolItem.rememberMode(player,session.settings.mode());
-                    player.sendSystemMessage(Component.literal("Saved to this Paintbrush"));
+                    ToolItem.feedback(player, "Saved to this Paintbrush");
                 }
             }
             case "reset" -> {
@@ -254,7 +254,7 @@ final class BrushService {
             case "recall" -> {
                 var previous = recall(first());
                 if (previous == null) {
-                    player.sendSystemMessage(Component.literal("No saved treatment for this piece"));
+                    ToolItem.feedback(player, "No saved treatment for this piece");
                 } else {
                     session.automaticMix = false;
                     session.settings = previous;
@@ -334,7 +334,7 @@ final class BrushService {
             session.face = face;
             session.selection = null;
             session.plan = null;
-            player.sendSystemMessage(Component.literal("Mark the opposite corner on this face"));
+            ToolItem.feedback(player, "Mark the opposite corner on this face");
             return null;
         }
         BrushSelection selected = resolve(p,face,c,kind,mode);

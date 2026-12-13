@@ -214,11 +214,11 @@ final class DimensionPlaytest {
         });
         test.click("open selection controls", 145, 32);
         test.click("request Rectangle", 35, 78);
-        test.client("wait for the first-corner prompt", mc -> mc.screen == null
-                && EcosystemPlaytest.latestMessage(mc, "Mark the first corner"));
+        test.feedback("Mark the first corner");
+        test.client("close the editor before marking the first corner", mc -> mc.screen == null);
         use("mark one corner and stop");
-        test.client("confirm the first corner was actually accepted", mc -> mc.screen == null
-                && BrushTerrain.current() == null && EcosystemPlaytest.latestMessage(mc, "Mark the opposite corner on this face"));
+        test.feedback("Mark the opposite corner on this face");
+        test.client("confirm the first corner left no preview", mc -> mc.screen == null && BrushTerrain.current() == null);
     }
 
     private void replaceWhileHoldingWheel() {
@@ -318,6 +318,7 @@ final class DimensionPlaytest {
             MalletWheelInput.send(mc, "mallet " + action);
             return true;
         });
+        test.feedback(action.startsWith("mode ") ? "mallet · " + action.substring(5) : action + " · OK");
     }
 
     private void cross(ResourceKey<Level> destination, BlockPos aim) {

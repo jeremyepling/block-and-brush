@@ -36,6 +36,8 @@ The title and highlighted wedge border match the held tool’s bands. Base tools
 
 Press **U** or **Ctrl+Z** with either tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the wheel for Redo.
 
+Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
+
 Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand.
 
 | Tool | Modes |
@@ -59,7 +61,7 @@ While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move 
 
 While flying in Creative, press **X**, middle-click once and scroll up to raise the wall height. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
 
-Walls, floors and roofs support Move before placement and in Edit. Openings alternate between width and height on the targeted wall. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways and **Alt + scroll** moves vertically. Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
+Walls, floors and roofs support Move before placement and in Edit. Openings alternate between width and height on the targeted wall. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
 
 For example, aim with a basic Mallet in Wall mode. Press **X** and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
