@@ -12,17 +12,16 @@ class LineDraftTest {
     private final Point a = new Point(0,10,0), b = a.offset(3,0,0), c = b.offset(0,0,3);
     private final LineDraft draft = LineDraft.EMPTY.add(a,BASIC).add(b,BASIC).add(c,BASIC);
 
-    @Test void onlyClickedPointsCommitAndHoverDoesNotChangeHistory() {
+    @Test void liveEndpointIsPartOfThePlanButDoesNotMutateTheDraft() {
         var d = c.offset(-3,0,0);
-        var guide = draft.guide(d,BASIC);
-        assertEquals(3,guide.size());
-        assertTrue(guide.contains(d));
         assertFalse(draft.closes(d));
-        assertEquals(7,draft.base(d,BASIC).size());
-        assertTrue(java.util.Collections.disjoint(draft.base(d,BASIC),guide));
+        assertEquals(10, draft.base(d,BASIC).size());
+        assertTrue(draft.base(d,BASIC).containsAll(Set.of(a,b,c,d,c.offset(-1,0,0))));
+        assertEquals(7, draft.base(c,BASIC).size());
+        assertEquals(Set.of(a), LineDraft.EMPTY.add(a,BASIC).base(a,BASIC));
+        assertEquals(Set.of(a,a.offset(1,0,0),a.offset(2,0,0),b), LineDraft.EMPTY.add(a,BASIC).base(b,BASIC));
         assertTrue(draft.closes(a));
         assertEquals(9,draft.base(a,BASIC).size());
-        assertTrue(draft.guide(a,BASIC).isEmpty());
         assertFalse(draft.closes(c));
         assertEquals(List.of(a,b,c),draft.vertices());
         assertThrows(IllegalStateException.class, () -> draft.add(b,BASIC));

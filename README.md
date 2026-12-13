@@ -7,7 +7,7 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 ## Try a wall and roof
 
 1. Hold a **Mallet** in your main hand and 55 white wool in your offhand. Face the direction you want the roof to run.
-2. In **Outline**, left-click the ground at both ends of a five-block row. Right-click away from the first point to build it. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
+2. In **Outline**, left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
 3. Face along the planned ridge. Select **Roof** and left-click each end of the top row. The default gable extends one block beyond the wall on each side. Right-click to build.
 4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Choose **Paint** and right-click the wall. Check the preview and click **Apply**. You get 20 white wool back.
 5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
@@ -47,9 +47,9 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ## Mallet
 
-**Outline** is the default. Hold building blocks in your offhand and left-click the surface under each corner. The honey guide shows the next segment. Left-click adds it. Outline draws a single row. For one block, left-click once and right-click to build. Scroll still cycles your hotbar.
+**Outline** is the default. Hold building blocks in your offhand. Left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
 
-* Right-click a different surface to build only the points you clicked. Right-click an earlier point to connect back to it and build. A closed outline stays hollow.
+* Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
 * Press Escape to discard an unfinished outline. Switching tools or dimensions also clears it.
 In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 

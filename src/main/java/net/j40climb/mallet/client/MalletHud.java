@@ -127,7 +127,7 @@ final class MalletHud {
         boolean warning = !ready && !unchanged && impact.skipped() == 0;
         boolean coneHint = placingRoof && cone && adjusting;
         var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
-                p.closing(), adjustable || roof != null, ready);
+                adjustable || roof != null, ready);
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
         int controlHeight = 24 + (hud.cycle() ? 12 : 0) + (hud.scroll().isEmpty() ? 0 : 12)
                 + (modifiers ? 12 : 0) + (coneHint ? 12 : 0);

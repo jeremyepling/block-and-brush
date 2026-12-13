@@ -4,7 +4,7 @@ import java.util.*;
 import net.j40climb.mallet.Tool.Tier;
 import net.j40climb.mallet.edit.Plan.Point;
 
-/** Only clicked vertices survive retargeting. A guide is never a paid change. */
+/** Only clicked vertices persist. The rendered path always includes the current endpoint. */
 public record LineDraft(List<Point> vertices) {
     public static final LineDraft EMPTY = new LineDraft(List.of());
 
@@ -30,14 +30,6 @@ public record LineDraft(List<Point> vertices) {
     }
 
     public Set<Point> base(Point target, Tier tier) {
-        var points = vertices.isEmpty() || closes(target) ? withEnd(target) : vertices;
-        return PathPlanner.line(points,tier);
-    }
-
-    public List<Point> guide(Point target, Tier tier) {
-        if (vertices.isEmpty() || vertices.contains(target)) return List.of();
-        var start = vertices.getLast();
-        // Only show the active segment, even if the candidate path exceeds the preview budget.
-        return PathPlanner.line(List.of(start,target),tier).stream().filter(p -> !p.equals(start)).toList();
+        return PathPlanner.line(withEnd(target),tier);
     }
 }

@@ -489,7 +489,6 @@ final class MalletService {
             var path = session.line;
             closing = path.closes(anchor);
             geometry = PathPlanner.build(path.base(anchor,item.tier),1,material,item.tier,world::occupied);
-            guide = positions(path.guide(anchor,item.tier));
         } else {
             // Resolve dimensions and the final adjusted shape against one server-thread snapshot.
             var cells = new HashMap<>(original);

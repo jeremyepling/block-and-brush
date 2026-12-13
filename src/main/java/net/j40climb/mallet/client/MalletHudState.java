@@ -9,7 +9,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
     }
 
     static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,
-                            boolean closing, boolean adjustable, boolean ready) {
+                            boolean adjustable, boolean ready) {
         boolean drawing = mode.equals("line") && points > 0;
         boolean extruding = mode.equals("extrude") && selected > 0;
         boolean corner = MalletControls.usesCorners(mode) && points > 0;
@@ -19,7 +19,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
         String stage = anchored ? scroll.isEmpty() ? "locked" : "adjusting"
                 : drawing ? "drawing" : extruding ? "selection" : corner ? "first_set" : "aiming";
         String use = switch (mode) {
-            case "line" -> closing ? "close_line" : "build_line";
+            case "line" -> "build_line";
             case "break" -> MalletControls.finishBreak(mode, anchored, points) ? "finish_break" : "break_blocks";
             case "extrude" -> height < 0 ? "carve" : "extend";
             case "edit" -> "apply_edit";
