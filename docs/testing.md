@@ -6,7 +6,7 @@ Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-
 
 Run the eight Stonecutter targets with `:test` and `:assemble` and both 26.1.2 `:compilePlaytestJava` tasks with `-PskipPlaytestSync`. For pushes explicitly requesting no game launches, include `[unit-only]` in the commit message. This skips only the push workflow’s GameTest server step. Pull requests and manual runs retain it.
 
-MoveBoxTest covers signed offsets, air, overlap, collisions, layers, saved roofs and inverse plans. MalletControlsTest checks camera-relative signs, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
+MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks camera-relative signs, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
 
 ### Directional Extrude and Roof on 26.3 Fabric
 

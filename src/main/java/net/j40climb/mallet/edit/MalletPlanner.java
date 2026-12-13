@@ -201,7 +201,9 @@ public final class MalletPlanner {
         return boxPlan(first,second,read,null,null).preview();
     }
 
-    public record BoxPreview(Preview preview, Map<Point,Cell> sources) {}
+    public record BoxPreview(Preview preview, Map<Point,Cell> sources, Set<Point> replacements) {
+        private BoxPreview(Preview preview) { this(preview,Map.of(),Set.of()); }
+    }
 
     public static BoxPreview moveBox(Point first, Point second, Point offset, Function<Point,Cell> read,
                                   Function<Piece,Set<Point>> members) {
@@ -216,7 +218,7 @@ public final class MalletPlanner {
         long height = Math.abs((long) first.y() - second.y()) + 1;
         long length = Math.abs((long) first.z() - second.z()) + 1;
         if (width > MAX_CELLS || height > MAX_HEIGHT || length > MAX_CELLS || width * height * length > MAX_CELLS)
-            return new BoxPreview(invalid(mode,Settings.DEFAULT,List.of(first,second),"Box exceeds the preview bounds"),Map.of());
+            return new BoxPreview(invalid(mode,Settings.DEFAULT,List.of(first,second),"Box exceeds the preview bounds"));
 
         var size = new Settings((int) width,(int) height,(int) length,0,0,0,0);
         var min = new Point(Math.min(first.x(),second.x()),Math.min(first.y(),second.y()),Math.min(first.z(),second.z()));
@@ -231,16 +233,20 @@ public final class MalletPlanner {
                 }
             }
         }
-        if (offset == null) return new BoxPreview(finish(mode,mode,size,cells.keySet(),cells,Map.of(),scan),Map.of());
+        if (offset == null) return new BoxPreview(finish(mode,mode,size,cells.keySet(),cells,Map.of(),scan));
         int dx = offset.x(), dy = offset.y(), dz = offset.z();
         size = new Settings(size.width(),size.height(),size.length(),0,dx,dy,dz);
+        var displaced = new LinkedHashMap<Point,Cell>();
         var roofs = new HashMap<Piece,Piece>();
         var target = new LinkedHashMap<Point,Cell>();
         for (var entry : cells.entrySet()) {
             Point from = entry.getKey();
             Point to = from.offset(dx,dy,dz);
-            if (!cells.containsKey(to) && !scan.at(to).equals(EMPTY))
-                scan.block(to,"Clear the highlighted blocks");
+            // Overlapping source cells are already accounted for by the translation.
+            if (!cells.containsKey(to)) {
+                Cell existing = scan.at(to);
+                if (!existing.equals(EMPTY)) displaced.put(to,existing);
+            }
             Cell cell = entry.getValue();
             Piece piece = cell.piece();
             if (piece != null && piece.roof() != null && !from.equals(to)) {
@@ -256,7 +262,8 @@ public final class MalletPlanner {
             }
             target.put(to,cell);
         }
-        return new BoxPreview(finish(mode,mode,size,target.keySet(),cells,target,scan),Map.copyOf(cells));
+        return new BoxPreview(finish(mode,mode,size,target.keySet(),cells,target,scan,displaced),
+                Map.copyOf(cells),Set.copyOf(displaced.keySet()));
     }
 
     /** Ordinary builds and freeform paths share the same skip, payment and membership rules. */
@@ -324,13 +331,20 @@ public final class MalletPlanner {
     /** Diff once by world position so overlapping moves never write a cell twice. */
     private static Preview finish(String mode, String shape, Settings size, Collection<Point> footprint,
                                   Map<Point,Cell> original, Map<Point,Cell> target, Scan scan) {
+        return finish(mode,shape,size,footprint,original,target,scan,Map.of());
+    }
+
+    private static Preview finish(String mode, String shape, Settings size, Collection<Point> footprint,
+                                  Map<Point,Cell> original, Map<Point,Cell> target, Scan scan,
+                                  Map<Point,Cell> displaced) {
         var removed = new LinkedHashSet<>(original.keySet());
         removed.removeAll(target.keySet());
         var changes = new ArrayList<Change>();
         for (Point p : removed) changes.add(new Change(p,original.get(p),EMPTY));
         target.forEach((p,after) -> {
-            Cell before = original.getOrDefault(p,EMPTY);
-            if (!before.equals(after)) changes.add(new Change(p,before,after));
+            Cell before = original.getOrDefault(p,displaced.getOrDefault(p,EMPTY));
+            // Even an identical replacement must pass protection and stale-state checks on replay.
+            if (!before.equals(after) || displaced.containsKey(p)) changes.add(new Change(p,before,after));
         });
         if (scan.error.isEmpty() && changes.isEmpty()) scan.error = "Nothing to change";
         if (changes.size() > MAX_CELLS)

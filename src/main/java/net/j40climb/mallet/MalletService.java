@@ -468,6 +468,7 @@ final class MalletService {
                 var box = MalletPlanner.moveBox(point(first.hit()),anchor,offset,
                         p -> engine.read(world,p),pieceKey -> engine.memberCells(world,pieceKey).keySet());
                 original = box.sources();
+                guide = positions(box.replacements());
                 geometry = box.preview();
                 arrows = Map.of(first.hit(),first.face());
             }

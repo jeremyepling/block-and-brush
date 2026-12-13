@@ -65,21 +65,38 @@ class MoveBoxTest {
     }
 
     @Test
-    void occupiedDestinationBlocksTheWholeMoveUntilCleared() {
-        var second = ORIGIN.offset(0, 0, 1);
-        var blocked = ORIGIN.offset(1, 0, 0);
-        var clear = second.offset(1, 0, 0);
-        var before = Map.of(ORIGIN, LOG, second, RED, blocked, WHITE);
+    void occupiedDestinationsAreRefundedAndRestoredAlongsideClearOnes() {
+        var second = ORIGIN.offset(0,0,1);
+        var occupied = ORIGIN.offset(1,0,0);
+        var clear = second.offset(1,0,0);
+        var before = Map.of(ORIGIN,LOG,second,RED,occupied,WHITE);
         world.putAll(before);
+        var box = MalletPlanner.moveBox(ORIGIN,second,EAST,this::read,this::members);
+        assertEquals(Set.of(occupied),box.replacements());
+        assertEquals(Set.of(ORIGIN,second),box.sources().keySet());
+        assertTrue(box.preview().blocked().isEmpty());
+        assertEquals(Map.of(WHITE.block(),-1),box.preview().costs());
+        assertEquals(before,world);
+        var plan = box.preview().requirePlan();
+        apply(plan);
+        assertEquals(Map.of(occupied,LOG,clear,RED),world);
+        apply(plan.inverse());
+        assertEquals(before,world);
+    }
 
-        assertBlocked(moveBox(ORIGIN, second, EAST, this::read, this::members), blocked);
-        assertEquals(before, world);
-        assertEquals(EMPTY, read(clear));
-
-        world.remove(blocked);
-        var recovered = moveBox(ORIGIN, second, EAST, this::read, this::members).requirePlan();
-        apply(recovered);
-        assertEquals(Map.of(blocked, LOG, clear, RED), world);
+    @Test void onlyTheExternalEndOfAnOverlappingRowIsRefunded() {
+        var second = ORIGIN.offset(1,0,0);
+        var occupied = ORIGIN.offset(2,0,0);
+        var before = Map.of(ORIGIN,RED,second,LOG,occupied,WHITE);
+        world.putAll(before);
+        var box = MalletPlanner.moveBox(ORIGIN,second,EAST,this::read,this::members);
+        assertEquals(Set.of(occupied),box.replacements());
+        var plan = box.preview().requirePlan();
+        assertEquals(Map.of(WHITE.block(),-1),plan.costs());
+        apply(plan);
+        assertEquals(Map.of(second,RED,occupied,LOG),world);
+        apply(plan.inverse());
+        assertEquals(before,world);
     }
 
     @Test

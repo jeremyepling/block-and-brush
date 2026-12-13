@@ -647,6 +647,88 @@ class EngineTest {
         assertEquals(0,bag.count(WHITE));
     }
 
+    @Test void movedRoofFragmentLeavesAnEditableHoleAndUndoRestoresBothPieces(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("roof-fragment.json"));
+        engine = new Engine(file);
+        var end = START.offset(4,0,4);
+        var gable = Roof.defaults(START,end,0);
+        bag.items.put(WHITE,100);
+        apply(gable.preview(START,end,WHITE,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        var peak = START.offset(2,1+gable.rise(),2);
+        var adjacent = peak.offset(0,0,1);
+        var roof = engine.roofAt(world,adjacent);
+        var destination = peak.offset(10,0,0);
+        world.set(destination,RED);
+        var box = MalletPlanner.moveBox(peak,peak,new Point(10,0,0),read,engine::indexedMembers);
+        engine.applySelected(OWNER,false,world,materials,box.preview().requirePlan(),box.sources());
+        assertEquals(1,bag.count(RED));
+        engine = new Engine(file);
+        assertNull(engine.roofAt(world,peak));
+        assertNull(engine.roofAt(world,destination));
+        assertEquals(Role.DETAIL,read.apply(destination).piece().role());
+        assertEquals(roof,engine.roofAt(world,adjacent));
+        var flat = new Roof(Roof.Style.FLAT,0,1,0,0);
+        var edit = RoofEdit.preview(roof,engine.memberCells(world,roof),flat,world.blocks::containsKey);
+        apply(edit.requirePlan());
+        assertEquals(EMPTY,read.apply(START.offset(2,1,2)));
+        assertEquals(flat,engine.roofAt(world,START.offset(2,1,3)).roof().roof());
+        undo();
+        undo();
+        assertEquals(roof,engine.roofAt(world,peak));
+        assertEquals(new Cell(RED,null),read.apply(destination));
+        assertEquals(0,bag.count(RED));
+    }
+
+    @Test void identicalReplacementChecksDestinationAndRefundSpaceAcrossReplay() {
+        var to = START.offset(1,0,0);
+        world.blocks.put(START,WHITE);
+        world.blocks.put(to,WHITE);
+        var box = MalletPlanner.moveBox(START,START,new Point(1,0,0),read,engine::indexedMembers);
+        var plan = box.preview().requirePlan();
+        assertEquals(Map.of(WHITE,-1),plan.costs());
+        world.blocks.put(to,RED);
+        assertThrows(IllegalStateException.class,() -> apply(plan));
+        assertEquals(0,bag.count(WHITE));
+        world.blocks.put(to,WHITE);
+        bag.items.put(RED,4096);
+        pack.items.put(RED,4096);
+        assertThrows(IllegalStateException.class,() -> apply(plan));
+        assertEquals(Map.of(START,WHITE,to,WHITE),world.blocks);
+        assertTrue(store.state.timeline(OWNER).undo().isEmpty());
+        bag.items.clear();
+        apply(plan);
+        assertEquals(Map.of(to,WHITE),world.blocks);
+        assertEquals(1,bag.count(WHITE));
+        engine = new Engine(store);
+        world.blocks.put(to,RED);
+        assertThrows(IllegalStateException.class,this::undo);
+        assertEquals(1,bag.count(WHITE));
+        world.blocks.put(to,WHITE);
+        bag.items.clear();
+        assertThrows(IllegalStateException.class,this::undo);
+        assertEquals(Map.of(to,WHITE),world.blocks);
+        bag.items.put(WHITE,1);
+        undo();
+        assertEquals(Map.of(START,WHITE,to,WHITE),world.blocks);
+        assertEquals(0,bag.count(WHITE));
+        redo();
+        assertEquals(Map.of(to,WHITE),world.blocks);
+        assertEquals(1,bag.count(WHITE));
+    }
+
+    @Test void creativeReplacementRestoresTheOriginalWithoutIssuingMaterials() {
+        var to = START.offset(1,0,0);
+        world.blocks.put(START,WHITE);
+        world.blocks.put(to,RED);
+        var plan = MalletPlanner.moveBox(START,START,new Point(1,0,0),read,engine::indexedMembers).preview().requirePlan();
+        engine.apply(OWNER,true,world,materials,plan);
+        assertEquals(Map.of(to,WHITE),world.blocks);
+        assertTrue(bag.items.isEmpty());
+        engine.replay(OWNER,true,world,materials,false);
+        assertEquals(Map.of(START,WHITE,to,RED),world.blocks);
+        assertTrue(bag.items.isEmpty());
+    }
+
     private void apply(Plan plan) { engine.apply(OWNER, false, world, materials, plan); }
     private void undo() { engine.replay(OWNER, false, world, materials, false); }
     private void redo() { engine.replay(OWNER, false, world, materials, true); }

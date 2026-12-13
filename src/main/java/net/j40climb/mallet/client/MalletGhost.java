@@ -45,7 +45,11 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         placing.removeAll(selected);
         placing.removeAll(candidate);
         WorkshopTarget.trace(lines, placing, BORDER);
-        WorkshopTarget.trace(lines, preview.extension(), WheelPalette.HONEY);
+        if (movingBox) {
+            var replacements = new HashSet<>(preview.extension());
+            WorkshopTarget.trace(lines, replacements, CUT);
+            crosses(lines,replacements);
+        } else WorkshopTarget.trace(lines, preview.extension(), WheelPalette.HONEY);
         WorkshopTarget.trace(lines, cutting, CUT);
         crosses(lines, cutting);
         WorkshopTarget.trace(lines, blocked, BLOCKED);

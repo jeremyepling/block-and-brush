@@ -226,8 +226,13 @@ final class MalletHud {
         if (impact.remove() > 0)
             changes += (changes.isEmpty() ? "" : "  /  ") + label("remove_count", impact.remove());
         int materials = p.creative() ? 0 : supplies.isEmpty() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0);
-        int resourceHeight = materials + (impact.hasDetails() ? 12 : 0);
+        int replaced = movingBox ? p.extension().size() : 0;
+        int resourceHeight = materials + (impact.hasDetails() ? 12 : 0) + (replaced > 0 ? 12 : 0);
         y = section(g, font, y + 4, "resources", changes, resourceHeight);
+        if (replaced > 0) {
+            text(g,font,label("replace_count",replaced),LEFT,y,RIGHT - LEFT,WARNING);
+            y += 12;
+        }
         if (impact.hasDetails()) {
             if (impact.skipped() > 0)
                 text(g, font, label(impact.skipped() == 1 ? "skip_one" : "skip_many", impact.skipped()),

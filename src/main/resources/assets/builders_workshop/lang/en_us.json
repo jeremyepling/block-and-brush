@@ -177,6 +177,7 @@
   "mallet.builders_workshop.points": "%s points",
   "mallet.builders_workshop.selected": "%s selected",
   "mallet.builders_workshop.place_count": "Place %s",
+  "mallet.builders_workshop.replace_count": "Replace %s",
   "mallet.builders_workshop.remove_count": "Remove %s",
   "mallet.builders_workshop.unchanged_count": "Unchanged: %s",
   "mallet.builders_workshop.blocked_count": "Blocked: %s  -  No changes",

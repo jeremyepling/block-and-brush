@@ -55,7 +55,7 @@ public record Plan(String operation, List<Change> changes) {
             Objects.requireNonNull(after);
             // Overlapping translations may exchange identical materials with different
             // ownership or layer tags. Engine commits those tags without a world write.
-            if (before.equals(after)) throw new IllegalArgumentException("Unchanged block");
+            // A Move may also guard an identical destination. Validate this with the operation below.
         }
         Change reversed() { return new Change(point, after, before); }
     }
@@ -65,7 +65,14 @@ public record Plan(String operation, List<Change> changes) {
         if (changes.isEmpty()) throw new IllegalStateException("Nothing to change");
         checkSize(changes.size());
         var seen = new HashSet<Point>();
-        for (var c : changes) if (!seen.add(c.point)) throw new IllegalArgumentException("Duplicate position");
+        boolean modified = false;
+        for (var c : changes) {
+            if (!seen.add(c.point)) throw new IllegalArgumentException("Duplicate position");
+            if (!c.before.equals(c.after)) modified = true;
+            else if (!operation.equals("move") || c.before.equals(EMPTY))
+                throw new IllegalArgumentException("Unchanged block");
+        }
+        if (!modified) throw new IllegalStateException("Nothing to change");
     }
     public Plan inverse() {
         return new Plan(operation, changes.reversed().stream().map(Change::reversed).toList());

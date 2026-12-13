@@ -64,8 +64,8 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 
 1. Left-click the first corner, then the opposite corner, just as in Break. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
 2. Scroll up to push away from the camera or down to pull toward it. Middle-click or tap Backtick to switch axes. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
-3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. A red obstruction blocks the whole move. You can overlap the starting box.
-4. The move costs no materials and takes one undo step. A complete saved roof retains its controls at its new location. A moved fragment becomes a separate paintable detail.
+3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
+4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. A moved fragment becomes a separate paintable detail.
 
 ### Roof
 
