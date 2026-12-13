@@ -96,7 +96,11 @@ A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** 
 
 **Select** offers **Surface** by default, **Roof** for a remembered roof, **Single** for one block and **Rectangle** for two corners on one plane. Surface uses the same rule as Extrude. Matching exposed faces may touch at edges or corners on the clicked plane, including across a roof boundary. Roof falls back to Surface elsewhere. Only roofs retain shape information after placement.
 
-In Creative, choose Sample on the wheel while pointing at a surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
+The first left-click in **Paint**, **Texture** or **Depth** samples the clicked block. Paint and Depth start with one material. Texture suggests related swatches. Revisit a sampled face to recover its palette, even after reopening the world or replacing the brush. Each player has separate history per dimension and mode. A different material at the same location starts a fresh sample unless it was the result of your stroke.
+
+Use **Lock** in the sidebar to carry a palette to other surfaces with this brush. **Unlock** resumes sampling on the next stroke. **Reset** also clears the mode’s lock. Saving a mix alone leaves automatic sampling on.
+
+In Creative, choose Sample on the wheel while pointing at a surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding or removing surfaces keeps the stroke’s palette, even across size thresholds. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
 

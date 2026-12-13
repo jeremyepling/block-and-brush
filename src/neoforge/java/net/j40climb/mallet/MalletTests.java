@@ -101,6 +101,9 @@ public final class MalletTests {
         event.registerTest(id("survival_brush_studio"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-painter", MalletTests::exerciseBrush));
+        event.registerTest(id("survival_brush_samples"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-sample", MalletTests::exerciseSamples));
         event.registerTest(id("survival_mallet_neighbors"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-cave", MalletTests::exerciseNeighbors));
@@ -224,7 +227,10 @@ public final class MalletTests {
         var preview = BrushService.dispatch(player, new Request("toggle", 0, null,
                 helper.absolutePos(WALL.east(2).above(3)), Direction.SOUTH));
         helper.assertTrue(preview.settings().mode().equals("paint") && preview.settings().intensity() == 100
-                        && preview.settings().mix().equals(List.of(RED)), "Expected solid Paint: " + preview.settings());
+                        && preview.settings().mix().equals(List.of("minecraft:white_wool")) && preview.blocks().isEmpty(),
+                "Rectangle should sample the white wall despite red wool in the offhand: " + preview.settings());
+        preview = BrushService.dispatch(player, new Request("update", preview.id(),
+                BrushSettings.defaults("paint", List.of(RED), 17), null, null));
         helper.assertTrue(preview.blocks().size() == 20,"Paint preview should include exactly the wall");
         BrushService.dispatch(player,new Request("apply",preview.id(),null,null,null));
         assertState(helper, player, RED_WOOL, WHITE_WOOL, false, 39, 44, "paint");
@@ -573,6 +579,59 @@ public final class MalletTests {
     private static BrushSettings depth(int mask) {
         return new BrushSettings("depth", "patches", List.of(COBBLE), false, 100, 3, 4, 42,
                 100, mask, false, "", "", "");
+    }
+
+    private static void exerciseSamples(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "paintbrush");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
+        var test = new BrushCase(helper, player, ItemStack.EMPTY);
+        var white = "minecraft:white_wool";
+        var blue = "minecraft:blue_wool";
+        var column = BREAK.west(2);
+        var stone = BREAK.east(2);
+        helper.setBlock(BREAK, WHITE_WOOL);
+        helper.setBlock(BREAK.above(), WHITE_WOOL);
+        helper.setBlock(column, block(blue));
+        helper.setBlock(stone, block(COBBLE));
+
+        var preset = BrushSettings.defaults("texture", List.of("minecraft:oak_planks"), 937);
+        BrushMemory.save(player.getMainHandItem(), preset);
+        var first = test.aim("toggle", BREAK, Direction.SOUTH);
+        helper.assertTrue(!first.paletteLocked() && first.settings().mix().getFirst().equals(white),
+                "New stroke used the saved oak or red offhand: " + first);
+        var gradient = BrushSettings.defaults("gradient", List.of(white, RED), 348);
+        var paint = test.change("update", first, gradient);
+        helper.assertTrue(paint.costs().equals(Map.of(RED, 1, white, -1)), "Expected one red endpoint: " + paint);
+        test.change("apply", paint, null);
+        helper.assertBlockPresent(WHITE_WOOL, BREAK);
+        helper.assertBlockPresent(RED_WOOL, BREAK.above());
+
+        var other = test.aim("toggle", column, Direction.SOUTH);
+        helper.assertTrue(other.settings().mix().getFirst().equals(blue), "Carried the last mix to blue: " + other);
+        var added = test.aim("toggle", stone, Direction.SOUTH);
+        helper.assertTrue(BrushService.outline(player).size() == 2 && other.settings().equals(added.settings()),
+                "Adding cobblestone changed the blue sample: " + added);
+        var removed = test.aim("toggle", column, Direction.SOUTH);
+        helper.assertTrue(BrushService.outline(player).equals(List.of(helper.absolutePos(stone)))
+                        && other.settings().equals(removed.settings()), "Removing the original surface resampled");
+        test.change("cancel", removed, null);
+
+        // Evict the page before hitting the changed endpoint. The brush's last mix is blue and the block is red.
+        BrushService.forgetSamplesForTest(player);
+        var recovered = test.aim("toggle", BREAK.above(), Direction.SOUTH);
+        helper.assertTrue(!recovered.paletteLocked() && recovered.settings().mix().equals(gradient.mix()),
+                "Red endpoint lost the white-first gradient after reloading samples: " + recovered);
+        var locked = test.change("lock", recovered, null);
+        test.change("cancel", locked, null);
+        var pinned = test.aim("toggle", column, Direction.SOUTH);
+        helper.assertTrue(pinned.paletteLocked() && pinned.settings().mix().equals(gradient.mix()),
+                "Locked palette did not override the blue surface: " + pinned);
+        var unlocked = test.change("unlock", pinned, null);
+        test.change("cancel", unlocked, null);
+        var fresh = test.aim("toggle", stone, Direction.UP);
+        helper.assertTrue(!fresh.paletteLocked() && fresh.settings().mix().getFirst().equals(COBBLE),
+                "Unlock failed to sample a fresh face: " + fresh);
+        test.change("cancel", fresh, null);
     }
 
     private static void exerciseRefund(GameTestHelper helper, ServerPlayer player) {

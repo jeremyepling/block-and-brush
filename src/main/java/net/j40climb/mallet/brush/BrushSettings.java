@@ -37,10 +37,26 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         };
     }
 
+    /** Keep the mode's controls and seed independent from its palette. */
+    public BrushSettings withMix(List<String> colors) {
+        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,
+                similar,stairs,walls,slabs);
+    }
+
+    public BrushSettings startStroke(String block, int cells, boolean creative,
+                                     BrushSettings locked, SurfaceSamples.Sample previous) {
+        if (locked != null) return new BrushSettings(mode,pattern,locked.mix(),darker,intensity,size,reach,seed,
+                depth,mask,similar,locked.stairs(),locked.walls(),locked.slabs());
+        if (previous != null && previous.mix().stream().allMatch(id -> Pigments.supports(id,creative)))
+            return new BrushSettings(mode,pattern,previous.mix(),darker,intensity,size,reach,seed,
+                    depth,mask,similar,"","","");
+        String base = Pigments.base(block);
+        var colors = wheelMode().equals("texture") ? Pigments.mix(base,Set.of(),cells,creative) : List.of(base);
+        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","");
+    }
+
     public BrushSettings resample(int cells) {
-        var colors = Pigments.mix(mix.getFirst(), Set.of(), cells, true);
-        return new BrushSettings(mode, pattern, colors, darker, intensity, size, reach, seed, depth, mask,
-                similar, stairs, walls, slabs);
+        return withMix(Pigments.mix(mix.getFirst(),Set.of(),cells,true));
     }
 
     public static BrushSettings defaults(String mode, List<String> mix, long seed) {

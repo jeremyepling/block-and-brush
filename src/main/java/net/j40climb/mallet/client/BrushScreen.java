@@ -91,10 +91,9 @@ final class BrushScreen extends Screen {
 
     private void command(String action) {
         boolean refresh = action.equals("reset") || action.equals("recall");
-        if (refresh) {
-            awaiting++;
-            open("paint");
-        }
+        if (refresh) open("paint");
+        refresh |= action.equals("lock") || action.equals("unlock");
+        if (refresh) awaiting++;
         BrushClient.editorRequest(minecraft);
         BrushNetwork.send(action, preview.id(), null);
         if (!refresh) onClose();
@@ -480,9 +479,12 @@ final class BrushScreen extends Screen {
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
         center(g, label("compare"), EDGE + WIDTH / 2, y + 19, QUIET);
         g.fill(EDGE, y + 30, RIGHT, y + 31, LINE);
-        if (link(g, EDGE, y + 31, 60, label("reset"), pending ? null : () -> command("reset")))
+        if (link(g, EDGE, y + 31, 42, label("reset"), pending ? null : () -> command("reset")))
             tip = label("reset_hint");
-        if (link(g, EDGE + 63, y + 31, 103, label("keep"), pending ? null : () -> command("keep")))
+        String lock = preview.paletteLocked() ? "unlock" : "lock";
+        if (button(g, EDGE + 44, y + 31, 68, 17, label(lock), preview.paletteLocked(),
+                pending ? null : () -> command(lock))) tip = label(lock + "_hint");
+        if (link(g, EDGE + 114, y + 31, 52, label("keep"), pending ? null : () -> command("keep")))
             tip = label("save_hint");
         if (button(g, EDGE, y + 49, 60, 20, label("cancel"), false, () -> command("cancel")))
             tip = label("clear_hint");

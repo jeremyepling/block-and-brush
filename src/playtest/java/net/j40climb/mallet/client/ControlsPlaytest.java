@@ -169,7 +169,15 @@ final class ControlsPlaytest {
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
         });
-        selected(20);
+        test.client("sample the white wall even with red in the offhand", mc -> {
+            var preview = BrushClient.selection();
+            if (preview == null) return false;
+            require(mc.screen == null && preview.label().endsWith("20 blocks") && !preview.paletteLocked()
+                    && preview.settings().mode().equals("paint")
+                    && preview.settings().mix().equals(List.of("minecraft:white_wool"))
+                    && preview.blocks().isEmpty() && !BrushClient.ready(), "Wrong first sample " + preview);
+            return true;
+        });
         int[] held = {0};
         test.client("one held click cannot mine wool or toggle the wall repeatedly", mc -> {
             require(aimed(mc, AIM) && !mc.gameMode.isDestroying() && BrushClient.selection() != null,
@@ -178,7 +186,11 @@ final class ControlsPlaytest {
             mc.options.keyAttack.setDown(false);
             return true;
         });
-        test.openPreview();
+        test.openEditor();
+        test.click("reset the sampled white to the red offhand", 36, -36);
+        test.client("receive the payable red wall", mc ->
+                BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool"))
+                        && BrushPlaytest.preview(mc));
         test.minimize();
         test.client("turn toward the blue column with a finished red preview", mc -> {
             if (!BrushClient.ready()) return false;
@@ -253,6 +265,9 @@ final class ControlsPlaytest {
         release("restore solid red Paint");
         test.feedback("paintbrush · paint");
         selected(20);
+        test.openPreview();
+        paletteLock(true);
+        test.minimize();
         test.client("Escape in the world drops the selection", mc -> key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS));
         test.client("release Escape", mc -> key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE));
         selected(0);
@@ -315,11 +330,19 @@ final class ControlsPlaytest {
                     BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
             test.click("reset Paint to the red offhand", 36, -36);
             test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
+            paletteLock(true);
         }
         test.click("open Select", 145, 32);
         test.click("choose Single", 120, 78);
         test.client("wait for the next Single target", mc -> mc.screen == null && BrushClient.selection() != null
                 && BrushTerrain.current() == null && !BrushClient.ready());
+    }
+
+    private void paletteLock(boolean lock) {
+        test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 87, -36);
+        test.client("receive palette lock " + lock, mc -> mc.screen instanceof BrushScreen editor
+                && editor.preview().paletteLocked() == lock
+                && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
     }
 
     private void confirmPair() {
@@ -338,6 +361,7 @@ final class ControlsPlaytest {
         test.client("start with two red blocks", mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
+        paletteLock(false);
         test.click("open the red swatch", 20, 59);
         test.click("choose blue for both selected cells", 41, 86);
         test.client("receive a payable blue pair", mc -> mc.screen instanceof BrushScreen editor

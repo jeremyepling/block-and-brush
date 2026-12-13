@@ -13,6 +13,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushUpgradeTest {
+    @Test void locksAreIndependentOfPresetsAndResetPerMode() {
+        var data = new CompoundTag();
+        var paint = BrushSettings.defaults("paint",List.of("minecraft:red_wool"),1);
+        var other = BrushSettings.defaults("paint",List.of("minecraft:white_wool"),2);
+        var depth = BrushSettings.defaults("depth",List.of("minecraft:stone"),3);
+        BrushMemory.save(data,paint);
+        assertNull(BrushMemory.locked(data,"paint"));
+        BrushMemory.lock(data,other,true);
+        BrushMemory.lock(data,depth,true);
+        assertEquals(paint,BrushMemory.read(data,"paint"));
+        assertEquals(other,BrushMemory.locked(data,"paint"));
+        BrushMemory.reset(data,"paint");
+        assertNull(BrushMemory.locked(data,"paint"));
+        assertEquals(depth,BrushMemory.locked(data,"depth"));
+        BrushMemory.lock(data,depth,false);
+        assertNull(BrushMemory.locked(data,"depth"));
+    }
+
     @Test void freshBrushStartsWithPatchesAndExplicitPaintStillUsesOnlyTheFirstShade() {
         var mix = List.of("minecraft:red_wool", "minecraft:white_wool");
         String initial = Tool.BRUSH.mode(null, null);

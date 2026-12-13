@@ -74,3 +74,5 @@ Select two different materials, leaving one outward destination occupied. Send 9
 ## Preview performance
 
 Run PreviewReuseTest and ExtrusionTest on Fabric 26.3. To repeat the synthetic connected-face benchmark, set WORKSHOP_BENCHMARK=1 in the environment and run the Gradle task `:26.3-fabric:test --tests '*SurfaceBenchmark' --rerun-tasks` through the workspace build wrapper. Read SurfaceBenchmark's XML standard output. Each size has 15 warmups and 31 timed full searches over an in-memory wool plane, then 100,000 membership checks. These measurements exclude Minecraft world access, serialization, network latency, rendering and server click validation. Compare like-sized fixtures and avoid timing gates in CI.
+
+SurfaceSamplesTest reopens storage across page boundaries and checks face, mode, material, player and dimension isolation. BrushUpgradeTest covers independent lock and preset lifetimes. The NeoForge survival_brush_samples case paints a gradient, visits another surface, clears the cache and selects the changed endpoint. Expect the original white-first palette. Lock overrides another face until unlocked.

@@ -65,7 +65,7 @@ public final class BrushPackets {
      * Outline membership includes unchanged cells in sparse patterns. */
     public record Result(BrushPreview preview, long aim, List<BlockPos> outline) {
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v7"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v8"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -83,6 +83,7 @@ public final class BrushPackets {
                     b.writeBoolean(v.creative());
                     b.writeUtf(v.message(),1024);
                     b.writeBoolean(v.open());
+                    b.writeBoolean(v.paletteLocked());
                     // Index the existing outline. A full blocked selection costs at most 4 KiB.
                     var bits = new BitSet();
                     if (!v.blocked().isEmpty()) for (int i=0; i<r.outline.size(); i++) {
@@ -104,6 +105,7 @@ public final class BrushPackets {
                     boolean creative = b.readBoolean();
                     String message = b.readUtf(1024);
                     boolean open = b.readBoolean();
+                    boolean locked = b.readBoolean();
                     var bits = BitSet.valueOf(b.readByteArray((outline.size()+7)/8));
                     if (bits.length() > outline.size()) throw new IllegalArgumentException("Invalid blocked selection");
                     var blocked = new HashSet<Point>();
@@ -112,7 +114,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked),aim,outline);
+                            creative,message,open,blocked,locked),aim,outline);
                 }));
     }
 

@@ -24,10 +24,33 @@ final class BrushMemory {
         write(brush,data);
     }
 
+    static BrushSettings locked(ItemStack brush, String mode) {
+        return locked(data(brush),mode);
+    }
+
+    static BrushSettings locked(CompoundTag data, String mode) {
+        var saved = decode(string(data,KEY + "_lock_" + mode));
+        return saved != null && saved.wheelMode().equals(mode) ? saved : null;
+    }
+
+    static void lock(ItemStack brush, BrushSettings settings, boolean enabled) {
+        var data = data(brush);
+        lock(data,settings,enabled);
+        write(brush,data);
+    }
+
+    static void lock(CompoundTag data, BrushSettings settings, boolean enabled) {
+        String key = KEY + "_lock_" + settings.wheelMode();
+        if (enabled) data.putString(key,JSON.toJson(settings));
+        else data.remove(key);
+    }
+
     static void copyPresets(ItemStack source, ItemStack result) {
         var from = data(source);
         var to = data(result);
         for (String mode : Tool.BRUSH.modes) {
+            var pinned = locked(from,mode);
+            if (pinned != null) lock(to,pinned,true);
             var preset = read(from,mode);
             if (preset != null) to.putString(KEY + "_" + mode,JSON.toJson(preset));
         }
@@ -66,7 +89,7 @@ final class BrushMemory {
     static void save(CompoundTag data, BrushSettings settings) {
         if (settings == null) {
             data.remove(KEY);
-            for (String mode : Tool.BRUSH.modes) data.remove(KEY + "_" + mode);
+            for (String mode : Tool.BRUSH.modes) reset(data,mode);
             return;
         }
         var legacy = decode(string(data,KEY));
@@ -79,6 +102,7 @@ final class BrushMemory {
         String wheel = BrushSettings.wheelMode(mode);
         var active = read(data,null);
         data.remove(KEY + "_" + wheel);
+        data.remove(KEY + "_lock_" + wheel);
         if (active != null && active.wheelMode().equals(wheel)) data.remove(KEY);
     }
 

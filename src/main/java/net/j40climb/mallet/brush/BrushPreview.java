@@ -5,7 +5,13 @@ import net.j40climb.mallet.edit.Plan.Point;
 
 public record BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                            Map<String,Integer> costs, Map<String,Integer> stock,
-                           boolean creative, String message, boolean open, Set<Point> blocked) {
+                           boolean creative, String message, boolean open, Set<Point> blocked, boolean paletteLocked) {
+    public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
+                        Map<String,Integer> costs, Map<String,Integer> stock,
+                        boolean creative, String message, boolean open, Set<Point> blocked) {
+        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,false);
+    }
+
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                         Map<String,Integer> costs, Map<String,Integer> stock,
                         boolean creative, String message, boolean open) {

@@ -83,3 +83,7 @@ The current runtime uses the player’s main inventory, hotbar and offhand. A fu
 ## Boundaries with Hammer
 
 Keep both mods independently installable. The pinned Minecraft Toolkit supplies input timing, radial hit testing and stack insertion. Each mod builds its own private copy. Keep key bindings, tool selection, balancing, construction plans, structure metadata and history in Workshop. Hammer owns mining, effects and loot. Mining drops and enchantments cannot be represented by Workshop’s one-item-per-cell exchange.
+
+## Surface samples
+
+The server resolves the first point of a stroke in order of brush lock, personal face history and clicked material. A mode switch resolves the new mode at the anchor. Group edits retain the palette. Brush custom data carries per-mode locks through upgrades. SurfaceSamples stores only palette hints by player, dimension, point, face and wheel mode in compressed 128×128 pages beside the journal. A hint accepts the source or painted material for undo and redo. Never reconstruct selection membership or authorize an edit from these files. History I/O failures leave normal painting and committed edits intact.

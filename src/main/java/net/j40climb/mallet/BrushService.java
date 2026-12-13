@@ -18,6 +18,8 @@ import static net.j40climb.mallet.edit.Plan.*;
 final class BrushService {
     private static final Map<ServerPlayer,Session> SESSIONS = new WeakHashMap<>();
     private static final Map<ServerPlayer,Integer> LAST_AIM = new WeakHashMap<>();
+    private static final Map<ServerLevel,Map<UUID,SurfaceSamples>> SAMPLES = new WeakHashMap<>();
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BrushService.class);
     private static long sequence;
     private static final Map<ServerPlayer,SurfaceFinder> HOVERS = new WeakHashMap<>();
     // Unsaved tweaks live only with this physical stack. Save Mix also persists across reloads.
@@ -29,7 +31,7 @@ final class BrushService {
         final long start = ++sequence;
         long revision, seen;
         String next = "", kind = "surface";
-        Point corner, face;
+        Point corner, face, anchor;
         Cell cornerCell;
         BrushSelection selection;
         BrushSettings settings;
@@ -63,7 +65,7 @@ final class BrushService {
         var service = new BrushService(player,player.level(),ToolItem.held(player),s);
         s.next = "";
         s.corner = null;
-        s.settings = service.forMode(mode,service.first());
+        service.beginStroke(mode,s.anchor);
         BrushNetwork.preview(player,service.preview(false));
     }
 
@@ -73,8 +75,63 @@ final class BrushService {
         ToolItem.rememberMode(player,settings.wheelMode());
     }
 
+    private SurfaceSamples samples() {
+        return SAMPLES.computeIfAbsent(level,k -> new WeakHashMap<>()).computeIfAbsent(player.getUUID(),id -> {
+            var journal = BuildService.journal(level).path();
+            return new SurfaceSamples(journal.resolveSibling("samples")
+                    .resolve(journal.getFileName().toString().replace(".json","")).resolve(id.toString()));
+        });
+    }
+
+    static void forgetSamplesForTest(ServerPlayer player) {
+        var history = SAMPLES.get(player.level());
+        if (history != null) history.remove(player.getUUID());
+    }
+
+    private BrushSettings pinned(String mode) {
+        return usable(BrushMemory.locked(session.brush,mode));
+    }
+
+    private void beginStroke(String mode, Point start) {
+        var cells = session.selection.cells();
+        Point anchor = cells.containsKey(start) ? start : cells.keySet().iterator().next();
+        session.anchor = anchor;
+        String block = cells.get(anchor).block();
+        var lock = pinned(mode);
+        var controls = usable(MIXES.getOrDefault(session.brush,Map.of()).get(mode));
+        if (controls == null) controls = usable(BrushMemory.read(session.brush,mode));
+        if (controls == null) controls = lock != null ? lock :
+                BrushSettings.defaults(mode,List.of(Pigments.base(block)),level.getGameTime());
+        SurfaceSamples.Sample previous = null;
+        if (lock == null) {
+            try {
+                previous = samples().find(anchor,session.selection.normals().get(anchor),mode,block);
+            } catch (RuntimeException error) {
+                LOG.warn("Skipping unreadable Paintbrush history",error);
+            }
+        }
+        session.settings = controls.startStroke(block,cells.size(),player.isCreative(),lock,previous);
+        session.automaticMix = player.isCreative() && mode.equals("texture") && lock == null
+                && (previous == null || previous.automatic());
+        if (lock == null && previous == null) saveSample(Map.of());
+    }
+
+    private void saveSample(Map<Point,String> painted) {
+        var settings = session.settings;
+        String mode = settings.wheelMode();
+        if (pinned(mode) != null) return;
+        try {
+            samples().remember(session.selection,mode,new SurfaceSamples.Sample(settings.mix(),session.automaticMix),painted);
+        } catch (RuntimeException error) {
+            // A failed history write must never turn a committed edit into a failed request.
+            LOG.warn("Could not save Paintbrush history",error);
+        }
+    }
+
     private BrushSettings forMode(String mode, Cell source) {
         session.automaticMix = false;
+        var lock = pinned(mode);
+        if (lock != null) return lock;
         var recent = usable(MIXES.getOrDefault(session.brush,Map.of()).get(mode));
         if (recent != null) return recent;
         var saved = usable(BrushMemory.read(session.brush,mode));
@@ -309,12 +366,25 @@ final class BrushService {
                 session.corner = null;
                 return preview(true);
             }
+            case "lock", "unlock" -> {
+                if (request.id() != session.revision) throw new IllegalStateException("Refresh the palette first");
+                BrushMemory.lock(session.brush,session.settings,action.equals("lock"));
+                player.inventoryMenu.broadcastChanges();
+                session.automaticMix = false;
+            }
             case "update", "keep" -> {
                 if (request.settings() != null) {
                     BrushSettings next = resolveMix(request.settings());
-                    if (!next.mix().equals(session.settings.mix()) && !resamplesAnchor(request.settings()))
-                        session.automaticMix = false;
+                    boolean changed = !next.mix().equals(session.settings.mix());
+                    if (changed && !resamplesAnchor(request.settings())) session.automaticMix = false;
                     session.settings = next;
+                    if (changed) {
+                        if (pinned(next.wheelMode()) == null) saveSample(Map.of());
+                        else {
+                            BrushMemory.lock(session.brush,next,true);
+                            player.inventoryMenu.broadcastChanges();
+                        }
+                    }
                     remember();
                 }
                 if (action.equals("keep")) {
@@ -327,6 +397,7 @@ final class BrushService {
             case "reset" -> {
                 String mode = session.settings.wheelMode();
                 BrushMemory.reset(session.brush,mode);
+                player.inventoryMenu.broadcastChanges();
                 var recent = MIXES.get(session.brush);
                 if (recent != null) recent.remove(mode);
                 session.settings = defaults(first(),false);
@@ -338,6 +409,7 @@ final class BrushService {
                 } else {
                     session.automaticMix = false;
                     session.settings = previous;
+                    saveSample(Map.of());
                     remember();
                 }
             }
@@ -437,18 +509,18 @@ final class BrushService {
             if (!scope.equals("rectangle")) session.kind = scope;
             session.selection = extending ? session.selection.plus(selected) : selected;
         }
+        Point start = session.corner == null ? p : session.corner;
         session.next = "";
         session.corner = null;
-        if (extending) {
-            if (session.automaticMix && player.isCreative())
-                session.settings = session.settings.resample(session.selection.cells().size());
-        } else {
+        if (!extending) {
+            session.anchor = start;
             session.automaticMix = false;
             if (sample) {
                 var remembered = recall(c);
                 session.settings = remembered != null ? remembered : defaults(c,true);
                 remember();
-            } else session.settings = forMode(mode,c);
+            } else if (toggle) beginStroke(mode,start);
+            else session.settings = forMode(mode,c);
         }
         return preview(request.action().equals("open") || request.action().equals("click"));
     }
@@ -582,7 +654,7 @@ final class BrushService {
         session.revision = ++sequence;
         return new BrushPreview(session.revision,label(),session.settings,blocks,costs,
                 BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.shapes(7)),
-                player.isCreative(),message,open,blocked);
+                player.isCreative(),message,open,blocked,pinned(session.settings.wheelMode()) != null);
     }
 
     private BrushPreview apply(long id) {
@@ -597,6 +669,9 @@ final class BrushService {
             if (piece != null && piece.role() == Role.ROOF) treatments.put(piece.id(),session.settings);
         }
         engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),confirmed,treatments);
+        var painted = new HashMap<Point,String>();
+        for (var change : confirmed.changes()) painted.put(change.point(),change.after().block());
+        saveSample(painted);
         remember();
         SESSIONS.remove(player);
         return null;
