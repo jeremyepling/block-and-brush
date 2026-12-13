@@ -483,7 +483,7 @@ final class ReachPlaytest {
         int rows = 0;
         for (int y = 340; y < 380; y++) {
             int run = 0;
-            boolean left = false;
+            boolean left = false, right = false;
             for (int x = 480; x < 800; x++) {
                 if (purple(image.getPixel(x, y))) {
                     run++;
@@ -492,24 +492,15 @@ final class ReachPlaytest {
                 int width = run;
                 run = 0;
                 if (width < 2 || width > (close ? 3 : 7)) continue;
-                if (close && !borderedEdge(image, x - width, x, y)) continue;
+                if (x >= 640 - offset && x - width <= 640 + offset) continue;
+                // At close range each edge borders bright sky, translucent fill or white wool.
+                if (close && (dark(image.getPixel(x - width - 1, y)) || dark(image.getPixel(x, y)))) return false;
                 if (x < 640 - offset) left = true;
-                if (left && x - width > 640 + offset) {
-                    rows++;
-                    break;
-                }
+                else right = true;
             }
+            if (left && right) rows++;
         }
         return rows >= 20;
-    }
-
-    private static boolean borderedEdge(NativeImage image, int start, int end, int y) {
-        // Both 1× and 1.5× can rasterize to three purple pixels here. Including the dark
-        // rim distinguishes the five-pixel 1× outline from the old seven-pixel outline.
-        if (!dark(image.getPixel(start - 1, y)) || !dark(image.getPixel(end, y))) return false;
-        while (start > 0 && dark(image.getPixel(start - 1, y))) start--;
-        while (end < image.getWidth() && dark(image.getPixel(end, y))) end++;
-        return end - start == 5;
     }
 
     private static boolean dark(int pixel) {

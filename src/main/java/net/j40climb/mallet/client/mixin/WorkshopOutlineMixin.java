@@ -29,10 +29,8 @@ abstract class WorkshopOutlineMixin {
         var faces = WorkshopTarget.faces();
         if (!faces.isEmpty()) collector.submitCustomGeometry(stack, RenderTypes.debugQuads(),
                 (pose, vertices) -> WorkshopOutline.fill(faces, camera, pose, vertices));
-        collector.submitCustomGeometry(stack, RenderTypes.linesDepthBias(), (pose, vertices) -> {
-            WorkshopOutline.draw(lines, camera, pose, vertices, true);
-            WorkshopOutline.draw(lines, camera, pose, vertices, false);
-        });
+        collector.submitCustomGeometry(stack, RenderTypes.linesDepthBias(),
+                (pose, vertices) -> WorkshopOutline.draw(lines, camera, pose, vertices));
         ci.cancel();
     }
     *///?} else if >=26.1 {
@@ -48,8 +46,7 @@ abstract class WorkshopOutlineMixin {
             var camera = state.cameraRenderState.pos;
             var faces = WorkshopTarget.faces();
             if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera, stack.last(), buffers.getBuffer(RenderTypes.debugQuads()));
-            WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.secondaryBlockOutline()), true);
-            WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.lines()), false);
+            WorkshopOutline.draw(lines, camera, stack.last(), buffers.getBuffer(RenderTypes.lines()));
         }
         ci.cancel();
     }
@@ -73,8 +70,7 @@ abstract class WorkshopOutlineMixin {
         var faces = WorkshopTarget.faces();
         if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,
                 buffers.getBuffer(net.minecraft.client.renderer.RenderType.debugQuads()));
-        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(WorkshopOutline.BORDER), true);
-        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(WorkshopOutline.STROKE), false);
+        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()));
     }
 
     @Inject(method = "renderHitOutline", at = @At("HEAD"), cancellable = true)

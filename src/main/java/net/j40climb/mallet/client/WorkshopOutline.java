@@ -2,23 +2,15 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-//? if <26.1 {
-/*import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.RenderType;
-*///?}
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 import java.util.List;
 
-/** Keep a dark border around the colored stroke against both light and dark terrain. */
+/** Render each colored edge once at the vanilla line width. */
 public final class WorkshopOutline {
     // Match Hammer's charge bar without requiring Hammer to be installed.
     static final int PREVIEW = 0xFFAC72ED;
-    private static final float STROKE_SCALE = 1.0F;
-    private static final float BORDER_SCALE = STROKE_SCALE + 1.0F;
     // Corners indexed by their x, y, z bits. Wind outward around each face.
     private static final int[] DOWN = {0,4,5,1}, UP = {2,3,7,6}, NORTH = {0,2,6,4},
             SOUTH = {1,5,7,3}, WEST = {0,1,3,2}, EAST = {4,6,7,5};
@@ -45,29 +37,16 @@ public final class WorkshopOutline {
         }
     }
 
-    //? if <26.1 {
-    /*// Legacy lines specify width per render type instead of per vertex.
-    public static final RenderType BORDER = lines("workshop_border", BORDER_SCALE);
-    public static final RenderType STROKE = lines("workshop_stroke", STROKE_SCALE);
-
-    private static RenderType lines(String name, float scale) {
-        return new RenderType(name, DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536,
-                false, false, () -> {
-                    RenderType.lines().setupRenderState();
-                    RenderSystem.lineWidth(RenderSystem.getShaderLineWidth() * scale);
-                }, () -> RenderType.lines().clearRenderState()) {};
-    }
-    *///?}
-
     public static void draw(List<WorkshopTarget.Line> lines, Vec3 camera, PoseStack.Pose pose,
-                            VertexConsumer vertices, boolean border) {
-        float width = border ? BORDER_SCALE : STROKE_SCALE;
+                            VertexConsumer vertices) {
         //? if >=26.1 {
-        width *= net.minecraft.client.Minecraft.getInstance().getWindow().getAppropriateLineWidth();
-        //?}
+        float width = net.minecraft.client.Minecraft.getInstance().getWindow().getAppropriateLineWidth();
+        //?} else {
+        /*float width = 1.0F; // Legacy RenderType.lines() sets the width for the entire batch.
+        *///?}
         var normal = new Vector3f();
         for (var line : lines) {
-            int color = border ? 0xFF000000 : line.color();
+            int color = line.color();
             normal.set((float) (line.x2() - line.x1()), (float) (line.y2() - line.y1()),
                     (float) (line.z2() - line.z1())).normalize();
             vertex(vertices, pose, line.x1() - camera.x, line.y1() - camera.y, line.z1() - camera.z, normal, color, width);
