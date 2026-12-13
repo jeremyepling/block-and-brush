@@ -1,10 +1,16 @@
 package net.j40climb.mallet.client;
 
-/** Dimensions in sidebar coordinates, before the narrow-screen scale is applied. */
+import com.mojang.blaze3d.platform.InputConstants;
+
+/** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 240, FOOTER = 74, PAGER = FOOTER + 20;
 
     private BrushLayout() {}
+
+    static boolean acceptsClick(int button, boolean comparing) {
+        return !comparing && button == InputConstants.MOUSE_BUTTON_LEFT;
+    }
 
     static float scale(int width, int height) {
         return Math.min(1f, Math.min((width / 2f - 8) / WIDTH, height / (float) MIN_HEIGHT));

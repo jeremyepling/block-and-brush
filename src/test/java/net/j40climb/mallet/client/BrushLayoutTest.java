@@ -1,11 +1,33 @@
 package net.j40climb.mallet.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
+//? if >=26.1 {
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+//?}
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
+    @Test
+    void sidebarAcceptsOnlyMinecraftLeftClickOutsideComparison() {
+        assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, false));
+        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT, false));
+        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_MIDDLE, false));
+        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, true));
+    }
+
+    private static boolean sidebarClick(int button, boolean comparing) {
+        //? if >=26.1 {
+        var event = new MouseButtonEvent(20, 59, new MouseButtonInfo(button, 0));
+        return BrushLayout.acceptsClick(event.button(), comparing);
+        //?} else {
+        /*return BrushLayout.acceptsClick(button, comparing);
+        *///?}
+    }
+
     @Test
     void narrowWindowsLeaveTheCrosshairClearAndFitTheFullPanel() {
         for (int width : new int[] {320, 371, 372, 640, 960}) {
