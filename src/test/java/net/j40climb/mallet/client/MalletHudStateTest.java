@@ -45,7 +45,7 @@ class MalletHudStateTest {
         var selected = MalletHudState.of("extrude", false, 0, 2, 0, false, true, false);
         assertFalse(selected.enabled());
         assertFalse(selected.cycle());
-        assertEquals("scroll_push_pull", selected.scroll());
+        assertEquals("scroll_extrude", selected.scroll());
         var cut = MalletHudState.of("extrude", false, 0, 2, -1, false, true, false);
         assertEquals("carve", cut.use());
         assertTrue(cut.enabled());

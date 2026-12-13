@@ -11,7 +11,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
-    @Test void cameraRelativePushPullWorksFromBothSidesAndAtGrazingAngles() {
+    @Test void extrusionWheelAlwaysIncreasesOrDecreasesDistanceAlongTheSelectedFace() {
+        for (var face : Direction.values()) {
+            var controls = new MalletControls();
+            var motion = new FaceMotion(face,0);
+            controls.extrude(1);
+            motion = motion.adjust(controls.begin(1),64);
+            assertEquals(new FaceMotion(face,1),motion);
+            assertTrue(controls.complete(1,true));
+            controls.extrude(-2);
+            assertEquals(new FaceMotion(face,-1),motion.adjust(controls.begin(2),64));
+        }
+    }
+
+    @Test void moveCameraRelativePushPullWorksFromBothSidesAndAtGrazingAngles() {
         for (double delta : List.of(-1.0, .25, 1.0)) {
             assertEquals(-delta,MalletControls.cameraScroll(delta,-.9));
             assertEquals(delta,MalletControls.cameraScroll(delta,.9));

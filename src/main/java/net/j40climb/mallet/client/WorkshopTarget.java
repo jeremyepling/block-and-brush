@@ -313,7 +313,7 @@ public final class WorkshopTarget {
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
             BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
             // Pinning can leave the server preview identical while changing its presentation.
-            if (MalletGhost.roofHover(preview,false)) refreshGhost();
+            if (anchor.mode().equals("move") || MalletGhost.roofHover(preview,false)) refreshGhost();
         }
         return true;
     }
@@ -462,7 +462,7 @@ public final class WorkshopTarget {
             }
             if (!extruding()) return true;
             consumeAxisInputs();
-            controls.extrude(cameraScroll(extrusionFace,delta));
+            controls.extrude(delta);
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }

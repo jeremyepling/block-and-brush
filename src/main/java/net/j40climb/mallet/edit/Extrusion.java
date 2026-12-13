@@ -13,13 +13,27 @@ public final class Extrusion {
     private Extrusion() {}
 
     private static final String MODE = "extrude";
-    private static final List<Point> STEPS = List.of(
+    private static final List<Point> PIECE_STEPS = List.of(
             new Point(1,0,0),new Point(-1,0,0),new Point(0,0,1),new Point(0,0,-1),
             new Point(1,0,1),new Point(-1,0,1),new Point(1,0,-1),new Point(-1,0,-1),
             new Point(0,1,0),new Point(0,-1,0));
 
     /** Item identity connects different orientations and pieces. Keep their exact source cells for commit. */
-    public static Map<Point,Cell> connected(Point start, Tier tier, Function<Point,Cell> read) {
+    public static Map<Point,Cell> surface(Point start, Point normal, Function<Point,Cell> read,
+                                          Predicate<Point> exposedSpace) {
+        var steps = new ArrayList<Point>(8);
+        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+            if (a == 0 && b == 0) continue;
+            steps.add(normal.x() != 0 ? new Point(0,a,b)
+                    : normal.y() != 0 ? new Point(a,0,b) : new Point(a,b,0));
+        }
+        return connected(start,steps,p -> {
+            Point outside = project(p,normal,1);
+            return outside != null && exposedSpace.test(outside) ? read.apply(p) : EMPTY;
+        });
+    }
+
+    private static Map<Point,Cell> connected(Point start, List<Point> steps, Function<Point,Cell> read) {
         Cell first = read.apply(start);
         if (first.equals(EMPTY)) throw new IllegalStateException("Choose a supported block to extrude");
         String material = item(first.block());
@@ -31,7 +45,7 @@ public final class Extrusion {
         queue.add(start);
         while (!queue.isEmpty()) {
             Point p = queue.removeFirst();
-            for (Point d : STEPS) {
+            for (Point d : steps) {
                 Point next = p.offset(d.x(),d.y(),d.z());
                 if ((long)p.x() + d.x() != next.x() || (long)p.y() + d.y() != next.y()
                         || (long)p.z() + d.z() != next.z() || !visited.add(next)) continue;
@@ -152,7 +166,7 @@ public final class Extrusion {
             } else {
                 if (!walls.containsKey(end)) {
                     Piece wall = Piece.create(Role.WALL);
-                    connected(end,tier,q -> selected.getOrDefault(q,EMPTY)).keySet().forEach(q -> walls.put(q,wall));
+                    connected(end,PIECE_STEPS,q -> selected.getOrDefault(q,EMPTY)).keySet().forEach(q -> walls.put(q,wall));
                 }
                 piece = walls.get(end);
             }

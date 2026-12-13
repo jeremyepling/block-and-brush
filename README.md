@@ -55,14 +55,14 @@ In **Circle**, left-click the center of a horizontal ring. The honey square mark
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 
-1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. This selects matching blocks connected by faces or horizontal diagonal corners. The search follows stacked blocks too. A line or ring can connect to neighboring builds of the same material.
+1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. Each click selects exposed faces of matching blocks on that plane. Faces can touch along an edge or diagonally at a corner. Selection stops at covered faces and never wraps around a corner or climbs a step.
 2. Left-click more groups to add them. All groups share an axis and distance. Middle-click or tap Backtick to cycle the axis and keep the signed distance. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
-3. Scroll up to push away from the camera or down to pull toward it. Looking down at a top face, scroll down to raise a wall. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks.
+3. Scroll up to increase the distance along the arrow and down to decrease it, regardless of camera angle. On a top face, scroll up to raise a wall. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
 
 ### Move
 
-1. Left-click the first corner, then the opposite corner, just as in Break. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
+1. Left-click the first corner, then the opposite corner, just as in Break. The purple outline marks the original selection and stays in place as you move the preview. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
 2. Scroll up to push away from the camera or down to pull toward it. Middle-click or tap Backtick to switch axes. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
 3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
 4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. A moved fragment becomes a separate paintable detail.

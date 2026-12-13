@@ -12,6 +12,7 @@
   "mallet.builders_workshop.cancel": "Esc  Cancel",
   "mallet.builders_workshop.scroll_setting": "Scroll to adjust",
   "mallet.builders_workshop.scroll_circle": "Scroll to resize",
+  "mallet.builders_workshop.scroll_extrude": "Scroll up to extend, down to retract",
   "mallet.builders_workshop.scroll_push_pull": "Scroll up to push, down to pull",
   "mallet.builders_workshop.aiming": "Aiming",
   "mallet.builders_workshop.drawing": "Drawing",

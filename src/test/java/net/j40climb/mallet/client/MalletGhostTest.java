@@ -14,6 +14,38 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletGhostTest {
+    @Test void moveCornersStayPurpleAndOnlyDisplacedDestinationsGetCrosses() {
+        var start = BlockPos.ZERO;
+        var end = start.east();
+        var occupied = end.east();
+        var source = List.of(start,end);
+        for (var selection : List.of(List.of(start),source)) {
+            var picking = move(selection,0,List.of(start),"");
+            var ghost = MalletGhost.build(picking,Direction.EAST,new MalletGhost.Mesh(),false);
+            assertEquals(12,ghost.lines().size());
+            assertTrue(ghost.lines().stream().allMatch(line -> line.color() == 0xffac72ed));
+            assertTrue(picking.moveReplacements().isEmpty());
+        }
+        var shifted = move(source,1,List.of(occupied),"");
+        var ghost = MalletGhost.build(shifted,Direction.EAST,new MalletGhost.Mesh(),true);
+        var expected = new ArrayList<WorkshopTarget.Line>();
+        OutlineEdges.trace(expected,source,WorkshopOutline.PREVIEW);
+        assertEquals(expected,ghost.lines().stream().filter(l -> l.color() == WorkshopOutline.PREVIEW).toList());
+        var red = new ArrayList<WorkshopTarget.Line>();
+        OutlineEdges.trace(red,List.of(occupied),MalletGhost.CUT);
+        MalletGhost.crosses(red,Set.of(occupied));
+        assertEquals(red,ghost.lines().stream().filter(l -> l.color() == MalletGhost.CUT).toList());
+        assertTrue(move(source,1,List.of(occupied),"Protected").moveReplacements().isEmpty());
+        assertTrue(move(source,1,List.of(),"").moveReplacements().isEmpty());
+    }
+
+    private static MalletPreview move(List<BlockPos> source, int dx, List<BlockPos> replaced, String error) {
+        return new MalletPreview("move","move",Direction.NORTH,source.size(),1,1,0,dx,0,0,
+                source.stream().map(p -> p.offset(dx,0,0)).toList(),dx == 0 ? List.of() : List.of(source.getFirst()),
+                List.of(),Map.of(),Map.of(),Map.of(),true,error,List.of(),replaced,false,
+                source,List.of(),Map.of(source.getFirst(),Direction.EAST),null);
+    }
+
     @Test void roofHoverOutlinesOnlyRemainingMembersAndExpiresOutsideThePiece() {
         var start = new Point(0,63,0);
         var end = start.offset(4,0,4);

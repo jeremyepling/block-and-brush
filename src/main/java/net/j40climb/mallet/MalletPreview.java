@@ -17,6 +17,11 @@ public record MalletPreview(String mode, String shape, Direction facing,
                             List<BlockPos> vertices, List<BlockPos> extension, boolean closing,
                             List<BlockPos> selected, List<BlockPos> candidate,
                             Map<BlockPos,Direction> arrows, Roof roof) {
+    public List<BlockPos> moveReplacements() {
+        return mode.equals("move") && message.isBlank() && (moveX != 0 || moveY != 0 || moveZ != 0)
+                ? extension : List.of();
+    }
+
     public MalletPreview {
         footprint = List.copyOf(footprint);
         removed = List.copyOf(removed);

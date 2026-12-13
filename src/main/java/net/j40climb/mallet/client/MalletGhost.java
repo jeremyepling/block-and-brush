@@ -54,14 +54,14 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         var candidate = new HashSet<>(preview.candidate());
         candidate.removeAll(selected);
         selected.removeAll(cutting);
-        selected.removeAll(blocked);
+        if (!movingBox) selected.removeAll(blocked);
         candidate.removeAll(cutting);
         candidate.removeAll(blocked);
         placing.removeAll(selected);
         placing.removeAll(candidate);
         OutlineEdges.trace(lines, placing, BORDER);
         if (movingBox) {
-            var replacements = new HashSet<>(preview.extension());
+            var replacements = new HashSet<>(preview.moveReplacements());
             OutlineEdges.trace(lines, replacements, CUT);
             crosses(lines,replacements);
         } else OutlineEdges.trace(lines, preview.extension(), WheelPalette.HONEY);
@@ -73,8 +73,9 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
             if (movingBox) {
+                if (!anchored) return;
                 var end = source.offset(preview.moveX(),preview.moveY(),preview.moveZ());
-                var axis = anchored ? arrowDirection : normal;
+                var axis = arrowDirection;
                 extrusionArrow(lines,end,axis,0,placing);
                 extrusionArrow(lines,end,axis.getOpposite(),0,placing);
             } else extrusionArrow(lines,source,normal,preview.height(),placing);
@@ -141,8 +142,12 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             if (source != null && removals.equals(cutting) && source.placements().equals(preview.placements())
                     && source.blocked().equals(preview.blocked())
                     && source.selected().equals(preview.selected())) return faces;
+            if (preview.placements().isEmpty() && cutting.isEmpty()) {
+                clear();
+                return faces;
+            }
             var mc = Minecraft.getInstance();
-            if (mc.level == null || (preview.placements().isEmpty() && cutting.isEmpty())) {
+            if (mc.level == null) {
                 clear();
                 return faces;
             }

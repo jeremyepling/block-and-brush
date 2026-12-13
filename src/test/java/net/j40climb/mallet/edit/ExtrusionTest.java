@@ -61,32 +61,50 @@ class ExtrusionTest {
         assertEquals(Set.of(edge),preview(selected,new Point(1,0,0),-2,Tier.BASIC,p -> true).removed());
     }
 
-    @Test void selectionCrossesHorizontalDiagonalsAndVerticalFacesButNotVerticalDiagonals() {
+    @Test void topFaceFollowsDiagonalLogsButNeverClimbs() {
         Point corner = START.offset(1,0,1);
         Point raised = corner.offset(0,1,0);
         var logX = new Cell("minecraft:oak_log[axis=x]",Piece.create(Role.LINE));
         var logZ = new Cell("minecraft:oak_log[axis=z]",Piece.create(Role.CIRCLE),1);
-        var expected = Map.of(START,logX,corner,logZ,raised,new Cell("minecraft:oak_log",null));
+        var expected = Map.of(START,logX,corner,logZ);
         var world = new HashMap<>(expected);
         world.put(START.offset(-1,1,0),logX);
         world.put(START.offset(1,0,0),WHITE);
-        world.put(raised.offset(1,1,1),logZ);
+        world.put(raised.offset(1,0,0),logZ);
         var reads = new HashSet<Point>();
-        var result = connected(START,Tier.BASIC,p -> {
+        var result = surface(START,new Point(0,1,0),p -> {
             assertTrue(reads.add(p));
             return world.getOrDefault(p,EMPTY);
-        });
+        },p -> !world.containsKey(p));
         assertEquals(expected,result);
         assertThrows(UnsupportedOperationException.class,result::clear);
-        assertThrows(IllegalStateException.class,() -> connected(START,Tier.BASIC,p -> EMPTY));
+        assertThrows(IllegalStateException.class,() -> surface(START,new Point(0,1,0),p -> EMPTY,p -> true));
+    }
+
+    @Test void eachFaceIncludesDiagonalsButCannotWrapOrCrossACoveredBridge() {
+        for (Point face : List.of(new Point(1,0,0),new Point(-1,0,0),new Point(0,1,0),
+                new Point(0,-1,0),new Point(0,0,1),new Point(0,0,-1))) {
+            int x = 1 - Math.abs(face.x()), y = 1 - Math.abs(face.y()), z = 1 - Math.abs(face.z());
+            Point diagonal = START.offset(x,y,z);
+            Point bridge = START.offset(2*x,2*y,2*z);
+            Point cover = bridge.offset(face.x(),face.y(),face.z());
+            Point behind = START.offset(-face.x(),-face.y(),-face.z());
+            var world = Map.of(START,WHITE,diagonal,WHITE,behind,WHITE,bridge,WHITE,cover,RED,
+                    START.offset(3*x,3*y,3*z),WHITE);
+            var selected = surface(START,face,p -> world.getOrDefault(p,EMPTY),p -> !world.containsKey(p));
+            assertEquals(Set.of(START,diagonal),selected.keySet());
+            assertEquals(Set.of(START.offset(face.x(),face.y(),face.z()),
+                    diagonal.offset(face.x(),face.y(),face.z())),
+                    preview(selected,face,1,Tier.BASIC,world::containsKey).placements().keySet());
+        }
     }
 
     @Test void oversizedSelectionStopsExploringAtTheLimitAndCannotMutateAnExistingSelection() {
         var visited = new HashSet<Point>();
-        var failure = assertThrows(IllegalStateException.class,() -> connected(START,Tier.BASIC,p -> {
+        var failure = assertThrows(IllegalStateException.class,() -> surface(START,new Point(0,1,0),p -> {
             visited.add(p);
             return WHITE;
-        }));
+        },p -> true));
         assertEquals(MAX_CELLS + 1,visited.size());
         assertTrue(failure.getMessage().contains(Integer.toString(MAX_CELLS)));
         var full = new HashMap<Point,Cell>();

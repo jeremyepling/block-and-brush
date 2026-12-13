@@ -45,6 +45,7 @@ final class MalletService {
         BlockPos axisOrigin;
         Direction axis;
         BlockPos hoverHit;
+        Direction hoverFace;
         BlockState hoverState;
         int hoverTick;
         Map<Point,Cell> hoverGroup = Map.of();
@@ -163,7 +164,7 @@ final class MalletService {
                 try {
                     ServerLevel level = player.level();
                     var world = new BuildService.World(level,player);
-                    var candidate = connected(world,shown.hit(),item.tier);
+                    var candidate = connected(world,shown.hit(),shown.face());
                     if (!candidate.equals(shown.result().candidate()))
                         throw new IllegalStateException("Surface changed. Select again");
                     session.selected = Extrusion.include(session.selected,candidate,item.tier);
@@ -452,7 +453,6 @@ final class MalletService {
             if (session.corner == null) {
                 geometry = new MalletPlanner.Preview(mode,Settings.DEFAULT,Set.of(),Set.of(),Set.of(),
                         Map.of(),Map.of(),null,"");
-                guide = List.of(hit);
             } else {
                 var first = session.corner;
                 // Offset belongs to this locked box only. Retargeting starts at zero.
@@ -489,17 +489,19 @@ final class MalletService {
             // Height never changes group membership. Reuse the hover only within a short
             // burst on the same support. SELECT always rescans and compares the entire group.
             var state = level.getBlockState(hit);
-            if (!steps.isEmpty() && hit.equals(session.hoverHit) && state == session.hoverState
+            if (!steps.isEmpty() && hit.equals(session.hoverHit) && face == session.hoverFace
+                    && state == session.hoverState
                     && player.tickCount - session.hoverTick < 10) {
                 candidate = session.hoverGroup;
             } else {
                 try {
-                    candidate = connected(world,hit,item.tier);
+                    candidate = connected(world,hit,face);
                 } catch (IllegalStateException invalid) {
                     // An oversized neighbor must not disable the existing selection.
                     if (session.selected.isEmpty()) error = reason(invalid);
                 }
                 session.hoverHit = hit.immutable();
+                session.hoverFace = face;
                 session.hoverState = state;
                 session.hoverTick = player.tickCount;
                 session.hoverGroup = candidate;
@@ -564,24 +566,31 @@ final class MalletService {
         var s = geometry.resolved();
         var stock = new HashMap<>(materials.stock());
         stock.keySet().retainAll(geometry.costs().keySet());
+        // The first Move target is a selection hint. Its extension list is reserved for displaced blocks.
+        var selection = moving && session.corner == null ? List.of(hit)
+                : positions(moving ? original.keySet() : session.selected.keySet());
         // Keep Roof as the authoritative tool mode. The client uses the edit gesture for saved pieces.
         var view = new MalletPreview(edit ? "edit" : mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
                 positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
-                guide,closing,positions(moving ? original.keySet() : session.selected.keySet()),positions(candidate.keySet()),arrows,roof);
+                guide,closing,selection,positions(candidate.keySet()),arrows,roof);
         return new Evaluation(view,geometry.plan(),next,candidate);
     }
 
-    private static Map<Point,Cell> connected(BuildService.World world, BlockPos hit, Tool.Tier tier) {
+    private static Map<Point,Cell> connected(BuildService.World world, BlockPos hit, Direction face) {
         var level = world.level();
         var source = level.getBlockState(hit).getBlock();
         var engine = BuildService.engine(level);
-        return Extrusion.connected(new Point(hit.getX(),hit.getY(),hit.getZ()),tier,p -> {
+        var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
+        return Extrusion.surface(new Point(hit.getX(),hit.getY(),hit.getZ()),normal,p -> {
             var pos = BuildService.World.pos(p);
             if (!level.isInWorldBounds(pos) || !level.hasChunkAt(pos) || !level.getBlockState(pos).is(source))
                 return EMPTY;
             return engine.read(world,p);
+        },outside -> {
+            var pos = BuildService.World.pos(outside);
+            return level.isInWorldBounds(pos) && level.hasChunkAt(pos) && level.getBlockState(pos).isAir();
         });
     }
 
