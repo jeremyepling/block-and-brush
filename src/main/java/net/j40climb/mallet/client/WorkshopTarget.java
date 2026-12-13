@@ -36,7 +36,10 @@ public final class WorkshopTarget {
     private static Direction facing;
     static final String ADJUST = "key.builders_workshop.adjust";
     static final int DEFAULT_ADJUST = com.mojang.blaze3d.platform.InputConstants.KEY_X;
-    private static KeyMapping adjustKey;
+    static final String AXIS = "key.builders_workshop.axis";
+    static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
+    private static KeyMapping adjustKey, axisKey;
+    private static boolean axisHeld, secondaryAxis;
     private static ItemStack adjustingStack;
     private static boolean adjustHeld, moving;
     private static String mode;
@@ -105,6 +108,7 @@ public final class WorkshopTarget {
             resetAim();
             delay = 0;
             moving = false;
+            resetAxis();
             mode = null;
         }
     }
@@ -144,7 +148,14 @@ public final class WorkshopTarget {
         unseen = id;
     }
 
-    static void bindAdjustment(KeyMapping key) { adjustKey = key; }
+    static void bindAdjustment(KeyMapping adjust, KeyMapping axis) {
+        adjustKey = adjust;
+        axisKey = axis;
+    }
+
+    static String axisKey() { return axisKey.getTranslatedKeyMessage().getString(); }
+
+    static boolean secondaryAxis() { return secondaryAxis; }
 
     static String adjustmentKey() { return adjustKey.getTranslatedKeyMessage().getString(); }
 
@@ -159,7 +170,29 @@ public final class WorkshopTarget {
         adjustingStack = null;
         moving = false;
         // Discard fractional trackpad motion, but keep complete steps awaiting a server reply.
+        resetAxis();
+    }
+
+    private static boolean consumeAxisTap() {
+        boolean toggle = false;
+        while (axisKey.consumeClick()) toggle = !toggle;
+        boolean tapped = toggle && !axisHeld;
+        axisHeld = axisKey.isDown();
+        return tapped;
+    }
+
+    private static void resetAxis() {
+        // Pick Block can change Move/Resize before the client tick processes the old tap.
+        consumeAxisTap();
+        secondaryAxis = false;
         controls.reset();
+    }
+
+    private static void updateAxis() {
+        if (consumeAxisTap() && adjusting()) {
+            secondaryAxis = !secondaryAxis;
+            controls.reset();
+        }
     }
 
     private static void updateAdjustment(Minecraft mc) {
@@ -200,27 +233,29 @@ public final class WorkshopTarget {
 
     public static boolean toggleMove() {
         if (!adjusting() || !aimingMallet() || mode != null && !mode.equals("edit")) return false;
-        controls.reset();
+        resetAxis();
         moving = !moving;
         return true;
     }
 
-    public static boolean scroll(double delta) {
+    static String activeAxis(String shape) {
         //? if >=26.1 {
-        Minecraft mc = Minecraft.getInstance();
-        return scroll(delta, mc.hasShiftDown(), mc.hasControlDown(), mc.hasAltDown());
+        var mc = Minecraft.getInstance();
+        return MalletControls.axis(shape, moving, secondaryAxis, mc.hasControlDown(), mc.hasAltDown());
         //?} else {
-        /*return scroll(delta, net.minecraft.client.gui.screens.Screen.hasShiftDown(),
+        /*return MalletControls.axis(shape, moving, secondaryAxis,
                 net.minecraft.client.gui.screens.Screen.hasControlDown(), net.minecraft.client.gui.screens.Screen.hasAltDown());
         *///?}
     }
 
-    static boolean scroll(double delta, boolean shift, boolean control, boolean alt) {
+    public static boolean scroll(double delta) {
         if (delta == 0 || !adjusting() || !aimingMallet()) return false;
+        // A tap and wheel motion can both arrive before the next client tick.
+        updateAxis();
         // Until the new piece is known the server resolves Alt as rise on roofs and width elsewhere.
         String shape = preview == null ? mode : preview.shape();
         if ("edit".equals(shape)) shape = null;
-        String axis = MalletControls.axis(shape, moving, shift, control, alt);
+        String axis = activeAxis(shape);
         if (axis.isEmpty()) return false;
         controls.enqueue(axis, delta);
         if (controls.adjusting() && preview != null) clearPreview();
@@ -288,6 +323,7 @@ public final class WorkshopTarget {
     static void tick(Minecraft mc) {
         if (!mc.options.keyUse.isDown()) waitForRelease = false;
         updateAim(mc, MalletWheelInput.Context.capture(mc.player));
+        updateAxis();
         updateAdjustment(mc);
         if (aim == null) return;
         if (delay > 0) delay--;

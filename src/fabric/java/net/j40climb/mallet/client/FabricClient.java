@@ -21,6 +21,8 @@ public final class FabricClient implements ClientModInitializer {
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, category));
         var adjust = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(WorkshopTarget.ADJUST, WorkshopTarget.DEFAULT_ADJUST, category));
+        var axis = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(WorkshopTarget.AXIS, WorkshopTarget.DEFAULT_AXIS, category));
         var undo = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(MalletWheelInput.UNDO, undoKey, category));
         var edit = KeyMappingHelper.registerKeyMapping(
@@ -31,12 +33,14 @@ public final class FabricClient implements ClientModInitializer {
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, MalletWheelInput.LEGACY_CATEGORY));
         var adjust = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(WorkshopTarget.ADJUST, WorkshopTarget.DEFAULT_ADJUST, MalletWheelInput.LEGACY_CATEGORY));
+        var axis = KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(WorkshopTarget.AXIS, WorkshopTarget.DEFAULT_AXIS, MalletWheelInput.LEGACY_CATEGORY));
         var undo = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(MalletWheelInput.UNDO, undoKey, MalletWheelInput.LEGACY_CATEGORY));
         var edit = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, MalletWheelInput.LEGACY_CATEGORY));
         *///?}
-        WorkshopTarget.bindAdjustment(adjust);
+        WorkshopTarget.bindAdjustment(adjust, axis);
         ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key, undo)::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> BrushClient.tick(client, edit));
     }

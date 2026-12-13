@@ -156,18 +156,26 @@ final class ReachPlaytest {
         hotbarRoundTrip(5);
         toggleAdjustment(test, true);
         retargetWall();
+        toggleAxis(true);
+        toggleAxis(false);
         test.client("scroll down to narrow the wall", mc -> scroll(mc, -1, 1));
         test.client("preview four columns without changing hotbar slots", mc -> {
             var ghost = WorkshopTarget.preview();
             return ghost != null && ghost.width() == 4 && ghost.footprint().size() == 16;
         });
+        toggleAxis(true);
         toggleAdjustment(test, false);
         hotbarRoundTrip(4);
         toggleAdjustment(test, true);
         test.client("scroll up to widen the same wall", mc -> scroll(mc, 1, 1));
         test.client("restore the full wall width", mc -> WorkshopTarget.preview() != null
                 && WorkshopTarget.preview().width() == 5);
+        toggleAxis(true);
         test.select(0);
+        test.client("switching to the brush resets the axis", mc -> {
+            require(!WorkshopTarget.secondaryAxis(), "Tool switch kept the secondary axis");
+            return true;
+        });
         test.select(1);
         test.client("switching tools exits adjustment mode", mc -> {
             require(!WorkshopTarget.adjusting(), "Reselecting the Mallet restored adjustment mode");
@@ -200,7 +208,21 @@ final class ReachPlaytest {
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_X));
             return true;
         });
-        test.client("process the X binding", mc -> WorkshopTarget.adjusting() == enable);
+        test.client("process the X binding", mc -> {
+            if (WorkshopTarget.adjusting() != enable) return false;
+            require(!WorkshopTarget.secondaryAxis(), "X kept the secondary axis");
+            return true;
+        });
+    }
+
+    private void toggleAxis(boolean secondary) {
+        test.client("tap backtick for the " + (secondary ? "secondary" : "primary") + " axis", mc -> {
+            require(mc.screen == null && WorkshopTarget.adjusting() && WorkshopTarget.secondaryAxis() != secondary,
+                    "Unexpected axis before backtick");
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
+            return true;
+        });
+        test.client("process the axis binding", mc -> WorkshopTarget.secondaryAxis() == secondary);
     }
 
     private void hotbarRoundTrip(int width) {
@@ -301,20 +323,46 @@ final class ReachPlaytest {
         test.client("preview the remembered wall in Edit", mc -> {
             var ghost = WorkshopTarget.preview();
             return ghost != null && ghost.mode().equals("edit") && ghost.shape().equals("wall")
-                    && ghost.height() == 4;
+                    && ghost.width() == 5 && ghost.height() == 4;
+        });
+        test.client("start Creative flight at the comparison camera", mc -> {
+            mc.player.setOnGround(false);
+            mc.player.setDeltaMovement(0, 0, 0);
+            mc.player.getAbilities().flying = true;
+            mc.player.onUpdateAbilities();
+            return true;
+        });
+        var support = new BlockPos(7, 100, -7);
+        test.server("remove the platform so it cannot mask descent", p -> {
+            if (!p.getAbilities().flying) return false;
+            return p.level().removeBlock(support, false);
         });
         toggleAdjustment(test, true);
-        // Shift is polled from the physical keyboard. Supply only this modifier in the hidden client.
-        test.client("Shift-scroll down to shorten the remembered wall", mc -> WorkshopTarget.scroll(-1, true, false, false));
+        test.client("tap backtick and scroll down before the next tick", mc -> {
+            if (!mc.level.isEmptyBlock(support)) return false;
+            requireFlying(mc.player);
+            require(!WorkshopTarget.secondaryAxis() && !mc.hasShiftDown() && !mc.hasControlDown() && !mc.hasAltDown(),
+                    "Expected the primary axis with no modifier keys");
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
+            return scroll(mc, -1, 1);
+        });
         test.client("preview removal of exactly the five top blocks", mc -> {
             var ghost = WorkshopTarget.preview();
-            if (ghost == null || ghost.height() != 3 || ghost.removed().size() != 5) return false;
+            if (ghost == null) return false;
+            require(ghost.width() == 5 && ghost.height() == 3 && ghost.removed().size() == 5,
+                    "First scroll after backtick should shorten the wall: " + ghost);
+            require(WorkshopTarget.secondaryAxis(), "Height did not stay selected after the tap");
+            requireFlying(mc.player);
             for (int x = -2; x <= 2; x++)
                 require(ghost.removed().contains(AIM.offset(x, 3, -1)), "Wrong top row " + ghost.removed());
             return ghost.message().isBlank();
         });
         test.frame("16b-mallet-edit-top-row", image -> warning(image, true));
-        test.server("preview preserved both walls", p -> checkWall(p, 4, 0));
+        test.server("height adjustment preserved altitude and both walls", p -> {
+            requireFlying(p);
+            require(checkWall(p, 4, 0), "Height preview changed the wall");
+            return p.level().setBlockAndUpdate(support, Blocks.OAK_PLANKS.defaultBlockState());
+        });
         click("commit the shorter wall with Use", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("remove one row without touching the backdrop", p -> checkWall(p, 3, 0));
         undoWall("height change", AIM.north().above(3));
@@ -324,21 +372,25 @@ final class ReachPlaytest {
             return ghost != null && ghost.mode().equals("edit") && ghost.height() == 4
                     && ghost.footprint().size() == 20 && ghost.removed().isEmpty();
         });
-        test.client("retarget the next column and immediately press Pick", mc -> {
+        verticalMove();
+        test.client("retarget, tap backtick and press Pick before the next tick", mc -> {
             retarget(mc, AIM.north().east());
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
             KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
             return true;
         });
         test.client("Pick kept the Mallet selected and enabled Move before the next preview", mc -> {
             require(mc.player.getInventory().getSelectedSlot() == 1, "Pick switched tools on retarget");
             if (!WorkshopTarget.moving()) return false;
+            require(!WorkshopTarget.secondaryAxis(), "A pending resize tap leaked into Move");
             mc.player.setYRot(0); // Keep the comparison frame centered on the original wall.
             return scroll(mc, 1, 1);
         });
         test.client("preview a one-column shift with no net material cost", mc -> {
             var ghost = WorkshopTarget.preview();
-            if (ghost == null || ghost.moveX() != -1) return false;
-            require(ghost.footprint().size() == 20 && ghost.removed().size() == 4
+            if (ghost == null) return false;
+            require(ghost.moveX() == -1 && ghost.moveY() == 0 && ghost.moveZ() == 0
+                    && ghost.footprint().size() == 20 && ghost.removed().size() == 4
                     && ghost.message().isBlank() && ghost.costs().isEmpty(), "Wrong move preview " + ghost);
             for (int y = 0; y < 4; y++)
                 require(ghost.removed().contains(AIM.offset(2, y, -1))
@@ -350,6 +402,37 @@ final class ReachPlaytest {
         click("commit the move with Use", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("move the red wall and preserve the white wall", p -> checkWall(p, 4, -1));
         undoWall("move", AIM.north().east(2));
+        toggleAdjustment(test, false);
+    }
+
+    private static void requireFlying(Player player) {
+        require(player.isCreative() && player.getAbilities().flying && !player.isShiftKeyDown()
+                && Math.abs(player.getY() - 101) < .001, "Expected level Creative flight at Y=101, got " + player.getY());
+    }
+
+    private void verticalMove() {
+        toggleAxis(true);
+        click("switch from height to Move with Pick", InputConstants.MOUSE_BUTTON_MIDDLE);
+        test.client("Move starts horizontally", mc -> WorkshopTarget.moving() && !WorkshopTarget.secondaryAxis());
+        toggleAxis(true);
+        test.client("scroll up to raise the wall", mc -> scroll(mc, 1, 1));
+        test.client("move the whole wall up one block", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (ghost == null) return false;
+            require(ghost.moveY() == 1 && ghost.moveX() == 0 && ghost.moveZ() == 0
+                    && ghost.footprint().size() == 20 && ghost.removed().size() == 5, "Wrong vertical move " + ghost);
+            for (int x = -2; x <= 2; x++)
+                require(ghost.removed().contains(AIM.offset(x, 0, -1))
+                        && ghost.footprint().contains(AIM.offset(x, 4, -1)), "Wrong raised column " + x);
+            return true;
+        });
+        test.client("scroll down on the same axis", mc -> scroll(mc, -1, 1));
+        test.client("restore the original elevation", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return ghost != null && ghost.moveY() == 0 && ghost.removed().isEmpty() && WorkshopTarget.secondaryAxis();
+        });
+        click("switch from vertical Move to Resize with Pick", InputConstants.MOUSE_BUTTON_MIDDLE);
+        test.client("Resize starts at width", mc -> !WorkshopTarget.moving() && !WorkshopTarget.secondaryAxis());
     }
 
     private void undoWall(String edit, BlockPos removed) {
@@ -397,6 +480,8 @@ final class ReachPlaytest {
             level.setBlockAndUpdate(platform.north(), Blocks.OAK_PLANKS.defaultBlockState());
             level.setBlockAndUpdate(platform, Blocks.OAK_PLANKS.defaultBlockState());
             p.teleportTo(level, platform.getX() + .5, platform.getY() + 1, platform.getZ(), Set.of(), 0, 0, true);
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
             checkRoof(p, support, false);
             return true;
         });
@@ -412,6 +497,18 @@ final class ReachPlaytest {
             return ghost != null && ghost.mode().equals("roof") && ghost.footprint().size() == 25
                     && ghost.footprint().contains(farRidge) && ghost.blocked().isEmpty();
         });
+        toggleAdjustment(test, true);
+        toggleAxis(true);
+        test.client("scroll down to shorten roof depth", mc -> scroll(mc, -1, 1));
+        test.client("remove only the far roof row", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return ghost != null && ghost.width() == 5 && ghost.length() == 4 && ghost.footprint().size() == 20
+                    && !ghost.footprint().contains(farRidge);
+        });
+        test.client("scroll up to restore roof depth", mc -> scroll(mc, 1, 1));
+        test.client("restore the fifth roof row", mc -> WorkshopTarget.preview() != null
+                && WorkshopTarget.preview().footprint().contains(farRidge));
+        toggleAdjustment(test, false);
         click("right-click the support with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("build all five roof rows including the far edge", p -> {
             if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;

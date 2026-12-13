@@ -40,15 +40,6 @@ final class MalletHud {
         return Component.translatable("wheel.builders_workshop." + key).getString();
     }
 
-    private static String active(Minecraft mc, String shape, boolean moving) {
-        //? if >=26.1 {
-        return MalletControls.axis(shape, moving, mc.hasShiftDown(), mc.hasControlDown(), mc.hasAltDown());
-        //?} else {
-        /*return MalletControls.axis(shape, moving, net.minecraft.client.gui.screens.Screen.hasShiftDown(),
-                net.minecraft.client.gui.screens.Screen.hasControlDown(), net.minecraft.client.gui.screens.Screen.hasAltDown());
-        *///?}
-    }
-
     //? if <26.4 {
     static void draw(GuiGraphicsExtractor g, DeltaTracker delta) {
     //?} else {
@@ -105,12 +96,14 @@ final class MalletHud {
             y += 12;
         }
         if (adjustable && adjusting) {
-            String active = active(mc, p.shape(), moving);
-            choice(g, font, LEFT, y, label("scroll"), moving ? label("right") : label("width") + " " + p.width(),
-                    active.equals(moving ? "right" : "width"));
-            choice(g, font, HALF, y, "Shift", moving ? label("up")
-                    : depth ? label("depth") + " " + p.length() : label("height") + " " + p.height(),
-                    active.equals(moving ? "up" : "height"));
+            String active = WorkshopTarget.activeAxis(p.shape());
+            boolean secondary = WorkshopTarget.secondaryAxis();
+            String primary = moving ? label("right") : label("width") + " " + p.width();
+            String alternate = moving ? label("up")
+                    : depth ? label("depth") + " " + p.length() : label("height") + " " + p.height();
+            choice(g, font, LEFT, y, label("scroll"), secondary ? alternate : primary,
+                    active.equals(moving ? "right" : "width") || active.equals(moving ? "up" : "height"));
+            choice(g, font, HALF, y, label("tap", WorkshopTarget.axisKey()), secondary ? primary : alternate, false);
             choice(g, font, LEFT, y + 12, "Ctrl", label(moving ? "forward" : "preset"),
                     active.equals(moving ? "forward" : "preset"));
             if (!moving && p.shape().equals("roof"))

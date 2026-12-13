@@ -37,6 +37,15 @@ class MalletControlsTest {
     }
 
     @Test
+    void temporaryModifiersOverrideTheSelectedAxis() {
+        assertEquals("preset", MalletControls.axis("wall", false, true, true, false));
+        assertEquals("rise", MalletControls.axis("roof", false, true, false, true));
+        assertEquals("height", MalletControls.axis("roof", false, true, false, false));
+        assertEquals("forward", MalletControls.axis("floor", true, true, true, false));
+        assertEquals("up", MalletControls.axis("floor", true, true, false, false));
+    }
+
+    @Test
     void fractionalDeltasCannotLeakAcrossDirectionsAxesOrTargets() {
         var control = new MalletControls();
         assertEquals(0, control.steps("width", .75));

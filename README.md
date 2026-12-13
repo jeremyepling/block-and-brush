@@ -49,12 +49,16 @@ Aim at a surface with your building material in the offhand. Purple shows the pl
 
 Scroll normally to switch hotbar slots, even while aiming. **X · Adjust** means the wheel still controls your hotbar. Press **X** to enter adjustment mode. The HUD shows **Adjusting** and highlights the active axis. Press **X** again to return to the hotbar. Changing tools or opening a menu also exits adjustment mode. Rebind it in Controls under **Toggle Mallet adjustment mode**.
 
+While adjusting, tap **Backtick** (the key below Esc on a US keyboard) to switch axes. Release it and scroll normally. Tap again to switch back. For example, to make a wall taller in Creative flight, press **X**, tap **Backtick**, then scroll up. Shift remains available for descending. Rebind **Switch Mallet scroll axis** in Controls.
+
 | While adjusting | Resize | Move in Edit |
 | --- | --- | --- |
-| Scroll | Width | Right or left |
-| Shift + scroll | Wall or opening height, floor or roof depth | Up or down |
+| Scroll on the starting axis | Width | Right or left |
+| Scroll after tapping Backtick | Wall or opening height, floor or roof depth | Up or down |
 | Ctrl + scroll | Cycle three presets | Forward or backward |
 | Alt + scroll | Roof rise | — |
+
+The HUD shows the current scroll action and the key to switch axes. Changing between Resize and Move or leaving adjustment mode resets the axis.
 
 For example, aim with a basic Mallet in Wall mode. Press **X** and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
