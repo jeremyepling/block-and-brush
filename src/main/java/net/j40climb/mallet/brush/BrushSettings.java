@@ -43,16 +43,24 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
                 similar,stairs,walls,slabs);
     }
 
-    public BrushSettings startStroke(String block, int cells, boolean creative,
-                                     BrushSettings locked, SurfaceSamples.Sample previous) {
-        if (locked != null) return new BrushSettings(mode,pattern,locked.mix(),darker,intensity,size,reach,seed,
-                depth,mask,similar,locked.stairs(),locked.walls(),locked.slabs());
-        if (previous != null && previous.mix().stream().allMatch(id -> Pigments.supports(id,creative)))
-            return new BrushSettings(mode,pattern,previous.mix(),darker,intensity,size,reach,seed,
-                    depth,mask,similar,"","","");
-        String base = Pigments.base(block);
-        var colors = wheelMode().equals("texture") ? Pigments.mix(base,Set.of(),cells,creative) : List.of(base);
+    public boolean samePalette(BrushSettings other) {
+        return mix.equals(other.mix) && stairs.equals(other.stairs)
+                && walls.equals(other.walls) && slabs.equals(other.slabs);
+    }
+
+    BrushSettings withPalette(BrushSettings palette) {
+        return new BrushSettings(mode,pattern,palette.mix,darker,intensity,size,reach,seed,depth,mask,
+                similar,palette.stairs,palette.walls,palette.slabs);
+    }
+
+    BrushSettings sampled(List<String> colors) {
         return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","");
+    }
+
+    /** A sidebar style click changes just the style of the destination mode. */
+    public BrushSettings withStyle(BrushSettings style) {
+        return new BrushSettings(style.mode,style.pattern,mix,darker,intensity,size,reach,seed,depth,mask,
+                similar,stairs,walls,slabs);
     }
 
     public BrushSettings resample(int cells) {

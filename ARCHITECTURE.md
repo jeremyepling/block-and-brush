@@ -84,6 +84,12 @@ The current runtime uses the player’s main inventory, hotbar and offhand. A fu
 
 Keep both mods independently installable. The pinned Minecraft Toolkit supplies input timing, radial hit testing and stack insertion. Each mod builds its own private copy. Keep key bindings, tool selection, balancing, construction plans, structure metadata and history in Workshop. Hammer owns mining, effects and loot. Mining drops and enchantments cannot be represented by Workshop’s one-item-per-cell exchange.
 
+## Preview ownership
+
+Both tools bind the quoted revision to player, dimension, hotbar slot, exact stack and Creative status through PreviewBinding. Recheck ownership and build permission before committing. Each tool retains its own selection and geometry checks. The engine checks the live world and inventory again before committing. Roof discovery compares loaded block states with remembered states before decoding editable members. Unrelated replacements stay outside the roof and unloaded members still block an edit.
+
+JournalAccess backs off for 200 game ticks after a failed load. Hover can then return an empty outline while the journal remains untouched. See [persistence measurements](docs/persistence-performance.md) for write costs and remaining limits.
+
 ## Surface samples
 
-The server resolves the first point of a stroke in order of brush lock, personal face history and clicked material. A mode switch resolves the new mode at the anchor. Group edits retain the palette. Brush custom data carries per-mode locks through upgrades. SurfaceSamples stores only palette hints by player, dimension, point, face and wheel mode in compressed 128×128 pages beside the journal. A hint accepts the source or painted material for undo and redo. Never reconstruct selection membership or authorize an edit from these files. History I/O failures leave normal painting and committed edits intact.
+The server resolves palettes in order of brush lock, current stroke draft, personal face history and clicked material. A mode switch uses the destination mode’s draft or resolves it at the anchor. Only successful unlocked applies update face history. Cancelling or selecting an adjacent block leaves prior palettes intact. Group edits retain the palette. Brush custom data carries per-mode locks through upgrades. SurfaceSamples stores only palette hints by player, dimension, point, face and wheel mode in compressed 128×128 pages beside the journal. A hint accepts the source or painted material for undo and redo. Never reconstruct selection membership or authorize an edit from these files. History I/O failures leave normal painting and committed edits intact.

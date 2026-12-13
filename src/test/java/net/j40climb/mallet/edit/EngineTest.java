@@ -25,6 +25,7 @@ class EngineTest {
     private static final Point START = new Point(-8, 32, -5);
     private static final String WHITE = "minecraft:white_wool";
     private static final String RED = "minecraft:red_wool";
+    private static final String GLASS = "minecraft:glass";
 
     private final Grid world = new Grid();
     private final MemoryStore store = new MemoryStore();
@@ -69,6 +70,74 @@ class EngineTest {
         engine = new Engine(file);
         redo();
         assertEquals(moved,read.apply(center));
+    }
+
+    @Test void glassSkylightIsExcludedFromRoofSelectionReshapeAndReplay() {
+        var end = START.offset(2,0,2);
+        var flat = new Roof(Roof.Style.FLAT,0,0,0,0);
+        bag.items.put(WHITE,9);
+        apply(flat.preview(START,end,WHITE,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        var center = START.offset(1,1,1);
+        var edge = START.offset(1,1,0);
+        world.set(center,GLASS);
+        var before = Map.copyOf(world.blocks);
+        var saved = store.state;
+        assertThrows(IllegalStateException.class,this::undo);
+        assertSame(saved,store.state);
+        assertEquals(before,world.blocks);
+        assertEquals(0,bag.count(WHITE));
+
+        engine = new Engine(store);
+        assertNull(engine.roofAt(world,center));
+        assertThrows(IllegalStateException.class,() -> read.apply(center));
+        var piece = engine.roofAt(world,edge);
+        var expected = new HashSet<>(before.keySet());
+        expected.remove(center);
+        assertEquals(expected,Set.copyOf(engine.members(world,edge)));
+        var original = engine.memberCells(world,piece);
+        assertEquals(expected,original.keySet());
+        var gable = new Roof(Roof.Style.GABLE,1,0,0,0);
+        var edit = RoofEdit.preview(piece,original,gable,world.blocks::containsKey).requirePlan();
+        assertTrue(edit.costs().isEmpty());
+        apply(edit);
+        var after = new HashMap<>(before);
+        for (Point p : List.of(edge,edge.offset(0,0,2))) {
+            after.remove(p);
+            after.put(p.offset(0,1,0),WHITE);
+        }
+        assertEquals(after,world.blocks);
+        engine = new Engine(store);
+        undo();
+        assertEquals(before,world.blocks);
+        assertEquals(original,engine.memberCells(world,piece));
+        redo();
+        assertEquals(after,world.blocks);
+        assertEquals(Map.of(WHITE,0),bag.items);
+        assertTrue(pack.items.isEmpty());
+    }
+
+    @Test void unloadedRoofMemberStopsSelectionAndUndoUntilLoaded() {
+        var flat = new Roof(Roof.Style.FLAT,0,0,0,0);
+        var edge = START.offset(0,1,0);
+        var far = edge.offset(16,0,0);
+        bag.items.put(WHITE,17);
+        apply(flat.preview(START,START.offset(16,0,0),WHITE,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        var piece = engine.roofAt(world,edge);
+        var saved = store.state;
+        world.unloaded = far;
+        assertThrows(IllegalStateException.class,() -> engine.roofAt(world,far));
+        assertThrows(IllegalStateException.class,() -> engine.members(world,edge));
+        assertThrows(IllegalStateException.class,() -> engine.memberCells(world,piece));
+        assertThrows(IllegalStateException.class,this::undo);
+        assertSame(saved,store.state);
+        assertEquals(17,world.blocks.size());
+        assertEquals(0,bag.count(WHITE));
+        world.unloaded = null;
+        assertEquals(17,engine.memberCells(world,piece).size());
+        undo();
+        assertTrue(world.blocks.isEmpty());
+        assertEquals(17,bag.count(WHITE));
+        assertThrows(IllegalStateException.class,this::undo);
     }
 
     @Test void resizedLineKeepsItsLayersPaintAndRefundsThroughReloadAndReplay(@TempDir Path dir) {
@@ -819,8 +888,18 @@ class EngineTest {
     private static final class Grid implements Engine.World {
         final Map<Point, String> blocks = new HashMap<>();
         Point failAfterSet;
+        Point unloaded;
 
-        public String block(Point point) { return blocks.getOrDefault(point, AIR); }
+        private String state(Point point) {
+            if (point.equals(unloaded)) throw new IllegalStateException("Outside loaded world");
+            return blocks.getOrDefault(point,AIR);
+        }
+        public boolean matchesMember(Point point, String expected) { return state(point).equals(expected); }
+        public String block(Point point) {
+            String state = state(point);
+            if (GLASS.equals(state)) throw new IllegalStateException("Unsupported block state");
+            return state;
+        }
         public void validate(Plan plan) {}
         public void set(Point point, String block) {
             if (block.equals(AIR)) blocks.remove(point);

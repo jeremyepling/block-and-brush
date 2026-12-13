@@ -12,6 +12,8 @@ import static net.j40climb.mallet.edit.Journal.*;
 public final class Engine {
     public interface World {
         String block(Point point);
+        /** Compare the saved state without requiring an unrelated replacement to be editable. */
+        default boolean matchesMember(Point point, String expected) { return block(point).equals(expected); }
         void validate(Plan plan);
         void set(Point point, String block);
     }
@@ -51,7 +53,7 @@ public final class Engine {
     public Piece roofAt(World world, Point hit) {
         Cell tag = tags.get(hit);
         if (tag == null || tag.piece() == null || tag.piece().roof() == null) return null;
-        return read(world,hit).piece();
+        return world.matchesMember(hit,tag.block()) ? tag.piece() : null;
     }
 
     public List<Point> members(World world, Point origin) {
@@ -63,7 +65,7 @@ public final class Engine {
     public List<Point> members(World world, Piece piece) {
         // A vanilla edit can punch a hole in the piece or replace a member with an unrelated block.
         return indexedMembers(piece).stream()
-                .filter(p -> piece.equals(read(world, p).piece()))
+                .filter(p -> world.matchesMember(p,tags.get(p).block()))
                 .toList();
     }
 
@@ -71,8 +73,8 @@ public final class Engine {
     public Map<Point,Cell> memberCells(World world, Piece piece) {
         var live = new LinkedHashMap<Point,Cell>();
         for (var p : indexedMembers(piece)) {
-            Cell cell = read(world,p);
-            if (piece.equals(cell.piece())) live.put(p,cell);
+            Cell cell = tags.get(p);
+            if (world.matchesMember(p,cell.block())) live.put(p,cell);
         }
         return Collections.unmodifiableMap(live);
     }

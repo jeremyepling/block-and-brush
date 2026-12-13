@@ -274,7 +274,7 @@ final class BrushScreen extends Screen {
         heading(g, label("pattern"));
         for (int i = 0; i < STYLES.size(); i++) {
             String style = STYLES.get(i);
-            button(g, EDGE + i % 2 * 84, 64 + i / 2 * 21, 82, 17, label(style), style().equals(style), () -> {
+            button(g, EDGE + i % 2 * 84, 64 + i / 2 * 21, 82, 17, label(style), style().equals(style), awaiting > 0 ? null : () -> {
                 draft.mode = switch (style) {
                     case "flat" -> "paint";
                     case "vertical", "horizontal" -> "gradient";
@@ -581,6 +581,11 @@ final class BrushScreen extends Screen {
         *///?}
     }
 
+    // Until the server resolves a mode change, the draft still contains the old mode's swatches.
+    private boolean switchingMode() {
+        return awaiting > 0 && !preview.settings().wheelMode().equals(BrushSettings.wheelMode(draft.mode));
+    }
+
     @Override
     //? if >=26.1 {
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
@@ -590,6 +595,7 @@ final class BrushScreen extends Screen {
     /*public boolean mouseClicked(double x, double y, int button) {
     *///?}
         if (!BrushLayout.acceptsClick(button, comparing)) return false;
+        if (switchingMode()) return true;
         for (Hit hit : hits) {
             if (hit.over(x / scale(), y / scale())) {
                 hover(null);
@@ -626,6 +632,7 @@ final class BrushScreen extends Screen {
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (vertical == 0 || comparing) return false;
+        if (switchingMode()) return true;
         hover(null);
         int delta = vertical > 0 ? 1 : -1;
         if (x / scale() < RIGHT + EDGE && (tab.equals("picker") || supplies)) page -= delta;

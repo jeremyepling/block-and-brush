@@ -26,7 +26,9 @@ final class MalletService {
     private static Point point(BlockPos pos) { return new Point(pos.getX(),pos.getY(),pos.getZ()); }
     private record Evaluation(MalletPreview view, Plan plan, Draft draft, Map<Point,Cell> candidate) {}
     private record Offer(long id, BlockPos hit, Direction face, BlockState support, Direction looking,
-                         Item material, ItemStack tool, Vec3 point, Evaluation result) {}
+                         Item material, PreviewBinding<ItemStack> binding, Vec3 point, Evaluation result) {
+        ItemStack tool() { return binding.stack(); }
+    }
     private static final Map<ServerPlayer,Draft> DRAFTS = new WeakHashMap<>();
     private static final Map<ServerPlayer,Session> SESSIONS = new WeakHashMap<>();
     private static final String WAIT = "Wait for the Mallet preview";
@@ -133,7 +135,7 @@ final class MalletService {
     private static boolean validAnchor(ServerPlayer player, Offer anchor) {
         var level = player.level();
         var hit = anchor.hit();
-        return player.getMainHandItem() == anchor.tool() && anchor.point() != null
+        return anchor.binding().valid(player,anchor.id()) && anchor.point() != null
                 && player.getOffhandItem().getItem() == anchor.material()
                 && level.getWorldBorder().isWithinBounds(hit) && level.hasChunkAt(hit)
                 && level.getBlockState(hit) == anchor.support() && level.mayInteract(player,hit);
@@ -272,7 +274,7 @@ final class MalletService {
             result = new Evaluation(view,null,null,Map.of());
         }
         session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
-                looking,player.getOffhandItem().getItem(),player.getMainHandItem(),point,result);
+                looking,player.getOffhandItem().getItem(),PreviewBinding.capture(player,id),point,result);
         return result.view();
     }
 
@@ -324,10 +326,8 @@ final class MalletService {
             var item = ToolItem.held(player);
             var context = draft.context();
             if (item.tool != Tool.MALLET || item.tier != context.tier() || !item.mode(player).equals(context.mode())
-                    || !level.dimension().identifier().toString().equals(context.dimension())
-                    || player.getMainHandItem() != shown.tool() || player.isCreative() != result.view().creative()
+                    || !shown.binding().valid(player,shown.id())
                     || player.getOffhandItem().getItem() != shown.material()
-                    || !player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild
                     || !level.hasChunkAt(hit) || (session.anchor == null && !ToolTarget.nearby(player,hit)) || !level.mayInteract(player,hit)
                     || level.getBlockState(hit) != shown.support()) return WAIT;
             var engine = BuildService.engine(level);

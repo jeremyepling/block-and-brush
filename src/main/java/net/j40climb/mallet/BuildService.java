@@ -15,10 +15,10 @@ import net.minecraft.world.phys.AABB;
 import static net.j40climb.mallet.edit.Plan.*;
 
 public final class BuildService {
-    private static final Map<ServerLevel,Engine> WORLDS = new WeakHashMap<>();
+    private static final Map<ServerLevel,JournalAccess> WORLDS = new WeakHashMap<>();
 
     static Engine engine(ServerLevel level) {
-        return WORLDS.computeIfAbsent(level, l -> new Engine(journal(l)));
+        return WORLDS.computeIfAbsent(level, l -> new JournalAccess(journal(l))).open(level.getGameTime());
     }
 
     static FileStore journal(ServerLevel level) {
@@ -56,6 +56,12 @@ public final class BuildService {
             String id = WorkshopStates.encode(level.getBlockState(loaded(point)));
             checkMaterial(id);
             return id;
+        }
+        public boolean matchesMember(Point point, String expected) {
+            // A glass skylight or other foreign block is a gap. Unloaded chunks still abort the scan.
+            if (level.getBlockState(loaded(point)) != WorkshopStates.decode(expected)) return false;
+            checkMaterial(expected);
+            return true;
         }
         public void validate(Plan plan) {
             validateReach(plan);

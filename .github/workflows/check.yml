@@ -49,6 +49,7 @@ jobs:
           cases = report.findall(".//testcase")
           expected = [
               "builders_workshop:survival_brush_refund",
+              "builders_workshop:survival_brush_samples",
               "builders_workshop:survival_brush_studio",
               "builders_workshop:survival_brush_upgrades",
               "builders_workshop:survival_mallet_confirm",
