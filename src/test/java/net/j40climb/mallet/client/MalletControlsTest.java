@@ -9,6 +9,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void hudShowsExactlyTheReachableSettingsInScrollCycleOrder() {
+        for (var style : Roof.Style.values()) {
+            var options = RoofAxis.options(style);
+            assertEquals(style == Roof.Style.GABLE || style == Roof.Style.SHED ? 5 : 4, options.size());
+            var active = RoofAxis.STYLE;
+            for (var shown : options) {
+                assertSame(active, shown);
+                active = active.next(style);
+            }
+            assertSame(RoofAxis.STYLE, active);
+        }
+        assertEquals(List.of(WIDTH, HEIGHT, MOVE), MalletControls.Axis.options("floor"));
+        assertEquals(List.of(WIDTH, HEIGHT, MOVE), MalletControls.Axis.options("edit"));
+        assertEquals(List.of(WIDTH, HEIGHT), MalletControls.Axis.options("opening"));
+    }
+
     @Test void breakBoxNeedsBothCornersBeforeUse() {
         assertTrue(MalletControls.canUse("break",false,0,0,1));
         assertFalse(MalletControls.canUse("break",false,1,0,1));

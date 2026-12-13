@@ -53,26 +53,33 @@ final class MalletControls {
             return style == Roof.Style.GABLE || style == Roof.Style.SHED;
         }
 
+        private static final List<RoofAxis> ALL = List.of(values());
+        private static final List<RoofAxis> FIXED = List.of(STYLE, RISE, OVERHANG, ELEVATION);
+
+        static List<RoofAxis> options(Roof.Style style) {
+            return rotates(style) ? ALL : FIXED;
+        }
+
         RoofAxis next(Roof.Style style) {
-            return switch (this) {
-                case STYLE -> RISE;
-                case RISE -> OVERHANG;
-                case OVERHANG -> rotates(style) ? ROTATION : ELEVATION;
-                case ROTATION -> ELEVATION;
-                case ELEVATION -> STYLE;
-            };
+            var options = options(style);
+            if (this == ROTATION && !rotates(style)) return ELEVATION;
+            return options.get((options.indexOf(this) + 1) % options.size());
         }
     }
 
     enum Axis {
         WIDTH, HEIGHT, MOVE;
 
+        private static final List<Axis> ALL = List.of(values());
+        private static final List<Axis> SIZE = List.of(WIDTH, HEIGHT);
+
+        static List<Axis> options(String mode) {
+            return "opening".equals(mode) ? SIZE : ALL;
+        }
+
         Axis next(String mode) {
-            return switch (this) {
-                case WIDTH -> HEIGHT;
-                case HEIGHT -> "opening".equals(mode) ? WIDTH : MOVE;
-                case MOVE -> WIDTH;
-            };
+            var options = options(mode);
+            return options.get((options.indexOf(this) + 1) % options.size());
         }
 
         String action(String shape, boolean edit, boolean control, boolean alt) {

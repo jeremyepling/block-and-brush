@@ -185,6 +185,8 @@ public final class WorkshopTarget {
 
     static String axisKey() { return axisKey.getTranslatedKeyMessage().getString(); }
 
+    static MalletControls.Axis axis() { return axis; }
+
     static boolean secondaryAxis() { return axis == MalletControls.Axis.HEIGHT; }
 
     static boolean moving() { return axis == MalletControls.Axis.MOVE; }

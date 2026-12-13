@@ -23,6 +23,7 @@ final class MalletHud {
     static final Identifier ID = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet_preview");
     private static final int LEFT = 12, RIGHT = 210, HALF = 112;
     private static final int TEXT = WheelPalette.LABEL, QUIET = 0xffc6c5bc, WARNING = 0xffff9991;
+    private static final List<Roof.Style> STYLES = List.of(Roof.Style.values());
     private static MalletPreview last;
     private static List<Supply> supplies = List.of();
     private static final Map<Roof.Style, List<String>> ROOF_ICONS = Map.of(
@@ -134,8 +135,8 @@ final class MalletHud {
         boolean roofCount = roof != null && ready && !p.footprint().isEmpty();
         Direction extrudeDirection = extrude ? p.arrows().values().stream().findFirst().orElse(null) : null;
         int body = (showAction ? 12 : 0) + (showScroll ? 12 : 0) + (skipped > 0 ? 12 : 0)
-                + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
-                + (showRoofControls ? 24 : 0) + (roof != null ? 12 : 0) + (extrudeDirection != null ? 12 : 0)
+                + (adjustable && adjusting ? (moving && edit ? 50 : 38) : 0)
+                + (showRoofControls ? 54 : roof != null ? 12 : 0) + (extrudeDirection != null ? 12 : 0)
                 + (coneHint ? 12 : 0) + (roofCount ? 12 : 0)
                 + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
@@ -154,11 +155,9 @@ final class MalletHud {
         }
         if (showRoofControls) {
             var active = WorkshopTarget.roofAxis();
-            String next = label(WorkshopTarget.nextRoofAxis().action);
-            control(g, font, mc.options.keyPickItem, "cycle", y, QUIET, WorkshopTarget.axisKey(), next);
-            text(g, font, label("scroll") + "  " + label(active.action) + "  ·  " + roofValue(p, active),
-                    LEFT, y + 12, RIGHT - LEFT, WheelPalette.HONEY);
-            y += 24;
+            control(g, font, mc.options.keyPickItem, "cycle", y, TEXT, WorkshopTarget.axisKey(), label(active.action));
+            roofOptions(g, font, p, active, y + 13);
+            y += 54;
         }
         if (coneHint) {
             text(g, font, label("roof_cone_hint"), LEFT, y, RIGHT - LEFT, QUIET);
@@ -167,27 +166,37 @@ final class MalletHud {
         if (adjustable && adjusting) {
             String active = WorkshopTarget.activeAxis(p.shape());
             String size = depth ? label("depth") : label("height");
-            String action = moving ? label("move") : WorkshopTarget.secondaryAxis() ? size : label("width");
-            String next = switch (WorkshopTarget.nextAxis()) {
-                case WIDTH -> label("width");
-                case HEIGHT -> size;
-                case MOVE -> label("move");
+            String action = switch (active) {
+                case "height" -> size;
+                case "forward" -> label("move");
+                case "right" -> label("sideways");
+                case "up" -> label("vertical");
+                default -> label(active);
             };
-            control(g, font, mc.options.keyPickItem, "cycle", y, QUIET, WorkshopTarget.axisKey(), next);
-            choice(g, font, LEFT, y + 12, label("scroll"), action,
-                    active.equals("width") || active.equals("height") || active.equals("forward"));
+            control(g, font, mc.options.keyPickItem, "cycle", y, TEXT, WorkshopTarget.axisKey(), action);
+            var options = MalletControls.Axis.options(p.mode());
+            int width = (RIGHT - LEFT) / options.size();
+            for (int i = 0; i < options.size(); i++) {
+                var axis = options.get(i);
+                String name = switch (axis) {
+                    case WIDTH -> label("width");
+                    case HEIGHT -> size;
+                    case MOVE -> label("move");
+                };
+                option(g, font, LEFT + width * i, y + 13, width, name, axis == WorkshopTarget.axis());
+            }
             if (moving) {
-                choice(g, font, HALF, y + 12, "", label("forward"), active.equals("forward"));
+                choice(g, font, LEFT, y + 27, "", label("forward"), active.equals("forward"));
                 if (edit) {
-                    choice(g, font, LEFT, y + 24, "Ctrl", label("sideways"), active.equals("right"));
-                    choice(g, font, HALF, y + 24, "Alt", label("vertical"), active.equals("up"));
+                    choice(g, font, LEFT, y + 39, "Ctrl", label("sideways"), active.equals("right"));
+                    choice(g, font, HALF, y + 39, "Alt", label("vertical"), active.equals("up"));
                 }
             } else {
-                choice(g, font, LEFT, y + 24, "Ctrl", label("preset"), active.equals("preset"));
+                choice(g, font, LEFT, y + 27, "Ctrl", label("preset"), active.equals("preset"));
                 if (p.shape().equals("roof"))
-                    choice(g, font, HALF, y + 24, "Alt", label("rise") + " " + p.rise(), active.equals("rise"));
+                    choice(g, font, HALF, y + 27, "Alt", label("rise") + " " + p.rise(), active.equals("rise"));
             }
-            y += moving && !edit ? 25 : 37;
+            y += moving && edit ? 50 : 38;
         }
         if (showAction) {
             if (!ready) text(g, font, unchanged ? label("adjust") : p.message(), LEFT, y, RIGHT - LEFT, unchanged ? TEXT : WARNING);
@@ -213,15 +222,16 @@ final class MalletHud {
                 : extrude ? label("distance") + " " + signed(p.height())
                 : line || placingRoof ? ""
                 : label(WorkshopTarget.arrowDirection(p).getSerializedName());
+        g.fill(LEFT - 3, y - 2, RIGHT + 3, y + 10, 0xff353535);
         int titleX = LEFT;
         if (roof != null) {
-            roofIcon(g, roof.style(), LEFT, y + 1, accent);
+            roofIcon(g, roof.style(), LEFT, y + 1, WheelPalette.HONEY);
             titleX += 15;
         }
-        text(g, font, title, titleX, y, RIGHT - titleX - font.width(detail) - 4, TEXT);
+        text(g, font, title, titleX, y, RIGHT - titleX - font.width(detail) - 4, WheelPalette.HONEY);
         text(g, font, detail, RIGHT - font.width(detail), y, RIGHT - LEFT, accent);
         y += 12;
-        if (roof != null) {
+        if (roof != null && !showRoofControls) {
             String amounts = label("rise") + " " + roof.rise() + "  ·  "
                     + label("overhang") + " " + roof.overhang() + "  ·  "
                     + label("elevation") + " " + signed(roof.elevation());
@@ -267,6 +277,34 @@ final class MalletHud {
 
     private static String roofStyle(Roof roof) {
         return label("roof_" + roof.style().name().toLowerCase(Locale.ROOT));
+    }
+
+    private static void option(GuiGraphicsExtractor g, Font font, int x, int y, int width, String name, boolean active) {
+        if (active) g.fill(x, y - 2, x + width - 1, y + 10, WheelPalette.HONEY);
+        int pad = Math.max(2, (width - font.width(name)) / 2);
+        text(g, font, name, x + pad, y, width - 4, active ? 0xff221b10 : QUIET);
+    }
+
+    private static void roofOptions(GuiGraphicsExtractor g, Font font, MalletPreview p,
+                                    MalletControls.RoofAxis active, int y) {
+        var style = p.roof().style();
+        int width = (RIGHT - LEFT) / STYLES.size();
+        for (int i = 0; i < STYLES.size(); i++) {
+            var candidate = STYLES.get(i);
+            int x = LEFT + width * i;
+            boolean current = candidate == style;
+            option(g, font, x, y, width, label("roof_" + candidate.name().toLowerCase(Locale.ROOT)),
+                    current && active == MalletControls.RoofAxis.STYLE);
+            if (current) g.fill(x, y + 9, x + width - 1, y + 10, WheelPalette.HONEY);
+        }
+        int halfWidth = (RIGHT - LEFT) / 2;
+        var settings = MalletControls.RoofAxis.options(style);
+        for (int i = 1; i < settings.size(); i++) {
+            var axis = settings.get(i);
+            int x = LEFT + (i - 1) % 2 * halfWidth;
+            int row = y + 14 + (i - 1) / 2 * 14;
+            option(g, font, x, row, halfWidth, label(axis.action) + " " + roofValue(p, axis), axis == active);
+        }
     }
 
     private static String roofValue(MalletPreview p, MalletControls.RoofAxis axis) {
