@@ -42,7 +42,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** and **Floor** place the offhand material. **Break** removes one block or a box between two corners. **Edit** changes existing Mallet walls, floors and roofs. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
@@ -65,35 +65,19 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
 2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. Cone fits the same opposite corners and overhang as the other styles. It’s round on a square and oval on a rectangle. Left-click again to change the end point.
 3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. Scroll adjusts the honey-highlighted setting. The HUD underlines the current roof style and shows the available settings in cycle order. Flat uses rise for the rim. Only Gable and Shed need rotation. Elevation moves the entire roof vertically.
-4. Right-click to build or press Escape to cancel. **Edit** reopens these settings on a built roof. Roofs from older saves retain their original controls.
+4. Right-click to build or press Escape to cancel. To adjust a saved roof, stay in **Roof** and left-click one of its blocks before picking a start. Scroll to adjust, then right-click to apply. If you already picked a start, the next click always sets the opposite corner. Older roofs without saved settings cannot be reopened.
 
 ### Other Mallet controls
 
 Aim at a surface with your building material in the offhand. The Mallet previews blocks at 80% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Red shading and an X on each exposed face mark removals. A plain red outline marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
-In Floor mode, **right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Keep the target loaded. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
+**To build a floor**, use Outline to draw one straight row along an edge. In Extrude, left-click the side facing into the room, scroll to extend the row across the room and right-click. For a 5×5 floor, draw five blocks and extend by four. Matching blocks touching the row can join the selection, so check the preview. Extruding a closed outline upward makes walls and leaves the center open.
 
 Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor.
 
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the start, aim at the end and right-click to break the previewed box. To inspect it first, left-click the end to lock it. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. From a locked preview, left-click again to change the end, right-click to remove the marked blocks together, or press Escape to cancel. After a cut, the box and its counts clear and the next target is a single block. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
-While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move > Width**. The rebindable **Backtick** key below Esc does the same thing. Tap once, release, then scroll. The Mallet HUD groups mouse actions under Controls. Current state shows the mode, dimensions and highlighted setting. Resources counts blocks to place or remove, skipped occupied spaces and unchanged blocks in an edited piece. A blocked edit changes nothing. Only Survival lists material costs, stock and refunds. Dimmed actions become available when the selection is ready. Changing tools or leaving adjustment returns you to Width. Outside adjustment, Pick Block keeps its usual behavior.
-
-| Selection | Scroll up | Scroll down |
-| --- | --- | --- |
-| Width | Widen | Narrow |
-| Height | Taller wall, deeper floor or roof | Shorter wall, shallower floor or roof |
-| Move | Push one block away along your horizontal facing | Pull one block closer |
-
-While flying in Creative, left-click to anchor a floor, middle-click once and scroll up to increase its depth. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
-
-Floors support Move before placement and in Edit. Edit can also move existing walls and legacy roofs. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes legacy roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
-
-For example, aim with a basic Mallet in Floor mode. Left-click and scroll down once to narrow the default 5×5 floor to 4×5, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
-
-To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Left-click and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Press **Esc** to discard adjustments. **Undo** reverses the whole edit.
-
-An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. You can resize or move beyond the starting preset while the affected chunks remain loaded. A heavily cut legacy roof may no longer have enough of its gable left to infer its shape.
+The HUD groups mouse actions under Controls. Current state shows the mode and highlighted setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Undo reverses an entire roof adjustment in one step.
 
 ## Paintbrush
 
@@ -124,13 +108,13 @@ For a **Mallet**, place three planks across the top, a plank on either side of a
 
 Upgrade either tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
 
-Mallet tiers set the starting dimensions. You can adjust past those presets on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
+Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 
-| Tier | Starting floor and roof | Paintbrush change limit |
-| --- | --- | --- |
-| Basic | 5×5 | 64 |
-| Reinforced | 9×9 | 512 |
-| Masterwork | 15×15 | 4,096 |
+| Tier | Paintbrush change limit |
+| --- | --- |
+| Basic | 64 |
+| Reinforced | 512 |
+| Masterwork | 4,096 |
 
 ## Survival and history
 

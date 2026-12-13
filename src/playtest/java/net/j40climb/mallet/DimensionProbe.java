@@ -42,6 +42,12 @@ public final class DimensionProbe {
         return true;
     }
 
+    public static boolean prepareHistoricalWallEditMode(ServerPlayer player) {
+        // The legacy wall comparison still exercises its editor through normal inputs.
+        ToolItem.rememberMode(player, Tool.MALLET, "edit");
+        return true;
+    }
+
     public static void brushLocked(ServerPlayer player, BlockPos target) {
         if (!BrushService.outline(player).equals(List.of(target)))
             throw new AssertionError("No locked server selection before travel");

@@ -392,11 +392,14 @@ final class MalletService {
         boolean extrude = mode.equals("extrude");
         if (!extrude || session.selectionTool != player.getMainHandItem()) session.clearSelection();
         Map<Point,Cell> candidate = Map.of();
-        boolean edit = mode.equals("edit");
+        // A second corner always belongs to the new roof, even when it lands on an older roof.
+        Piece savedRoof = roofing && session.corner == null ? engine.roofAt(world,point(hit)) : null;
+        boolean edit = savedRoof != null || mode.equals("edit");
+        boolean placingRoof = roofing && savedRoof == null;
         boolean place = !extrude && !edit && !mode.equals("opening") && !mode.equals("break");
         BlockPos origin = place ? hit.relative(face) : hit;
         var anchor = new Point(origin.getX(),origin.getY(),origin.getZ());
-        Piece piece = edit ? engine.read(world,anchor).piece() : null;
+        Piece piece = mode.equals("edit") ? engine.read(world,anchor).piece() : savedRoof;
         if (edit && piece == null) throw new IllegalStateException("Aim at a Mallet wall, floor or roof");
         var context = new Context(level.dimension().identifier().toString(),item.tier,mode,piece);
         var draft = DRAFTS.get(player);
@@ -429,24 +432,24 @@ final class MalletService {
         boolean closing = false;
         Roof roof = null;
         Map<BlockPos,Direction> arrows = Map.of();
-        if (roofing && session.corner == null) {
+        if (placingRoof && session.corner == null) {
             // Before the first corner, mark the support only. No build offer exists yet.
             geometry = new MalletPlanner.Preview("roof",Settings.DEFAULT,Set.of(),Set.of(),Set.of(),
                     Map.of(),Map.of(),null,"");
             guide = List.of(hit);
-        } else if (roofing || piece != null && piece.roof() != null) {
-            Point first = roofing ? point(session.corner.hit()) : piece.roof().first();
-            Point second = roofing ? point(hit) : piece.roof().second();
+        } else if (placingRoof || piece != null && piece.roof() != null) {
+            Point first = placingRoof ? point(session.corner.hit()) : piece.roof().first();
+            Point second = placingRoof ? point(hit) : piece.roof().second();
             if (session.anchor != null && draft != null && draft.roof() != null) roof = draft.roof();
-            else if (!roofing) roof = piece.roof().roof();
+            else if (!placingRoof) roof = piece.roof().roof();
             else if (session.reposition != null) roof = session.reposition;
             else roof = Roof.defaults(first,second,ROTATIONS.indexOf(session.corner.looking()));
             for (var step : steps) roof = roof.adjust(step.axis(),step.steps(),first,second);
             facing = ROTATIONS.get(roof.rotation());
-            geometry = roofing ? roof.preview(first,second,material,item.tier,world::occupied)
+            geometry = placingRoof ? roof.preview(first,second,material,item.tier,world::occupied)
                     : RoofEdit.preview(piece,original,roof,world::occupied);
             size = geometry.resolved();
-            if (roofing) guide = List.of(session.corner.hit(),hit);
+            if (placingRoof) guide = List.of(session.corner.hit(),hit);
         } else if (cutting && session.corner != null) {
             var start = session.corner.hit();
             geometry = MalletPlanner.box(new Point(start.getX(),start.getY(),start.getZ()),anchor,
@@ -536,7 +539,8 @@ final class MalletService {
         var s = geometry.resolved();
         var stock = new HashMap<>(materials.stock());
         stock.keySet().retainAll(geometry.costs().keySet());
-        var view = new MalletPreview(mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
+        // Keep Roof as the authoritative tool mode. The client uses the edit gesture for saved pieces.
+        var view = new MalletPreview(edit ? "edit" : mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
                 positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),

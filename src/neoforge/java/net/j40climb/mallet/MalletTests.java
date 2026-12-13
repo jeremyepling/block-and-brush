@@ -244,7 +244,7 @@ public final class MalletTests {
         for (int slot = 2; slot < 36; slot++) inventory.setItem(slot, new ItemStack(RED_WOOL.asItem(), 64));
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 61));
         var hit = helper.absolutePos(BREAK);
-        ToolItem.setMode(player, "edit");
+        selectFixtureMode(player, "edit");
         var blocked = MalletService.preview(player, hit, Direction.SOUTH, "height", -1);
         helper.assertTrue(blocked.message().startsWith("No storage space for 2 minecraft:white_wool")
                         && blocked.stock().getOrDefault("minecraft:white_wool", 0) == 61,
@@ -257,7 +257,7 @@ public final class MalletTests {
         helper.assertTrue(player.getOffhandItem().getCount() == 61, "Partial refund changed the offhand");
 
         inventory.setItem(9, ItemStack.EMPTY);
-        ToolItem.setMode(player, "edit");
+        selectFixtureMode(player, "edit");
         var preview = MalletService.preview(player, hit, Direction.SOUTH, "height", -1);
         helper.assertTrue(preview.message().isBlank() && preview.removed().size() == 5
                         && preview.costs().equals(Map.of("minecraft:white_wool", -5)),
@@ -404,7 +404,7 @@ public final class MalletTests {
         helper.setBlock(BREAK.east(), Blocks.GLASS);
         helper.setBlock(BREAK, Blocks.CAVE_AIR);
         helper.assertBlockPresent(Blocks.CAVE_AIR, BREAK);
-        ToolItem.setMode(player, "floor");
+        selectFixtureMode(player, "floor");
         var support = helper.absolutePos(BREAK.below());
         MalletService.preview(player, support, Direction.UP, "width", -4);
         var floor = MalletService.preview(player, support, Direction.UP, "height", -4);
@@ -444,13 +444,13 @@ public final class MalletTests {
         player.snapTo(stand, 180, 0);
         helper.assertTrue(ToolTarget.nearby(player, anchor) && !ToolTarget.nearby(player, anchor.north(4)),
                 "Fifth row needs to lie outside the per-block distance check");
-        ToolItem.setMode(player, "floor");
+        selectFixtureMode(player, "floor");
         var floor = MalletService.preview(player, anchor.below(), Direction.UP, "height", -1);
         helper.assertTrue(floor.message().isEmpty() && floor.footprint().size() == 20
                         && "OK".equals(MalletService.use(player, anchor.below(), Direction.UP)),
                 "Could not place a four-row floor: " + floor);
         checkFloor(helper, player, 4);
-        ToolItem.setMode(player, "edit");
+        selectFixtureMode(player, "edit");
         var extension = MalletService.preview(player, anchor, Direction.SOUTH, "height", 1);
         helper.assertTrue(extension.message().isEmpty() && extension.footprint().size() == 25
                         && extension.costs().equals(Map.of("minecraft:white_wool", 5)),
@@ -885,7 +885,7 @@ public final class MalletTests {
 
     private static void selectFixtureMode(ServerPlayer player, String mode) {
         // Use the old geometry to establish fixtures with the existing wall history and member metadata.
-        if (mode.equals("wall")) ToolItem.rememberMode(player, Tool.MALLET, mode);
+        if (List.of("wall", "floor", "edit").contains(mode)) ToolItem.rememberMode(player, Tool.MALLET, mode);
         else ToolItem.setMode(player, mode);
     }
 

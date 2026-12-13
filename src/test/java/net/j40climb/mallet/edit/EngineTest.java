@@ -46,6 +46,11 @@ class EngineTest {
         var piece = read.apply(peak).piece();
         apply(Planner.paint("paint",Map.of(peak,read.apply(peak)),Map.of(peak,RED)).orElseThrow());
         engine = new Engine(file);
+        assertEquals(piece,engine.roofAt(world,peak));
+        assertNull(engine.roofAt(world,START));
+        world.blocks.put(peak,WHITE);
+        assertNull(engine.roofAt(world,peak));
+        world.blocks.put(peak,RED);
         var original = engine.memberCells(world,piece);
         var flat = new Roof(Roof.Style.FLAT,0,1,0,0);
         var center = START.offset(2,1,2);

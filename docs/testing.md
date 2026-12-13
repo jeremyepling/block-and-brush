@@ -6,7 +6,7 @@ Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-
 
 Select a north face, scroll once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.
 
-In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. On a rectangle, Cone must reach the midpoint of each side with the same bounds as Gable. Repeat with a square and verify a centered circle. Adjust rise and overhang, confirm the footprint and costs, apply, reopen with Edit, and undo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
+In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. On a rectangle, Cone must reach the midpoint of each side with the same bounds as Gable. Repeat with a square and verify a centered circle. Adjust rise and overhang, confirm the footprint and costs, apply, then stay in Roof and left-click the saved piece. Adjust, apply and undo. Check that ordinary supports start a fresh roof and that a saved roof can serve as the second corner. The Mallet wheel should offer Outline, Circle, Extrude, Roof and Break plus Undo and Redo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
 
 ### Outline, Circle and Extrude on 26.3 Fabric
 

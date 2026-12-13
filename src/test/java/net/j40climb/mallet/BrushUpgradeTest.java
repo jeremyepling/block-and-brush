@@ -35,8 +35,8 @@ class BrushUpgradeTest {
         assertEquals("circle", Tool.MALLET.select("line", "next"));
         assertEquals("extrude", Tool.MALLET.select("circle", "next"));
         assertEquals("roof", Tool.MALLET.select("extrude", "next"));
-        assertEquals("floor", Tool.MALLET.select("break", "next"));
-        assertEquals("line", Tool.MALLET.select("edit", "next"));
+        assertEquals("break", Tool.MALLET.select("roof", "next"));
+        assertEquals("line", Tool.MALLET.select("break", "next"));
     }
 
     @Test void outlineShortcutKeepsTheLegacyIdAndOnlyTheBrushHasSingle() {
@@ -44,7 +44,7 @@ class BrushUpgradeTest {
         assertEquals("line", Tool.MALLET.select("roof", Tool.MALLET.shortcut()));
         assertEquals("line", Tool.MALLET.select("roof", "line"));
         assertEquals("single", Tool.BRUSH.select("paint", Tool.BRUSH.shortcut()));
-        for (String removed : List.of("wall","single","opening"))
+        for (String removed : List.of("wall","single","opening","floor","edit"))
             assertThrows(IllegalStateException.class, () -> Tool.MALLET.select("line",removed));
     }
 

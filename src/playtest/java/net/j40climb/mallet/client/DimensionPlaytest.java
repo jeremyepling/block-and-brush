@@ -134,7 +134,7 @@ final class DimensionPlaytest {
         use("build three columns at the same coordinates in the Nether");
         waitForWalls(5, 3);
         cross(Level.OVERWORLD, WALL);
-        command("mode edit");
+        test.server("inspect the saved historical walls", DimensionProbe::prepareHistoricalWallEditMode);
         remembered(5);
         test.server("ignore a delayed Nether undo after returning to the Overworld", p -> {
             require(p.level().dimension() == Level.OVERWORLD && walls(p, 5, 3), "Missing walls before delayed undo");
@@ -318,7 +318,7 @@ final class DimensionPlaytest {
             MalletWheelInput.send(mc, "mallet " + action);
             return true;
         });
-        test.feedback(action.startsWith("mode ") ? "mallet · " + action.substring(5) : action + " · OK");
+        test.feedback(action + " · OK");
     }
 
     private void cross(ResourceKey<Level> destination, BlockPos aim) {

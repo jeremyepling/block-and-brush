@@ -599,11 +599,8 @@ final class ReachPlaytest {
             p.teleportTo(p.level(), 7.5, 101, -6.5, Set.of(), 0, 0, true);
             return true;
         });
-        test.client("choose Edit on the red wall", mc -> {
-            if (!aimed(mc.player, AIM.north(), 9.5)) return false;
-            mc.getConnection().sendCommand("mallet mode edit");
-            return true;
-        });
+        test.client("face the red wall at edit distance", mc -> aimed(mc.player, AIM.north(), 9.5));
+        test.server("prepare the historical wall editor", DimensionProbe::prepareHistoricalWallEditMode);
         test.client("preview the remembered wall in Edit", mc -> {
             var ghost = WorkshopTarget.preview();
             return ghost != null && ghost.mode().equals("edit") && ghost.shape().equals("wall")

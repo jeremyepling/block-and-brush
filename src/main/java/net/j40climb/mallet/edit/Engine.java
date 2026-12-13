@@ -47,6 +47,13 @@ public final class Engine {
         return tag != null && tag.block().equals(block) ? tag : new Cell(block, null);
     }
 
+    /** Untagged supports need not be materials that Workshop can encode or edit. */
+    public Piece roofAt(World world, Point hit) {
+        Cell tag = tags.get(hit);
+        if (tag == null || tag.piece() == null || tag.piece().roof() == null) return null;
+        return read(world,hit).piece();
+    }
+
     public List<Point> members(World world, Point origin) {
         Piece piece = read(world, origin).piece();
         if (piece == null) return List.of(origin);

@@ -116,6 +116,7 @@ final class MalletHud {
             toggle = MalletHudState.cornerAction(adjusting, points);
         boolean adjustable = roof == null && !placingRoof && MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && (adjustable || roof != null);
+        if (edit && roof != null && !adjusting) toggle = "edit_roof";
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
@@ -163,7 +164,7 @@ final class MalletHud {
         int stateHeight = 12 + (roof != null ? hud.cycle() ? 42 : 12 : hud.cycle() ? 15 : 0)
                 + (offset ? 12 : 0) + (warning ? 12 : 0);
         y = section(g, font, y + 4, "state", label(hud.stage()), stateHeight);
-        String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
+        String title = edit && roof != null ? mode("roof") : mode(p.mode());
         if (roof != null) title += "  ·  " + roofStyle(roof);
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
         if (selected || hud.breakBox()) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
