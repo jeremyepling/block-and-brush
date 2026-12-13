@@ -3,6 +3,11 @@ package net.j40climb.mallet;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+//? if >=26.1 {
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+//?} else {
+/*import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+*///?}
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -35,6 +40,13 @@ public final class FabricTools implements ModInitializer {
             //?}
             items.add(Registry.register(BuiltInRegistries.ITEM, key, factory.apply(properties)));
         });
+        //? if >=26.1 {
+        var tabBuilder = FabricCreativeModeTab.builder();
+        //?} else {
+        /*var tabBuilder = FabricItemGroup.builder();
+        *///?}
+        Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, WorkshopCreativeTab.ID,
+                WorkshopCreativeTab.build(tabBuilder, output -> items.forEach(output::accept)));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
                 .register(output -> items.forEach(output::accept));
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> ToolItem.commands(dispatcher));
