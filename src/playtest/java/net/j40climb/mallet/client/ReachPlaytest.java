@@ -82,7 +82,7 @@ final class ReachPlaytest {
             return true;
         });
         aim(10.5);
-        test.frame("13a-creative-brush-10", image -> centeredWall(image, 75, 4));
+        test.frame("13a-creative-brush-10", image -> centeredWall(image, 75, true));
         test.select(1);
         wallPreview();
         aim(29.5);
@@ -152,7 +152,7 @@ final class ReachPlaytest {
                 require(ghost.footprint().contains(pos.north().above()), "Missing ghost at " + pos);
             return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
         });
-        test.frame("14a-mallet-wall-ghost", image -> centeredWall(image, 75, 4));
+        test.frame("14a-mallet-wall-ghost", image -> centeredWall(image, 75, true));
         hotbarRoundTrip(5);
         toggleAdjustment(test, true);
         retargetWall();
@@ -474,13 +474,12 @@ final class ReachPlaytest {
             return Math.abs(left - 5) < .1 && Math.abs(right - 10) < .1;
         });
         // Near maximum reach the front and back edges can overlap by several pixels.
-        test.frame(name, image -> centeredWall(image, 25, 7));
+        test.frame(name, image -> centeredWall(image, 25, false));
     }
 
-    private static boolean centeredWall(NativeImage image, int offset, int maxWidth) {
+    private static boolean centeredWall(NativeImage image, int offset, boolean close) {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
-        // At 10.5 blocks both tools should show 3–4 purple pixels per vertical edge.
-        // Measure completed runs so the first four pixels of a wider stroke cannot pass.
+        // Measure complete purple runs on both sides, away from the crosshair.
         int rows = 0;
         for (int y = 340; y < 380; y++) {
             int run = 0;
@@ -492,7 +491,8 @@ final class ReachPlaytest {
                 }
                 int width = run;
                 run = 0;
-                if (width < 3 || width > maxWidth) continue;
+                if (width < 2 || width > (close ? 3 : 7)) continue;
+                if (close && !borderedEdge(image, x - width, x, y)) continue;
                 if (x < 640 - offset) left = true;
                 if (left && x - width > 640 + offset) {
                     rows++;
@@ -501,6 +501,19 @@ final class ReachPlaytest {
             }
         }
         return rows >= 20;
+    }
+
+    private static boolean borderedEdge(NativeImage image, int start, int end, int y) {
+        // Both 1× and 1.5× can rasterize to three purple pixels here. Including the dark
+        // rim distinguishes the five-pixel 1× outline from the old seven-pixel outline.
+        if (!dark(image.getPixel(start - 1, y)) || !dark(image.getPixel(end, y))) return false;
+        while (start > 0 && dark(image.getPixel(start - 1, y))) start--;
+        while (end < image.getWidth() && dark(image.getPixel(end, y))) end++;
+        return end - start == 5;
+    }
+
+    private static boolean dark(int pixel) {
+        return (pixel >> 16 & 255) < 32 && (pixel >> 8 & 255) < 32 && (pixel & 255) < 32;
     }
 
     static boolean purple(int pixel) {
