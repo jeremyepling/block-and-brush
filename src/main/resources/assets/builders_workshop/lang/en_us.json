@@ -1,4 +1,5 @@
 {
+  "itemGroup.builders_workshop.items": "Builder's Workshop",
   "key.builders_workshop.wheel": "Tool wheel",
   "key.builders_workshop.undo": "Undo Workshop edit",
   "key.builders_workshop.adjust": "Toggle Mallet adjustment mode",

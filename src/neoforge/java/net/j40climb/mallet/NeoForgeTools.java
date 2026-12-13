@@ -3,6 +3,7 @@ package net.j40climb.mallet;
 import net.j40climb.mallet.client.NeoForgeClient;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -19,6 +20,11 @@ public final class NeoForgeTools {
         var items = DeferredRegister.createItems(ToolItem.MOD_ID);
         ToolItem.register(items::registerItem);
         items.register(bus);
+        var tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ToolItem.MOD_ID);
+        tabs.register(WorkshopCreativeTab.ID.getPath(), () ->
+                WorkshopCreativeTab.build(CreativeModeTab.builder(),
+                        output -> items.getEntries().forEach(item -> output.accept(item.get()))));
+        tabs.register(bus);
         var serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, ToolItem.MOD_ID);
         serializers.register(BrushUpgradeRecipe.ID, () -> BrushUpgradeRecipe.SERIALIZER);
         serializers.register(bus);
