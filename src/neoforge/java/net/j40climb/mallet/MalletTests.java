@@ -583,7 +583,7 @@ public final class MalletTests {
 
     private static void exerciseSamples(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "paintbrush");
-        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem()));
         var test = new BrushCase(helper, player, ItemStack.EMPTY);
         var white = "minecraft:white_wool";
         var blue = "minecraft:blue_wool";
@@ -616,11 +616,24 @@ public final class MalletTests {
                         && other.settings().equals(removed.settings()), "Removing the original surface resampled");
         test.change("cancel", removed, null);
 
-        // Evict the page before hitting the changed endpoint. The brush's last mix is blue and the block is red.
+        // A fresh red anchor includes the painted endpoint in its connected surface.
+        var endpoint = BREAK.above();
+        var adjacent = endpoint.east();
+        helper.setBlock(adjacent, RED_WOOL);
+        var draft = test.aim("toggle", adjacent, Direction.SOUTH);
+        helper.assertTrue(draft.settings().mix().getFirst().equals(RED) && Set.copyOf(BrushService.outline(player))
+                        .equals(Set.of(helper.absolutePos(endpoint), helper.absolutePos(adjacent))),
+                "Expected a red-first draft spanning both red blocks: " + draft);
+        test.change("cancel", draft, null);
+
+        // The first toggle must resolve from persisted face history alone.
         BrushService.forgetSamplesForTest(player);
-        var recovered = test.aim("toggle", BREAK.above(), Direction.SOUTH);
-        helper.assertTrue(!recovered.paletteLocked() && recovered.settings().mix().equals(gradient.mix()),
-                "Red endpoint lost the white-first gradient after reloading samples: " + recovered);
+        equip(helper, player, "paintbrush");
+        helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected the gradient to consume the only red wool");
+        var recovered = test.aim("toggle", endpoint, Direction.SOUTH);
+        helper.assertTrue(!recovered.paletteLocked() && recovered.settings().wheelMode().equals("texture")
+                        && recovered.settings().mix().equals(List.of(white, RED)),
+                "Cancelled red draft overwrote the white-first gradient after reload: " + recovered);
         var locked = test.change("lock", recovered, null);
         test.change("cancel", locked, null);
         var pinned = test.aim("toggle", column, Direction.SOUTH);
@@ -632,6 +645,46 @@ public final class MalletTests {
         helper.assertTrue(!fresh.paletteLocked() && fresh.settings().mix().getFirst().equals(COBBLE),
                 "Unlock failed to sample a fresh face: " + fresh);
         test.change("cancel", fresh, null);
+
+        var top = test.aim("toggle", endpoint, Direction.UP);
+        helper.assertTrue(top.settings().mix().getFirst().equals(RED), "Gradient leaked to the top face: " + top);
+        test.change("cancel", top, null);
+        SurvivalTest.withPlayer(helper, "workshop-guest", PLAYER.east(2), (plot, guest) -> {
+            equip(plot, guest, "paintbrush");
+            var visitor = new BrushCase(plot, guest, ItemStack.EMPTY);
+            var shared = visitor.aim("toggle", endpoint, Direction.SOUTH);
+            plot.assertTrue(shared.settings().wheelMode().equals("texture") && shared.settings().mix().getFirst().equals(RED),
+                    "Gradient leaked to another player: " + shared);
+            visitor.change("cancel", shared, null);
+        });
+
+        // The white wool refunded by the gradient can pay for this edit in Survival.
+        var file = BuildService.journal(helper.getLevel());
+        var saved = file.load();
+        var inventory = player.getInventory();
+        var solid = BrushSettings.defaults("paint", List.of(white), 906);
+        var costs = Map.of(white, 1, COBBLE, -1);
+        player.setGameMode(GameType.CREATIVE);
+        var offer = test.change("update", test.aim("toggle", stone, Direction.SOUTH), solid);
+        helper.assertTrue(offer.creative() && offer.message().isEmpty() && offer.costs().equals(costs),
+                "Expected a valid Creative offer: " + offer);
+        player.setGameMode(GameType.SURVIVAL);
+        test.refuse(offer, "Tool or game mode changed");
+        helper.assertBlockPresent(block(COBBLE), stone);
+        helper.assertTrue(inventory.countItem(WHITE_WOOL.asItem()) == 1 && inventory.countItem(block(COBBLE).asItem()) == 0
+                        && saved.equals(file.load()), "Rejected Creative offer changed stock or history");
+
+        test.change("cancel", offer, null);
+        var retry = test.change("update", test.aim("toggle", stone, Direction.SOUTH), solid);
+        helper.assertTrue(!retry.creative() && retry.message().isEmpty() && retry.costs().equals(costs),
+                "Expected a funded Survival retry: " + retry);
+        test.change("apply", retry, null);
+        helper.assertBlockPresent(WHITE_WOOL, stone);
+        var history = file.load().timelines().get(player.getUUID());
+        helper.assertTrue(inventory.countItem(WHITE_WOOL.asItem()) == 0 && inventory.countItem(block(COBBLE).asItem()) == 1
+                        && history.undo().size() == 2 && !history.top(false).creative() && history.redo().isEmpty(),
+                "Survival retry must pay once, refund one cobblestone and add one undo");
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
     }
 
     private static void exerciseRefund(GameTestHelper helper, ServerPlayer player) {
