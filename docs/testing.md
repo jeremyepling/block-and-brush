@@ -6,11 +6,11 @@ Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-
 
 Run the eight Stonecutter targets with `:test` and `:assemble` and both 26.1.2 `:compilePlaytestJava` tasks with `-PskipPlaytestSync`. For pushes explicitly requesting no game launches, include `[unit-only]` in the commit message. This skips only the push workflow’s GameTest server step. Pull requests and manual runs retain it.
 
-MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks camera-relative signs, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
+MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks player-relative horizontal signs, world-up vertical movement, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
 
 ### Directional Extrude and Roof on 26.3 Fabric
 
-Face south, select a north face, scroll up once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.
+Face south, select a north face, scroll down once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.
 
 In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. On a rectangle, Cone must reach the midpoint of each side with the same bounds as Gable. Repeat with a square and verify a centered circle. Adjust rise and overhang, confirm the footprint and costs, apply, then stay in Roof and left-click the saved piece. Adjust, apply and undo. Check that ordinary supports start a fresh roof and that a saved roof can serve as the second corner. The Mallet wheel should offer Outline, Circle, Extrude, Roof, Break and Move plus Undo and Redo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
 

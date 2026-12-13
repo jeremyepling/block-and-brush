@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import java.util.List;
 import net.j40climb.mallet.FaceMotion;
 import net.minecraft.core.Direction;
+import net.minecraft.core.BlockPos;
 import static net.j40climb.mallet.client.MalletControls.Axis.*;
 import net.j40climb.mallet.BrushPackets.Step;
 import net.j40climb.mallet.client.MalletControls.RoofAxis;
@@ -11,24 +12,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
-    @Test void extrusionWheelAlwaysIncreasesOrDecreasesDistanceAlongTheSelectedFace() {
-        for (var face : Direction.values()) {
-            var controls = new MalletControls();
-            var motion = new FaceMotion(face,0);
-            controls.extrude(1);
-            motion = motion.adjust(controls.begin(1),64);
-            assertEquals(new FaceMotion(face,1),motion);
-            assertTrue(controls.complete(1,true));
-            controls.extrude(-2);
-            assertEquals(new FaceMotion(face,-1),motion.adjust(controls.begin(2),64));
+    @Test void moveAndExtrudeUseWorldUpAndThePlayersSideOfTheOriginalBox() {
+        var pivot = MalletControls.Pivot.of(List.of(new BlockPos(-7,64,3),
+                new BlockPos(-4,80,8),new BlockPos(-7,64,4)),BlockPos.ZERO);
+        assertEquals(new MalletControls.Pivot(-5,6),pivot);
+        for (double delta : List.of(-1.0, .25, 1.0)) {
+            assertEquals(delta,pivot.scroll(Direction.UP,delta,-9,12));
+            assertEquals(-delta,pivot.scroll(Direction.DOWN,delta,0,1));
+            assertEquals(delta,pivot.scroll(Direction.EAST,delta,-9,12));
+            assertEquals(-delta,pivot.scroll(Direction.EAST,delta,0,12));
+            assertEquals(-delta,pivot.scroll(Direction.WEST,delta,-9,12));
+            assertEquals(delta,pivot.scroll(Direction.SOUTH,delta,0,1));
+            assertEquals(-delta,pivot.scroll(Direction.SOUTH,delta,0,12));
+            assertEquals(delta,pivot.scroll(Direction.NORTH,delta,0,12));
+            assertEquals(delta,pivot.scroll(Direction.EAST,delta,-5,6));
+            assertEquals(delta,pivot.scroll(Direction.SOUTH,delta,-5,6));
         }
+        assertEquals(new MalletControls.Pivot(.5,.5),MalletControls.Pivot.of(List.of(),BlockPos.ZERO));
     }
 
-    @Test void moveCameraRelativePushPullWorksFromBothSidesAndAtGrazingAngles() {
-        for (double delta : List.of(-1.0, .25, 1.0)) {
-            assertEquals(-delta,MalletControls.cameraScroll(delta,-.9));
-            assertEquals(delta,MalletControls.cameraScroll(delta,.9));
-            assertEquals(-delta,MalletControls.cameraScroll(delta,1e-7));
+    @Test void pullingAnExposedFaceExtendsItAndPushingCarvesItOnAllSixSides() {
+        var pivot = new MalletControls.Pivot(.5,.5);
+        for (var face : Direction.values()) {
+            var controls = new MalletControls();
+            double x = .5+face.getStepX()*4, z = .5+face.getStepZ()*4;
+            double outward = face == Direction.UP ? 1 : -1;
+            controls.extrude(pivot.scroll(face,outward,x,z));
+            var extended = new FaceMotion(face,0).adjust(controls.begin(1),64);
+            assertEquals(new FaceMotion(face,1),extended);
+            assertTrue(controls.complete(1,true));
+            controls.extrude(pivot.scroll(face,-2*outward,x,z));
+            assertEquals(new FaceMotion(face,-1),extended.adjust(controls.begin(2),64));
         }
     }
 

@@ -147,7 +147,10 @@ final class MalletHud {
             y += 12;
         }
         if (!hud.scroll().isEmpty()) {
-            text(g, font, label(hud.scroll()), LEFT, y, RIGHT - LEFT, QUIET);
+            var motion = WorkshopTarget.motionAxis();
+            String hint = motion == null ? label(hud.scroll()) : motion.name() + "  " +
+                    label(motion == net.minecraft.core.Direction.Axis.Y ? "scroll_vertical" : "scroll_push_pull");
+            text(g, font, hint, LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
         }
         if (modifiers) {

@@ -44,6 +44,7 @@ public final class WorkshopTarget {
     private static ItemStack material = ItemStack.EMPTY;
     private static Direction facing;
     private static Direction moveAxis, extrusionFace;
+    private static MalletControls.Pivot pivot;
     static final String AXIS = "key.builders_workshop.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
     private static KeyMapping axisKey;
@@ -186,6 +187,8 @@ public final class WorkshopTarget {
                 controls.reset();
             }
         }
+        if (confirmed && extrude && (pivot == null || visual == null || !value.selected().equals(visual.selected())))
+            pivot = MalletControls.Pivot.of(value.selected(),aim.pos);
         if (controls.adjusting()) {
             // Show progress during continuous scrolling, without granting Use on an intermediate offer.
             if (extrude && !value.equals(visual)) {
@@ -328,6 +331,7 @@ public final class WorkshopTarget {
             }
             if (preview.roof() != null) roofStyle = preview.roof().style();
             facing = preview.facing();
+            pivot = MalletControls.Pivot.of(preview.selected(),aim.pos);
             anchorStack = Minecraft.getInstance().player.getMainHandItem();
             BrushNetwork.mallet(anchor.id(),Action.ANCHOR);
             // Pinning can leave the server preview identical while changing its presentation.
@@ -368,7 +372,7 @@ public final class WorkshopTarget {
         if (extruding()) {
             // Predict the next face immediately so wheel input in this tick uses the new axis.
             var next = FaceMotion.next(extrusionFace);
-            extrusionFace = cameraScroll(next,1) > 0 ? next.getOpposite() : next;
+            extrusionFace = next == Direction.UP || movement(next,1) < 0 ? next : next.getOpposite();
             controls.chooseFace(extrusionFace);
             if (preview != null) withdraw();
             return;
@@ -449,16 +453,17 @@ public final class WorkshopTarget {
         *///?}
     }
 
-    private static double cameraScroll(Direction direction, double delta) {
-        var renderer = Minecraft.getInstance().gameRenderer;
-        //? if >=26.3 {
-        /*var camera = renderer.mainCamera();
-        *///?} else {
-        var camera = renderer.getMainCamera();
-        //?}
-        var look = camera.rotation().transform(0,0,-1,new org.joml.Vector3f());
-        return MalletControls.cameraScroll(delta,look.x * direction.getStepX()
-                + look.y * direction.getStepY() + look.z * direction.getStepZ());
+    private static double movement(Direction positive, double delta) {
+        var player = Minecraft.getInstance().player;
+        return pivot.scroll(positive,delta,player.getX(),player.getZ());
+    }
+
+    static Direction.Axis motionAxis() {
+        if (extruding()) return extrusionFace.getAxis();
+        if (moveAxis != null) return moveAxis.getAxis();
+        if (anchor != null && anchor.roofControls() && roofAxis == MalletControls.RoofAxis.ELEVATION)
+            return Direction.Axis.Y;
+        return null;
     }
 
     private static void consumeAxisInputs() {
@@ -480,7 +485,7 @@ public final class WorkshopTarget {
             }
             if (!extruding()) return true;
             consumeAxisInputs();
-            controls.extrude(delta);
+            controls.extrude(movement(extrusionFace,delta));
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }
@@ -489,11 +494,17 @@ public final class WorkshopTarget {
         consumeAxisInputs();
         if (anchor.mode().equals("move")) {
             var positive = FaceMotion.positive(moveAxis.getAxis());
-            controls.translate("move" + positive.getAxis().name(),cameraScroll(positive,delta));
+            controls.translate("move" + positive.getAxis().name(),movement(positive,delta));
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }
-        return enqueue(activeAxis(anchor.shape()), delta);
+        String field = activeAxis(anchor.shape());
+        return enqueue(field,switch (field) {
+            case "up", "elevation" -> movement(Direction.UP,delta);
+            case "forward" -> movement(facing,delta);
+            case "right" -> movement(facing.getClockWise(),delta);
+            default -> delta;
+        });
     }
 
     private static boolean enqueue(String axis, double delta) {

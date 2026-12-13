@@ -2,6 +2,8 @@ package net.j40climb.mallet.client;
 
 import java.util.ArrayDeque;
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.j40climb.mallet.BrushPackets.Adjust;
 import net.j40climb.mallet.BrushPackets.Step;
 import net.j40climb.mallet.edit.Roof;
@@ -98,10 +100,32 @@ final class MalletControls {
         }
     }
 
-    // Project the camera forward vector onto the selected axis. At grazing angles
-    // default to pulling outward rather than reversing on floating-point jitter.
-    static double cameraScroll(double delta, double projection) {
-        return projection > 0.001 ? delta : -delta;
+    /** The source box stays put while a translated preview moves past the player. */
+    record Pivot(double x, double z) {
+        static Pivot of(List<BlockPos> sources, BlockPos fallback) {
+            if (sources.isEmpty()) return new Pivot(fallback.getX()+.5,fallback.getZ()+.5);
+            int left = Integer.MAX_VALUE, right = Integer.MIN_VALUE, near = left, far = right;
+            for (var pos : sources) {
+                left = Math.min(left,pos.getX());
+                right = Math.max(right,pos.getX());
+                near = Math.min(near,pos.getZ());
+                far = Math.max(far,pos.getZ());
+            }
+            return new Pivot((left+1.0+right)/2,(near+1.0+far)/2);
+        }
+
+        // At an exact tie, wheel up always chooses the positive world axis.
+        Direction wheelUp(Direction.Axis axis, double playerX, double playerZ) {
+            return switch (axis) {
+                case Y -> Direction.UP;
+                case X -> playerX > x ? Direction.WEST : Direction.EAST;
+                case Z -> playerZ > z ? Direction.NORTH : Direction.SOUTH;
+            };
+        }
+
+        double scroll(Direction positive, double delta, double playerX, double playerZ) {
+            return wheelUp(positive.getAxis(),playerX,playerZ) == positive ? delta : -delta;
+        }
     }
 
     int steps(String next, double delta) {
