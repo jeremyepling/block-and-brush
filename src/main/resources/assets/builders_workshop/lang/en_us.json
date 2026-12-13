@@ -3,7 +3,7 @@
   "key.builders_workshop.wheel": "Tool wheel",
   "key.builders_workshop.undo": "Undo Workshop edit",
   "key.builders_workshop.axis": "Switch Mallet scroll axis",
-  "mallet.builders_workshop.cycle": "%s / %s  Switch    ·    Scroll: %s",
+  "mallet.builders_workshop.cycle": "%s / %s  Switch    Â·    Scroll: %s",
   "key.builders_workshop.edit": "Edit Paintbrush mix",
   "wheel.builders_workshop.gradient": "Gradient",
   "wheel.builders_workshop.depth": "Depth",
