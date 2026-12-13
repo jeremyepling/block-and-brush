@@ -81,6 +81,8 @@ final class ReachPlaytest {
             require(p.level().isEmptyBlock(AIM.north()), "Mallet placed a wall beyond 30 blocks");
             return true;
         });
+        aim(10.5);
+        test.frame("13a-creative-brush-10", image -> centeredWall(image, 75, 4));
         test.select(1);
         wallPreview();
         aim(29.5);
@@ -143,7 +145,6 @@ final class ReachPlaytest {
     }
 
     private void wallPreview() {
-        aim(10.5);
         test.client("preview the entire wall before placing", mc -> {
             var ghost = WorkshopTarget.preview();
             if (ghost == null || !ghost.mode().equals("wall") || ghost.footprint().size() != 20) return false;
@@ -151,7 +152,7 @@ final class ReachPlaytest {
                 require(ghost.footprint().contains(pos.north().above()), "Missing ghost at " + pos);
             return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
         });
-        test.frame("14a-mallet-wall-ghost", image -> thickWall(image, 75));
+        test.frame("14a-mallet-wall-ghost", image -> centeredWall(image, 75, 4));
         hotbarRoundTrip(5);
         toggleAdjustment(test, true);
         retargetWall();
@@ -472,22 +473,28 @@ final class ReachPlaytest {
             double right = lines.stream().mapToDouble(l -> Math.max(l.x1(), l.x2())).max().orElseThrow();
             return Math.abs(left - 5) < .1 && Math.abs(right - 10) < .1;
         });
-        test.frame(name, image -> thickWall(image, 25));
+        // Near maximum reach the front and back edges can overlap by several pixels.
+        test.frame(name, image -> centeredWall(image, 25, 7));
     }
 
-    private static boolean thickWall(NativeImage image, int offset) {
+    private static boolean centeredWall(NativeImage image, int offset, int maxWidth) {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
-        // At this resolution the old stroke was only 2–3 pixels. Measure across both straight
-        // vertical edges near eye level, away from the horizontal edges, arrow and crosshair.
+        // At 10.5 blocks both tools should show 3–4 purple pixels per vertical edge.
+        // Measure completed runs so the first four pixels of a wider stroke cannot pass.
         int rows = 0;
         for (int y = 340; y < 380; y++) {
             int run = 0;
             boolean left = false;
             for (int x = 480; x < 800; x++) {
-                run = purple(image.getPixel(x, y)) ? run + 1 : 0;
-                if (run < 4) continue;
+                if (purple(image.getPixel(x, y))) {
+                    run++;
+                    continue;
+                }
+                int width = run;
+                run = 0;
+                if (width < 3 || width > maxWidth) continue;
                 if (x < 640 - offset) left = true;
-                if (left && x > 640 + offset) {
+                if (left && x - width > 640 + offset) {
                     rows++;
                     break;
                 }

@@ -17,8 +17,8 @@ import java.util.List;
 public final class WorkshopOutline {
     // Match Hammer's charge bar without requiring Hammer to be installed.
     static final int PREVIEW = 0xFFAC72ED;
-    private static final float STROKE_SCALE = 2.0F;
-    private static final float BORDER_SCALE = STROKE_SCALE + 1.2F;
+    private static final float STROKE_SCALE = 1.5F;
+    private static final float BORDER_SCALE = STROKE_SCALE + 1.0F;
     // Corners indexed by their x, y, z bits. Wind outward around each face.
     private static final int[] DOWN = {0,4,5,1}, UP = {2,3,7,6}, NORTH = {0,2,6,4},
             SOUTH = {1,5,7,3}, WEST = {0,1,3,2}, EAST = {4,6,7,5};
