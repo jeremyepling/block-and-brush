@@ -40,3 +40,7 @@ For the ground view the player drops each tool with Q onto white concrete. The s
 The NeoForge brush GameTest also round-trips the Creative materials and rotated pillars and checks Survival refuses Creative-only swatches.
 
 [Integration contracts](../INTEGRATIONS.md) · [Workspace verification](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/testing.md)
+
+## Main builds
+
+The [shared patch action](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/release-management.md) advances `mod_version` once per push that changes packaged content. Wait for **Main patch**, then fast-forward your local `main` before building playtest jars. An explicit version increase in the same push takes precedence.

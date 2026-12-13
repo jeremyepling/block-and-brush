@@ -1,0 +1,15 @@
+name: Main patch
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    if: github.repository_owner == 'jeremyepling'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: jeremyepling/minecraft-workspace/workspace/tools/versioning@9cf87f566020c8cb7699fd668a720da83fe58492
