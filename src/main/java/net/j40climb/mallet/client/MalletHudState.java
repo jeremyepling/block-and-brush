@@ -1,7 +1,7 @@
 package net.j40climb.mallet.client;
 
 /** Describes the current gesture without predicting the next adjustment. */
-record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel) {
+record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean breakBox) {
     static String cornerAction(boolean anchored, int points, boolean cone) {
         if (anchored) return "change_end";
         if (points == 0) return "pick_start";
@@ -26,6 +26,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
             default -> "build";
         };
         boolean enabled = ready && MalletControls.canUse(mode, anchored, points, selected, height);
-        return new MalletHudState(stage, use, enabled, cycle, scroll, anchored || drawing || extruding || corner);
+        return new MalletHudState(stage, use, enabled, cycle, scroll, anchored || drawing || extruding || corner,
+                mode.equals("break") && corner);
     }
 }

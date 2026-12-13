@@ -19,13 +19,25 @@ class MalletHudStateTest {
         assertEquals("adjusting", roof.stage());
         var live = MalletHudState.of("break", false, 1, 0, 0, false, true);
         assertTrue(live.enabled());
+        assertTrue(live.breakBox());
         assertEquals("finish_break", live.use());
         assertFalse(MalletHudState.of("break", false, 1, 0, 0, false, false).enabled());
         var cut = MalletHudState.of("break", true, 1, 0, 0, false, true);
         assertEquals("locked", cut.stage());
         assertFalse(cut.cycle());
         assertTrue(cut.enabled());
+        assertTrue(cut.breakBox());
         assertEquals("break_blocks", cut.use());
+    }
+
+    @Test void freshBreakHoverIsNotASelection() {
+        var hover = MalletHudState.of("break", false, 0, 0, 1, false, true);
+        assertFalse(hover.breakBox());
+        assertFalse(hover.cancel());
+        assertEquals("aiming", hover.stage());
+        assertEquals("pick_start", MalletHudState.cornerAction(false, 0, false));
+        assertTrue(hover.enabled());
+        assertEquals("break_blocks", hover.use());
     }
 
     @Test void extrusionScrollRequiresSelectionAndDoesNotCycle() {
@@ -37,6 +49,7 @@ class MalletHudStateTest {
         var cut = MalletHudState.of("extrude", false, 0, 2, -1, false, true);
         assertEquals("carve", cut.use());
         assertTrue(cut.enabled());
+        assertFalse(cut.breakBox());
     }
 
     @Test void invalidEditStillShowsControlsAndOutlineCanClose() {

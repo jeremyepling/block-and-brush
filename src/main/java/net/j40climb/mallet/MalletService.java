@@ -214,7 +214,7 @@ final class MalletService {
                 // A periodic hover may already be in flight. Keep exactly the pose that was drawn.
                 session.offered = null;
                 session.anchor = shown;
-                DRAFTS.put(player,shown.result().draft());
+                rememberDraft(player,shown.result().draft());
             }
             case RELEASE, CANCEL -> {
                 if (anchor == null || anchor.id() != request.id()) return;
@@ -357,10 +357,16 @@ final class MalletService {
         }
     }
 
+    private static void rememberDraft(ServerPlayer player, Draft draft) {
+        // Break dimensions belong to the two hits in the current offer, never to a later hover.
+        if (draft.context().mode().equals("break")) DRAFTS.remove(player);
+        else DRAFTS.put(player,draft);
+    }
+
     private static void finishDraft(ServerPlayer player, Draft draft) {
         if (draft.context().piece() != null || draft.context().mode().equals("line")
                 || draft.context().mode().equals("roof") || draft.context().mode().equals("extrude")) DRAFTS.remove(player);
-        else DRAFTS.put(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),draft.original(),null));
+        else rememberDraft(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),draft.original(),null));
     }
 
     private static Evaluation evaluate(ServerPlayer player, BlockPos hit, Direction face,
@@ -503,7 +509,7 @@ final class MalletService {
             }
         }
         var next = new Draft(context,size,facing,Map.copyOf(original),roof);
-        DRAFTS.put(player,next);
+        rememberDraft(player,next);
         var materials = PlayerMaterials.resolve(player);
         if (error.isEmpty()) error = geometry.error();
         var blocked = new LinkedHashSet<>(geometry.blocked());

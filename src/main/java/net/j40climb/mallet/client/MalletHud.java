@@ -166,9 +166,9 @@ final class MalletHud {
         String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
         if (roof != null) title += "  ·  " + roofStyle(roof);
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
-        if (selected || breaking) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
+        if (selected || hud.breakBox()) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
-                : breaking ? p.width() + "×" + p.height() + "×" + p.length()
+                : hud.breakBox() ? p.width() + "×" + p.height() + "×" + p.length()
                 : circle ? label("radius") + " " + p.width()
                 : extrude ? label("distance") + " " + signed(p.height()) : "";
         if (adjustable && p.rise() > 0) detail += "  " + label("rise") + " " + p.rise();
@@ -213,7 +213,7 @@ final class MalletHud {
             y += 12;
         }
 
-        if (!impact.visible(p.creative())) return;
+        if ((breaking && !hud.breakBox()) || !impact.visible(p.creative())) return;
         String changes = impact.place() > 0 ? label("place_count", impact.place()) : "";
         if (impact.remove() > 0)
             changes += (changes.isEmpty() ? "" : "  /  ") + label("remove_count", impact.remove());
