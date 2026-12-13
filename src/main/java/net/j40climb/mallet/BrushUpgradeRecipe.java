@@ -88,8 +88,7 @@ final class BrushUpgradeRecipe extends ShapedRecipe {
         var source = input.getItem(1, 1);
         if (source.getItem() instanceof ToolItem tool && tool.tool == Tool.BRUSH
                 && result.getItem() instanceof ToolItem upgraded && upgraded.tool == Tool.BRUSH) {
-            var preset = BrushMemory.read(source);
-            if (preset != null) BrushMemory.save(result, preset);
+            BrushMemory.copyPresets(source, result);
         }
         return result;
     }

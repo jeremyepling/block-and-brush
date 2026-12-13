@@ -47,6 +47,16 @@ final class BrushDraft {
         if (mix.size() > 1) mix.remove(index);
     }
 
+    void adjust(String key, int delta) {
+        switch (key) {
+            case "intensity" -> intensity = Math.clamp(intensity + delta * 5,0,100);
+            case "depth" -> depth = Math.clamp(depth + delta * 5,0,100);
+            case "size" -> size = Math.clamp(size + delta,1,12);
+            case "reach" -> reach = Math.clamp(reach + delta,1,12);
+            default -> throw new IllegalArgumentException(key);
+        }
+    }
+
     void preset(int amount, int kinds) {
         depth = amount;
         mask = kinds;

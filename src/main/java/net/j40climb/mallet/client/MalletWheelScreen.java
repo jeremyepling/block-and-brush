@@ -55,7 +55,12 @@ final class MalletWheelScreen extends Screen {
             return;
         }
         chosen = true;
-        MalletWheelInput.send(minecraft, action.command());
+        if (action == WheelAction.SAMPLE) {
+            onClose();
+            BrushClient.sample(minecraft);
+        } else {
+            MalletWheelInput.send(minecraft, action.command());
+        }
     }
 
     private boolean release(double x, double y) {
@@ -69,7 +74,7 @@ final class MalletWheelScreen extends Screen {
                 }
             }
         }
-        onClose();
+        if (MalletWheelInput.screen(minecraft) == this) onClose();
         return true;
     }
 

@@ -85,6 +85,7 @@ final class BrushScreen extends Screen {
     private void update() {
         hover(null);
         awaiting++;
+        BrushClient.editorRequest(minecraft);
         BrushNetwork.send("update", preview.id(), draft.settings());
     }
 
@@ -94,6 +95,7 @@ final class BrushScreen extends Screen {
             awaiting++;
             open("paint");
         }
+        BrushClient.editorRequest(minecraft);
         BrushNetwork.send(action, preview.id(), null);
         if (!refresh) onClose();
     }
@@ -626,8 +628,7 @@ final class BrushScreen extends Screen {
         int delta = vertical > 0 ? 1 : -1;
         if (x / scale() < RIGHT + EDGE && (tab.equals("picker") || supplies)) page -= delta;
         else {
-            if (tab.equals("depth") || draft.mode.equals("depth")) draft.depth = Math.clamp(draft.depth + delta * 5, 0, 100);
-            else draft.intensity = Math.clamp(draft.intensity + delta * 5, 0, 100);
+            draft.adjust(tab.equals("depth") || draft.mode.equals("depth") ? "depth" : "intensity",delta);
             update();
         }
         return true;
@@ -669,7 +670,6 @@ final class BrushScreen extends Screen {
     }
 
     private void minimize() {
-        if (awaiting == 0) BrushClient.finish(minecraft, preview);
         onClose();
     }
 

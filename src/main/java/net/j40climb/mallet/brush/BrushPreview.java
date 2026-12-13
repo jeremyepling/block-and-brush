@@ -1,13 +1,20 @@
 package net.j40climb.mallet.brush;
 
-import java.util.Map;
+import java.util.*;
 import net.j40climb.mallet.edit.Plan.Point;
 
 public record BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                            Map<String,Integer> costs, Map<String,Integer> stock,
-                           boolean creative, String message, boolean open) {
+                           boolean creative, String message, boolean open, Set<Point> blocked) {
+    public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
+                        Map<String,Integer> costs, Map<String,Integer> stock,
+                        boolean creative, String message, boolean open) {
+        this(id,label,settings,blocks,costs,stock,creative,message,open,Set.of());
+    }
+
     public BrushPreview {
-        blocks = Map.copyOf(blocks);
+        blocks = Collections.unmodifiableMap(new LinkedHashMap<>(blocks));
+        blocked = Collections.unmodifiableSet(new HashSet<>(blocked));
         costs = Map.copyOf(costs);
         stock = Map.copyOf(stock);
     }

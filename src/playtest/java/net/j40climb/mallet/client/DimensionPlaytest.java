@@ -254,7 +254,11 @@ final class DimensionPlaytest {
     }
 
     private void openBrush() {
-        use("right-click a fresh surface instead of applying a previous selection");
+        test.client("travel left no previous selection to edit or confirm", mc -> {
+            require(BrushClient.selection() == null && !BrushClient.ready(), "Old stroke survived travel");
+            return true;
+        });
+        test.openEditor();
         test.client("receive a new one-block stroke with no carried revision", mc -> {
             if (!(mc.screen instanceof BrushScreen editor)) return false;
             var preview = editor.preview();

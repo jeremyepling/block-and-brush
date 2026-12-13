@@ -32,6 +32,7 @@ import org.lwjgl.glfw.GLFW;
 final class ControlsPlaytest {
     private static final List<BlockPos> STROKES = List.of(AIM.west(), AIM, AIM.east(), AIM.east(2));
     private final BrushPlaytest test;
+    private long shortRevision;
 
     ControlsPlaytest(BrushPlaytest test) {
         this.test = test;
@@ -51,15 +52,21 @@ final class ControlsPlaytest {
             if (dx == 1) test.frame("controls-brush-neighbor", ControlsPlaytest::nearOutline);
         }
 
-        selectSurfaces();
-        hover("single");
+        hover("paint");
+        test.client("check the four Paintbrush wedges in order", mc -> {
+            var ids = mc.screen.children().stream().filter(RadialButton.class::isInstance)
+                    .map(RadialButton.class::cast).map(button -> button.action().id()).toList();
+            require(ids.equals(List.of("paint", "texture", "depth", "sample")), "Wrong brush wheel " + ids);
+            return true;
+        });
         test.frame("controls-brush-wheel", image -> image.getWidth() == 1280);
-        release("choose Single without clicking");
-        test.feedback("paintbrush · single");
+        release("choose Paint without clicking");
+        test.feedback("paintbrush · paint");
+        selectSurfaces();
         confirmPair();
         for (int i = 0; i < STROKES.size(); i++) paint(i);
 
-        hover("undo");
+        hover("sample");
         test.client("return to the center before release", mc -> {
             move(mc, mc.screen.width / 2, mc.screen.height / 2);
             return true;
@@ -67,21 +74,21 @@ final class ControlsPlaytest {
         release("cancel in the center");
         unchanged("center release kept four edits", 4);
 
-        hover("undo");
+        hover("sample");
         test.client("replace the brush and release before a tick can dismiss the wheel", mc -> {
             // A client-side replacement with identical components isolates stack identity.
             var original = mc.player.getMainHandItem();
             mc.player.setItemInHand(InteractionHand.MAIN_HAND, original.copy());
             require(mc.player.getMainHandItem() != original && mc.player.getInventory().getSelectedSlot() == 0
-                    && button(mc, "undo").isHovered(), "Lost the pending Undo before the swap");
+                    && button(mc, "sample").isHovered(), "Lost the pending Sample before the swap");
             return releaseC(mc);
         });
         unchanged("stale release kept all painted cells and their costs", 4);
-        hover("undo");
-        unchanged("hover alone did not trigger Undo", 4);
-        release("undo once on the replacement brush");
-        test.feedback("undo · OK");
-        restored("fresh brush wheel release", 3);
+        test.client("neither cancelled release sampled a block", mc -> {
+            require(mc.screen == null && BrushClient.selection() == null, "Cancelled wheel sampled a block");
+            return true;
+        });
+        shortcut("Ctrl-Z with brush", GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL, 3);
         shortcut("U with brush", GLFW.GLFW_KEY_U, 0, 2);
 
         test.select(8);
@@ -149,7 +156,6 @@ final class ControlsPlaytest {
 
     private void selectSurfaces() {
         var blue = AIM.offset(-3, 0, -2);
-        test.chooseSolidPaint();
         test.server("add a separate blue wool column within mining reach", p -> {
             for (var pos : List.of(blue, blue.above())) {
                 require(p.level().isEmptyBlock(pos), "Expected empty space at " + pos);
@@ -175,43 +181,88 @@ final class ControlsPlaytest {
         test.openPreview();
         test.minimize();
         test.client("turn toward the blue column with a finished red preview", mc -> {
-            require(BrushClient.ready(), "Escape did not arm the white wall");
+            if (!BrushClient.ready()) return false;
             mc.player.setYRot((float) Math.toDegrees(Math.atan2(3, 2)));
             return true;
         });
-        toggle(blue, 22);
-        test.client("right-click after changing the selection", mc -> {
-            require(!BrushClient.ready(), "Adding blue left the previous stroke armed");
+        test.client("add blue and press Use before the server can reply", mc -> {
+            if (!aimed(mc, blue)) return false;
+            require(BrushClient.ready(), "The original wall was never ready to confirm");
+            // Exercise both injected Minecraft handlers before the next network tick.
+            try {
+                var attack = Minecraft.class.getDeclaredMethod("startAttack");
+                var use = Minecraft.class.getDeclaredMethod("startUseItem");
+                attack.setAccessible(true);
+                use.setAccessible(true);
+                attack.invoke(mc);
+                require(!BrushClient.ready(), "Adding blue left the previous stroke armed");
+                use.invoke(mc);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("Cannot drive Minecraft attack and use", e);
+            }
+            return true;
+        });
+        selected(22);
+        test.client("inspect both surfaces and the shortage in-world", mc -> {
+            var preview = BrushClient.selection();
+            require(!BrushClient.ready() && !preview.message().isBlank()
+                    && preview.costs().equals(Map.of("minecraft:red_wool", 22, "minecraft:white_wool", -20,
+                            "minecraft:blue_wool", -2)), "Wrong merged preview " + preview);
+            shortRevision = preview.id();
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
-        test.client("inspect both surfaces and the shortage instead of applying the old wall", mc -> {
-            if (!(mc.screen instanceof BrushScreen editor)) return false;
-            var preview = editor.preview();
-            require(preview.blocks().size() == 22 && !preview.message().isBlank()
-                    && preview.costs().equals(Map.of("minecraft:red_wool", 22, "minecraft:white_wool", -20,
-                            "minecraft:blue_wool", -2)), "Wrong merged preview " + preview);
+        unchanged("neither early Use nor an unpaid preview applied the earlier stroke", 0);
+        test.client("an unpaid Use retained the exact draft", mc -> {
+            require(mc.screen == null && BrushClient.selection() != null && BrushClient.selection().id() == shortRevision
+                    && !BrushClient.ready(), "Use replaced or discarded the unpaid draft");
             return true;
         });
-        unchanged("reopening a changed selection never applied the earlier stroke", 0);
-        test.minimize();
         toggle(blue, 20);
-        test.client("sample the deselected blue column with Pick Block", mc -> {
-            require(aimed(mc, blue), "Lost the blue column");
+        test.client("recover the payable wall while aiming at the deselected blue column", mc ->
+                aimed(mc, blue) && BrushClient.ready());
+        sample("minecraft:blue_wool");
+        test.client("cycle the sampled Texture setting with Pick Block", mc -> {
+            require(BrushClient.selection().label().endsWith("20 blocks")
+                    && BrushClient.adjustment().equals("intensity"), "Sample replaced the selected wall");
             KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
             return true;
         });
-        test.client("sample blue without changing the white wall selection", mc -> {
-            if (!(mc.screen instanceof BrushScreen editor)) return false;
-            var preview = editor.preview();
-            require(preview.label().endsWith("20 blocks") && preview.settings().mix().getFirst().equals("minecraft:blue_wool")
-                    && mc.player.getInventory().getSelectedSlot() == 0, "Wrong selected sample " + preview);
+        test.client("middle-click selects Size without picking a block", mc -> mc.screen == null
+                && BrushClient.adjustment().equals("size") && mc.player.getInventory().getSelectedSlot() == 0);
+        test.client("scroll Texture Size up one step", mc -> ReachPlaytest.scroll(mc, 1, 0));
+        test.client("receive a size-four Texture", mc -> BrushClient.selection().settings().size() == 4);
+        test.client("double-tap C to return to Paint", mc -> {
+            var c = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_C);
+            KeyMapping.click(c);
+            KeyMapping.click(c);
             return true;
         });
-        test.click("clear the sampled mix", 36, -15);
+        test.feedback("paintbrush · paint");
+        selected(20);
+        hover("texture");
+        release("restore Texture settings on the same wall");
+        test.feedback("paintbrush · texture");
+        test.client("Texture retained the sampled blue and size after switching modes", mc -> {
+            var settings = BrushClient.selection().settings();
+            require(settings.mode().equals("texture") && settings.size() == 4
+                    && settings.mix().getFirst().equals("minecraft:blue_wool"), "Lost the Texture mix " + settings);
+            return true;
+        });
+        hover("paint");
+        release("restore solid red Paint");
+        test.feedback("paintbrush · paint");
+        selected(20);
+        test.client("Escape in the world drops the selection", mc -> key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS));
+        test.client("release Escape", mc -> key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE));
+        selected(0);
         aim(AIM);
         test.client("return to the unselected wall", mc -> aimed(mc, AIM) && BrushClient.selection() == null);
-        toggle(AIM, 20);
+        test.client("Use with no selection starts a preview", mc -> {
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+        selected(20);
         toggle(AIM, 0);
         test.server("selection and sampling left both surfaces and stock intact", p -> {
             require(ledger(p, 0), "Changed the wall or its cost before confirmation");
@@ -220,6 +271,17 @@ final class ControlsPlaytest {
                 p.level().removeBlock(pos, false);
             }
             return true;
+        });
+    }
+
+    void sample(String color) {
+        hover("sample");
+        release("sample the aimed " + color);
+        test.client("sample " + color + " without opening an editor", mc -> {
+            require(mc.screen == null, "Sample opened the editor");
+            var preview = BrushClient.selection();
+            return preview != null && !preview.open() && preview.settings().mode().equals("texture")
+                    && preview.settings().mix().getFirst().equals(color);
         });
     }
 
@@ -233,14 +295,31 @@ final class ControlsPlaytest {
     }
 
     private void selected(int count) {
-        test.client("select " + count + " blocks without a sidebar or painted preview", mc -> {
-            require(mc.screen == null, "Left-click opened the editor");
+        test.client("preview " + count + " blocks without opening the sidebar", mc -> {
+            require(mc.screen == null, "Unexpected editor");
             var selection = BrushClient.selection();
             if (count == 0) return selection == null && BrushTerrain.current() == null;
-            if (selection == null || !selection.label().endsWith(count + " blocks")) return false;
-            require(BrushTerrain.current() == null && !WorkshopTarget.lines().isEmpty(), "Expected only an outline");
-            return true;
+            if (selection == null || !selection.label().endsWith(count + " blocks")
+                    || !selection.settings().mode().equals("paint")) return false;
+            var terrain = BrushTerrain.current();
+            require(terrain != null && terrain.size() == count && terrain.values().stream().allMatch(s -> s.is(Blocks.RED_WOOL))
+                    && !WorkshopTarget.lines().isEmpty(), "Expected a red preview and outline for " + count);
+            return count > 20 || BrushClient.ready();
         });
+    }
+
+    private void single(boolean resetBlue) {
+        test.openEditor();
+        if (resetBlue) {
+            test.client("remember blue Paint after Undo despite the red offhand", mc ->
+                    BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
+            test.click("reset Paint to the red offhand", 36, -36);
+            test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
+        }
+        test.click("open Select", 145, 32);
+        test.click("choose Single", 120, 78);
+        test.client("wait for the next Single target", mc -> mc.screen == null && BrushClient.selection() != null
+                && BrushTerrain.current() == null && !BrushClient.ready());
     }
 
     private void confirmPair() {
@@ -251,13 +330,11 @@ final class ControlsPlaytest {
             return true;
         });
         aim(AIM.west());
+        single(false);
         toggle(AIM.west(), 1);
         aim(AIM);
         toggle(AIM, 2);
-        test.client("open the two-block selection with Use", mc -> {
-            KeyMapping.click(mc.options.keyUse.getDefaultKey());
-            return true;
-        });
+        test.openEditor();
         test.client("start with two red blocks", mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
@@ -318,6 +395,7 @@ final class ControlsPlaytest {
     private void paint(int index) {
         var target = STROKES.get(index);
         aim(target);
+        single(index == 0);
         test.client("use the brush on " + target, mc -> {
             if (!aimed(mc, target) || !(mc.hitResult instanceof BlockHitResult hit)
                     || !hit.getBlockPos().equals(target)) return false;
@@ -325,13 +403,14 @@ final class ControlsPlaytest {
             return true;
         });
         test.client("only the aimed block is in the preview", mc -> {
-            if (!(mc.screen instanceof BrushScreen editor)) return false;
-            var blocks = editor.preview().blocks();
+            require(mc.screen == null, "Use opened an editor");
+            if (!BrushClient.ready()) return false;
+            var blocks = BrushClient.selection().blocks();
             var point = new Point(target.getX(), target.getY(), target.getZ());
             require(blocks.size() == 1 && "minecraft:red_wool".equals(blocks.get(point)), "Wrong stroke " + blocks);
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
-        test.click("apply stroke " + index, 120, -15);
         test.server("paid for stroke " + index, p -> ledger(p, index + 1));
         test.client("receive stroke " + index, mc -> mc.screen == null && mc.level.getBlockState(target).is(Blocks.RED_WOOL));
     }
@@ -355,11 +434,6 @@ final class ControlsPlaytest {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("Cannot drive Minecraft keyboard", e);
         }
-    }
-
-    private void restored(String name, int remaining) {
-        test.server(name + " restored the last block", p -> ledger(p, remaining));
-        unchanged(name + " undid exactly one edit", remaining);
     }
 
     private void unchanged(String name, int remaining) {

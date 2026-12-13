@@ -65,7 +65,7 @@ public final class BrushPackets {
      * Outline membership includes unchanged cells in sparse patterns. */
     public record Result(BrushPreview preview, long aim, List<BlockPos> outline) {
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v6"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v7"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -83,17 +83,36 @@ public final class BrushPackets {
                     b.writeBoolean(v.creative());
                     b.writeUtf(v.message(),1024);
                     b.writeBoolean(v.open());
+                    // Index the existing outline. A full blocked selection costs at most 4 KiB.
+                    var bits = new BitSet();
+                    if (!v.blocked().isEmpty()) for (int i=0; i<r.outline.size(); i++) {
+                        var p = r.outline.get(i);
+                        if (v.blocked().contains(new Point(p.getX(),p.getY(),p.getZ()))) bits.set(i);
+                    }
+                    b.writeByteArray(bits.toByteArray());
                 }, b -> {
                     long aim = b.readVarLong();
                     List<BlockPos> outline = new ArrayList<>();
-                    for (int i=count(b,4096); i>0; i--) outline.add(b.readBlockPos());
+                    for (int i=count(b,MAX_CELLS); i>0; i--) outline.add(b.readBlockPos());
                     if (!b.readBoolean()) return new Result(null,aim,outline);
                     long id = b.readLong();
                     String label = b.readUtf(128);
                     var settings = get(b);
                     var blocks = blocks(b);
-                    return new Result(new BrushPreview(id,label,settings,blocks,counts(b),counts(b),
-                            b.readBoolean(),b.readUtf(1024),b.readBoolean()),aim,outline);
+                    var costs = counts(b);
+                    var stock = counts(b);
+                    boolean creative = b.readBoolean();
+                    String message = b.readUtf(1024);
+                    boolean open = b.readBoolean();
+                    var bits = BitSet.valueOf(b.readByteArray((outline.size()+7)/8));
+                    if (bits.length() > outline.size()) throw new IllegalArgumentException("Invalid blocked selection");
+                    var blocked = new HashSet<Point>();
+                    for (int i=bits.nextSetBit(0); i>=0; i=bits.nextSetBit(i+1)) {
+                        var p = outline.get(i);
+                        blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
+                    }
+                    return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
+                            creative,message,open,blocked),aim,outline);
                 }));
     }
 

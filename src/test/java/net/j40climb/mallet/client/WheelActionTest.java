@@ -17,11 +17,14 @@ class WheelActionTest {
     }
 
     @Test
-    void brushWheelHasNoConstructionModes() {
-        assertEquals(List.of("mallet mode paint", "mallet mode texture", "mallet mode gradient",
-                        "mallet mode weather", "mallet mode depth", "mallet mode sample",
-                        "mallet mode single", "mallet undo", "mallet redo"),
-                WheelAction.forTool(Tool.BRUSH).stream().map(WheelAction::command).toList());
+    void brushWheelHasThreeModesAndOneImmediateSampleAction() {
+        var actions = WheelAction.forTool(Tool.BRUSH);
+        assertEquals(List.of("paint", "texture", "depth", "sample"),
+                actions.stream().map(WheelAction::id).toList());
+        assertEquals(List.of("mallet mode paint", "mallet mode texture", "mallet mode depth"),
+                actions.stream().limit(3).map(WheelAction::command).toList());
+        assertSame(WheelAction.SAMPLE, actions.getLast());
+        assertTrue(WheelAction.SAMPLE.command().isEmpty());
         assertTrue(WheelAction.forTool(Tool.SHEARS).isEmpty());
     }
 

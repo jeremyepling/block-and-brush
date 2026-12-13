@@ -1,9 +1,63 @@
 package net.j40climb.mallet.client;
 
+import java.util.List;
+import java.util.Map;
+import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.edit.Plan.Point;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletHudStateTest {
+    @Test void brushHoverCanPreviewButOnlyTheCurrentVisiblePlanCanApply() {
+        var hover = MalletHudState.brush(null, false, false, 0);
+        assertEquals("preview_surface", hover.use());
+        assertTrue(hover.enabled());
+        assertFalse(hover.cancel());
+        assertTrue(hover.scroll().isEmpty());
+
+        var mix = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
+        var blocks = Map.of(new Point(0, 0, 0), "minecraft:stone");
+        var preview = new BrushPreview(1, "Wall", mix, blocks, Map.of(), Map.of(), true, "", false);
+        var ready = MalletHudState.brush(preview, true, false, 2);
+        assertEquals("apply_edit", ready.use());
+        assertTrue(ready.enabled());
+        assertTrue(ready.cycle());
+        assertTrue(ready.cancel());
+        assertEquals("scroll_setting", ready.scroll());
+        assertFalse(MalletHudState.brush(preview, false, false, 2).enabled());
+        var original = MalletHudState.brush(preview, true, true, 2);
+        assertEquals("original", original.stage());
+        assertFalse(original.enabled());
+        var invalid = new BrushPreview(2, "Wall", mix, blocks, Map.of(), Map.of(), false, "Shortage", false);
+        assertFalse(MalletHudState.brush(invalid, true, false, 2).enabled());
+        var empty = new BrushPreview(3, "Wall", mix, Map.of(), Map.of(), Map.of(), true, "", false);
+        assertFalse(MalletHudState.brush(empty, true, false, 2).enabled());
+    }
+
+    @Test void brushSettingsKeepCoverageAndDistanceUnitsDistinct() {
+        var texture = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
+        assertEquals("45%", MalletHudState.brushValue(texture, "intensity"));
+        assertEquals("3", MalletHudState.brushValue(texture, "size"));
+        assertEquals("4", MalletHudState.brushValue(texture, "reach"));
+        var depth = BrushSettings.defaults("depth", texture.mix(), 9L);
+        assertEquals("35%", MalletHudState.brushValue(depth, "depth"));
+    }
+
+    @Test void bothToolsPrioritizeShortagesAndHideAllSuppliesInCreative() {
+        var costs = Map.of("granite", 12, "stone", 2, "andesite", 2, "dirt", -10);
+        var stock = Map.of("granite", 12);
+        var survival = HudSupplies.of(false, costs, stock);
+        assertEquals(List.of("andesite", "stone", "granite"), survival.items());
+        assertEquals(1, survival.more());
+        assertEquals(3 * 18 + 12, survival.height());
+        assertEquals(List.of("stone", "dirt"), HudSupplies.of(false, Map.of("stone", 1, "dirt", -2), stock).items());
+        var creative = HudSupplies.of(true, costs, stock);
+        assertTrue(creative.items().isEmpty());
+        assertEquals(0, creative.more());
+        assertEquals(0, creative.height());
+    }
+
     @Test void cornerActionsKeepTheMouseButtonsAndDescribeTheCurrentStep() {
         assertEquals("pick_start", MalletHudState.cornerAction(false, 0));
         assertEquals("pick_end", MalletHudState.cornerAction(false, 1));

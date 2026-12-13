@@ -46,6 +46,9 @@ public record Plan(String operation, List<Change> changes) {
                 throw new IllegalArgumentException("Invalid line layer");
         }
         public Cell painted(String material) { return new Cell(material,piece,lineLayer); }
+        public Cell roofsOnly() {
+            return piece == null || piece.role() == Role.ROOF ? this : new Cell(block,null);
+        }
     }
     public static final Cell EMPTY = new Cell(AIR, null);
     public record Change(Point point, Cell before, Cell after) {
@@ -74,6 +77,21 @@ public record Plan(String operation, List<Change> changes) {
         }
         if (!modified) throw new IllegalStateException("Nothing to change");
     }
+    /** Apply to new player edits only. Before cells and historical plans must replay exactly. */
+    public Plan roofsOnly() {
+        if (changes.stream().noneMatch(c -> c.after.piece != null && c.after.piece.role() != Role.ROOF))
+            return this;
+        var result = new ArrayList<Change>(changes.size());
+        for (Change change : changes) {
+            Cell after = change.after.roofsOnly();
+            // An identical Move destination still guards the displaced block and its refund.
+            if (after == change.after) result.add(change);
+            else if (operation.equals("move") || !after.equals(change.before))
+                result.add(new Change(change.point,change.before,after));
+        }
+        return new Plan(operation,result);
+    }
+
     public Plan inverse() {
         return new Plan(operation, changes.reversed().stream().map(Change::reversed).toList());
     }

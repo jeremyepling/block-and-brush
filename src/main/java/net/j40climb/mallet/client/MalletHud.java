@@ -1,17 +1,19 @@
 package net.j40climb.mallet.client;
 
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -23,8 +25,11 @@ final class MalletHud {
     private static final int LEFT = 12, RIGHT = 210, HALF = 112;
     private static final int TEXT = WheelPalette.LABEL, QUIET = 0xffc6c5bc, WARNING = 0xffff9991;
     private static final List<Roof.Style> STYLES = List.of(Roof.Style.values());
-    private static MalletPreview last;
-    private static List<Supply> supplies = List.of();
+    private static final Map<String, ItemStack> ITEMS = new HashMap<>();
+    private static Map<String, Integer> lastCosts, lastStock;
+    private static HudSupplies supplies;
+    private static List<String> palette;
+    private static SwatchFace swatches;
     private static final Map<Roof.Style, List<String>> ROOF_ICONS = Map.of(
             Roof.Style.GABLE, List.of("     #", "    ###", "   #####", "  #######", " #########", "###########"),
             Roof.Style.HIP, List.of("   #####", "  ##.####", " ##.####.#", "##.####.###", "###########", ""),
@@ -32,15 +37,14 @@ final class MalletHud {
             Roof.Style.SHED, List.of("         ##", "       ####", "     ######", "   ########", " ##########", "###########"),
             Roof.Style.FLAT, List.of("", "", "", "##       ##", "###########", "###########"));
 
-    private record Supply(ItemStack stack, int cost, int held) {
-        static Supply of(MalletPreview p, String id) {
+    private static ItemStack item(String id) {
+        return ITEMS.computeIfAbsent(id, key -> {
             //? if >=26.1 {
-            var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+            return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(key)));
             //?} else {
-            /*var item = BuiltInRegistries.ITEM.get(Identifier.parse(id));
+            /*return new ItemStack(BuiltInRegistries.ITEM.get(Identifier.parse(key)));
             *///?}
-            return new Supply(new ItemStack(item), p.costs().get(id), p.stock().getOrDefault(id, 0));
-        }
+        });
     }
 
     private static String label(String key, Object... args) {
@@ -69,18 +73,11 @@ final class MalletHud {
         var attack = mc.options.keyAttack;
         var use = mc.options.keyUse;
         if (brush) {
-            var selected = BrushClient.selection();
-            if (selected == null && WorkshopTarget.lines().isEmpty()) return;
-            int bottom = selected == null ? 49 : 53;
-            g.fill(6, 6, RIGHT + 6, bottom, 0xdc18191b);
-            g.fill(6, 6, 8, bottom, WorkshopOutline.PREVIEW);
-            control(g, mc.font, attack, selected == null ? "select" : "toggle_surface", 11, TEXT);
-            if (selected == null) control(g, mc.font, mc.options.keyPickItem, "sample", 23, QUIET);
-            control(g, mc.font, use, BrushClient.ready() ? "use" : "paint", selected == null ? 35 : 23, WheelPalette.HONEY);
-            if (selected != null) {
-                g.fill(LEFT, 35, RIGHT, 36, 0x776e736d);
-                text(g, mc.font, selected.label(), LEFT, 39, RIGHT - LEFT, TEXT);
-            }
+            // Keep all three sections clear of the crosshair and hotbar at high GUI scales.
+            float scale = Math.min(1f, Math.min((g.guiWidth() / 2f - 8) / (RIGHT + 6), (g.guiHeight() - 48) / 256f));
+            if (scale < 1f) RadialButton.push(g, 0, 0, scale);
+            brush(g, mc);
+            if (scale < 1f) RadialButton.pop(g);
             return;
         }
         String toggle = adjusting ? "release" : "anchor";
@@ -89,14 +86,6 @@ final class MalletHud {
             g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
             control(g, mc.font, attack, toggle, 11, WheelPalette.HONEY);
             return;
-        }
-        if (last != p) {
-            last = p;
-            // Show shortages first, then required items, then refunds. IDs break ties consistently.
-            supplies = p.creative() ? List.of() : p.costs().keySet().stream().sorted(Comparator
-                    .<String>comparingInt(id -> Math.max(0, p.costs().get(id) - p.stock().getOrDefault(id, 0))).reversed()
-                    .thenComparingInt(id -> -p.costs().get(id)).thenComparing(id -> id))
-                    .limit(3).map(id -> Supply.of(p, id)).toList();
         }
         var font = mc.font;
         boolean breaking = p.mode().equals("break");
@@ -123,7 +112,6 @@ final class MalletHud {
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
-        int more = p.creative() ? 0 : p.costs().size() - supplies.size();
         boolean ready = p.message().isBlank();
         boolean unchanged = (edit || movingBox) && p.message().equals("Nothing to change");
         var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
@@ -228,9 +216,88 @@ final class MalletHud {
         String changes = impact.place() > 0 ? label("place_count", impact.place()) : "";
         if (impact.remove() > 0)
             changes += (changes.isEmpty() ? "" : "  /  ") + label("remove_count", impact.remove());
-        int materials = p.creative() ? 0 : supplies.isEmpty() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0);
-        int replaced = p.moveReplacements().size();
-        int resourceHeight = materials + (impact.hasDetails() ? 12 : 0) + (replaced > 0 ? 12 : 0);
+        String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+        resources(g, font, y, changes, impact, p.moveReplacements().size(), p.creative(), p.costs(), p.stock(), status);
+    }
+
+    private static void brush(GuiGraphicsExtractor g, Minecraft mc) {
+        var preview = BrushClient.selection();
+        boolean selected = preview != null && !BrushClient.choosing();
+        if (preview == null && WorkshopTarget.lines().isEmpty()) return;
+        var font = mc.font;
+        List<String> options = selected ? BrushClient.adjustments() : List.of();
+        var hud = MalletHudState.brush(selected ? preview : null, BrushClient.ready(), BrushClient.comparing(), options.size());
+        int y = section(g, font, 6, "controls", hud.cancel() ? label("cancel") : "", hud.scroll().isEmpty() ? 36 : 48);
+        control(g, font, mc.options.keyAttack, selected ? "toggle_surface" : "select_surface", y, TEXT);
+        control(g, font, mc.options.keyUse, hud.use(), y + 12, hud.enabled() ? TEXT : 0xff999999);
+        y += 24;
+        if (!hud.scroll().isEmpty()) {
+            if (hud.cycle()) pairedControl(g, font, mc.options.keyPickItem, "cycle", y, label(hud.scroll()), WorkshopTarget.axisKey());
+            else text(g, font, label(hud.scroll()), LEFT, y, RIGHT - LEFT, QUIET);
+            y += 12;
+        }
+        String hint = selected ? Component.translatable("brush.builders_workshop.compare").getString() : "";
+        if (BrushClient.editKey() != null) pairedControl(g, font, BrushClient.editKey(), "edit_mix", y, hint);
+        y += 16;
+        if (!selected) {
+            y = section(g, font, y, "state", label(hud.stage()), 18);
+            var held = mc.player.getMainHandItem();
+            g.item(held, LEFT, y - 1);
+            String prompt = preview == null ? held.getHoverName().getString() : preview.label();
+            text(g, font, prompt, LEFT + 19, y + 3, RIGHT - LEFT - 19, WheelPalette.HONEY);
+            return;
+        }
+
+        var settings = preview.settings();
+        int count = WorkshopTarget.selectedCount();
+        int changed = preview.blocks().size();
+        int rows = (options.size() + 1) / 2;
+        boolean warning = !preview.message().isBlank();
+        y = section(g, font, y, "state", label(hud.stage()), 24 + rows * 14 + (warning ? 12 : 0));
+        if (palette != settings.mix()) {
+            palette = settings.mix();
+            var hit = ToolTarget.pick(mc.player);
+            swatches = new SwatchFace(hit == null ? Direction.NORTH : hit.getDirection());
+        }
+        String wheel = settings.wheelMode();
+        int shades = wheel.equals("texture") ? palette.size() : 1;
+        int left = RIGHT - shades * 21;
+        for (int i = 0; i < shades; i++) swatches.draw(g, item(palette.get(i)), left + i * 21, y);
+        String title = mode(wheel);
+        if (wheel.equals("texture"))
+            title += " · " + Component.translatable("brush.builders_workshop." + settings.pattern()).getString();
+        text(g, font, title, LEFT, y + 1, left - LEFT - 3, WheelPalette.HONEY);
+        text(g, font, count > 0 ? label("selected", count) : preview.label(), LEFT, y + 12, left - LEFT - 3, TEXT);
+        y += 24;
+        int width = options.size() == 1 ? RIGHT - LEFT : (RIGHT - LEFT) / 2;
+        String active = BrushClient.adjustment();
+        for (int i = 0; i < options.size(); i++) {
+            String key = options.get(i);
+            String name = Component.translatable("brush.builders_workshop." + key).getString();
+            option(g, font, LEFT + i % 2 * width, y + 2 + i / 2 * 14, width,
+                    name + " " + MalletHudState.brushValue(settings, key), key.equals(active));
+        }
+        y += rows * 14;
+        if (warning) {
+            text(g, font, preview.message(), LEFT, y, RIGHT - LEFT, WARNING);
+            y += 12;
+        }
+        var impact = new MalletImpact(0, 0, 0, Math.max(0, count - changed), preview.blocked().size());
+        resources(g, font, y, label("change_count", changed), impact, 0, preview.creative(), preview.costs(),
+                preview.stock(), changed == 0 ? "no_change" : "no_cost");
+    }
+
+    private static void resources(GuiGraphicsExtractor g, Font font, int y, String changes, MalletImpact impact,
+                                  int replaced, boolean creative, Map<String, Integer> costs,
+                                  Map<String, Integer> stock, String status) {
+        if (supplies == null || lastCosts != costs || lastStock != stock || supplies.creative() != creative) {
+            supplies = HudSupplies.of(creative, costs, stock);
+            lastCosts = costs;
+            lastStock = stock;
+        }
+        boolean split = impact.retained() > 0 && impact.obstructed() > 0;
+        int resourceHeight = supplies.height() + (impact.hasDetails() ? 12 : 0) + (replaced > 0 ? 12 : 0)
+                + (split ? 12 : 0);
         y = section(g, font, y + 4, "resources", changes, resourceHeight);
         if (replaced > 0) {
             text(g,font,label("replace_count",replaced),LEFT,y,RIGHT - LEFT,WARNING);
@@ -242,28 +309,27 @@ final class MalletHud {
                         LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
             if (impact.obstructed() > 0)
                 text(g, font, label("blocked_count", impact.obstructed()), LEFT, y, RIGHT - LEFT, WARNING);
+            if (split) y += 12;
             if (impact.retained() > 0)
                 text(g, font, label("unchanged_count", impact.retained()), LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
         }
-        if (p.creative()) return;
-        if (supplies.isEmpty()) {
-            String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+        if (creative) return;
+        if (supplies.items().isEmpty()) {
             text(g, font, label(status), LEFT, y, RIGHT - LEFT, QUIET);
         } else {
-            for (var s : supplies) {
-                String amount = s.cost < 0 ? Component.translatable("brush.builders_workshop.refund", -s.cost).getString()
-                        : label("supply", s.cost, s.held);
+            for (var id : supplies.items()) {
+                var stack = item(id);
+                int cost = costs.get(id), held = stock.getOrDefault(id, 0);
+                String amount = cost < 0 ? Component.translatable("brush.builders_workshop.refund", -cost).getString()
+                        : label("supply", cost, held);
                 int x = RIGHT - font.width(amount);
-                g.item(s.stack, LEFT, y - 1);
-                text(g, font, s.stack.getHoverName().getString(), LEFT + 19, y + 3, x - LEFT - 23, TEXT);
-                text(g, font, amount, x, y + 3, RIGHT - LEFT, s.cost > s.held ? WARNING : QUIET);
+                g.item(stack, LEFT, y - 1);
+                text(g, font, stack.getHoverName().getString(), LEFT + 19, y + 3, x - LEFT - 23, TEXT);
+                text(g, font, amount, x, y + 3, RIGHT - LEFT, cost > held ? WARNING : QUIET);
                 y += 18;
             }
-            if (more > 0) {
-                text(g, font, label("more", more), LEFT, y, RIGHT - LEFT, QUIET);
-                y += 12;
-            }
+            if (supplies.more() > 0) text(g, font, label("more", supplies.more()), LEFT, y, RIGHT - LEFT, QUIET);
         }
     }
 
@@ -332,9 +398,21 @@ final class MalletHud {
         }
     }
 
-    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
+    private static void pairedControl(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
+                                      int y, String hint, Object... suffix) {
+        int hintX = Math.max(LEFT + 74, RIGHT - font.width(hint));
+        control(g, font, binding, key, y, TEXT, hintX - 4, suffix);
+        text(g, font, hint, hintX, y, RIGHT - hintX, QUIET);
+    }
+
     private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
                                 int y, int color, Object... suffix) {
+        control(g, font, binding, key, y, color, RIGHT, suffix);
+    }
+
+    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
+    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
+                                int y, int color, int right, Object[] suffix) {
         int button = switch (binding.saveString()) {
             case "key.mouse.left" -> 0;
             case "key.mouse.middle" -> 1;
@@ -349,7 +427,7 @@ final class MalletHud {
             mouse(g, x, y - 1, button);
             x += 12;
         }
-        text(g, font, label(key, args).stripLeading(), x, y, RIGHT - x, color);
+        text(g, font, label(key, args).stripLeading(), x, y, right - x, color);
     }
 
     private static void mouse(GuiGraphicsExtractor g, int x, int y, int button) {

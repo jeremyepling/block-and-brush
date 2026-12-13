@@ -10,8 +10,7 @@ import net.j40climb.mallet.edit.Roof;
 
 /** A wheel detent adjusts one axis. Fractional trackpad events accumulate on that axis only. */
 final class MalletControls {
-    private String axis = "";
-    private double remainder;
+    private final WheelSteps wheel = new WheelSteps();
     private final ArrayDeque<Step> queue = new ArrayDeque<>();
     private long pending;
     private int sent;
@@ -129,12 +128,7 @@ final class MalletControls {
     }
 
     int steps(String next, double delta) {
-        if (!next.equals(axis) || remainder * delta < 0) remainder = 0;
-        axis = next;
-        remainder += delta;
-        int whole = (int) remainder;
-        remainder -= whole;
-        return Math.clamp(whole, -Step.MAX, Step.MAX);
+        return wheel.steps(next,delta);
     }
 
     void enqueue(String axis, double delta) {
@@ -198,7 +192,6 @@ final class MalletControls {
     }
 
     void reset() {
-        axis = "";
-        remainder = 0;
+        wheel.reset();
     }
 }

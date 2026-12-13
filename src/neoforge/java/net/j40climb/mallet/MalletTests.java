@@ -218,7 +218,11 @@ public final class MalletTests {
         ItemStack red = player.getInventory().getItem(9);
         player.getInventory().setItem(9, player.getOffhandItem());
         player.setItemInHand(InteractionHand.OFF_HAND, red);
-        var preview = BrushService.dispatch(player,new Request("click",0,null,helper.absolutePos(WALL),Direction.SOUTH));
+        // Limit this history stroke to the wall, excluding the same-material front gable.
+        BrushService.dispatch(player, new Request("rectangle", 0, null, null, null));
+        BrushService.dispatch(player, new Request("toggle", 0, null, helper.absolutePos(WALL.west(2)), Direction.SOUTH));
+        var preview = BrushService.dispatch(player, new Request("toggle", 0, null,
+                helper.absolutePos(WALL.east(2).above(3)), Direction.SOUTH));
         helper.assertTrue(preview.settings().mode().equals("paint") && preview.settings().intensity() == 100
                         && preview.settings().mix().equals(List.of(RED)), "Expected solid Paint: " + preview.settings());
         helper.assertTrue(preview.blocks().size() == 20,"Paint preview should include exactly the wall");
@@ -612,6 +616,10 @@ public final class MalletTests {
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
         var test = new BrushCase(helper, player, ItemStack.EMPTY);
         var settings = BrushSettings.defaults("paint", List.of(RED), 91827);
+        var texture = BrushSettings.defaults("gradient", List.of(RED, COBBLE), 25);
+        var depth = BrushSettings.defaults("depth", List.of(COBBLE), 37);
+        BrushMemory.save(player.getMainHandItem(), texture);
+        BrushMemory.save(player.getMainHandItem(), depth);
         var kept = test.change("keep", test.aim("click", BREAK, Direction.SOUTH), settings);
         helper.assertTrue(kept.blocks().size() == 1 && kept.message().isEmpty(), "Missing saved stroke: " + kept);
         var other = Identifier.parse("minecraft:the_nether");
@@ -642,6 +650,8 @@ public final class MalletTests {
             var upgraded = recipe.assemble(grid);
             helper.assertTrue(upgraded.is(BuiltInRegistries.ITEM.getValue(output)) && upgraded.getCount() == 1
                             && settings.equals(BrushMemory.read(upgraded)) && ItemStack.matches(before, source)
+                            && texture.equals(BrushMemory.read(upgraded, "texture"))
+                            && depth.equals(BrushMemory.read(upgraded, "depth"))
                             && recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty),
                     "Wrong output, source, preset or remainder crafting " + output);
             player.setItemInHand(InteractionHand.MAIN_HAND, upgraded);
@@ -683,24 +693,37 @@ public final class MalletTests {
                 }
             }
         }
-        var wall = test.aim("click", WALL, Direction.SOUTH);
-        helper.assertTrue(wall.open() && !wall.creative(), "Expected a Survival editor on first click");
-        var fresh = wall.settings();
+        var surface = test.aim("open", WALL, Direction.SOUTH);
+        var front = new HashSet<BlockPos>();
+        // The gable climbs diagonally from both ends of the wall. The rest of the roof is off-plane.
+        for (var pos : both.keySet()) if (pos.getZ() == 6) front.add(helper.absolutePos(pos));
+        helper.assertTrue(surface.open() && !surface.creative() && surface.label().startsWith("Surface")
+                        && new HashSet<>(BrushService.outline(player)).equals(front),
+                "J should select the exposed face across the wall and roof");
+        var fresh = surface.settings();
         helper.assertTrue(fresh.mode().equals("texture") && fresh.pattern().equals("patches")
                         && fresh.intensity() == 45 && fresh.mix().size() == 3 && fresh.mix().getFirst().equals(COBBLE),
                 "Fresh brush should start with Patches at 45%: " + fresh);
-        test.checkCatalog(wall);
-        var painted = test.change("update", wall, BrushSettings.defaults("paint", List.of(RED), 17));
-        helper.assertTrue(painted.costs().equals(Map.of(RED, 20, COBBLE, -20)), "Selection leaked into the roof");
-        var selected = test.aim("toggle", eave, Direction.UP);
-        helper.assertTrue(!selected.open() && selected.blocks().isEmpty() && selected.costs().isEmpty()
-                && BrushService.outline(player).size() == 45, "Left click must select without painting or opening");
+        test.change("piece", surface, null);
+        var roofOnly = test.aim("toggle", eave, Direction.UP);
+        helper.assertTrue(!roofOnly.open() && BrushService.outline(player).size() == 25
+                && BrushService.outline(player).contains(helper.absolutePos(new BlockPos(4, 7, 3))),
+                "Explicit Roof should select the whole roof");
+        test.checkCatalog(roofOnly);
+        var painted = test.change("update", roofOnly, BrushSettings.defaults("paint", List.of(RED), 17));
+        helper.assertTrue(painted.costs().equals(Map.of(RED, 25, COBBLE, -25)), "Roof selection leaked into the wall");
+        // The exposed wall includes the gable. Those five cells already belong to the roof stroke.
+        var selected = test.aim("toggle", WALL, Direction.SOUTH);
+        helper.assertTrue(!selected.open() && selected.blocks().size() == 45
+                && selected.costs().equals(Map.of(RED, 45, COBBLE, -45)) && BrushService.outline(player).size() == 45,
+                "Left click must preview the whole selection without opening the editor");
         test.refuse(painted, "Inspect the latest preview");
-        test.refuse(selected, "Inspect the latest preview");
+        test.checkStock(stock, "unconfirmed preview");
+        for (var pos : both.keySet()) helper.assertBlockPresent(block(COBBLE), pos);
         test.aim("toggle", new BlockPos(4, 7, 3), Direction.UP);
         helper.assertTrue(BrushService.outline(player).size() == 20, "Toggling another roof member kept the roof");
         var sample = test.aim("sample", eave, Direction.UP);
-        helper.assertTrue(sample.open() && sample.settings().mix().getFirst().equals(COBBLE)
+        helper.assertTrue(!sample.open() && sample.settings().mix().getFirst().equals(COBBLE)
                 && BrushService.outline(player).size() == 20
                 && BrushService.outline(player).contains(helper.absolutePos(WALL)), "Sampling changed the wall selection");
         helper.assertTrue(test.aim("toggle", WALL, Direction.SOUTH) == null && BrushService.outline(player).isEmpty(),
@@ -714,12 +737,13 @@ public final class MalletTests {
         test.refuse(sample, "Inspect the latest preview");
         test.aim("toggle", WALL, Direction.SOUTH);
         var editor = test.aim("open", WALL, Direction.SOUTH);
-        helper.assertTrue(editor.open() && BrushService.outline(player).size() == 45, "Right click replaced the selection");
+        helper.assertTrue(editor.open() && BrushService.outline(player).size() == 45, "J replaced the selection");
         var multiple = test.change("update", editor, painted.settings());
         test.roundTrip(multiple, both, stock, Map.of(RED, 45, COBBLE, -45));
         edit(helper, player, "undo", WALL);
 
-        var roof = test.aim("click", eave, Direction.UP);
+        BrushService.dispatch(player, new Request("piece", 0, null, null, null));
+        var roof = test.aim("toggle", eave, Direction.UP);
         var kept = test.change("keep", roof, depth(1));
         helper.assertTrue(kept.stock().equals(stock), "Named stairs counted as stock: " + kept.stock());
         test.refuse(kept, "Missing 1 " + STAIRS);
@@ -734,7 +758,8 @@ public final class MalletTests {
         helper.setBlock(eave, block(COBBLE));
         test.change("cancel", kept, null);
         player.setItemInHand(InteractionHand.MAIN_HAND, player.getMainHandItem().copy());
-        var restored = test.aim("click", eave, Direction.UP);
+        BrushService.dispatch(player, new Request("piece", 0, null, null, null));
+        var restored = test.aim("toggle", eave, Direction.UP);
         helper.assertTrue(depth(1).equals(restored.settings()), "Copied brush lost the saved settings");
         test.roundTrip(restored, pitch, Map.of(COBBLE, 19, STAIRS, 12, RED, 45, SLAB, 1, POST, 1),
                 Map.of(STAIRS, 12, COBBLE, -12));
@@ -780,7 +805,10 @@ public final class MalletTests {
         BrushService.dispatch(player, new Request("single", 0, null, null, null));
         var refused = test.change("update", test.aim("click", soil, Direction.SOUTH),
                 BrushSettings.defaults("single", List.of(COBBLE), 24));
-        helper.assertTrue(refused.message().contains("supported plant"), "Expected support warning: " + refused.message());
+        var at = helper.absolutePos(soil);
+        helper.assertTrue(refused.message().contains("supported plant")
+                        && refused.blocked().equals(Set.of(new Point(at.getX(), at.getY(), at.getZ()))),
+                "Expected the protected soil to be marked as blocked: " + refused);
         test.refuse(refused, "Inspect the latest preview");
         helper.assertBlockPresent(Blocks.DIRT, soil);
         helper.assertBlockPresent(sapling, soil.above());

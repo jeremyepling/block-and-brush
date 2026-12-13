@@ -1,7 +1,30 @@
 package net.j40climb.mallet.client;
 
+import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.BrushSettings;
+
 /** Describes the current gesture without predicting the next adjustment. */
 record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean cornerBox) {
+    static MalletHudState brush(BrushPreview preview, boolean ready, boolean comparing, int settings) {
+        if (preview == null)
+            return new MalletHudState("aiming", "preview_surface", true, false, "", false, false);
+        boolean canApply = ready && !comparing && preview.message().isBlank() && !preview.blocks().isEmpty();
+        String stage = comparing ? "original" : canApply ? "ready"
+                : preview.message().isBlank() ? "updating" : "selection";
+        return new MalletHudState(stage, "apply_edit", canApply, settings > 1,
+                settings > 0 ? "scroll_setting" : "", true, false);
+    }
+
+    static String brushValue(BrushSettings settings, String key) {
+        return switch (key) {
+            case "intensity" -> settings.intensity() + "%";
+            case "depth" -> settings.depth() + "%";
+            case "size" -> Integer.toString(settings.size());
+            case "reach" -> Integer.toString(settings.reach());
+            default -> throw new IllegalArgumentException("Unknown brush setting " + key);
+        };
+    }
+
     static String cornerAction(boolean anchored, int points) {
         if (anchored) return "change_end";
         if (points == 0) return "pick_start";

@@ -31,7 +31,11 @@ public final class WorkshopTarget {
     private static final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
     private static final FirstPoint cursor = new FirstPoint();
     private static boolean localMarker;
-    private static Set<BlockPos> surface = Set.of();
+    private static Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
+    private static List<Line> combined = List.of();
+    private static final OutlineEdges.Cache lockedOutline = new OutlineEdges.Cache();
+
+    static int selectedCount() { return brushSelection.size(); }
     private static long serial, pending;
     private static int age, delay;
     private static boolean requested;
@@ -71,13 +75,22 @@ public final class WorkshopTarget {
             return List.of();
         var screen = MalletWheelInput.screen(mc);
         if (screen != null && !(screen instanceof BrushScreen)) return List.of();
-        return locked.isEmpty() ? hover : locked;
+        if (locked.isEmpty()) return hover;
+        if (screen != null || hover.isEmpty()) return locked;
+        if (combined.isEmpty()) {
+            var both = new ArrayList<>(locked);
+            both.addAll(hover);
+            combined = List.copyOf(both);
+        }
+        return combined;
     }
 
     /** Only the outline pass can mark a ghost as drawn. A network reply or HUD read is insufficient. */
     public static List<Line> renderLines() {
         localMarker = false;
         var result = lines();
+        if (!locked.isEmpty() && !result.isEmpty() && MalletWheelInput.screen(Minecraft.getInstance()) == null)
+            BrushClient.rendered();
         // Render-only prediction. Never acknowledge a server offer using a local marker.
         if (!result.isEmpty() && visual != null && aim != null && selection == null && anchor == null
                 && visual.vertices().isEmpty() && FirstPoint.supports(visual.mode())) {
@@ -114,7 +127,7 @@ public final class WorkshopTarget {
         brushOutline.clear();
         localMarker = false;
         pending = 0;
-        hover = List.of();
+        hover = combined = List.of();
         age = 0;
         requested = false;
         if (selection != null && selection.capturesScroll()) controls.retargetExtrude();
@@ -388,6 +401,8 @@ public final class WorkshopTarget {
     private static void updateAxis() {
         int taps = axisTaps();
         if (extruding() || canAdjust() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
+        else if (BrushClient.selection() != null)
+            for (int i = 0; i < taps; i++) BrushClient.pick(Minecraft.getInstance());
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */
@@ -520,14 +535,36 @@ public final class WorkshopTarget {
         resetAim();
         level = mc.level;
         owner = MalletWheelInput.Context.capture(mc.player);
-        locked = linesFor(blocks);
+        brushSelection = Set.copyOf(blocks);
+        var lines = new ArrayList<Line>();
+        var selectionView = BrushClient.selection();
+        if (selectionView == null || selectionView.blocked().isEmpty()) {
+            lockedOutline.trace(lines,brushSelection,WorkshopOutline.PREVIEW);
+        } else {
+            var blocked = new HashSet<BlockPos>();
+            for (var p : selectionView.blocked()) blocked.add(new BlockPos(p.x(),p.y(),p.z()));
+            var valid = new HashSet<>(brushSelection);
+            valid.removeAll(blocked);
+            lockedOutline.trace(lines,valid,WorkshopOutline.PREVIEW);
+            OutlineEdges.trace(lines,blocked,MalletGhost.BLOCKED);
+        }
+        locked = List.copyOf(lines);
+        BrushClient.outline(blocks.isEmpty());
     }
 
     public static void receive(long id, List<BlockPos> blocks) {
-        if (pending != id || aim == null || !locked.isEmpty()) return;
+        if (pending != id || aim == null) return;
         pending = 0;
         surface = Set.copyOf(blocks);
-        hover = linesFor(blocks);
+        combined = List.of();
+        if (locked.isEmpty()) hover = linesFor(blocks);
+        else {
+            var extra = new HashSet<>(surface);
+            extra.removeAll(brushSelection);
+            var lines = new ArrayList<Line>();
+            brushOutline.trace(lines,extra,WheelPalette.HONEY);
+            hover = List.copyOf(lines);
+        }
     }
 
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
@@ -541,9 +578,11 @@ public final class WorkshopTarget {
             level = mc.level;
             owner = next;
             locked = List.of();
+            lockedOutline.clear();
+            brushSelection = Set.of();
             resetAim();
         }
-        if (owner == null || level == null || !locked.isEmpty()) return;
+        if (owner == null || level == null) return;
         if (anchor != null) {
             if (adjusting() && ItemStack.matches(material,mc.player.getOffhandItem())
                     && level.hasChunkAt(aim.pos) && level.getBlockState(aim.pos) == aim.state) return;
@@ -570,7 +609,14 @@ public final class WorkshopTarget {
         boolean mallet = owner.item().tool == Tool.MALLET;
         var offhand = mc.player.getOffhandItem();
         if (!current.equals(aim) || mallet && (mc.player.getDirection() != facing || !ItemStack.matches(material, offhand))) {
-            if (!mallet && surface.contains(pos)) {
+            if (!mallet && brushSelection.contains(pos)) {
+                pending = 0;
+                combined = hover = List.of();
+                surface = Set.of();
+                aim = current;
+                return;
+            }
+            if (!mallet && surface.contains(pos) && aim != null && current.side == aim.side) {
                 // Crossing a seam doesn't change the confirmed outline. Keep refreshing it
                 // in the background, and resolve a different face or changed block promptly.
                 pending = 0;
@@ -617,7 +663,7 @@ public final class WorkshopTarget {
                 delay = !scrolling && selection != null && selection.capturesScroll() ? 1 : 2;
                 age = 0;
             }
-        } else if (delay == 0 && age >= (!requested ? 2 : pending != 0 ? 7 : 22)) {
+        } else if (!brushSelection.contains(aim.pos) && delay == 0 && age >= (!requested ? 2 : pending != 0 ? 7 : 22)) {
             requested = true;
             if (pending == 0) pending = ++serial;
             delay = 3;

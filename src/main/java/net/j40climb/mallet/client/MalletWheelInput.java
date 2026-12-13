@@ -77,6 +77,7 @@ final class MalletWheelInput {
     static void send(Minecraft client, String command) {
         var connection = client.getConnection();
         if (connection == null) return;
+        if (command.startsWith("mallet mode ") && !BrushClient.changeMode(client)) return;
         // History belongs to the level where the player requested it. Modes travel with the player.
         switch (command) {
             case "mallet undo" -> BrushNetwork.send("undo", 0, null);

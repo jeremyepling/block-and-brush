@@ -24,6 +24,19 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         if (!id.matches("minecraft:[a-z_]{1,64}")) throw new IllegalArgumentException("Invalid material");
     }
 
+    /** Preserve treatment IDs in saved strokes while grouping them by the current wheel. */
+    public String wheelMode() {
+        return wheelMode(mode);
+    }
+
+    public static String wheelMode(String mode) {
+        return switch (mode) {
+            case "gradient", "weather" -> "texture";
+            case "single" -> "paint";
+            default -> mode;
+        };
+    }
+
     public BrushSettings resample(int cells) {
         var colors = Pigments.mix(mix.getFirst(), Set.of(), cells, true);
         return new BrushSettings(mode, pattern, colors, darker, intensity, size, reach, seed, depth, mask,

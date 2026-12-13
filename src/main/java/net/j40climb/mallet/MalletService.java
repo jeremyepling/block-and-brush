@@ -44,10 +44,7 @@ final class MalletService {
         ItemStack selectionTool;
         BlockPos axisOrigin;
         Direction axis;
-        Direction hoverFace;
-        BlockState hoverState;
-        int hoverTick;
-        Map<Point,Cell> hoverGroup = Map.of();
+        final SurfaceFinder surfaces = new SurfaceFinder();
 
         void clearSelection() {
             selected = Map.of();
@@ -55,7 +52,7 @@ final class MalletService {
             selectionTool = null;
             axisOrigin = null;
             axis = null;
-            hoverGroup = Map.of();
+            surfaces.clear();
         }
 
         void clearLine() {
@@ -162,7 +159,7 @@ final class MalletService {
                 try {
                     ServerLevel level = player.level();
                     var world = new BuildService.World(level,player);
-                    var candidate = connected(world,shown.hit(),shown.face());
+                    var candidate = SurfaceFinder.scan(world,point(shown.hit()),normal(shown.face()));
                     if (!candidate.equals(shown.result().candidate()))
                         throw new IllegalStateException("Surface changed. Select again");
                     session.selected = Extrusion.include(session.selected,candidate,item.tier);
@@ -485,29 +482,16 @@ final class MalletService {
                 session.axis = motion.face();
                 session.height = motion.distance();
             }
-            // Moving over the same surface still needs a new aimed offer. SELECT always rescans.
-            // Never extend the TTL on a cache hit, even while continuously scrolling.
-            var state = level.getBlockState(hit);
-            if (face == session.hoverFace && state == session.hoverState
-                    && Extrusion.reusable(session.hoverGroup,point(hit),player.tickCount - session.hoverTick)) {
-                candidate = session.hoverGroup;
-            } else {
-                try {
-                    candidate = connected(world,hit,face);
-                } catch (IllegalStateException invalid) {
-                    // An oversized neighbor must not disable the existing selection.
-                    if (session.selected.isEmpty()) error = reason(invalid);
-                }
-                session.hoverFace = face;
-                session.hoverState = state;
-                session.hoverTick = player.tickCount;
-                session.hoverGroup = candidate;
+            try {
+                candidate = session.surfaces.hover(world,point(hit),normal(face),player.tickCount);
+            } catch (IllegalStateException invalid) {
+                // An oversized neighbor must not disable the existing selection.
+                if (session.selected.isEmpty()) error = reason(invalid);
             }
             var axis = session.axis == null ? face : session.axis;
-            var normal = new Point(axis.getStepX(),axis.getStepY(),axis.getStepZ());
             if (session.axis != null || !candidate.isEmpty())
                 arrows = Map.of(session.axisOrigin == null ? hit : session.axisOrigin,axis);
-            geometry = Extrusion.preview(session.selected,normal,session.height,item.tier,world::occupied);
+            geometry = Extrusion.preview(session.selected,normal(axis),session.height,item.tier,world::occupied);
             size = geometry.resolved();
         } else if (circle) {
             int radius = draft == null ? 2 : draft.size().width();
@@ -540,8 +524,10 @@ final class MalletService {
         var materials = PlayerMaterials.resolve(player);
         if (error.isEmpty()) error = geometry.error();
         var blocked = new LinkedHashSet<>(geometry.blocked());
-        if (geometry.valid()) {
-            Plan plan = geometry.requirePlan();
+        Plan plan = geometry.plan();
+        if (plan != null) {
+            // Only the historical wall, floor and edit fixtures still create legacy shape records.
+            if (Tool.MALLET.modes.contains(mode)) plan = plan.roofsOnly();
             checkSize(plan.changes().size());
             for (var change : plan.changes()) {
                 try {
@@ -572,23 +558,11 @@ final class MalletService {
                 positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
                 guide,closing,selection,positions(candidate.keySet()),arrows,roof);
-        return new Evaluation(view,geometry.plan(),next,candidate);
+        return new Evaluation(view,plan,next,candidate);
     }
 
-    private static Map<Point,Cell> connected(BuildService.World world, BlockPos hit, Direction face) {
-        var level = world.level();
-        var source = level.getBlockState(hit).getBlock();
-        var engine = BuildService.engine(level);
-        var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
-        return Extrusion.surface(new Point(hit.getX(),hit.getY(),hit.getZ()),normal,p -> {
-            var pos = BuildService.World.pos(p);
-            if (!level.isInWorldBounds(pos) || !level.hasChunkAt(pos) || !level.getBlockState(pos).is(source))
-                return EMPTY;
-            return engine.read(world,p);
-        },outside -> {
-            var pos = BuildService.World.pos(outside);
-            return level.isInWorldBounds(pos) && level.hasChunkAt(pos) && level.getBlockState(pos).isAir();
-        });
+    private static Point normal(Direction face) {
+        return new Point(face.getStepX(),face.getStepY(),face.getStepZ());
     }
 
     private static Settings adjust(String shape, Tool.Tier tier, Settings size, String axis, int steps,

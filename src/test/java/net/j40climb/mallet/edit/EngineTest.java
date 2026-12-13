@@ -626,6 +626,89 @@ class EngineTest {
         assertEquals(Map.of(START,WHITE,neighbor,WHITE),world.blocks);
     }
 
+    @Test void newOutlineExtrusionAndCircleHaveHistoryWithoutSavedShapes() {
+        var other = START.offset(1,0,0);
+        var ring = START.offset(8,0,0);
+        bag.items.put(WHITE,10);
+        apply(PathPlanner.build(Set.of(START,other),1,WHITE,Tool.Tier.BASIC,
+                world.blocks::containsKey).requirePlan().roofsOnly());
+        var sources = Map.of(START,read.apply(START),other,read.apply(other));
+        apply(Extrusion.preview(sources,2,Tool.Tier.BASIC,world.blocks::containsKey).requirePlan().roofsOnly());
+        apply(CirclePlanner.build(ring,1,WHITE,Tool.Tier.BASIC,
+                world.blocks::containsKey).requirePlan().roofsOnly());
+        var expected = Set.of(START,other,START.offset(0,1,0),other.offset(0,1,0),
+                START.offset(0,2,0),other.offset(0,2,0),ring.offset(1,0,0),ring.offset(-1,0,0),
+                ring.offset(0,0,1),ring.offset(0,0,-1));
+        assertEquals(expected,world.blocks.keySet());
+        assertTrue(store.state.members().isEmpty());
+        assertEquals(0,bag.count(WHITE));
+        engine = new Engine(store);
+        undo();
+        undo();
+        undo();
+        assertTrue(world.blocks.isEmpty());
+        assertEquals(10,bag.count(WHITE));
+        redo();
+        redo();
+        redo();
+        assertEquals(expected,world.blocks.keySet());
+        assertTrue(store.state.members().isEmpty());
+        assertEquals(0,bag.count(WHITE));
+    }
+
+    @Test void paintingAcrossOldPiecesRetainsOnlyTheRoofAndUndoRestoresBoth() {
+        var other = START.offset(1,0,0);
+        var line = new Cell(WHITE,Piece.create(Role.LINE),2);
+        var roof = new Cell(WHITE,Piece.create(Role.ROOF)); // Older roofs have no corner settings.
+        bag.items.put(WHITE,2);
+        bag.items.put(RED,2);
+        apply(new Plan("legacy",List.of(new Change(START,EMPTY,line),new Change(other,EMPTY,roof))));
+        var original = Map.of(START,line,other,roof);
+        var paint = Planner.paint("paint",original,Map.of(START,RED,other,RED)).orElseThrow().roofsOnly();
+        apply(paint);
+        engine = new Engine(store);
+        assertEquals(new Cell(RED,null),read.apply(START));
+        assertEquals(new Cell(RED,roof.piece()),read.apply(other));
+        assertEquals(2,bag.count(WHITE));
+        assertEquals(0,bag.count(RED));
+        undo();
+        assertEquals(original,Map.of(START,read.apply(START),other,read.apply(other)));
+        assertEquals(0,bag.count(WHITE));
+        assertEquals(2,bag.count(RED));
+    }
+
+    @Test void movingALegacyLineStripsLayersButKeepsTheIdenticalDestinationGuardAndRefund() {
+        var piece = Piece.create(Role.LINE);
+        var base = new Cell(WHITE,piece);
+        var upper = new Cell(WHITE,piece,1);
+        var top = START.offset(0,1,0);
+        var end = START.offset(0,2,0);
+        bag.items.put(WHITE,2);
+        apply(new Plan("line",List.of(new Change(START,EMPTY,base),new Change(top,EMPTY,upper))));
+        world.set(end,WHITE);
+        var box = MalletPlanner.moveBox(START,top,new Point(0,1,0),read,engine::indexedMembers);
+        var plan = box.preview().requirePlan().roofsOnly();
+        var plain = new Cell(WHITE,null);
+        assertTrue(plan.changes().contains(new Change(end,plain,plain)));
+        world.set(end,RED);
+        assertThrows(IllegalStateException.class,() -> engine.applySelected(OWNER,false,world,materials,plan,box.sources()));
+        assertEquals(0,bag.count(WHITE));
+        assertEquals(Map.of(START,base,top,upper),engine.memberCells(world,piece));
+        world.set(end,WHITE);
+        engine.applySelected(OWNER,false,world,materials,plan,box.sources());
+        assertEquals(Map.of(top,WHITE,end,WHITE),world.blocks);
+        assertTrue(store.state.members().isEmpty());
+        assertEquals(1,bag.count(WHITE));
+        engine = new Engine(store);
+        undo();
+        assertEquals(Map.of(START,base,top,upper),engine.memberCells(world,piece));
+        assertEquals(plain,read.apply(end));
+        assertEquals(0,bag.count(WHITE));
+        redo();
+        assertTrue(store.state.members().isEmpty());
+        assertEquals(1,bag.count(WHITE));
+    }
+
     @Test void overlappingMovePreservesLayersThroughReloadUndoAndRedo() {
         var piece = Piece.create(Role.LINE);
         var base = new Cell(WHITE,piece);
@@ -647,7 +730,7 @@ class EngineTest {
         assertEquals(0,bag.count(WHITE));
     }
 
-    @Test void movedRoofFragmentLeavesAnEditableHoleAndUndoRestoresBothPieces(@TempDir Path dir) {
+    @Test void movedRoofFragmentLeavesAnEditableHoleAndUndoRestoresTheRoof(@TempDir Path dir) {
         var file = new FileStore(dir.resolve("roof-fragment.json"));
         engine = new Engine(file);
         var end = START.offset(4,0,4);
@@ -660,12 +743,12 @@ class EngineTest {
         var destination = peak.offset(10,0,0);
         world.set(destination,RED);
         var box = MalletPlanner.moveBox(peak,peak,new Point(10,0,0),read,engine::indexedMembers);
-        engine.applySelected(OWNER,false,world,materials,box.preview().requirePlan(),box.sources());
+        engine.applySelected(OWNER,false,world,materials,box.preview().requirePlan().roofsOnly(),box.sources());
         assertEquals(1,bag.count(RED));
         engine = new Engine(file);
         assertNull(engine.roofAt(world,peak));
         assertNull(engine.roofAt(world,destination));
-        assertEquals(Role.DETAIL,read.apply(destination).piece().role());
+        assertEquals(new Cell(WHITE,null),read.apply(destination));
         assertEquals(roof,engine.roofAt(world,adjacent));
         var flat = new Roof(Roof.Style.FLAT,0,1,0,0);
         var edit = RoofEdit.preview(roof,engine.memberCells(world,roof),flat,world.blocks::containsKey);

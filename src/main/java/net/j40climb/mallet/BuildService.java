@@ -68,6 +68,10 @@ public final class BuildService {
             if (Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
                     || plan.operation().equals("edit") || plan.operation().equals("floor")
                     || plan.operation().equals("single")) return; // Preserve replay of retired modes.
+            // Brush sources are acquired by a server ray per stroke. The connected surface may
+            // extend beyond the cursor reach. Still validate every changed cell and its chunk.
+            if (net.j40climb.mallet.brush.BrushSettings.MODES.contains(plan.operation())
+                    && plan.changes().stream().anyMatch(change -> ToolTarget.nearby(player,pos(change.point())))) return;
             // Other tools must independently reach each selected piece.
             var near = new HashSet<Piece>();
             var distant = new HashMap<Piece,Point>();

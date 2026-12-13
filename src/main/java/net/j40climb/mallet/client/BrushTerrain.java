@@ -32,14 +32,18 @@ public final class BrushTerrain {
         var old = snapshot(level);
         var next = new Long2ObjectOpenHashMap<BlockState>();
         if (level != null && preview != null) {
-            preview.blocks().forEach((point, state) -> next.put(
-                    BlockPos.asLong(point.x(), point.y(), point.z()), WorkshopStates.decode(state)));
+            preview.blocks().forEach((point, state) -> {
+                if (!preview.blocked().contains(point))
+                    next.put(BlockPos.asLong(point.x(),point.y(),point.z()),WorkshopStates.decode(state));
+            });
         }
         visible = next.isEmpty() ? null : new Snapshot(level, Long2ObjectMaps.unmodifiable(next));
         if (level == null || next.equals(old)) return;
         var dirty = new LongOpenHashSet();
-        if (old != null) for (long pos : old.keySet()) SectionPos.aroundAndAtBlockPos(pos, dirty::add);
-        for (long pos : next.keySet()) SectionPos.aroundAndAtBlockPos(pos, dirty::add);
+        if (old != null) for (long pos : old.keySet())
+            if (!next.containsKey(pos)) SectionPos.aroundAndAtBlockPos(pos, dirty::add);
+        for (long pos : next.keySet())
+            if (old == null || old.get(pos) != next.get(pos)) SectionPos.aroundAndAtBlockPos(pos, dirty::add);
         for (long pos : dirty) {
             int x = SectionPos.x(pos), y = SectionPos.y(pos), z = SectionPos.z(pos);
             //? if >=26.3 {

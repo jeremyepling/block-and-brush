@@ -8,6 +8,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Patterns;
 import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,11 +41,15 @@ class BrushUpgradeTest {
         assertEquals("line", Tool.MALLET.select("move", "next"));
     }
 
-    @Test void outlineShortcutKeepsTheLegacyIdAndOnlyTheBrushHasSingle() {
+    @Test void shortcutsReturnToTheFirstModeAndBrushCyclingSkipsActionsAndPatterns() {
         assertEquals("outline", Tool.MALLET.shortcut());
         assertEquals("line", Tool.MALLET.select("roof", Tool.MALLET.shortcut()));
         assertEquals("line", Tool.MALLET.select("roof", "line"));
-        assertEquals("single", Tool.BRUSH.select("paint", Tool.BRUSH.shortcut()));
+        assertEquals("paint", Tool.BRUSH.select("depth", Tool.BRUSH.shortcut()));
+        assertEquals("depth", Tool.BRUSH.select("texture", "next"));
+        assertEquals("paint", Tool.BRUSH.select("depth", "next"));
+        for (String action : List.of("sample", "single", "gradient", "weather"))
+            assertThrows(IllegalStateException.class, () -> Tool.BRUSH.select("paint", action));
         for (String removed : List.of("wall","single","opening","floor","edit"))
             assertThrows(IllegalStateException.class, () -> Tool.MALLET.select("line",removed));
     }
@@ -55,7 +60,36 @@ class BrushUpgradeTest {
         assertEquals(flat, saved);
         assertEquals("paint", Tool.BRUSH.mode(null, saved.mode()));
         assertEquals("texture", Tool.BRUSH.mode("texture", saved.mode()));
-        assertEquals("sample", Tool.BRUSH.mode("sample", saved.mode()));
+        assertEquals("texture", Tool.BRUSH.mode(null, "gradient"));
+        assertEquals("texture", Tool.BRUSH.mode(null, "weather"));
+        assertEquals("paint", Tool.BRUSH.mode(null, "single"));
+    }
+
+    @Test void legacyPresetSurvivesSavingOtherModesAndResetOnlyClearsOneMode() {
+        var tag = new CompoundTag();
+        var mix = List.of("minecraft:white_wool", "minecraft:red_wool");
+        var gradient = BrushSettings.defaults("gradient", mix, 91);
+        var paint = BrushSettings.defaults("paint", List.of("minecraft:blue_wool"), 32);
+        var depth = BrushSettings.defaults("depth", List.of("minecraft:stone"), 63);
+        tag.putString("builders_workshop:brush", new Gson().toJson(gradient));
+        assertEquals(gradient, BrushMemory.read(tag, null));
+        assertEquals(gradient, BrushMemory.read(tag, "texture"));
+        assertNull(BrushMemory.read(tag, "paint"));
+        BrushMemory.save(tag, paint);
+        BrushMemory.save(tag, depth);
+        assertEquals(depth, BrushMemory.read(tag, null));
+        assertEquals(gradient, BrushMemory.read(tag, "texture"));
+        assertEquals(paint, BrushMemory.read(tag, "paint"));
+        var weather = BrushSettings.defaults("weather", mix, 137);
+        BrushMemory.save(tag, weather);
+        assertEquals(weather, BrushMemory.read(tag, "texture"));
+        BrushMemory.reset(tag, "paint");
+        assertNull(BrushMemory.read(tag, "paint"));
+        assertEquals(weather, BrushMemory.read(tag, null));
+        BrushMemory.reset(tag, "texture");
+        assertNull(BrushMemory.read(tag, "texture"));
+        assertNull(BrushMemory.read(tag, null));
+        assertEquals(depth, BrushMemory.read(tag, "depth"));
     }
 
     @Test void readsOnlyValidPresetsIncludingTheOriginalSeedAndDepthOverride() {

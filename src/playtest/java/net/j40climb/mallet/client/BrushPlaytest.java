@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.Pigments;
@@ -108,7 +109,9 @@ public final class BrushPlaytest {
             new EcosystemPlaytest(this).steps();
             return;
         }
-        useBrush();
+        client("face the original wall before the first J press", mc -> mc.hitResult instanceof BlockHitResult hit
+                && hit.getBlockPos().equals(AIM) && wall(mc.level, Blocks.WHITE_WOOL));
+        openEditor();
         client("a fresh brush starts with Patches at 45% and the offhand color", mc -> {
             if (!(mc.screen instanceof BrushScreen screen)) return false;
             var settings = screen.preview().settings();
@@ -133,9 +136,9 @@ public final class BrushPlaytest {
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
         });
-        client("lock all 20 blocks before opening the sidebar", mc -> mc.screen == null
+        client("render all 20 red blocks before opening the sidebar", mc -> mc.screen == null
                 && BrushClient.selection() != null && BrushClient.selection().label().endsWith("20 blocks")
-                && BrushTerrain.current() == null);
+                && terrain(Blocks.RED_WOOL) && BrushClient.ready());
         openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
@@ -194,18 +197,18 @@ public final class BrushPlaytest {
     }
 
     void openPreview() {
-        useBrush();
+        openEditor();
         client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
     }
 
-    private void useBrush() {
-        client("aim at the wall and right-click the brush", mc -> {
-            if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)
-                    || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
-                    || !wall(mc.level, Blocks.WHITE_WOOL)) return false;
-            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+    void openEditor() {
+        client("press J to edit the selection or aimed surface", mc -> {
+            if (mc.screen != null || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
+                    || BrushClient.selection() == null && ToolTarget.pick(mc.player) == null) return false;
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
             return true;
         });
+        client("receive the brush editor", mc -> mc.screen instanceof BrushScreen);
     }
 
     void minimize() {
@@ -318,11 +321,8 @@ public final class BrushPlaytest {
     }
 
     private void mixedPreview() {
-        client("middle-click the restored wall", mc -> {
-            if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM)) return false;
-            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
-            return true;
-        });
+        new ControlsPlaytest(this).sample("minecraft:white_wool");
+        openEditor();
         client("sample white wool and two related shades", mc -> {
             if (!(mc.screen instanceof BrushScreen screen)) return false;
             sampled = screen.preview();

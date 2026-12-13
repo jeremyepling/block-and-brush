@@ -39,7 +39,7 @@ public final class Extrusion {
 
     private static Map<Point,Cell> connected(Point start, List<Point> steps, Function<Point,Cell> read) {
         Cell first = read.apply(start);
-        if (first.equals(EMPTY)) throw new IllegalStateException("Choose a supported block to extrude");
+        if (first.equals(EMPTY)) throw new IllegalStateException("Choose an exposed, supported block");
         String material = item(first.block());
         var cells = new LinkedHashMap<Point,Cell>();
         var visited = new HashSet<Point>();

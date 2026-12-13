@@ -71,9 +71,10 @@ public final class ToolItem extends Item {
 
     static void setMode(ServerPlayer player, String mode) {
         var item = held(player);
-        String value = item.tool.select(item.mode(player), mode);
+        var preset = item.tool == Tool.BRUSH ? BrushMemory.read(player.getMainHandItem()) : null;
+        String value = item.tool.select(item.mode(player,preset), mode);
         rememberMode(player,item.tool,value);
-        if (item.tool == Tool.BRUSH) BrushService.clear(player);
+        if (item.tool == Tool.BRUSH) BrushService.switchMode(player,value);
     }
 
     /** Temporary tool feedback belongs above the hotbar, outside chat history. */

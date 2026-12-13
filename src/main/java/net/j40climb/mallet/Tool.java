@@ -1,11 +1,12 @@
 package net.j40climb.mallet;
 
 import java.util.List;
+import net.j40climb.mallet.brush.BrushSettings;
 
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
     MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
-    BRUSH("paintbrush", "paint", "texture", "gradient", "weather", "depth", "sample", "single"),
+    BRUSH("paintbrush", "paint", "texture", "depth"),
     SHEARS("gardening_shears", "grow");
 
     public enum Tier {
@@ -37,9 +38,9 @@ public enum Tool {
     }
     // The wheel order stays fixed. A portable preset supplies the mode until the player chooses one.
     String mode(String selected, String preset) {
-        if (selected != null) return selected;
-        if (this != BRUSH) return modes.getFirst();
-        return preset != null ? preset : "texture";
+        if (this != BRUSH) return selected != null ? selected : modes.getFirst();
+        String mode = selected != null ? selected : preset;
+        return mode != null && BrushSettings.MODES.contains(mode) ? BrushSettings.wheelMode(mode) : "texture";
     }
     public static boolean usesCorners(String mode) {
         return mode.equals("break") || mode.equals("move") || mode.equals("roof");
@@ -51,7 +52,7 @@ public enum Tool {
     }
 
     public String shortcut() {
-        return this == BRUSH ? "single" : commandName(modes.getFirst());
+        return commandName(modes.getFirst());
     }
 
     public String select(String current, String requested) {

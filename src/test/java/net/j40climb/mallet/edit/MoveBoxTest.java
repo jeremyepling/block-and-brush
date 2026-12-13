@@ -169,7 +169,7 @@ class MoveBoxTest {
                 start.offset(0, 0, 1), originalCell, end, originalCell);
         world.putAll(before);
 
-        var plan = moveBox(start, end, EAST, this::read, this::members).requirePlan();
+        var plan = moveBox(start, end, EAST, this::read, this::members).requirePlan().roofsOnly();
         apply(plan);
         var movedFootprint = new Roof.Footprint(ORIGIN.offset(1, 0, 0), secondCorner.offset(1, 0, 0), roof);
         var movedCell = new Cell(WHITE.block(), new Piece(piece.id(), Role.ROOF, movedFootprint));

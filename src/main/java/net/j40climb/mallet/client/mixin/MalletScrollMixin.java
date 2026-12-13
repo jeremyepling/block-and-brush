@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client.mixin;
 
 import net.j40climb.mallet.client.WorkshopTarget;
+import net.j40climb.mallet.client.BrushClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +24,6 @@ abstract class MalletScrollMixin {
         *///?} else {
         if (mc.getOverlay() != null) return;
         //?}
-        if (WorkshopTarget.scroll(vertical)) ci.cancel();
+        if (BrushClient.scroll(mc,vertical) || WorkshopTarget.scroll(vertical)) ci.cancel();
     }
 }

@@ -26,6 +26,6 @@ public final class WorkshopClicks {
         *///?} else {
         if (mc.getOverlay() != null) return false;
         //?}
-        return active(mc) && WorkshopTarget.cancelAnchor();
+        return active(mc) && (BrushClient.cancel(mc) || WorkshopTarget.cancelAnchor());
     }
 }

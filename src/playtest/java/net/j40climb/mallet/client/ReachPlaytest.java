@@ -183,7 +183,12 @@ final class ReachPlaytest {
         });
         aim(30);
         outline("13-survival-brush-30", ReachPlaytest::purple);
+        test.chooseSolidPaint();
         click("right-click the distant wall in Survival", InputConstants.MOUSE_BUTTON_RIGHT);
+        test.client("render a distant stroke without opening the editor", mc ->
+                mc.screen == null && BrushClient.ready() && BrushTerrain.current() != null
+                        && BrushTerrain.current().size() == 20);
+        test.openEditor();
         test.client("preview all 20 distant blocks and their Survival costs", BrushPlaytest::preview);
         test.click("clear the distant preview", 36, -15);
         test.client("wait for the server to release the preview", mc -> mc.screen == null && BrushTerrain.current() == null);
@@ -228,7 +233,8 @@ final class ReachPlaytest {
         test.client("face the new red wall with white wool in the offhand", mc ->
                 mc.player.getOffhandItem().is(Blocks.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
         outline("15-creative-brush-28", ReachPlaytest::purple);
-        click("middle-click the new wall in Creative", InputConstants.MOUSE_BUTTON_MIDDLE);
+        new ControlsPlaytest(test).sample("minecraft:red_wool");
+        test.openEditor();
         test.client("sample three shades from the target instead of the offhand", mc -> {
             if (!(mc.screen instanceof BrushScreen screen)) return false;
             var preview = screen.preview();

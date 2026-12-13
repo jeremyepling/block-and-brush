@@ -1,6 +1,6 @@
 # Builder’s Workshop
 
-Build a white wool wall and a white wool roof that touch. Preview a red wall and apply it. The roof stays white because the Mallet remembers which blocks belong to each piece.
+Draw an outline, pull it into walls and preview a texture directly on the build. Roofs remember their shape so you can return to them and try a different profile.
 
 Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge on **1.21.1, 26.1.2, 26.3 and 26.4**. Install the matching mod on the server and client. Fabric also requires Fabric API. Hammer and Building Wands are optional and run separately.
 
@@ -9,10 +9,10 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 1. Hold a **Mallet** in your main hand and 55 white wool in your offhand. Face the direction you want the roof to run.
 2. In **Outline**, left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
 3. Face along the planned ridge. Select **Roof** and left-click each end of the top row. The default gable extends one block beyond the wall on each side. Right-click to build.
-4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Choose **Paint** and right-click the wall. Check the preview and click **Apply**. You get 20 white wool back.
-5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
+4. With a Paintbrush and 20 red wool in your offhand, choose **Paint**. Press **J** while aiming at the wall, choose **Select → Rectangle**, then left-click opposite corners of the wall. Right-click to apply the 20-block preview and receive 20 white wool back.
+5. Press **U** to turn the entire wall white again. **Redo** repeats the same edit.
 
-Aim to preview a Mallet edit, then right-click once to build. The Paintbrush opens a separate editor before applying paint.
+Aim to preview a Mallet edit, then right-click once to build. You can use the Paintbrush entirely in the world or open the sidebar with **J**.
 
 The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
 
@@ -30,11 +30,11 @@ Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your off
 
 Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Looking into the sky or beyond reach keeps the last preview visible. Aim back within reach to build. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
-Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline** or Paintbrush **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
+Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline** or Paintbrush **Paint**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
-Press **U** or **Ctrl+Z** with either tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the wheel for Redo.
+Press **U** or **Ctrl+Z** with either tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet wheel or `/mallet redo` for Redo.
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
 
@@ -43,7 +43,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 | Tool | Modes |
 | --- | --- |
 | Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
-| Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
+| Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
 
 ## Mallet
 
@@ -65,7 +65,7 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 1. Left-click the first corner, then the opposite corner, just as in Break. The purple outline marks the original selection and stays in place as you move the preview. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
 2. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to switch axes. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
 3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
-4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. A moved fragment becomes a separate paintable detail.
+4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. Moved fragments become ordinary blocks.
 
 ### Roof
 
@@ -90,11 +90,13 @@ The HUD groups mouse actions under Controls. Current state shows the mode and hi
 
 A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** on the wheel for patches or **Paint** for a **Solid** fill using the first shade. A saved mix keeps its pattern.
 
-**Left-click** a wall, floor or roof to select it without opening the editor. Left-click more surfaces to include them in the same edit, or click a selected surface again to remove it. **Right-click** to open the editor for the selection. For a single surface, right-click it directly. **Middle-click** samples a material for the current selection. On a build made without the Mallet, the brush follows the exposed, connected face of the same material.
+**Left-click** to preview a surface immediately. Click another to add it, or a selected group to remove it. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **Space** to compare against the original. **Esc** in the world cancels.
 
-**Select** offers **Mallet** for a whole remembered piece, **Surface** for a connected face, **Single** for one block and **Rectangle** for two corners on one plane. A rectangle can cross a window while leaving its opening intact. Press **Esc** to keep the selection locked, then left-click another surface to include it in the same edit. Reopen the editor to check the new preview.
+**Middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or the surface under your cursor.
 
-In Creative, middle-click a fresh surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
+**Select** offers **Surface** by default, **Roof** for a remembered roof, **Single** for one block and **Rectangle** for two corners on one plane. Surface uses the same rule as Extrude. Matching exposed faces may touch at edges or corners on the clicked plane, including across a roof boundary. Roof falls back to Surface elsewhere. Only roofs retain shape information after placement.
+
+In Creative, choose Sample on the wheel while pointing at a surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding a surface updates the automatic mix. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Single and Depth start with one material.
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
 
@@ -103,7 +105,7 @@ Open a swatch to see matching shades followed by neighboring colors from the wid
 - In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. Swatches show the targeted block face. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Darker** favors darker patch tones. **Shuffle** changes the pattern while keeping the mix.
 - **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
-- **Sample** or middle-click without a selection recalls a piece’s last treatment or suggests a mix based on the targeted block. **Save mix** stores the current settings on the held brush. **Reset** clears its preset. **Recall** retrieves the last applied treatment on the selected Mallet piece.
+- **Sample** recalls a roof’s last treatment or suggests a mix from the targeted block. Each mode remembers adjustments while using the brush. **Save mix** stores the current mode on the held brush for later sessions. **Reset** clears that mode’s preset. **Recall** retrieves the selected roof’s last treatment.
 
 Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
@@ -117,7 +119,7 @@ Upgrade either tool at a crafting table. Put it in the center with four gold ing
 
 Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 
-| Tier | Paintbrush change limit |
+| Tier | Survival Paintbrush change limit |
 | --- | --- |
 | Basic | 64 |
 | Reinforced | 512 |
