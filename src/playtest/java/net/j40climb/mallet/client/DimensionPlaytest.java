@@ -122,7 +122,7 @@ final class DimensionPlaytest {
             return true;
         });
         arrive(Level.OVERWORLD, "mallet", TARGET);
-        command("mode wall");
+        test.server("prepare historical wall geometry", DimensionProbe::prepareHistoricalWallMode);
         crossWithDraft(Level.NETHER, 3);
         crossWithDraft(Level.OVERWORLD, 4);
 

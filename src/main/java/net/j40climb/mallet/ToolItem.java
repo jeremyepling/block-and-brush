@@ -54,7 +54,12 @@ public final class ToolItem extends Item {
     }
 
     static void rememberMode(ServerPlayer player, String mode) {
-        MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(Tool.BRUSH,mode);
+        rememberMode(player,Tool.BRUSH,mode);
+    }
+
+    static void rememberMode(ServerPlayer player, Tool tool, String mode) {
+        MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(tool,mode);
+        if (tool == Tool.MALLET) MalletService.reset(player);
     }
 
     static void changedDimension(ServerPlayer player) {
@@ -67,9 +72,8 @@ public final class ToolItem extends Item {
     static void setMode(ServerPlayer player, String mode) {
         var item = held(player);
         String value = item.tool.select(item.mode(player), mode);
-        MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(item.tool, value);
+        rememberMode(player,item.tool,value);
         if (item.tool == Tool.BRUSH) BrushService.clear(player);
-        else MalletService.reset(player);
     }
 
     /** Temporary tool feedback belongs above the hotbar, outside chat history. */
@@ -148,7 +152,7 @@ public final class ToolItem extends Item {
                     history(ctx.getSource().getPlayerOrException(),command)));
         }
         var mode = Commands.literal("mode");
-        var choices = new LinkedHashSet<>(List.of("next"));
+        var choices = new LinkedHashSet<>(List.of("next","outline"));
         for (var tool : AVAILABLE) choices.addAll(tool.modes);
         for (var choice : choices) {
             mode.then(Commands.literal(choice).executes(ctx -> {
@@ -156,7 +160,7 @@ public final class ToolItem extends Item {
                 try {
                     var item = held(player);
                     setMode(player,choice);
-                    feedback(player, item.tool.id + " · " + item.mode(player));
+                    feedback(player, item.tool.id + " · " + Tool.commandName(item.mode(player)));
                     return 1;
                 } catch (IllegalStateException e) {
                     feedback(player, e.getMessage());

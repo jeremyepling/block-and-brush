@@ -334,7 +334,7 @@ public final class MalletTests {
 
     private static void malletClick(GameTestHelper helper, ServerPlayer player, String mode, BlockPos target,
                                     Direction face, String axis, int steps) {
-        ToolItem.setMode(player, mode);
+        selectFixtureMode(player, mode);
         var hit = helper.absolutePos(target);
         player.lookAt(Anchor.EYES, Vec3.atCenterOf(hit).relative(face, 0.5));
         var preview = MalletService.preview(player, hit, face, axis, steps);
@@ -404,8 +404,16 @@ public final class MalletTests {
         helper.setBlock(BREAK.east(), Blocks.GLASS);
         helper.setBlock(BREAK, Blocks.CAVE_AIR);
         helper.assertBlockPresent(Blocks.CAVE_AIR, BREAK);
-        for (var action : List.of("single", "undo", "redo")) {
-            edit(helper, player, action, BREAK);
+        ToolItem.setMode(player, "floor");
+        var support = helper.absolutePos(BREAK.below());
+        MalletService.preview(player, support, Direction.UP, "width", -4);
+        var floor = MalletService.preview(player, support, Direction.UP, "height", -4);
+        var cell = helper.absolutePos(BREAK);
+        helper.assertTrue(floor.message().isEmpty() && floor.footprint().equals(List.of(cell)),
+                "Expected a one-cell Floor: " + floor);
+        helper.assertTrue("OK".equals(MalletService.use(player, support, Direction.UP)), "Could not fill cave air");
+        for (var action : List.of("place", "undo", "redo")) {
+            if (!action.equals("place")) edit(helper, player, action, BREAK);
             boolean empty = action.equals("undo");
             helper.assertBlockPresent(empty ? Blocks.AIR : WHITE_WOOL, BREAK);
             helper.assertBlockPresent(Blocks.SAND, WALL);
@@ -467,7 +475,7 @@ public final class MalletTests {
 
     private static void exerciseMove(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "mallet");
-        ToolItem.setMode(player, "wall");
+        selectFixtureMode(player, "wall");
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 20));
         helper.setBlock(WALL.below(), Blocks.STONE);
         var hit = helper.absolutePos(WALL.below());
@@ -510,7 +518,7 @@ public final class MalletTests {
 
     private static void exerciseConfirmation(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "mallet");
-        ToolItem.setMode(player, "wall");
+        selectFixtureMode(player, "wall");
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 40));
         helper.setBlock(WALL.below(), Blocks.STONE);
         helper.setBlock(WALL.north(3).below(), Blocks.STONE);
@@ -875,12 +883,18 @@ public final class MalletTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
     }
 
+    private static void selectFixtureMode(ServerPlayer player, String mode) {
+        // Use the old geometry to establish fixtures with the existing wall history and member metadata.
+        if (mode.equals("wall")) ToolItem.rememberMode(player, Tool.MALLET, mode);
+        else ToolItem.setMode(player, mode);
+    }
+
     private static void edit(GameTestHelper helper, ServerPlayer player, String action, BlockPos origin) {
         String result;
         if (action.equals("undo") || action.equals("redo")) {
             result = BuildService.replay(player, action.equals("redo"));
         } else {
-            ToolItem.setMode(player, action);
+            selectFixtureMode(player, action);
             boolean breaking = action.equals("break");
             var hit = helper.absolutePos(breaking ? origin : origin.below());
             var face = breaking ? Direction.SOUTH : Direction.UP;

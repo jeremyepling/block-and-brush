@@ -69,7 +69,7 @@ final class MalletWheelInput {
     private void dispatch(Minecraft client, TapHoldGesture.Action action) {
         switch (action) {
             case TAP -> send(client, "mallet mode next");
-            case DOUBLE_TAP -> send(client, "mallet mode single");
+            case DOUBLE_TAP -> send(client, "mallet mode " + context.item().tool.shortcut());
             case HOLD -> setScreen(client, new MalletWheelScreen(binding, context));
         }
     }

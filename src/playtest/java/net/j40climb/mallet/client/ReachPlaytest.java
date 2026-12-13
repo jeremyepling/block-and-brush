@@ -9,6 +9,7 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
@@ -57,7 +58,7 @@ final class ReachPlaytest {
         aim(10.5);
         MaterialSample[] samples = new MaterialSample[2];
         materialFrame("material-01-empty-hand", scale, samples, 0);
-        selectWall();
+        prepareHistoricalWall();
         test.client("resolve the full 5 by 4 Mallet preview", mc -> {
             var ghost = WorkshopTarget.preview();
             var faces = WorkshopTarget.faces();
@@ -193,7 +194,7 @@ final class ReachPlaytest {
             p.setGameMode(GameType.CREATIVE);
             return true;
         });
-        selectWall();
+        prepareHistoricalWall();
         aim(30.5);
         test.client("hide the target beyond 30 blocks", mc -> WorkshopTarget.lines().isEmpty());
         click("try the Mallet beyond 30 blocks", InputConstants.MOUSE_BUTTON_RIGHT);
@@ -266,13 +267,9 @@ final class ReachPlaytest {
         new ToolComparisonPlaytest(test).steps();
     }
 
-    private void selectWall() {
+    private void prepareHistoricalWall() {
         test.select(1);
-        test.client("select Wall for the Mallet comparison", mc -> {
-            mc.getConnection().sendCommand("mallet mode wall");
-            return true;
-        });
-        test.feedback("mallet · wall");
+        test.server("prepare historical wall geometry for the Mallet comparison", DimensionProbe::prepareHistoricalWallMode);
     }
 
     private static void requireHalfOpacityWall() {

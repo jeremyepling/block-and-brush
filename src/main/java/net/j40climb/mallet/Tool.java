@@ -4,7 +4,7 @@ import java.util.List;
 
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
-    MALLET("mallet", "line", "circle", "extrude", "wall", "roof", "break", "single", "floor", "edit"),
+    MALLET("mallet", "line", "circle", "extrude", "roof", "break", "floor", "edit"),
     BRUSH("paintbrush", "paint", "texture", "gradient", "weather", "depth", "sample", "single"),
     SHEARS("gardening_shears", "grow");
 
@@ -41,7 +41,17 @@ public enum Tool {
         if (this != BRUSH) return modes.getFirst();
         return preset != null ? preset : "texture";
     }
+    // Preserve the line ID in journals and network snapshots.
+    public static String commandName(String mode) {
+        return mode.equals("line") ? "outline" : mode;
+    }
+
+    public String shortcut() {
+        return this == BRUSH ? "single" : commandName(modes.getFirst());
+    }
+
     public String select(String current, String requested) {
+        if (this == MALLET && requested.equals("outline")) return "line";
         if ("next".equals(requested)) return modes.get((modes.indexOf(current)+1)%modes.size());
         if (!modes.contains(requested)) throw new IllegalStateException("Choose a mode for the held tool");
         return requested;

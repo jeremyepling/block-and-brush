@@ -65,7 +65,8 @@ public final class BuildService {
         void validateReach(Plan plan) {
             // Mallet anchors are ray-checked when acquired. The resulting geometry and its
             // undo may extend across loaded chunks. validateCell still checks every position.
-            if (Tool.MALLET.modes.contains(plan.operation())) return;
+            if (Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
+                    || plan.operation().equals("single")) return; // Preserve replay of retired modes.
             // Other tools must independently reach each selected piece.
             var near = new HashSet<Piece>();
             var distant = new HashMap<Piece,Point>();

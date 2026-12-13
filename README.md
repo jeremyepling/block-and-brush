@@ -7,7 +7,7 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 ## Try a wall and roof
 
 1. Hold a **Mallet** in your main hand and 45 white wool in your offhand. Face the direction you want the roof to run.
-2. Select **Wall**. Right-click the ground under the middle of the wall. Leave two clear blocks to each side and four above the ground.
+2. In **Outline**, left-click the ground at both ends of a five-block row. Right-click away from the first point to build it. Choose **Extrude**, left-click the row, scroll to +3 and right-click to make a four-block-high wall.
 3. Select **Roof**. Right-click the top face of the center block of the wall. The gable spans five blocks and extends five rows in the direction you face. The ridge sits two blocks above the eaves.
 4. Switch to a **Paintbrush** and put 20 red wool in your offhand. Choose **Paint** and right-click the wall. Check the preview and click **Apply**. You get 20 white wool back.
 5. Choose **Undo** from either tool. The entire wall turns white again. **Redo** repeats the same edit.
@@ -20,17 +20,17 @@ The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dr
 
 Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
 
-1. Face into the hut. In **Wall**, right-click the ground at the center of the front edge for a 5×4 wall. Build a second parallel wall four blocks farther back, leaving three empty rows between them.
-2. Turn 90 degrees to face a side. Aim at the ground halfway between the two wall ends. Left-click to anchor the wall, scroll down two steps to **3×4**, then right-click to build. Turn to the other side and right-click to fill the second gap with the same width.
+1. In **Outline**, left-click the four corners of a 5×5 square on the ground. Right-click the first point to close and build the perimeter.
+2. Choose **Extrude**. Left-click the perimeter, scroll to **+3** and right-click to build all four walls together.
 3. Face the front wall. Choose **Break**. Left-click the bottom center block, then the block directly above it. Check the two red X marks and right-click to cut the doorway.
 4. From above the front wall, face toward the back. Choose **Roof** and aim at the top face of the front wall’s center block. The arrow should point toward the back wall. Check that the 5×5 roof covers both walls, then right-click.
-5. Double-tap **C** for **Single** and fill the triangular gaps under each end of the roof. Use **U** to undo a misplaced piece.
+5. Double-tap **C** for **Outline**. Fill the triangular gaps under each end of the roof one row at a time. Use **U** to undo a misplaced piece.
 
 ## Controls
 
 Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Looking into the sky or beyond reach keeps the last preview visible. Aim back within reach to build. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
-Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes or double-tap for **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
+Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline** or Paintbrush **Single**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
@@ -38,19 +38,19 @@ Press **U** or **Ctrl+Z** with either tool in your main hand to undo one complet
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
 
-Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand.
+Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand. Both `/mallet mode outline` and the older `/mallet mode line` select Outline.
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Line** draws connected segments. **Circle** builds hollow rings. **Extrude** raises or carves connected groups. **Wall**, **Roof**, **Floor** and **Single** place the offhand material. **Break** removes one block or a box between two corners. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** raises or carves connected groups. **Roof** and **Floor** place the offhand material. **Break** removes one block or a box between two corners. **Edit** resizes and moves an existing Mallet wall, floor or roof. |
 | Paintbrush | **Paint**, **Texture**, **Gradient**, **Weather**, **Depth** and **Sample**. Double-tap **C** for **Single**. |
 
 ## Mallet
 
-**Line** is the default. Hold building blocks in your offhand and left-click the surface under each corner. The honey guide shows the next segment. Left-click adds it. Line draws a single row. Scroll still cycles your hotbar.
+**Outline** is the default. Hold building blocks in your offhand and left-click the surface under each corner. The honey guide shows the next segment. Left-click adds it. Outline draws a single row. For one block, left-click once and right-click to build. Scroll still cycles your hotbar.
 
 * Right-click a different surface to build only the points you clicked. Right-click an earlier point to connect back to it and build. A closed outline stays hollow.
-* Press Escape to discard an unfinished line. Switching tools or dimensions also clears it.
+* Press Escape to discard an unfinished outline. Switching tools or dimensions also clears it.
 In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
@@ -64,7 +64,7 @@ Aim at a surface with your building material in the offhand. The Mallet previews
 
 **Right-click** builds the displayed preview immediately. To adjust it first, **left-click** to anchor its position and facing. Walk or fly around the preview, then right-click to confirm it even while looking elsewhere. Stay within 30 blocks of the original target. **Left-click again** releases the anchor and keeps the new placement size. **Esc** cancels the adjustments. Neither action changes the world.
 
-Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor. **Single** can be anchored for inspection.
+Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor.
 
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the first corner, then left-click the opposite corner. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. Left-click again to reposition the second corner, right-click to remove the marked blocks together, or press Escape to cancel. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
@@ -76,11 +76,11 @@ While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move 
 | Height | Taller wall, deeper floor or roof | Shorter wall, shallower floor or roof |
 | Move | Push one block away along your horizontal facing | Pull one block closer |
 
-While flying in Creative, left-click to anchor a wall, middle-click once and scroll up to raise the wall height. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
+While flying in Creative, left-click to anchor a floor, middle-click once and scroll up to increase its depth. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
 
-Walls, floors and roofs support Move before placement and in Edit. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
+Floors and roofs support Move before placement and in Edit. Edit can also move existing walls. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways (up for right, down for left) and **Alt + scroll** moves vertically (up to raise, down to lower). Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
 
-For example, aim with a basic Mallet in Wall mode. Left-click and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
+For example, aim with a basic Mallet in Floor mode. Left-click and scroll down once to narrow the default 5×5 floor to 4×5, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
 To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Left-click and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Press **Esc** to discard adjustments. **Undo** reverses the whole edit.
 
@@ -117,11 +117,11 @@ Upgrade either tool at a crafting table. Put it in the center with four gold ing
 
 Mallet tiers set the starting dimensions. You can adjust past those presets on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 
-| Tier | Starting wall | Starting floor and roof | Paintbrush change limit |
-| --- | --- | --- | --- |
-| Basic | 5×4 | 5×5 | 64 |
-| Reinforced | 9×6 | 9×9 | 512 |
-| Masterwork | 15×8 | 15×15 | 4,096 |
+| Tier | Starting floor and roof | Paintbrush change limit |
+| --- | --- | --- |
+| Basic | 5×5 | 64 |
+| Reinforced | 9×9 | 512 |
+| Masterwork | 15×15 | 4,096 |
 
 ## Survival and history
 

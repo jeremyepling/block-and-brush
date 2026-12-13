@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 class WheelActionTest {
     @Test
     void malletModesAndHistoryUseDistinctServerCommands() {
-        assertEquals(List.of("mallet mode line", "mallet mode circle", "mallet mode extrude",
-                        "mallet mode wall", "mallet mode roof",
-                        "mallet mode break", "mallet mode single", "mallet mode floor",
+        assertEquals(List.of("mallet mode outline", "mallet mode circle", "mallet mode extrude",
+                        "mallet mode roof",
+                        "mallet mode break", "mallet mode floor",
                         "mallet mode edit", "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.MALLET).stream().map(WheelAction::command).toList());
     }
@@ -29,7 +29,7 @@ class WheelActionTest {
     @Test
     void malletLabelsFitTheAngledWedgesBelowTheirIcons() {
         var actions = WheelAction.forTool(Tool.MALLET);
-        int[] widths = {18, 30, 42, 18, 24, 30, 31, 26, 20, 24, 24};
+        int[] widths = {36, 30, 42, 24, 30, 26, 20, 24, 24};
         assertEquals(actions.size(), widths.length);
         for (int radius = 96; radius <= 138; radius++) {
             for (int i = 0; i < actions.size(); i++) {

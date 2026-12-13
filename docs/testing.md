@@ -2,9 +2,9 @@
 
 Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
 
-### Line, Circle and Extrude on 26.3 Fabric
+### Outline, Circle and Extrude on 26.3 Fabric
 
-Run LineDraftTest, PathPlannerTest, CirclePlannerTest, ExtrusionTest, MalletControlsTest and EngineTest. Draw a flat line and check that scroll does not change height. Place a circle at radius three, verifying the empty center and 16 blocks. Aim at a saved line in Line mode and verify only the drawing guide appears. Choose Extrude to see the connected boundary. Check for red X marks on each exposed face when carving.
+Run LineDraftTest, PathPlannerTest, CirclePlannerTest, ExtrusionTest, MalletControlsTest and EngineTest. Draw a flat line and check that scroll does not change height. Place a circle at radius three, verifying the empty center and 16 blocks. Aim at a saved line in Outline mode and verify only the drawing guide appears. Choose Extrude to see the connected boundary. Check for red X marks on each exposed face when carving.
 
 In Break, left-click two opposite corners at different depths. Verify the preview includes the hidden layer, skips air, and shows dimensions and refund counts under the controls. Left-click again to move the opposite corner and lock it again. Verify Escape cancels before and after pinning. Right-click to remove the entire box and undo once. Check that an unsupported cell prevents the whole cut.
 

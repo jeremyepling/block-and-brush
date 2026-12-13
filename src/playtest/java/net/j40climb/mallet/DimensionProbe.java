@@ -36,6 +36,12 @@ public final class DimensionProbe {
                 Identifier.parse("minecraft:the_nether"), new BrushPackets.Request("undo", 0, null, null, null)));
     }
 
+    public static boolean prepareHistoricalWallMode(ServerPlayer player) {
+        // These scenes need the old wall geometry and its original undo history.
+        ToolItem.rememberMode(player, Tool.MALLET, "wall");
+        return true;
+    }
+
     public static void brushLocked(ServerPlayer player, BlockPos target) {
         if (!BrushService.outline(player).equals(List.of(target)))
             throw new AssertionError("No locked server selection before travel");

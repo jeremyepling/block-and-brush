@@ -11,7 +11,7 @@ record WheelAction(String id, String command) {
     }
 
     static WheelAction mode(String id) {
-        return new WheelAction(id, "mallet mode " + id);
+        return new WheelAction(id, "mallet mode " + Tool.commandName(id));
     }
 
     static List<WheelAction> forTool(Tool tool) {

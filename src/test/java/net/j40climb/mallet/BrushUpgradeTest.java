@@ -30,12 +30,22 @@ class BrushUpgradeTest {
         assertEquals("texture", Tool.BRUSH.select(paint, "next"));
     }
 
-    @Test void freshMalletStartsWithLineAndCyclesThroughCircleAndExtrudeToWall() {
+    @Test void freshMalletStartsWithOutlineAndCyclesThroughCircleAndExtrudeToRoof() {
         assertEquals("line", Tool.MALLET.mode(null, null));
         assertEquals("circle", Tool.MALLET.select("line", "next"));
         assertEquals("extrude", Tool.MALLET.select("circle", "next"));
-        assertEquals("wall", Tool.MALLET.select("extrude", "next"));
+        assertEquals("roof", Tool.MALLET.select("extrude", "next"));
+        assertEquals("floor", Tool.MALLET.select("break", "next"));
         assertEquals("line", Tool.MALLET.select("edit", "next"));
+    }
+
+    @Test void outlineShortcutKeepsTheLegacyIdAndOnlyTheBrushHasSingle() {
+        assertEquals("outline", Tool.MALLET.shortcut());
+        assertEquals("line", Tool.MALLET.select("roof", Tool.MALLET.shortcut()));
+        assertEquals("line", Tool.MALLET.select("roof", "line"));
+        assertEquals("single", Tool.BRUSH.select("paint", Tool.BRUSH.shortcut()));
+        for (String removed : List.of("wall","single","opening"))
+            assertThrows(IllegalStateException.class, () -> Tool.MALLET.select("line",removed));
     }
 
     @Test void decodedFlatPresetSuppliesTheModeUntilThePlayerChoosesAnother() {

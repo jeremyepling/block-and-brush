@@ -105,6 +105,17 @@ final class ControlsPlaytest {
         shortcut("Ctrl-Z with Mallet", GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL, 1);
 
         hover("undo");
+        test.client("verify the Mallet wheel shows Outline and omits Wall and Single", mc -> {
+            if (!(mc.screen instanceof MalletWheelScreen wheel)) return false;
+            var wedges = wheel.children().stream().filter(RadialButton.class::isInstance)
+                    .map(RadialButton.class::cast).toList();
+            require(wedges.stream().noneMatch(wedge -> List.of("wall", "single").contains(wedge.action().id())),
+                    "The Mallet wheel still contains Wall or Single");
+            require(wedges.stream().anyMatch(wedge -> wedge.action().id().equals("line")
+                            && wedge.getMessage().getString().equals("Outline")),
+                    "The Mallet wheel is missing the Outline label");
+            return true;
+        });
         test.frame("controls-mallet-wheel", image -> image.getWidth() == 1280);
         test.client("click Undo then hover Redo before releasing C", mc -> {
             var click = new MouseButtonEvent(mc.mouseHandler.getScaledXPos(mc.getWindow()),
