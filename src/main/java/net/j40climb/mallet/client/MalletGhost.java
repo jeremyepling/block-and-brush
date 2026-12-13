@@ -70,6 +70,15 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         OutlineEdges.trace(lines, blocked, BLOCKED);
         mesh.selection.trace(lines,selected,WorkshopOutline.PREVIEW);
         mesh.candidate.trace(lines,candidate, preview.selected().isEmpty() ? WorkshopOutline.PREVIEW : WheelPalette.HONEY);
+        if (airGuide(preview)) {
+            var level = Minecraft.getInstance().level;
+            if (level != null) {
+                var normal = preview.arrows().values().iterator().next();
+                var air = airLayer(cutting,normal,preview.height(),p -> level.isInWorldBounds(p)
+                        && level.hasChunkAt(p) && level.getBlockState(p).isAir());
+                mesh.depth.trace(lines,air,WorkshopOutline.PREVIEW);
+            }
+        }
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
             if (movingBox) {
@@ -87,6 +96,24 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                 arrow(lines, preview.footprint(), preview.removed(), preview.facing());
         }
         return new MalletGhost(List.copyOf(lines), faces);
+    }
+
+    static boolean airGuide(MalletPreview preview) {
+        return preview.mode().equals("extrude") && preview.height() < -1
+                && !preview.removed().isEmpty() && !preview.arrows().isEmpty();
+    }
+
+    /** -1 is the clicked layer. Project only the last slice, keeping work independent of depth. */
+    static Set<BlockPos> airLayer(Set<BlockPos> cutting, Direction normal, int height,
+                                  java.util.function.Predicate<BlockPos> loadedAir) {
+        if (height >= -1) return Set.of();
+        var layer = new HashSet<BlockPos>();
+        for (var start : cutting) {
+            if (cutting.contains(start.relative(normal))) continue;
+            var end = start.relative(normal,height + 1);
+            if (!cutting.contains(end) && loadedAir.test(end)) layer.add(end);
+        }
+        return layer;
     }
 
     /** Keep the first face's normal visible beyond the ghost, even when viewed edge-on. */
@@ -125,6 +152,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
 
     /** One live preview only. A model depends on its state and which neighbors hide its faces. */
     static final class Mesh {
+        private final OutlineEdges.Cache depth = new OutlineEdges.Cache();
         private final OutlineEdges.Cache placement = new OutlineEdges.Cache();
         private final OutlineEdges.Cache selection = new OutlineEdges.Cache();
         private final OutlineEdges.Cache candidate = new OutlineEdges.Cache();
@@ -135,6 +163,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         private List<Face> faces = List.of();
 
         void clear() {
+            depth.clear();
             placement.clear();
             selection.clear();
             candidate.clear();

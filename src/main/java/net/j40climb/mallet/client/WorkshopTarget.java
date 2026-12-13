@@ -200,6 +200,9 @@ public final class WorkshopTarget {
             preview = visual = value;
             rendered = false;
             refreshGhost();
+        } else if (MalletGhost.airGuide(value)) {
+            // Air is local context, so it can change without changing the server's cut plan.
+            refreshGhost();
         }
         unseen = id;
     }

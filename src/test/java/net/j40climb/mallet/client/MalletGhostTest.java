@@ -105,6 +105,27 @@ class MalletGhostTest {
         }
     }
 
+    @Test void negativeDepthShowsOnlyTheAirSliceBeyondEachSelectedRun() {
+        var start = new BlockPos(-2,64,3);
+        for (var normal : Direction.values()) {
+            var inward = normal.getOpposite();
+            var next = start.relative(inward);
+            var side = start.relative(normal.getAxis() == Direction.Axis.X ? Direction.UP : Direction.EAST);
+            var removed = Set.of(start,next,side);
+            for (int height : new int[]{1,0,-1})
+                assertTrue(MalletGhost.airLayer(removed,normal,height,p -> fail("No air at this depth")).isEmpty());
+            assertEquals(Set.of(side.relative(inward)),MalletGhost.airLayer(removed,normal,-2,p -> true));
+            var target = start.relative(inward,2);
+            assertEquals(Set.of(target),MalletGhost.airLayer(removed,normal,-3,target::equals));
+            assertTrue(MalletGhost.airLayer(removed,normal,-3,p -> false).isEmpty());
+            var reads = new ArrayList<BlockPos>();
+            var layer = MalletGhost.airLayer(removed,normal,-300,reads::add);
+            assertEquals(2,reads.size());
+            assertEquals(Set.of(start.relative(inward,299),side.relative(inward,299)),layer);
+            assertEquals(Set.of(start,next,side),removed);
+        }
+    }
+
     @Test void crossesCoverOnlyExposedFaces() {
         var lines = new ArrayList<WorkshopTarget.Line>();
         MalletGhost.crosses(lines, Set.of(BlockPos.ZERO, BlockPos.ZERO.above()));
