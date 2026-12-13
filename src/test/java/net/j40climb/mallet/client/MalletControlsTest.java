@@ -1,48 +1,46 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import static net.j40climb.mallet.client.MalletControls.Axis.*;
 import net.j40climb.mallet.BrushPackets.Step;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
     @Test
-    void adjustableModesUseOneAxisPerGesture() {
-        for (String shape : List.of("wall", "roof", "opening", "floor")) {
-            assertEquals("width", MalletControls.axis(shape, false, false, false, false));
-            assertEquals("height", MalletControls.axis(shape, false, true, false, false));
-            assertEquals("preset", MalletControls.axis(shape, false, false, true, false));
-            assertEquals("roof".equals(shape) ? "rise" : "width", MalletControls.axis(shape, false, false, false, true));
+    void everyTapSelectsTheNextScrollAction() {
+        for (String mode : List.of("wall","floor","roof","edit")) {
+            assertEquals(HEIGHT, WIDTH.next(mode));
+            assertEquals(MOVE, HEIGHT.next(mode));
+            assertEquals(WIDTH, MOVE.next(mode));
         }
-        for (String shape : List.of("single", "break", "edit", "")) {
-            assertEquals("", MalletControls.axis(shape, false, false, false, false));
-            assertEquals("", MalletControls.axis(shape, true, true, true, true));
+        assertEquals(WIDTH, HEIGHT.next("opening"));
+        assertEquals("", MOVE.action("opening", false, false, false));
+        for (String shape : List.of("single","break","edit","")) {
+            for (var axis : MalletControls.Axis.values()) assertEquals("", axis.action(shape,false,false,false));
         }
     }
 
     @Test
-    void retargetingKeepsControlOfTheWheelBeforeTheFirstReply() {
-        assertEquals("width", MalletControls.axis(null, false, false, false, false));
-        assertEquals("height", MalletControls.axis(null, false, true, false, false));
-        assertEquals("preset", MalletControls.axis(null, false, false, true, false));
-        assertEquals("rise", MalletControls.axis(null, false, false, false, true));
-        assertEquals("right", MalletControls.axis(null, true, false, false, false));
+    void retargetingKeepsTheCurrentAxisBeforeTheFirstReply() {
+        assertEquals("width", WIDTH.action(null,false,false,false));
+        assertEquals("height", HEIGHT.action(null,false,false,false));
+        assertEquals("forward", MOVE.action(null,false,false,false));
+        assertEquals("preset", WIDTH.action(null,false,true,false));
+        assertEquals("rise", HEIGHT.action(null,false,false,true));
     }
 
     @Test
-    void movingReplacesResizeAndPresetGestures() {
-        assertEquals("right", MalletControls.axis("wall", true, false, false, false));
-        assertEquals("up", MalletControls.axis("wall", true, true, false, false));
-        assertEquals("forward", MalletControls.axis("roof", true, false, true, false));
-    }
-
-    @Test
-    void temporaryModifiersOverrideTheSelectedAxis() {
-        assertEquals("preset", MalletControls.axis("wall", false, true, true, false));
-        assertEquals("rise", MalletControls.axis("roof", false, true, false, true));
-        assertEquals("height", MalletControls.axis("roof", false, true, false, false));
-        assertEquals("forward", MalletControls.axis("floor", true, true, true, false));
-        assertEquals("up", MalletControls.axis("floor", true, true, false, false));
+    void moveUsesFacingForPlacementAndEditWithExtraEditDirections() {
+        for (String shape : List.of("wall", "floor", "roof")) {
+            assertEquals("forward", MOVE.action(shape,false,false,false));
+            assertEquals("forward", MOVE.action(shape,true,false,false));
+            assertEquals("right", MOVE.action(shape,true,true,false));
+            assertEquals("up", MOVE.action(shape,true,false,true));
+            assertEquals("forward", MOVE.action(shape,false,true,true));
+            assertEquals("preset", HEIGHT.action(shape,false,true,false));
+            assertEquals(shape.equals("roof") ? "rise" : "height", HEIGHT.action(shape,false,false,true));
+        }
     }
 
     @Test

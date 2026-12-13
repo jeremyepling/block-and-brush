@@ -20,8 +20,18 @@ public final class MalletPlanner {
                     r, moveX,moveY,moveZ);
         }
 
-        private boolean fits(String shape, Tier tier, boolean edit) {
-            int move = edit ? tier.width : 0;
+        /** Placement keeps its signed distance from the aimed block when the player turns. */
+        public Settings reorient(int oldX, int oldZ, int dx, int dz) {
+            int forward = moveX * oldX + moveZ * oldZ;
+            return new Settings(width,height,length,rise,dx * forward,0,dz * forward);
+        }
+
+        public Settings withoutMove() {
+            return new Settings(width,height,length,rise,0,0,0);
+        }
+
+        private boolean fits(String shape, Tier tier) {
+            int move = canMove(shape) ? tier.width : 0;
             if (width < 1 || width > tier.width || height < 1 || height > tier.wallHeight
                     || length < 1 || length > tier.width || moveX < -move || moveX > move
                     || moveY < -move || moveY > move || moveZ < -move || moveZ > move) return false;
@@ -32,6 +42,10 @@ public final class MalletPlanner {
                 default -> equals(defaults(shape,tier));
             };
         }
+    }
+
+    public static boolean canMove(String shape) {
+        return shape.equals("wall") || shape.equals("floor") || shape.equals("roof");
     }
 
     public record Preview(String shape, Settings resolved, Set<Point> footprint, Set<Point> removed,
@@ -75,7 +89,7 @@ public final class MalletPlanner {
         var medium = new Settings(width, (compact.height + full.height) / 2, (compact.length + full.length) / 2,
                 shape.equals("roof") ? (width - 1) / 2 : 0, 0,0,0);
         var presets = List.of(compact,medium,full);
-        int index = presets.indexOf(new Settings(current.width,current.height,current.length,current.rise,0,0,0));
+        int index = presets.indexOf(current.withoutMove());
         if (index < 0 && steps < 0) index = 0;
         var next = presets.get(Math.floorMod((long) index + steps, presets.size()));
         return new Settings(next.width,next.height,next.length,next.rise,current.moveX,current.moveY,current.moveZ);
@@ -127,7 +141,7 @@ public final class MalletPlanner {
             var frame = MalletShape.infer(shape,members,dx,dz);
             if (frame == null) return invalid(shape,settings,members,"Cannot determine the shape of this piece");
             var size = settings.resolve(frame.size());
-            if (!frame.size().fits(shape,tier,true) || !size.fits(shape,tier,true))
+            if (!frame.size().fits(shape,tier) || !size.fits(shape,tier))
                 return invalid(shape,size,members,"Piece or adjustment exceeds this Mallet's limits");
             var original = new LinkedHashMap<Point,Cell>();
             for (Point p : members) {
@@ -139,7 +153,8 @@ public final class MalletPlanner {
         }
 
         var size = settings.resolve(defaults(mode,tier));
-        if (!size.fits(mode,tier,false))
+        // Only Edit can move vertically or sideways. New placements follow the aiming axis.
+        if (!size.fits(mode,tier) || size.moveY != 0 || size.moveX * dz != size.moveZ * dx)
             return invalid(mode,size,List.of(anchor),"Invalid dimensions for this Mallet");
         var frame = new MalletShape(anchor,dx,dz,null);
         if (mode.equals("break") || mode.equals("opening")) {

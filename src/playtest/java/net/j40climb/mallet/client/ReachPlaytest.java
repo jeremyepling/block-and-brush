@@ -156,24 +156,28 @@ final class ReachPlaytest {
         hotbarRoundTrip(5);
         toggleAdjustment(test, true);
         retargetWall();
-        toggleAxis(true);
-        toggleAxis(false);
+        pickAxis(Axis.HEIGHT);
+        pickAxis(Axis.MOVE);
+        moveWall(false, -1);
+        moveWall(false, 0);
+        pickAxis(Axis.WIDTH);
         test.client("scroll down to narrow the wall", mc -> scroll(mc, -1, 1));
         test.client("preview four columns without changing hotbar slots", mc -> {
             var ghost = WorkshopTarget.preview();
             return ghost != null && ghost.width() == 4 && ghost.footprint().size() == 16;
         });
-        toggleAxis(true);
+        tapAxis(Axis.HEIGHT);
+        tapAxis(Axis.MOVE);
         toggleAdjustment(test, false);
         hotbarRoundTrip(4);
         toggleAdjustment(test, true);
         test.client("scroll up to widen the same wall", mc -> scroll(mc, 1, 1));
         test.client("restore the full wall width", mc -> WorkshopTarget.preview() != null
                 && WorkshopTarget.preview().width() == 5);
-        toggleAxis(true);
+        tapAxis(Axis.HEIGHT);
         test.select(0);
         test.client("switching to the brush resets the axis", mc -> {
-            require(!WorkshopTarget.secondaryAxis(), "Tool switch kept the secondary axis");
+            require(!WorkshopTarget.secondaryAxis() && !WorkshopTarget.moving(), "Tool switch kept the axis");
             return true;
         });
         test.select(1);
@@ -210,19 +214,33 @@ final class ReachPlaytest {
         });
         test.client("process the X binding", mc -> {
             if (WorkshopTarget.adjusting() != enable) return false;
-            require(!WorkshopTarget.secondaryAxis(), "X kept the secondary axis");
+            require(!WorkshopTarget.secondaryAxis() && !WorkshopTarget.moving(), "X did not reset to width");
             return true;
         });
     }
 
-    private void toggleAxis(boolean secondary) {
-        test.client("tap backtick for the " + (secondary ? "secondary" : "primary") + " axis", mc -> {
-            require(mc.screen == null && WorkshopTarget.adjusting() && WorkshopTarget.secondaryAxis() != secondary,
-                    "Unexpected axis before backtick");
+    private enum Axis { WIDTH, HEIGHT, MOVE }
+
+    private void tapAxis(Axis next) {
+        test.client("tap backtick for " + next, mc -> {
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
             return true;
         });
-        test.client("process the axis binding", mc -> WorkshopTarget.secondaryAxis() == secondary);
+        expectAxis(next);
+    }
+
+    private void pickAxis(Axis next) {
+        click("press Pick for " + next, InputConstants.MOUSE_BUTTON_MIDDLE);
+        expectAxis(next);
+    }
+
+    private void expectAxis(Axis expected) {
+        test.client("check " + expected + " without changing tools", mc -> {
+            require(mc.player.getInventory().getSelectedSlot() == 1 && WorkshopTarget.adjusting(),
+                    "Lost the adjusting Mallet");
+            return WorkshopTarget.secondaryAxis() == (expected == Axis.HEIGHT)
+                    && WorkshopTarget.moving() == (expected == Axis.MOVE);
+        });
     }
 
     private void hotbarRoundTrip(int width) {
@@ -372,7 +390,9 @@ final class ReachPlaytest {
             return ghost != null && ghost.mode().equals("edit") && ghost.height() == 4
                     && ghost.footprint().size() == 20 && ghost.removed().isEmpty();
         });
-        verticalMove();
+        tapAxis(Axis.HEIGHT);
+        tapAxis(Axis.MOVE);
+        tapAxis(Axis.WIDTH);
         test.client("retarget, tap backtick and press Pick before the next tick", mc -> {
             retarget(mc, AIM.north().east());
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
@@ -382,26 +402,18 @@ final class ReachPlaytest {
         test.client("Pick kept the Mallet selected and enabled Move before the next preview", mc -> {
             require(mc.player.getInventory().getSelectedSlot() == 1, "Pick switched tools on retarget");
             if (!WorkshopTarget.moving()) return false;
-            require(!WorkshopTarget.secondaryAxis(), "A pending resize tap leaked into Move");
+            require(!WorkshopTarget.secondaryAxis(), "Move kept height active");
             mc.player.setYRot(0); // Keep the comparison frame centered on the original wall.
-            return scroll(mc, 1, 1);
-        });
-        test.client("preview a one-column shift with no net material cost", mc -> {
-            var ghost = WorkshopTarget.preview();
-            if (ghost == null) return false;
-            require(ghost.moveX() == -1 && ghost.moveY() == 0 && ghost.moveZ() == 0
-                    && ghost.footprint().size() == 20 && ghost.removed().size() == 4
-                    && ghost.message().isBlank() && ghost.costs().isEmpty(), "Wrong move preview " + ghost);
-            for (int y = 0; y < 4; y++)
-                require(ghost.removed().contains(AIM.offset(2, y, -1))
-                        && ghost.footprint().contains(AIM.offset(-3, y, -1)), "Wrong move at row " + y);
             return true;
         });
-        test.frame("16c-mallet-move-right", image -> purpleWall(image, 60));
+        moveWall(true, -1);
+        moveWall(true, 0);
+        moveWall(true, -1);
+        test.frame("16c-mallet-move-toward-player", image -> purpleWall(image, 60));
         test.server("move preview left the wall in place", p -> checkWall(p, 4, 0));
         click("commit the move with Use", InputConstants.MOUSE_BUTTON_RIGHT);
         test.server("move the red wall and preserve the white wall", p -> checkWall(p, 4, -1));
-        undoWall("move", AIM.north().east(2));
+        undoWall("move", AIM.north());
         toggleAdjustment(test, false);
     }
 
@@ -410,29 +422,26 @@ final class ReachPlaytest {
                 && Math.abs(player.getY() - 101) < .001, "Expected level Creative flight at Y=101, got " + player.getY());
     }
 
-    private void verticalMove() {
-        toggleAxis(true);
-        click("switch from height to Move with Pick", InputConstants.MOUSE_BUTTON_MIDDLE);
-        test.client("Move starts horizontally", mc -> WorkshopTarget.moving() && !WorkshopTarget.secondaryAxis());
-        toggleAxis(true);
-        test.client("scroll up to raise the wall", mc -> scroll(mc, 1, 1));
-        test.client("move the whole wall up one block", mc -> {
+    // Facing south, one backward step moves the wall north into air. Forward returns it to the anchor.
+    private void moveWall(boolean edit, int offsetZ) {
+        test.client(offsetZ == 0 ? "scroll forward to the anchor" : "scroll backward toward the player",
+                mc -> scroll(mc, offsetZ == 0 ? 1 : -1, 1));
+        test.client("preview all twenty cells at Z offset " + offsetZ, mc -> {
             var ghost = WorkshopTarget.preview();
             if (ghost == null) return false;
-            require(ghost.moveY() == 1 && ghost.moveX() == 0 && ghost.moveZ() == 0
-                    && ghost.footprint().size() == 20 && ghost.removed().size() == 5, "Wrong vertical move " + ghost);
-            for (int x = -2; x <= 2; x++)
-                require(ghost.removed().contains(AIM.offset(x, 0, -1))
-                        && ghost.footprint().contains(AIM.offset(x, 4, -1)), "Wrong raised column " + x);
+            boolean removing = edit && offsetZ != 0;
+            require(WorkshopTarget.moving() && ghost.mode().equals(edit ? "edit" : "wall")
+                    && ghost.moveX() == 0 && ghost.moveY() == 0 && ghost.moveZ() == offsetZ
+                    && ghost.footprint().size() == 20 && ghost.removed().size() == (removing ? 20 : 0)
+                    && ghost.blocked().isEmpty() && (!edit || ghost.costs().isEmpty())
+                    && (edit && offsetZ == 0 || ghost.message().isBlank()), "Wrong Move preview " + ghost);
+            for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
+                var original = AIM.offset(x, y, -1);
+                require(ghost.footprint().contains(original.offset(0, 0, offsetZ))
+                        && (!removing || ghost.removed().contains(original)), "Wrong move at " + original);
+            }
             return true;
         });
-        test.client("scroll down on the same axis", mc -> scroll(mc, -1, 1));
-        test.client("restore the original elevation", mc -> {
-            var ghost = WorkshopTarget.preview();
-            return ghost != null && ghost.moveY() == 0 && ghost.removed().isEmpty() && WorkshopTarget.secondaryAxis();
-        });
-        click("switch from vertical Move to Resize with Pick", InputConstants.MOUSE_BUTTON_MIDDLE);
-        test.client("Resize starts at width", mc -> !WorkshopTarget.moving() && !WorkshopTarget.secondaryAxis());
     }
 
     private void undoWall(String edit, BlockPos removed) {
@@ -444,12 +453,17 @@ final class ReachPlaytest {
         test.server("undo restores the original wall after " + edit, p -> checkWall(p, 4, 0));
     }
 
-    private static boolean checkWall(Player player, int height, int offset) {
+    private static boolean checkWall(Player player, int height, int offsetZ) {
+        if (height > 0)
+            require(player.isCreative() && player.getOffhandItem().is(Blocks.WHITE_WOOL.asItem())
+                    && player.getOffhandItem().getCount() == 1, "Creative edit changed offhand wool");
         for (var pos : BrushPlaytest.positions())
             require(player.level().getBlockState(pos).is(Blocks.WHITE_WOOL), "Edit changed backdrop at " + pos);
         for (int x = -3; x <= 2; x++) for (int y = 0; y < 4; y++) {
-            var block = y < height && Math.abs(x - offset) <= 2 ? Blocks.RED_WOOL : Blocks.AIR;
-            if (!player.level().getBlockState(AIM.offset(x, y, -1)).is(block)) return false;
+            for (int z = -1; z <= 0; z++) {
+                var block = y < height && Math.abs(x) <= 2 && z == offsetZ ? Blocks.RED_WOOL : Blocks.AIR;
+                if (!player.level().getBlockState(AIM.offset(x, y, z - 1)).is(block)) return false;
+            }
         }
         return true;
     }
@@ -498,7 +512,7 @@ final class ReachPlaytest {
                     && ghost.footprint().contains(farRidge) && ghost.blocked().isEmpty();
         });
         toggleAdjustment(test, true);
-        toggleAxis(true);
+        tapAxis(Axis.HEIGHT);
         test.client("scroll down to shorten roof depth", mc -> scroll(mc, -1, 1));
         test.client("remove only the far roof row", mc -> {
             var ghost = WorkshopTarget.preview();

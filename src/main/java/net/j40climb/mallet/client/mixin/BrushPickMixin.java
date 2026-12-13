@@ -21,6 +21,6 @@ abstract class BrushPickMixin {
     /*@Inject(method = "pickBlock", at = @At("HEAD"), cancellable = true)
     *///?}
     private void workshop$sample(CallbackInfo ci) {
-        if (WorkshopTarget.toggleMove() || BrushClient.pick((Minecraft)(Object)this)) ci.cancel();
+        if (WorkshopTarget.cycleAxis() || BrushClient.pick((Minecraft)(Object)this)) ci.cancel();
     }
 }

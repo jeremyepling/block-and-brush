@@ -150,6 +150,8 @@ final class MalletService {
             }
             engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),result.plan());
             if (context.piece() != null) DRAFTS.remove(player);
+            else if (MalletPlanner.canMove(context.mode()))
+                DRAFTS.put(player,new Draft(context,draft.size().withoutMove(),draft.facing(),draft.original()));
             return "OK";
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             return reason(invalid);
@@ -178,7 +180,8 @@ final class MalletService {
         var context = new Context(level.dimension().identifier().toString(),item.tier,mode,piece);
         var draft = DRAFTS.get(player);
         if (draft != null && !draft.context().equals(context)) draft = null;
-        Direction facing = player.getDirection();
+        Direction looking = player.getDirection();
+        Direction facing = looking;
         Map<Point,Cell> original = edit ? engine.memberCells(world,piece) : Map.of();
         if (edit) {
             if (draft != null && !draft.original().equals(original)) {
@@ -189,6 +192,9 @@ final class MalletService {
             if (draft != null && !draft.size().equals(Settings.DEFAULT)) facing = draft.facing();
         }
         Settings size = draft == null ? Settings.DEFAULT : draft.size();
+        int dx = facing.getStepX(), dz = facing.getStepZ();
+        if (!edit && draft != null && draft.facing() != facing)
+            size = size.reorient(draft.facing().getStepX(),draft.facing().getStepZ(),dx,dz);
         String material = null;
         String error = "";
         if (place && player.getOffhandItem().getItem() instanceof BlockItem block) {
@@ -198,7 +204,6 @@ final class MalletService {
                 error = "Choose a supported full block";
             }
         }
-        int dx = facing.getStepX(), dz = facing.getStepZ();
         // Resolve dimensions and the final adjusted shape against one server-thread snapshot.
         var cells = new HashMap<>(original);
         java.util.function.Function<Point,Cell> read = point ->
@@ -207,7 +212,7 @@ final class MalletService {
         if (!steps.isEmpty()) {
             size = geometry.resolved();
             for (var step : steps)
-                size = adjust(geometry.shape(),item.tier,size,step.axis(),step.steps(),dx,dz,edit);
+                size = adjust(geometry.shape(),item.tier,size,step.axis(),step.steps(),looking,edit);
             geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read);
         }
         var next = new Draft(context,size,facing,Map.copyOf(original));
@@ -245,21 +250,24 @@ final class MalletService {
     }
 
     private static Settings adjust(String shape, Tool.Tier tier, Settings size, String axis, int steps,
-                                   int dx, int dz, boolean edit) {
+                                   Direction looking, boolean edit) {
         String field;
         switch (axis) {
             case "width", "preset" -> field = axis;
             case "rise" -> field = shape.equals("roof") ? "rise" : "width";
             case "height" -> field = shape.equals("floor") || shape.equals("roof") ? "length" : "height";
-            case "right", "up", "forward" -> {
+            case "up" -> {
                 if (!edit) throw new IllegalStateException("Choose Edit first");
-                int x = axis.equals("right") ? -dz : dx;
-                int z = axis.equals("right") ? dx : dz;
-                if (axis.equals("up")) field = "moveY";
-                else {
-                    field = x != 0 ? "moveX" : "moveZ";
-                    steps *= x != 0 ? x : z;
-                }
+                field = "moveY";
+            }
+            case "right", "forward" -> {
+                boolean forward = axis.equals("forward");
+                if (!edit && !(forward && MalletPlanner.canMove(shape)))
+                    throw new IllegalStateException("Choose Edit first");
+                // An edit's geometry stays fixed, but movement always follows the player's current view.
+                Direction direction = forward ? looking : looking.getClockWise();
+                field = direction.getStepX() != 0 ? "moveX" : "moveZ";
+                steps *= direction.getStepX() + direction.getStepZ();
             }
             default -> throw new IllegalArgumentException("Unknown dimension");
         }

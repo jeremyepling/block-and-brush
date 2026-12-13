@@ -43,6 +43,72 @@ class MalletPlannerTest {
         }
     }
 
+    @Test void freshPlacementsKeepSignedDistanceAcrossTurnsAndNewAnchors() {
+        Point anchor = ORIGIN.offset(7,2,-3);
+        for (String shape : List.of("wall","floor","roof")) {
+            var compact = adjust(shape,Tier.BASIC,Settings.DEFAULT,"preset",1);
+            for (int distance : List.of(-2,2)) {
+                var north = adjust(shape,Tier.BASIC,compact,"moveZ",-distance);
+                for (int[] d : List.of(new int[]{0,-1},new int[]{0,1},new int[]{1,0},new int[]{-1,0})) {
+                    int dx = d[0], dz = d[1];
+                    var turned = north.reorient(0,-1,dx,dz);
+                    assertEquals(compact,turned.withoutMove());
+                    var view = preview(shape,anchor,dx,dz,WOOL,Tier.BASIC,turned,List.of(),this::read);
+                    var expected = new HashSet<Point>();
+                    for (int i = -1; i <= 1; i++) {
+                        int rise = shape.equals("roof") && i == 0 ? 1 : 0;
+                        for (int j = 0; j < (shape.equals("wall") ? 2 : 3); j++) {
+                            int forward = distance + (shape.equals("wall") ? 0 : j);
+                            int up = shape.equals("wall") ? j : rise;
+                            expected.add(anchor.offset(dx*forward - dz*i,up,dz*forward + dx*i));
+                        }
+                    }
+                    assertEquals(expected,view.footprint());
+                    assertEquals(Map.of(WOOL,expected.size()),view.requirePlan().costs());
+                }
+            }
+        }
+    }
+
+    @Test void placementOffsetsStayWithinTierAndCannotShiftCutsOrSingleBlocks() {
+        for (Tier tier : Tier.values()) {
+            for (int sign : List.of(-1,1)) {
+                var moved = adjust("wall",tier,Settings.DEFAULT,"moveZ",sign * 128);
+                assertEquals(sign * tier.width,moved.moveZ());
+                assertTrue(preview("wall",ORIGIN,0,-1,WOOL,tier,moved,List.of(),this::read).valid());
+                var beyond = new Settings(1,1,1,0,0,0,sign * (tier.width + 1));
+                assertFalse(preview("wall",ORIGIN,0,-1,WOOL,tier,beyond,List.of(),this::read).valid());
+            }
+        }
+        assertFalse(build("wall",new Settings(1,1,1,0,0,1,-1)).valid());
+        assertFalse(build("roof",new Settings(3,1,1,1,1,0,-1)).valid());
+        for (String mode : List.of("opening","single","break","grow")) {
+            var shifted = new Settings(1,1,1,0,0,0,-1);
+            var view = preview(mode,ORIGIN,0,-1,WOOL,Tier.BASIC,shifted,List.of(),p -> {
+                throw new AssertionError("Read a cell for an invalid offset in " + mode);
+            });
+            assertFalse(view.valid());
+        }
+    }
+
+    @Test void shiftedWallChecksTheDestinationAndOnlyChargesForTheNewCells() {
+        Point target = ORIGIN.offset(0,0,-2);
+        var moved = new Settings(3,2,1,0,0,0,-2);
+        world.put(ORIGIN,new Cell(RED,null));
+        world.put(target,new Cell(RED,null));
+        var blocked = build("wall",moved);
+        assertEquals(Set.of(target),blocked.blocked());
+        assertThrows(IllegalStateException.class,blocked::requirePlan);
+        world.remove(target);
+        var plan = build("wall",moved).requirePlan();
+        assertEquals(Map.of(WOOL,6),plan.costs());
+        execute(plan);
+        assertEquals(WOOL,read(target).block());
+        assertEquals(RED,read(ORIGIN).block());
+        execute(plan.inverse());
+        assertEquals(Map.of(ORIGIN,new Cell(RED,null)),world);
+    }
+
     @Test void presetsAndScrollKeepDimensionsAndPitchInsideEachTier() {
         for (Tier tier : Tier.values()) {
             for (String shape : List.of("wall","floor","roof","opening")) {

@@ -39,9 +39,10 @@ public final class WorkshopTarget {
     static final String AXIS = "key.builders_workshop.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
     private static KeyMapping adjustKey, axisKey;
-    private static boolean axisHeld, secondaryAxis;
+    private static boolean axisHeld;
+    private static MalletControls.Axis axis = MalletControls.Axis.WIDTH;
     private static ItemStack adjustingStack;
-    private static boolean adjustHeld, moving;
+    private static boolean adjustHeld;
     private static String mode;
     private static boolean rendered, acknowledged, waitForRelease;
     private static long unseen;
@@ -107,14 +108,13 @@ public final class WorkshopTarget {
             acknowledged = false;
             resetAim();
             delay = 0;
-            moving = false;
             resetAxis();
             mode = null;
         }
     }
 
     public static MalletPreview preview() {
-        if (preview == null) return null;
+        if (preview == null || owner == null) return null;
         Minecraft mc = Minecraft.getInstance();
         return level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
                 && MalletWheelInput.screen(mc) == null ? preview : null;
@@ -133,17 +133,13 @@ public final class WorkshopTarget {
             return;
         }
         mode = value.mode();
-        if (!mode.equals("edit")) {
-            moving = false;
-            if (!MalletControls.adjustable(mode)) stopAdjustment();
-        }
+        if (!mode.equals("edit") && !MalletControls.adjustable(mode)) stopAdjustment();
+        if (mode.equals("opening") && moving()) resetAxis();
         if (controls.adjusting()) return;
         if (!value.equals(preview)) {
             preview = value;
             rendered = false;
-            var ghost = MalletGhost.build(value);
-            hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
-            faces = ghost.faces();
+            refreshGhost();
         }
         unseen = id;
     }
@@ -155,7 +151,22 @@ public final class WorkshopTarget {
 
     static String axisKey() { return axisKey.getTranslatedKeyMessage().getString(); }
 
-    static boolean secondaryAxis() { return secondaryAxis; }
+    static boolean secondaryAxis() { return axis == MalletControls.Axis.HEIGHT; }
+
+    static boolean moving() { return axis == MalletControls.Axis.MOVE; }
+
+    static MalletControls.Axis nextAxis() { return axis.next(mode); }
+
+    static Direction arrowDirection(MalletPreview value) {
+        return moving() ? facing : value.facing();
+    }
+
+    private static void refreshGhost() {
+        if (preview == null) return;
+        var ghost = MalletGhost.build(preview, arrowDirection(preview));
+        hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
+        faces = ghost.faces();
+    }
 
     static String adjustmentKey() { return adjustKey.getTranslatedKeyMessage().getString(); }
 
@@ -168,31 +179,35 @@ public final class WorkshopTarget {
 
     private static void stopAdjustment() {
         adjustingStack = null;
-        moving = false;
         // Discard fractional trackpad motion, but keep complete steps awaiting a server reply.
         resetAxis();
     }
 
-    private static boolean consumeAxisTap() {
-        boolean toggle = false;
-        while (axisKey.consumeClick()) toggle = !toggle;
-        boolean tapped = toggle && !axisHeld;
+    private static int axisTaps() {
+        int taps = 0;
+        while (axisKey.consumeClick()) taps++;
+        boolean held = axisHeld;
         axisHeld = axisKey.isDown();
-        return tapped;
+        return held ? 0 : taps;
     }
 
     private static void resetAxis() {
-        // Pick Block can change Move/Resize before the client tick processes the old tap.
-        consumeAxisTap();
-        secondaryAxis = false;
+        axisTaps();
+        boolean wasMoving = moving();
+        axis = MalletControls.Axis.WIDTH;
         controls.reset();
+        if (wasMoving && preview() != null) refreshGhost();
+    }
+
+    private static void advanceAxis() {
+        axis = nextAxis();
+        controls.reset();
+        refreshGhost();
     }
 
     private static void updateAxis() {
-        if (consumeAxisTap() && adjusting()) {
-            secondaryAxis = !secondaryAxis;
-            controls.reset();
-        }
+        int taps = axisTaps();
+        if (adjusting()) for (int i = 0; i < taps; i++) advanceAxis();
     }
 
     private static void updateAdjustment(Minecraft mc) {
@@ -206,8 +221,6 @@ public final class WorkshopTarget {
         else if (mode == null || mode.equals("edit") || MalletControls.adjustable(mode))
             adjustingStack = mc.player.getMainHandItem();
     }
-
-    static boolean moving() { return moving; }
 
     /** Input may arrive after the ray changed and before the next client tick. */
     private static boolean aimingMallet() {
@@ -231,19 +244,19 @@ public final class WorkshopTarget {
         return false;
     }
 
-    public static boolean toggleMove() {
-        if (!adjusting() || !aimingMallet() || mode != null && !mode.equals("edit")) return false;
-        resetAxis();
-        moving = !moving;
+    public static boolean cycleAxis() {
+        if (!adjusting() || !aimingMallet()) return false;
+        updateAxis();
+        advanceAxis();
         return true;
     }
 
     static String activeAxis(String shape) {
         //? if >=26.1 {
         var mc = Minecraft.getInstance();
-        return MalletControls.axis(shape, moving, secondaryAxis, mc.hasControlDown(), mc.hasAltDown());
+        return axis.action(shape, "edit".equals(mode), mc.hasControlDown(), mc.hasAltDown());
         //?} else {
-        /*return MalletControls.axis(shape, moving, secondaryAxis,
+        /*return axis.action(shape, "edit".equals(mode),
                 net.minecraft.client.gui.screens.Screen.hasControlDown(), net.minecraft.client.gui.screens.Screen.hasAltDown());
         *///?}
     }
@@ -252,6 +265,8 @@ public final class WorkshopTarget {
         if (delta == 0 || !adjusting() || !aimingMallet()) return false;
         // A tap and wheel motion can both arrive before the next client tick.
         updateAxis();
+        // A middle click can be queued for the vanilla Pick action later in this tick.
+        while (Minecraft.getInstance().options.keyPickItem.consumeClick()) advanceAxis();
         // Until the new piece is known the server resolves Alt as rise on roofs and width elsewhere.
         String shape = preview == null ? mode : preview.shape();
         if ("edit".equals(shape)) shape = null;
@@ -284,9 +299,9 @@ public final class WorkshopTarget {
             level = mc.level;
             owner = next;
             locked = List.of();
+            resetAim();
             stopAdjustment();
             mode = null;
-            resetAim();
         }
         if (owner == null || level == null || !locked.isEmpty()) return;
         var hit = ToolTarget.pick(mc.player);

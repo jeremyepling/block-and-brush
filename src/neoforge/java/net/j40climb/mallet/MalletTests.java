@@ -91,6 +91,9 @@ public final class MalletTests {
         event.registerTest(id("survival_mallet_edit"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-editor", MalletTests::exerciseEdit));
+        event.registerTest(id("survival_mallet_move"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-mover", MalletTests::exerciseMove));
         event.registerTest(id("survival_mallet_multiplayer"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-alice", (helper, alice) -> SurvivalTest.withPlayer(helper, "workshop-bob",
@@ -460,6 +463,49 @@ public final class MalletTests {
         helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 25 - 5 * depth,
                 "Wrong wool balance for floor depth " + depth);
         helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+    }
+
+    private static void exerciseMove(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "mallet");
+        ToolItem.setMode(player, "wall");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 20));
+        helper.setBlock(WALL.below(), Blocks.STONE);
+        var hit = helper.absolutePos(WALL.below());
+        player.lookAt(Anchor.EYES, Vec3.atCenterOf(hit).relative(Direction.UP, .5));
+        // Facing north, +1 moves the entire preview away from the player, leaving the anchor empty.
+        var preview = MalletService.preview(player, hit, Direction.UP, "forward", 1);
+        var wool = Map.of("minecraft:white_wool", 20);
+        helper.assertTrue(preview.message().isEmpty() && preview.moveZ() == -1 && preview.footprint().size() == 20
+                        && preview.costs().equals(wool) && preview.stock().equals(wool), "Wrong moved wall: " + preview);
+        for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
+            var destination = helper.absolutePos(WALL.offset(x, y, -1));
+            helper.assertTrue(preview.footprint().contains(destination), "Moved preview missed " + destination);
+        }
+        assertState(helper, player, Blocks.AIR, Blocks.AIR, false, 20, 0, "move preview");
+
+        // Change a destination cell after confirmation without changing the ray or refreshing the plan.
+        var obstacle = WALL.north().east(2).above(3);
+        helper.setBlock(obstacle, Blocks.STONE);
+        var refusal = MalletService.click(player, hit, Direction.UP);
+        helper.assertTrue(refusal.startsWith("Block or structure changed"), "Expected stale destination: " + refusal);
+        helper.assertBlockPresent(Blocks.STONE, obstacle);
+        helper.setBlock(obstacle, Blocks.AIR);
+        assertState(helper, player, Blocks.AIR, Blocks.AIR, false, 20, 0, "refused move");
+
+        var retry = MalletService.preview(player, hit, Direction.UP, "hover", 0);
+        helper.assertTrue(retry.message().isEmpty() && retry.footprint().size() == 20
+                        && retry.footprint().containsAll(preview.footprint())
+                        && retry.costs().equals(wool), "Lost the shifted draft: " + retry);
+        var result = MalletService.click(player, hit, Direction.UP);
+        helper.assertTrue("OK".equals(result), "Shifted placement failed: " + result);
+        for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
+            helper.assertBlockPresent(Blocks.AIR, WALL.offset(x, y, 0));
+            helper.assertBlockPresent(WHITE_WOOL, WALL.offset(x, y, -1));
+        }
+        helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 0, "Expected a 20-wool debit");
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+        edit(helper, player, "undo", WALL);
+        assertState(helper, player, Blocks.AIR, Blocks.AIR, false, 20, 0, "undo moved wall");
     }
 
     private static void exerciseConfirmation(GameTestHelper helper, ServerPlayer player) {

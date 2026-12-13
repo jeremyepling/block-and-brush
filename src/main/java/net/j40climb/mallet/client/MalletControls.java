@@ -20,12 +20,28 @@ final class MalletControls {
         };
     }
 
-    static String axis(String shape, boolean moving, boolean secondary, boolean control, boolean alt) {
-        // Null means the first reply for this aim is still pending.
-        if (shape != null && !adjustable(shape)) return "";
-        if (moving) return control ? "forward" : secondary ? "up" : "right";
-        if (alt && (shape == null || shape.equals("roof"))) return "rise";
-        return control ? "preset" : secondary ? "height" : "width";
+    enum Axis {
+        WIDTH, HEIGHT, MOVE;
+
+        Axis next(String mode) {
+            return switch (this) {
+                case WIDTH -> HEIGHT;
+                case HEIGHT -> "opening".equals(mode) ? WIDTH : MOVE;
+                case MOVE -> WIDTH;
+            };
+        }
+
+        String action(String shape, boolean edit, boolean control, boolean alt) {
+            // Null means the first reply for this aim is still pending.
+            if (shape != null && !adjustable(shape)) return "";
+            if (this == MOVE) {
+                if (edit) return control ? "right" : alt ? "up" : "forward";
+                if ("opening".equals(shape)) return "";
+                return "forward";
+            }
+            if (alt && (shape == null || shape.equals("roof"))) return "rise";
+            return control ? "preset" : this == HEIGHT ? "height" : "width";
+        }
     }
 
     int steps(String next, double delta) {

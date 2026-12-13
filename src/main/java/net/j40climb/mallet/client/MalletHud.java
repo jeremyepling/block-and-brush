@@ -72,21 +72,21 @@ final class MalletHud {
         var font = mc.font;
         boolean adjustable = MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && adjustable;
-        boolean moving = adjusting && edit && WorkshopTarget.moving();
+        boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
-        boolean offset = edit && (moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
+        boolean offset = moving || p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0;
         int more = p.costs().size() - supplies.size();
-        int body = (adjustable || adjusting ? 12 : 0) + (adjustable && adjusting ? 25 : 0)
-                + (offset ? 12 : 0) + (edit && adjusting ? 12 : 0)
+        int body = (adjustable || adjusting ? 12 : 0) + (adjustable && adjusting ? (moving && !edit ? 25 : 37) : 0)
+                + (offset ? 12 : 0)
                 + (p.creative() ? 12 : supplies.size() * 18 + (more > 0 ? 12 : 0));
         int accent = !p.blocked().isEmpty() ? MalletGhost.BLOCKED
                 : p.footprint().isEmpty() || p.removed().containsAll(p.footprint()) ? MalletGhost.CUT : WorkshopOutline.PREVIEW;
         g.fill(6, 6, RIGHT + 6, 37 + body, 0xdc18191b);
         g.fill(6, 6, 8, 37 + body, accent);
         String title = mode(p.mode()) + (edit ? " · " + mode(p.shape()) : "");
-        if (adjustable && (!adjusting || moving)) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
+        if (adjustable) title += "  " + p.width() + "×" + (depth ? p.length() : p.height())
                 + (p.rise() > 0 ? "  " + label("rise") + " " + p.rise() : "");
-        String facing = label(p.facing().getSerializedName());
+        String facing = label(WorkshopTarget.arrowDirection(p).getSerializedName());
         text(g, font, title, LEFT, 11, RIGHT - LEFT - font.width(facing) - 4, TEXT);
         text(g, font, facing, RIGHT - font.width(facing), 11, RIGHT - LEFT, accent);
         g.fill(LEFT, 22, RIGHT, 23, 0x776e736d);
@@ -97,27 +97,33 @@ final class MalletHud {
         }
         if (adjustable && adjusting) {
             String active = WorkshopTarget.activeAxis(p.shape());
-            boolean secondary = WorkshopTarget.secondaryAxis();
-            String primary = moving ? label("right") : label("width") + " " + p.width();
-            String alternate = moving ? label("up")
-                    : depth ? label("depth") + " " + p.length() : label("height") + " " + p.height();
-            choice(g, font, LEFT, y, label("scroll"), secondary ? alternate : primary,
-                    active.equals(moving ? "right" : "width") || active.equals(moving ? "up" : "height"));
-            choice(g, font, HALF, y, label("tap", WorkshopTarget.axisKey()), secondary ? primary : alternate, false);
-            choice(g, font, LEFT, y + 12, "Ctrl", label(moving ? "forward" : "preset"),
-                    active.equals(moving ? "forward" : "preset"));
-            if (!moving && p.shape().equals("roof"))
-                choice(g, font, HALF, y + 12, "Alt", label("rise") + " " + p.rise(), active.equals("rise"));
-            y += 25;
+            String size = depth ? label("depth") : label("height");
+            String action = moving ? label("move") : WorkshopTarget.secondaryAxis() ? size : label("width");
+            String next = switch (WorkshopTarget.nextAxis()) {
+                case WIDTH -> label("width");
+                case HEIGHT -> size;
+                case MOVE -> label("move");
+            };
+            String key = mc.options.keyPickItem.getTranslatedKeyMessage().getString();
+            text(g, font, label("cycle", key, WorkshopTarget.axisKey(), next), LEFT, y, RIGHT - LEFT, QUIET);
+            choice(g, font, LEFT, y + 12, label("scroll"), action,
+                    active.equals("width") || active.equals("height") || active.equals("forward"));
+            if (moving) {
+                choice(g, font, HALF, y + 12, "", label("forward"), active.equals("forward"));
+                if (edit) {
+                    choice(g, font, LEFT, y + 24, "Ctrl", label("right"), active.equals("right"));
+                    choice(g, font, HALF, y + 24, "Alt", label("up"), active.equals("up"));
+                }
+            } else {
+                choice(g, font, LEFT, y + 24, "Ctrl", label("preset"), active.equals("preset"));
+                if (p.shape().equals("roof"))
+                    choice(g, font, HALF, y + 24, "Alt", label("rise") + " " + p.rise(), active.equals("rise"));
+            }
+            y += moving && !edit ? 25 : 37;
         }
         if (offset) {
             String xyz = "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
-            y += 12;
-        }
-        if (edit && adjusting) {
-            String key = mc.options.keyPickItem.getTranslatedKeyMessage().getString();
-            text(g, font, key + "  ·  " + label(moving ? "resize" : "move"), LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
         }
         if (p.creative()) {

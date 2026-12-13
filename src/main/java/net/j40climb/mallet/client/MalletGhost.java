@@ -11,7 +11,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
     static final int CUT = 0xffff9245, BLOCKED = 0xffff4444;
     public record Face(BlockPos pos, Direction normal, int color) {}
 
-    static MalletGhost build(MalletPreview preview) {
+    static MalletGhost build(MalletPreview preview, Direction arrowDirection) {
         var lines = new ArrayList<Line>();
         var faces = new ArrayList<Face>();
         var placing = new HashSet<>(preview.footprint());
@@ -25,7 +25,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         addGroup(lines, faces, cutting, CUT);
         addGroup(lines, faces, blocked, BLOCKED);
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape()))
-            arrow(lines, preview.footprint(), preview.removed(), preview.facing());
+            arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
         return new MalletGhost(List.copyOf(lines), List.copyOf(faces));
     }
 

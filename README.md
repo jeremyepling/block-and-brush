@@ -49,20 +49,21 @@ Aim at a surface with your building material in the offhand. Purple shows the pl
 
 Scroll normally to switch hotbar slots, even while aiming. **X · Adjust** means the wheel still controls your hotbar. Press **X** to enter adjustment mode. The HUD shows **Adjusting** and highlights the active axis. Press **X** again to return to the hotbar. Changing tools or opening a menu also exits adjustment mode. Rebind it in Controls under **Toggle Mallet adjustment mode**.
 
-While adjusting, tap **Backtick** (the key below Esc on a US keyboard) to switch axes. Release it and scroll normally. Tap again to switch back. For example, to make a wall taller in Creative flight, press **X**, tap **Backtick**, then scroll up. Shift remains available for descending. Rebind **Switch Mallet scroll axis** in Controls.
+While adjusting, **middle-click** (Pick Block) to cycle **Width > Height > Move > Width**. The rebindable **Backtick** key below Esc does the same thing. Tap once, release, then scroll. The HUD shows the active scroll action and what comes next. Changing tools or leaving adjustment returns you to Width. Outside adjustment, Pick Block keeps its usual behavior.
 
-| While adjusting | Resize | Move in Edit |
+| Selection | Scroll up | Scroll down |
 | --- | --- | --- |
-| Scroll on the starting axis | Width | Right or left |
-| Scroll after tapping Backtick | Wall or opening height, floor or roof depth | Up or down |
-| Ctrl + scroll | Cycle three presets | Forward or backward |
-| Alt + scroll | Roof rise | — |
+| Width | Widen | Narrow |
+| Height | Taller wall or opening, deeper floor or roof | Shorter wall or opening, shallower floor or roof |
+| Move | Push one block away along your horizontal facing | Pull one block closer |
 
-The HUD shows the current scroll action and the key to switch axes. Changing between Resize and Move or leaving adjustment mode resets the axis.
+While flying in Creative, press **X**, middle-click once and scroll up to raise the wall height. Middle-click again and scroll down to pull the whole preview closer. Right-click to build. Shift remains available for descending.
+
+Walls, floors and roofs support Move before placement and in Edit. Openings alternate between width and height on the targeted wall. During sizing, **Ctrl + scroll** cycles presets and **Alt + scroll** changes roof rise. During Move in Edit, **Ctrl + scroll** moves sideways and **Alt + scroll** moves vertically. Rebind the keyboard shortcut under **Switch Mallet scroll axis**.
 
 For example, aim with a basic Mallet in Wall mode. Press **X** and scroll down once to narrow the default 5×4 wall to 4×4, then right-click. Even widths put the extra column on the right. Select the mode again to reset its size.
 
-To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Press **X** and scroll to resize. Press **Pick Block** (middle mouse by default) to switch between resize and move. You can combine both adjustments before you right-click. Choose Edit again to discard adjustments. **Undo** reverses the whole edit.
+To change a piece, choose **Edit** on the wheel and aim at any of its blocks. Press **X** and scroll to resize. Middle-click twice from Width to select Move. You can combine both adjustments before you right-click. Choose Edit again to discard adjustments. **Undo** reverses the whole edit.
 
 An edit keeps the piece’s identity, paint and openings on surviving cells. New cells use its most common full block. A move spends only the net material difference. If you shrink a painted wall, you receive the actual materials removed. A tier must support the original and new dimensions. Each move is limited to the tier’s maximum width per axis. A heavily cut roof may no longer have enough of its gable left to infer its shape.
 
