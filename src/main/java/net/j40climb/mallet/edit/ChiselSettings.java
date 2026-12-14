@@ -42,7 +42,8 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
 
     public static ChiselSettings defaults(Mode mode) {
         int width = switch (mode) {
-            case BRANCH, TRAIL -> 3;
+            case BRANCH -> 1;
+            case TRAIL -> 3;
             case FORM -> 4;
             case FOLIAGE -> 5;
         };
@@ -52,8 +53,9 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
             case FOLIAGE -> 60;
             case TRAIL -> 35;
         };
+        int density = mode == Mode.FOLIAGE ? 55 : 85;
         return new ChiselSettings(mode,Form.SPHERE,Trail.REPLACE,width,mode == Mode.FOLIAGE ? 3 : width,width,
-                1,50,75,variation,0,85,25,false,false,0,Style.FOOTPATH,50,false,Border.MATCH,Border.MATCH);
+                1,50,75,variation,0,density,25,false,false,0,Style.FOOTPATH,50,false,Border.MATCH,Border.MATCH);
     }
 
     public List<String> axes() {

@@ -1,0 +1,79 @@
+package net.j40climb.mallet;
+
+import java.util.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.state.BlockState;
+
+import static net.j40climb.mallet.edit.Plan.*;
+
+/** Compute the same connections for the preview, transaction and history replay. */
+final class ChiselConnections {
+    private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST,
+            Direction.SOUTH, Direction.WEST, Direction.UP);
+
+    static boolean applies(String operation) {
+        return operation.equals("branch") || operation.equals("foliage");
+    }
+
+    static boolean connector(BlockState state) {
+        return state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock;
+    }
+
+    static boolean touchesConnector(ServerLevel level, BlockPos p, BlockState after) {
+        if (connector(after) || connector(level.getBlockState(p))) return true;
+        for (var side : SIDES)
+            if (connector(level.getBlockState(p.relative(side.getOpposite())))) return true;
+        return false;
+    }
+
+    private static BlockState read(ServerLevel level, Map<BlockPos,Change> edits, BlockPos p) {
+        var change = edits.get(p);
+        if (change != null) return WorkshopStates.decode(change.after().block());
+        if (!level.hasChunkAt(p)) throw new IllegalStateException("Unloaded neighbor");
+        return level.getBlockState(p);
+    }
+
+    static List<Change> resolve(BuildService.World world, List<Change> changes) {
+        var level = world.level();
+        var edits = new LinkedHashMap<BlockPos,Change>();
+        var pending = new TreeSet<BlockPos>(Comparator.<BlockPos>comparingInt(BlockPos::getY).reversed()
+                .thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
+        for (var change : changes) edits.put(BuildService.World.pos(change.point()),change);
+        for (var p : edits.keySet()) {
+            if (connector(read(level,edits,p))) pending.add(p);
+            for (var side : SIDES) {
+                var q = p.relative(side.getOpposite());
+                if (connector(read(level,edits,q))) pending.add(q);
+            }
+        }
+        // Walls depend on the block above. Resolve horizontal links first and the cap last.
+        while (!pending.isEmpty()) {
+            var p = pending.pollFirst();
+            var original = read(level,edits,p);
+            if (!original.getFluidState().isEmpty()) throw new IllegalStateException("Waterlogged branch");
+            var state = original;
+            for (var side : SIDES) {
+                var q = p.relative(side);
+                var neighbor = read(level,edits,q);
+                //? if >=26.1 {
+                state = state.updateShape(level,level,p,side,q,neighbor,level.getRandom());
+                //?} else {
+                /*state = state.updateShape(side,neighbor,level,p,q);
+                *///?}
+            }
+            if (state == original) continue;
+            var change = edits.get(p);
+            var point = new Point(p.getX(),p.getY(),p.getZ());
+            var before = change == null ? BuildService.engine(level).read(world,point) : change.before();
+            var after = (change == null ? before : change.after()).painted(WorkshopStates.encode(state));
+            edits.put(p,new Change(point,before,after));
+            checkSize(edits.size());
+            if (read(level,edits,p.below()).getBlock() instanceof WallBlock) pending.add(p.below());
+        }
+        return List.copyOf(edits.values());
+    }
+}

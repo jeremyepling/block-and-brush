@@ -43,7 +43,8 @@ public final class WorkshopStates {
             var propertiesOfBlock = block.defaultBlockState().getProperties();
             boolean flat = propertiesOfBlock.isEmpty() || propertiesOfBlock.size() == 1
                     && propertiesOfBlock.contains(BlockStateProperties.AXIS);
-            if (flat ? !Pigments.supports(id, true) : kind(block) == 0 || !Pigments.supports(DepthPlanner.full(id))) continue;
+            if (!(block instanceof FenceBlock) && (flat ? !Pigments.supports(id, true)
+                    : kind(block) == 0 || !Pigments.supports(DepthPlanner.full(id)))) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
                 if (state.hasBlockEntity() || !state.getFluidState().isEmpty()
                         || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE) continue;

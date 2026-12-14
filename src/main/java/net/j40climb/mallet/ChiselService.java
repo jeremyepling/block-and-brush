@@ -141,7 +141,7 @@ public final class ChiselService {
                 if (change.after().equals(EMPTY)) removed.add(pos(change.point()));
                 else placing.put(change.point(),change.after().block());
                 try {
-                    world.validateCell(change);
+                    world.validateCell(change, ChiselConnections.applies(session.mode));
                 } catch (IllegalStateException invalid) {
                     blocked.add(pos(change.point()));
                     if (error.isEmpty()) error = reason(invalid);
@@ -237,7 +237,9 @@ public final class ChiselService {
             changes.add(new Change(p,before,remove ? EMPTY : new Cell(block,null)));
             tier.check(changes.size());
         }
-        return new Plan(session.mode,changes);
+        var resolved = ChiselConnections.applies(session.mode) ? ChiselConnections.resolve(world, changes) : changes;
+        tier.check(resolved.size());
+        return new Plan(session.mode,resolved);
     }
 
     /** Walk from the interpolated height to the first exposed surface. Never tunnel past a roof or plant. */

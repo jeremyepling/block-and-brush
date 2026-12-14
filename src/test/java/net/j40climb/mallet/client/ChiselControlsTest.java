@@ -16,7 +16,7 @@ class ChiselControlsTest {
         assertFalse(controls.scroll(.75));
         controls.accept(controls.settings());
         assertTrue(controls.scroll(.25));
-        assertEquals(4, controls.settings().width());
+        assertEquals(2, controls.settings().width());
         assertFalse(controls.scroll(.75));
         controls.cycle();
         assertEquals("endWidth", controls.axis());

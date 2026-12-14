@@ -18,10 +18,10 @@ public final class ChiselPlanner {
         switch (s.mode()) {
             case FORM -> {
                 if (points.size() != 1) throw new IllegalStateException("Choose one form center");
-                mass(output,s,points.getFirst());
+                form(output,s,points.getFirst());
             }
             case FOLIAGE -> {
-                for (Point center : new LinkedHashSet<>(points)) mass(output,s,center);
+                for (Point center : new LinkedHashSet<>(points)) foliage(output,s,center);
             }
             case BRANCH, TRAIL -> route(output,s,points);
         }
@@ -58,12 +58,106 @@ public final class ChiselPlanner {
         }
     }
 
+    private static Random shapeRandom(Point center, int seed) {
+        return new Random(Double.doubleToLongBits(Noise.random(center,seed)));
+    }
+
+    /** Intersect a box with four leaning corner cuts and a set of tilted upper and lower faces. */
+    private record Plane(double x, double y, double z, double limit) {
+        boolean clips(double u, double height, double v) {
+            return x*u + y*height + z*v > limit;
+        }
+    }
+
+    private static List<Plane> facets(Point center, int seed, double rough) {
+        var random = shapeRandom(center,seed);
+        var planes = new ArrayList<Plane>(12);
+        for (int x : List.of(-1,1)) for (int z : List.of(-1,1)) {
+            double tilt = random.nextDouble(-.3,.3) * (1 + rough);
+            planes.add(new Plane(x,tilt,z * random.nextDouble(.75,1.25),
+                    random.nextDouble(1.15,1.65) - .25 * rough));
+            for (int y : List.of(-1,1)) {
+                planes.add(new Plane(x * random.nextDouble(.15,.75),y,z * random.nextDouble(.15,.75),
+                        random.nextDouble(.95,1.35) - .15 * rough));
+            }
+        }
+        return planes;
+    }
+
+    private static boolean insideRock(List<Plane> planes, double u, double height, double v) {
+        for (Plane plane : planes) if (plane.clips(u,height,v)) return false;
+        return true;
+    }
+
+    /** Three uneven tufts around the pin. Variation blends a smooth oval into their union. */
+    private record Tuft(double x, double y, double z, double radius) {
+        double distance(double u, double height, double v) {
+            double dx = x-u, dy = y-height, dz = z-v;
+            return (dx*dx + dy*dy + dz*dz) / (radius*radius);
+        }
+    }
+
+    private static void foliage(Output out, ChiselSettings s, Point center) {
+        int w = s.width(), h = s.height(), d = s.depth();
+        out.reserve(w*h*d);
+        if (s.density() == 0) return;
+        var random = shapeRandom(center,s.seed());
+        double start = random.nextDouble(2*Math.PI);
+        var tufts = new Tuft[3];
+        for (int i = 0; i < tufts.length; i++) {
+            double angle = start + i * 2*Math.PI/tufts.length + random.nextDouble(-.45,.45);
+            double reach = random.nextDouble(.4,.7);
+            tufts[i] = new Tuft(reach * Math.cos(angle),random.nextDouble(-.4,.4),
+                    reach * Math.sin(angle),random.nextDouble(.55,.85));
+        }
+        double rough = s.irregularity() / 100.0;
+        var available = new HashSet<Point>();
+        for (int x = 0; x < w; x++) for (int z = 0; z < d; z++) {
+            double u = (2.0*x + 1 - w) / w, v = (2.0*z + 1 - d) / d;
+            double radial = u*u + v*v;
+            // On an even, narrow brush the pin sits half a block from the middle.
+            // Keep the central columns anchored even at full droop.
+            boolean middle = Math.abs(2*x+1-w) <= 1 && Math.abs(2*z+1-d) <= 1;
+            int drop = middle ? 0 : (int) Math.round(Math.min(1,radial) * h * s.droop() / 100.0);
+            for (int y = 0; y < h; y++) {
+                double height = (2.0*y + 1 - h) / h;
+                double oval = radial + height*height;
+                double tuft = Double.POSITIVE_INFINITY;
+                for (Tuft t : tufts) tuft = Math.min(tuft,t.distance(u,height,v));
+                if (oval * (1-rough) + tuft * rough <= 1.0000001)
+                    available.add(offset(center,x-(w-1)/2,y-(h-1)/2-drop,z-(d-1)/2));
+            }
+        }
+
+        // Grow in a fixed order from the pin. Density extends the same connected cluster, leaving
+        // gaps in both the interior and the outline where the patch noise is high.
+        record Bud(Point point, double score) {}
+        var fringe = new PriorityQueue<>(Comparator.comparingDouble(Bud::score)
+                .thenComparingInt(b -> b.point().x()).thenComparingInt(b -> b.point().y())
+                .thenComparingInt(b -> b.point().z()));
+        available.remove(center);
+        fringe.add(new Bud(center,0));
+        int count = (int) Math.ceil((available.size()+1) * s.density() / 100.0);
+        int scale = Math.max(2,Math.max(w,d)/5);
+        while (count-- > 0 && !fringe.isEmpty()) {
+            Point p = fringe.remove().point();
+            out.add(p,"y");
+            for (int sign : List.of(-1,1)) {
+                for (Point q : List.of(p.offset(sign,0,0),p.offset(0,sign,0),p.offset(0,0,sign))) {
+                    if (available.remove(q)) {
+                        double score = Noise.field(q,s.seed()+11L,scale) + Noise.random(q,s.seed()+17L);
+                        fringe.add(new Bud(q,score));
+                    }
+                }
+            }
+        }
+    }
+
     /** Rotate the sample back to the shape's local axes. Even sizes straddle the positive half block. */
-    private static void mass(Output out, ChiselSettings s, Point center) {
-        boolean leaves = s.mode() == Mode.FOLIAGE;
-        Form shape = leaves ? Form.ELLIPSOID : s.form();
+    private static void form(Output out, ChiselSettings s, Point center) {
+        Form shape = s.form();
         int w = s.width(), h = shape == Form.SPHERE ? w : s.height(), d = shape == Form.SPHERE ? w : s.depth();
-        int rotation = leaves || shape == Form.SPHERE ? 0 : s.rotation();
+        int rotation = shape == Form.SPHERE ? 0 : s.rotation();
         double angle = Math.toRadians(rotation);
         double cos = Math.cos(angle), sin = Math.sin(angle);
         // Align half-block centers with the nearest quarter turn, including narrow mixed-parity shapes.
@@ -75,29 +169,40 @@ public final class ChiselPlanner {
         int row = 2 * rx + 1, layer = row * (2 * rz + 1);
         out.reserve(layer * h);
         // A padded mask lets hollow forms keep exactly the exposed blocks, including caps and noisy edges.
-        boolean[] mask = !leaves && s.hollow() ? new boolean[layer * (h + 2)] : null;
+        boolean[] mask = s.hollow() ? new boolean[layer * (h + 2)] : null;
         double rough = s.irregularity() / 100.0;
-        if (shape == Form.IRREGULAR) rough = .5 + .5 * rough;
+        List<Plane> planes = shape == Form.IRREGULAR ? facets(center,s.seed(),rough) : List.of();
         int bottom = -(h - 1) / 2;
         for (int z = -rz; z <= rz; z++) for (int x = -rx; x <= rx; x++) {
             double dx = x - shiftX, dz = z - shiftZ;
             double u = (cos * dx + sin * dz) * 2 / w, v = (cos * dz - sin * dx) * 2 / d;
             double radial = u * u + v * v;
-            if (radial > 1.0000001) continue;
-            int drop = leaves ? (int) Math.round(radial * h * s.droop() / 100.0) : 0;
+            if (shape == Form.IRREGULAR) {
+                if (Math.max(Math.abs(u),Math.abs(v)) > 1.0000001) continue;
+            } else if (radial > 1.0000001) continue;
+            // Chip the same patch of the rock through a whole column so cuts cannot
+            // leave floating layers. Sample in local coordinates so chips rotate with the form.
+            double chip = 0;
+            if (shape == Form.IRREGULAR && rough > 0) {
+                var local = center.offset((int)Math.round(u*w*.5),0,(int)Math.round(v*d*.5));
+                int scale = Math.max(2, Math.min(w,d)/3);
+                chip = rough * (.85 * (Noise.field(local,s.seed()+41L,scale) - .4)
+                        + .5 * u - .16 * v);
+            }
             for (int y = 0; y < h; y++) {
                 double vertical = (2.0 * y + 1 - h) / h;
+                if (shape == Form.IRREGULAR && !insideRock(planes,u,vertical + chip,v + .24 * rough * u)) continue;
                 double distance = switch (shape) {
+                    case IRREGULAR -> 0; // The planes already account for variation.
                     case CYLINDER -> radial;
                     case CONE -> radial / Math.pow(1 - (double) y / h,2);
                     default -> radial + vertical * vertical;
                 };
                 boolean tip = shape == Form.CONE && Math.abs(dx) <= .5 && Math.abs(dz) <= .5;
                 if (distance > 1.0000001 && !tip) continue;
-                Point p = offset(center,x,y + bottom - drop,z);
+                Point p = offset(center,x,y + bottom,z);
                 if (rough > 0 && !tip && distance > .5 &&
                         distance > 1 - rough * .5 * Noise.field(p,s.seed(),Math.max(2,w / 4))) continue;
-                if (leaves && Noise.random(p,s.seed() + 11L) >= s.density() / 100.0) continue;
                 if (mask == null) out.add(p,"y");
                 else mask[(y + 1) * layer + (z + rz) * row + x + rx] = true;
             }
@@ -190,7 +295,7 @@ public final class ChiselPlanner {
         String axis = dy >= dx && dy >= dz ? "y" : dx >= dz ? "x" : "z";
         double taper = Math.pow(progress,Math.pow(2,(50 - s.taper()) / 50.0));
         double size = s.width() + (s.endWidth() - s.width()) * taper;
-        if (s.irregularity() > 0)
+        if (size > 1 && s.irregularity() > 0)
             size += (Noise.field(p,s.seed(),3) - .5) * s.irregularity() / 100.0 * Math.max(2,size * .55);
         int width = Math.clamp(Math.round(size),1,MAX_DIMENSION);
         int radius = width / 2;

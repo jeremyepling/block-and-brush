@@ -3,6 +3,7 @@ package net.j40climb.mallet;
 //? if >=26.1.2 {
 import net.j40climb.mallet.BrushPackets.*;
 import net.j40climb.mallet.edit.ChiselSettings;
+import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,9 +18,13 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -31,6 +36,9 @@ final class ChiselTests {
     private static final BlockPos END = START.east(2);
     private static final BlockPos CENTER = START.east().south();
     private static final List<BlockPos> ROW = List.of(CENTER.west(), CENTER, CENTER.east());
+    private static final ChiselSettings STRAIGHT = ChiselSettings.DEFAULT.adjust("curvature", -15).adjust("irregularity", -2);
+    private static final ChiselSettings DENSE = ChiselSettings.defaults(ChiselSettings.Mode.FOLIAGE)
+            .adjust("depth", -4).adjust("density", 9).adjust("droop", -5).adjust("irregularity", -12);
     private final GameTestHelper helper;
     private final SurvivalPlayer fixture;
     private final ServerPlayer player;
@@ -42,6 +50,8 @@ final class ChiselTests {
             test.branch();
             test.trail();
             test.form();
+            test.thinBranch(8, Blocks.SPRUCE_FENCE);
+            test.thinBranch(10, Blocks.MUD_BRICK_WALL);
             test.foliage();
             helper.runAfterDelay(3, () -> {
                 try (fixture) {
@@ -65,14 +75,13 @@ final class ChiselTests {
     }
 
     private void branch() {
-        var settings = ChiselSettings.DEFAULT.adjust("width", -2).adjust("curvature", -15).adjust("irregularity", -2);
         var reserve = new ItemStack(Items.OAK_LOG);
         reserve.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved"));
         player.getInventory().setItem(9, reserve.copy());
         player.getInventory().setItem(10, new ItemStack(Items.OAK_LOG, 4));
-        display(1, START, settings);
+        display(1, START, STRAIGHT);
         act(1, Action.POINT);
-        var preview = display(2, END, settings);
+        var preview = display(2, END, STRAIGHT);
         helper.assertTrue(preview.footprint().equals(ROW.stream().map(helper::absolutePos).toList())
                         && preview.costs().equals(Map.of("minecraft:oak_log", 3))
                         && preview.stock().equals(Map.of("minecraft:oak_log", 4)),
@@ -89,7 +98,7 @@ final class ChiselTests {
         helper.setBlock(CENTER, Blocks.AIR);
         act(2, Action.BUILD);
         untouched(false);
-        display(3, END, settings);
+        display(3, END, STRAIGHT);
         act(3, Action.BUILD);
         act(3, Action.BUILD);
         for (var pos : ROW) helper.assertBlockState(pos,
@@ -154,15 +163,92 @@ final class ChiselTests {
         count(Items.STONE, 1);
     }
 
-    private void foliage() {
+    private void thinBranch(long id, Block block) {
+        ToolItem.setMode(player, "branch");
+        var item = block.asItem();
+        String key = BuiltInRegistries.ITEM.getKey(item).toString();
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(item, 3));
+        display(id, START, STRAIGHT);
+        act(id, Action.POINT);
+        var preview = display(id + 1, END, STRAIGHT);
+        helper.assertTrue(preview.footprint().equals(ROW.stream().map(helper::absolutePos).toList())
+                        && preview.costs().equals(Map.of(key, 3)) && preview.stock().equals(Map.of(key, 3)),
+                "Expected three payable " + key + " from the offhand, got " + preview);
+        helper.assertTrue(ItemStack.matches(player.getOffhandItem(), new ItemStack(item, 3)), "Preview spent " + key);
+        // Neighbor updates during placement could hide missing links in the displayed plan.
+        for (var pos : ROW) {
+            previewState(preview, pos, branchState(block, pos, false));
+            helper.assertBlockPresent(Blocks.AIR, pos);
+        }
+        act(id + 1, Action.BUILD);
+        helper.assertTrue(player.getOffhandItem().isEmpty(), "Branch did not spend the offhand stack");
+        connected(block, false);
+        if (block == Blocks.MUD_BRICK_WALL) foliageOnWall(id + 2);
+        undoBranch(item);
+        String result = BuildService.replay(player, true);
+        helper.assertTrue("OK".equals(result), "Thin branch redo failed: " + result);
+        connected(block, false);
+        undoBranch(item);
+    }
+
+    private void previewState(MalletPreview preview, BlockPos pos, BlockState expected) {
+        var hit = helper.absolutePos(pos);
+        var state = preview.placements().get(new Point(hit.getX(), hit.getY(), hit.getZ()));
+        helper.assertTrue(state != null && WorkshopStates.decode(state) == expected,
+                "Expected preview at " + pos + " to show " + expected + ", got " + state);
+    }
+
+    private void connected(Block block, boolean covered) {
+        count(block.asItem(), 0);
+        for (var pos : ROW) {
+            helper.assertBlockPresent(Blocks.STONE, pos.north());
+            helper.assertBlockState(pos, branchState(block, pos, covered));
+        }
+    }
+
+    private static BlockState branchState(Block block, BlockPos pos, boolean covered) {
+        boolean west = !pos.equals(CENTER.west()), east = !pos.equals(CENTER.east());
+        var side = covered && pos.equals(CENTER) ? WallSide.TALL : WallSide.LOW;
+        return block == Blocks.SPRUCE_FENCE
+                ? block.defaultBlockState().setValue(BlockStateProperties.NORTH, true)
+                        .setValue(BlockStateProperties.WEST, west).setValue(BlockStateProperties.EAST, east)
+                : block.defaultBlockState().setValue(BlockStateProperties.NORTH_WALL, side)
+                        .setValue(BlockStateProperties.WEST_WALL, west ? side : WallSide.NONE)
+                        .setValue(BlockStateProperties.EAST_WALL, east ? side : WallSide.NONE);
+    }
+
+    private void undoBranch(Item item) {
+        undo();
+        for (var pos : ROW) helper.assertBlockPresent(Blocks.AIR, pos);
+        count(item, 3);
+    }
+
+    private void foliageOnWall(long id) {
         ToolItem.setMode(player, "foliage");
         player.getInventory().setItem(12, new ItemStack(Items.OAK_LEAVES, 2));
+        var preview = display(id, CENTER, DENSE.adjust("width", -4).adjust("height", -1));
+        helper.assertTrue(preview.footprint().size() == 2 && preview.footprint().contains(helper.absolutePos(CENTER.above()))
+                        && preview.costs().equals(Map.of("minecraft:oak_leaves", 1))
+                        && preview.stock().equals(Map.of("minecraft:oak_leaves", 2)),
+                "Expected one leaf above the wall, got " + preview);
+        previewState(preview, CENTER, branchState(Blocks.MUD_BRICK_WALL, CENTER, true));
+        connected(Blocks.MUD_BRICK_WALL, false);
+        helper.assertBlockPresent(Blocks.AIR, CENTER.above());
+        act(id, Action.BUILD);
+        helper.assertBlockPresent(Blocks.OAK_LEAVES, CENTER.above());
+        count(Items.OAK_LEAVES, 1);
+        connected(Blocks.MUD_BRICK_WALL, true);
+        undo();
+        helper.assertBlockPresent(Blocks.AIR, CENTER.above());
+        count(Items.OAK_LEAVES, 2);
+        connected(Blocks.MUD_BRICK_WALL, false);
+    }
+
+    private void foliage() {
+        ToolItem.setMode(player, "foliage");
         helper.setBlock(CENTER, Blocks.OAK_LOG);
-        var settings = ChiselSettings.defaults(ChiselSettings.Mode.FOLIAGE).adjust("width", -2)
-                .adjust("height", -2).adjust("depth", -4).adjust("density", 3)
-                .adjust("droop", -5).adjust("irregularity", -12);
-        display(8, CENTER, settings);
-        act(8, Action.BUILD);
+        display(13, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
+        act(13, Action.BUILD);
         helper.assertBlockPresent(Blocks.OAK_LOG, CENTER);
         count(Items.OAK_LEAVES, 0);
         for (var side : List.of(CENTER.west(), CENTER.east())) {
@@ -193,7 +279,8 @@ final class ChiselTests {
             if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof Scoped<?> body
                     && body.body() instanceof Ghost ghost && ghost.id() == id) {
                 var preview = ghost.preview();
-                helper.assertTrue(preview != null && (id == 1 || id == 4 || preview.message().isEmpty()),
+                helper.assertTrue(preview != null && (preview.message().isEmpty()
+                                || target.equals(START) && preview.message().equals("Left-click a start point")),
                         "Invalid chisel preview " + id + ": " + preview);
                 act(id, Action.DISPLAY);
                 return preview;

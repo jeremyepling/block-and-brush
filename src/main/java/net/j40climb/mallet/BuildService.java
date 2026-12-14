@@ -40,7 +40,19 @@ public final class BuildService {
         return id;
     }
 
-    record World(ServerLevel level, ServerPlayer player, boolean sculpting) implements Engine.World {
+    static final class World implements Engine.World {
+        private final ServerLevel level;
+        private final ServerPlayer player;
+        private final boolean sculpting;
+        private boolean projected;
+
+        World(ServerLevel level, ServerPlayer player, boolean sculpting) {
+            this.level = level;
+            this.player = player;
+            this.sculpting = sculpting;
+        }
+        ServerLevel level() { return level; }
+        ServerPlayer player() { return player; }
         World(ServerLevel level, ServerPlayer player) { this(level, player, false); }
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
         private void checkMaterial(String id) {
@@ -84,7 +96,10 @@ public final class BuildService {
         }
         public void validate(Plan plan) {
             validateReach(plan);
-            for (var change : plan.changes()) validateCell(change);
+            projected = ChiselConnections.applies(plan.operation());
+            if (projected && !ChiselConnections.resolve(this,plan.changes()).equals(plan.changes()))
+                throw new IllegalStateException("Branch connections changed");
+            for (var change : plan.changes()) validateCell(change, projected);
         }
 
         void validateReach(Plan plan) {
@@ -118,7 +133,9 @@ public final class BuildService {
             }
         }
 
-        void validateCell(Change change) {
+        void validateCell(Change change) { validateCell(change, false); }
+
+        void validateCell(Change change, boolean resolveConnections) {
             checkMaterial(change.after().block());
             var p = pos(change.point());
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)
@@ -145,11 +162,11 @@ public final class BuildService {
             }
             if (!after.isAir()) {
                 var bounds = new AABB(p);
-                if (after.getBlock() instanceof WallBlock) bounds = bounds.expandTowards(0, .5, 0);
+                if (ChiselConnections.connector(after)) bounds = bounds.expandTowards(0, .5, 0);
                 if (!level.getEntities(player, bounds).isEmpty()) throw new IllegalStateException("Occupied at " + p);
                 if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
             }
-            if (!stable(level, p, before, after))
+            if (!stable(level, p, before, after, resolveConnections))
                 throw new IllegalStateException("Check attachments, backing and nearby shapes at " + p);
         }
 
@@ -161,10 +178,16 @@ public final class BuildService {
 
         // Only allow changes whose neighbors will keep their recorded states during sequential writes.
         static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after) {
+            return stable(level,p,before,after,false);
+        }
+
+        private static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after,
+                                      boolean resolveConnections) {
             for (Direction d : Direction.values()) {
                 var neighbor = p.relative(d);
                 if (!level.hasChunkAt(neighbor)) return false;
                 var state = level.getBlockState(neighbor);
+                if (resolveConnections && ChiselConnections.connector(state) && state.getFluidState().isEmpty()) continue;
                 if (!compatible(before, after, state, d)) return false;
                 if (state.isAir() || WorkshopStates.kind(state.getBlock()) != 0) continue;
                 // A falling block depends only on the block directly below it. Glass
@@ -181,7 +204,8 @@ public final class BuildService {
                         && !(state.getBlock() instanceof StainedGlassBlock) && !state.is(Blocks.TINTED_GLASS)) return false;
             }
             return Block.updateFromNeighbourShapes(before, level, p) == before
-                    && Block.updateFromNeighbourShapes(after, level, p) == after;
+                    && (resolveConnections && ChiselConnections.connector(after)
+                        || Block.updateFromNeighbourShapes(after, level, p) == after);
         }
 
         static boolean compatible(BlockState before, BlockState after, BlockState neighbor, Direction direction) {
@@ -206,7 +230,12 @@ public final class BuildService {
             return !state.isAir() && (WorkshopStates.kind(state.getBlock()) == 0 || state.getBlock() instanceof WallBlock);
         }
         public void set(Point point, String id) {
-            if (!level.setBlock(pos(point),WorkshopStates.decode(id),Block.UPDATE_ALL))
+            var p = pos(point);
+            var state = WorkshopStates.decode(id);
+            int flags = Block.UPDATE_ALL;
+            // The journal writes connected shapes itself, including neighboring wall heights.
+            if (projected && ChiselConnections.touchesConnector(level,p,state)) flags |= Block.UPDATE_KNOWN_SHAPE;
+            if (!level.setBlock(p,state,flags))
                 throw new IllegalStateException("Rejected at " + point);
         }
     }

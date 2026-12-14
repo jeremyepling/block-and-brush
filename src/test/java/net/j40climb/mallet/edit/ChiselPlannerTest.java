@@ -42,7 +42,7 @@ class ChiselPlannerTest {
 
     @Test void diagonalTwigsRemainFaceConnectedThroughAllPins() {
         var pins = List.of(CENTER,CENTER.offset(0,8,2),CENTER.offset(7,11,4),CENTER.offset(9,13,-4));
-        var twig = DEFAULT.adjust("width",-2).adjust("irregularity",-2);
+        var twig = DEFAULT;
         var cells = plan(twig,pins);
         assertTrue(cells.stream().anyMatch(v -> v.axis().equals("x")));
         assertTrue(cells.stream().anyMatch(v -> v.axis().equals("y")));
@@ -50,9 +50,15 @@ class ChiselPlannerTest {
         var unseen = new HashSet<Point>();
         for (var cell : cells) assertTrue(unseen.add(cell.point()));
         assertTrue(unseen.containsAll(pins));
+        assertConnected(unseen);
+        assertNotEquals(cells,plan(twig.adjust("curvature",-15),pins));
+    }
+
+    private static void assertConnected(Set<Point> cells) {
+        var unseen = new HashSet<>(cells);
         var queue = new ArrayDeque<Point>();
         queue.add(CENTER);
-        unseen.remove(CENTER);
+        assertTrue(unseen.remove(CENTER));
         while (!queue.isEmpty()) {
             Point p = queue.removeFirst();
             for (int d : List.of(-1,1)) {
@@ -61,11 +67,22 @@ class ChiselPlannerTest {
             }
         }
         assertTrue(unseen.isEmpty());
-        assertNotEquals(cells,plan(twig.adjust("curvature",-15),pins));
+    }
+
+    @Test void branchDefaultsToASingleConnectedStrandEvenWithMaximumVariation() {
+        assertEquals(1,DEFAULT.width());
+        assertEquals(1,DEFAULT.endWidth());
+        var flat = DEFAULT.adjust("curvature",-15);
+        var pins = List.of(CENTER,CENTER.offset(14,0,-8));
+        var strand = plan(flat,pins);
+        assertEquals(1 + 14 + 8,strand.size());
+        for (int seed = 0; seed < 8; seed++)
+            assertEquals(strand,plan(flat.adjust("irregularity",20).adjust("seed",seed),pins));
+        assertTrue(plan(flat.adjust("width",2),pins).size() > strand.size());
     }
 
     @Test void branchTapersFromBaseToTipAndTwoPinsCanBow() {
-        var limb = DEFAULT.adjust("width",2).adjust("curvature",-15).adjust("irregularity",-2);
+        var limb = DEFAULT.adjust("width",4).adjust("curvature",-15).adjust("irregularity",-2);
         Point end = CENTER.offset(20,0,0);
         var cells = positions(limb,CENTER,end);
         assertTrue(cells.contains(CENTER.offset(0,2,0)));
@@ -101,6 +118,32 @@ class ChiselPlannerTest {
         assertEquals(positions(rock,CENTER),positions(rock.adjust("subtract",1),CENTER));
     }
 
+    @Test void boulderHasSeededFlatCutsAndCornersBeyondTheEllipse() {
+        var rock = defaults(Mode.FORM).adjust("form",4).adjust("width",9).adjust("height",5).adjust("depth",9);
+        var cells = positions(rock,CENTER);
+        assertConnected(cells);
+        assertEquals(cells,positions(rock,CENTER));
+        assertNotEquals(cells,positions(rock.adjust("seed",1),CENTER));
+        assertNotEquals(cells,positions(rock.adjust("irregularity",12),CENTER));
+        assertTrue(cells.stream().anyMatch(p -> Math.hypot(p.x()-CENTER.x(),p.z()-CENTER.z()) > 6.5));
+        assertFalse(cells.contains(CENTER.offset(6,4,6)));
+        assertFalse(positions(rock.adjust("hollow",1),CENTER).contains(CENTER));
+        // Clipping a convex rock with planes must leave every vertical column uninterrupted.
+        for (int x = -6; x <= 6; x++) for (int z = -6; z <= 6; z++) {
+            boolean started = false, ended = false;
+            for (int y = -4; y <= 4; y++) {
+                if (cells.contains(CENTER.offset(x,y,z))) {
+                    assertFalse(ended);
+                    started = true;
+                } else if (started) ended = true;
+            }
+        }
+        var turned = positions(rock.adjust("rotation",6),CENTER);
+        assertEquals(cells.size(),turned.size());
+        for (Point p : cells)
+            assertTrue(turned.contains(CENTER.offset(CENTER.z()-p.z(),p.y()-CENTER.y(),p.x()-CENTER.x())));
+    }
+
     @Test void quarterTurnsSwapHalfBlockCentersForMixedEvenAndOddDiameters() {
         var thin = defaults(Mode.FORM).adjust("form",1).adjust("width",-3).adjust("height",-2);
         var across = thin.adjust("width",3).adjust("depth",-3);
@@ -118,7 +161,7 @@ class ChiselPlannerTest {
         var bush = defaults(Mode.FOLIAGE);
         assertTrue(positions(bush,CENTER).size() <= 64);
         var next = CENTER.offset(3,1,-1);
-        var dense = bush.adjust("density",3);
+        var dense = bush.adjust("density",20);
         var sparse = dense.adjust("density",-12);
         var leaves = positions(sparse,CENTER,next);
         assertFalse(leaves.isEmpty());
@@ -132,6 +175,28 @@ class ChiselPlannerTest {
         var smooth = dense.adjust("irregularity",-12);
         var drooping = positions(smooth.adjust("droop",15),CENTER);
         assertTrue(drooping.stream().anyMatch(p -> p.y() < CENTER.y()-1));
+    }
+
+    @Test void aSinglePinGrowsConnectedAsymmetricTuftsWithInteriorGaps() {
+        var bush = defaults(Mode.FOLIAGE);
+        assertEquals(55,bush.density());
+        assertTrue(positions(bush,CENTER).size() < 25);
+        var crown = bush.adjust("width",4).adjust("height",3).adjust("depth",4).adjust("droop",-3);
+        for (int seed = 0; seed < 5; seed++) {
+            var shape = crown.adjust("seed",seed);
+            var leaves = positions(shape,CENTER);
+            assertConnected(leaves);
+            var full = positions(shape.adjust("density",20),CENTER);
+            assertTrue(full.containsAll(leaves));
+            assertTrue(full.stream().filter(p -> Math.abs(p.x()-CENTER.x()) <= 2
+                    && Math.abs(p.z()-CENTER.z()) <= 2 && Math.abs(p.y()-CENTER.y()) <= 1)
+                    .filter(p -> !leaves.contains(p)).count() >= 8);
+            assertTrue(full.stream().anyMatch(p -> !full.contains(
+                    new Point(2*CENTER.x()-p.x(),p.y(),2*CENTER.z()-p.z()))));
+        }
+        var tiny = bush.adjust("width",-2).adjust("height",-2).adjust("depth",-4)
+                .adjust("density",20).adjust("droop",-5).adjust("irregularity",-12);
+        assertEquals(Set.of(CENTER.offset(-1,0,0),CENTER,CENTER.offset(1,0,0)),positions(tiny,CENTER));
     }
 
     @Test void trailsProjectOneSamplePerColumnWithStableBandsAndHeightHints() {

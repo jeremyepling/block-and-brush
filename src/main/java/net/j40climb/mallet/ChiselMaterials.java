@@ -7,6 +7,8 @@ import net.j40climb.mallet.edit.Plan;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -33,6 +35,8 @@ record ChiselMaterials(ChiselSettings settings, String base) {
             if (mode == Mode.FOLIAGE) {
                 if (!(block instanceof LeavesBlock)) throw new IllegalStateException("Hold leaves in your offhand");
                 id = WorkshopStates.encode(block.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+            } else if (mode == Mode.BRANCH && (block instanceof FenceBlock || block instanceof WallBlock)) {
+                id = WorkshopStates.encode(block.defaultBlockState());
             } else {
                 id = block == Blocks.COARSE_DIRT ? "minecraft:coarse_dirt" : BuildService.material(block);
             }
@@ -46,7 +50,7 @@ record ChiselMaterials(ChiselSettings settings, String base) {
     }
 
     static boolean exclusive(String id) {
-        return id.endsWith("_leaves") || id.equals("minecraft:grass_block")
+        return Plan.item(id).endsWith("_fence") || id.endsWith("_leaves") || id.equals("minecraft:grass_block")
                 || id.equals("minecraft:coarse_dirt") || id.equals("minecraft:dirt_path");
     }
 
