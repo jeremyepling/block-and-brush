@@ -99,7 +99,9 @@ class MalletHudStateTest {
         var selected = MalletHudState.of("extrude", false, 0, 2, 0, false, true, false);
         assertFalse(selected.enabled());
         assertFalse(selected.cycle());
-        assertEquals("scroll_push_pull", selected.scroll());
+        assertEquals("scroll_extrude", selected.scroll());
+        assertTrue(MalletHudState.of("fill", false, 0, 0, 0, false, true, false).scroll().isEmpty());
+        assertEquals("scroll_fill", MalletHudState.of("fill", false, 0, 2, 0, false, true, false).scroll());
         var cut = MalletHudState.of("extrude", false, 0, 2, -1, false, true, false);
         assertEquals("carve", cut.use());
         assertTrue(cut.enabled());
@@ -117,7 +119,7 @@ class MalletHudStateTest {
         assertFalse(first.enabled());
         var locked = MalletHudState.of("move", true, 2, 9, 3, false, true, false);
         assertEquals("moving", locked.stage());
-        assertTrue(locked.scroll().isEmpty());
+        assertEquals("scroll_move", locked.scroll());
         assertEquals("move_blocks", locked.use());
         assertFalse(locked.enabled());
         assertTrue(MalletHudState.of("move", true, 2, 9, 3, false, true, true).enabled());

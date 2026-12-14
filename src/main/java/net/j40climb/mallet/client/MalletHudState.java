@@ -38,7 +38,9 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
         boolean moving = mode.equals("move");
         boolean corner = MalletControls.usesCorners(mode) && points > 0;
         boolean cycle = anchored && adjustable;
-        String scroll = cycle ? "scroll_setting" : extruding ? "scroll_push_pull"
+        String scroll = moving && anchored ? "scroll_move"
+                : extruding ? (mode.equals("fill") ? "scroll_fill" : "scroll_extrude")
+                : cycle ? "scroll_setting"
                 : anchored && mode.equals("circle") ? "scroll_circle" : "";
         String stage = moving && anchored ? "moving" : anchored ? scroll.isEmpty() ? "locked" : "adjusting"
                 : drawing ? "drawing" : extruding ? "selection" : corner ? "first_set" : "aiming";
