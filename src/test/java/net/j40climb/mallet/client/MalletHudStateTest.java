@@ -116,8 +116,8 @@ class MalletHudStateTest {
         assertTrue(first.scroll().isEmpty());
         assertFalse(first.enabled());
         var locked = MalletHudState.of("move", true, 2, 9, 3, false, true, false);
-        assertEquals("adjusting", locked.stage());
-        assertEquals("scroll_push_pull", locked.scroll());
+        assertEquals("moving", locked.stage());
+        assertTrue(locked.scroll().isEmpty());
         assertEquals("move_blocks", locked.use());
         assertFalse(locked.enabled());
         assertTrue(MalletHudState.of("move", true, 2, 9, 3, false, true, true).enabled());

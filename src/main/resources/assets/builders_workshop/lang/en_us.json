@@ -18,6 +18,7 @@
   "mallet.builders_workshop.drawing": "Drawing",
   "mallet.builders_workshop.locked": "Locked",
   "mallet.builders_workshop.adjusting": "Adjusting",
+  "mallet.builders_workshop.moving": "Moving %s",
   "mallet.builders_workshop.selection": "Selected",
   "mallet.builders_workshop.first_set": "First corner set",
   "mallet.builders_workshop.build": "%s Build",

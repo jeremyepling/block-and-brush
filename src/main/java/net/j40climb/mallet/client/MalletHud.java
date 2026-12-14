@@ -134,8 +134,8 @@ final class MalletHud {
             control(g, font, mc.options.keyPickItem, "switch_move_axis", y, TEXT, WorkshopTarget.axisKey());
             y += 12;
         }
+        var motion = WorkshopTarget.motionAxis();
         if (!hud.scroll().isEmpty()) {
-            var motion = WorkshopTarget.motionAxis();
             String hint = motion == null ? label(hud.scroll()) : motion.name() + "  " +
                     label(motion == net.minecraft.core.Direction.Axis.Y ? "scroll_vertical" : "scroll_push_pull");
             text(g, font, hint, LEFT, y, RIGHT - LEFT, QUIET);
@@ -160,7 +160,9 @@ final class MalletHud {
 
         int stateHeight = 12 + (roof != null ? hud.cycle() ? 42 : 12 : hud.cycle() ? 15 : 0)
                 + (offset ? 12 : 0) + (warning ? 12 : 0);
-        y = section(g, font, y + 4, "state", label(hud.stage()), stateHeight);
+        String stage = hud.stage().equals("moving")
+                ? label("moving", (motion != null ? motion : p.facing().getAxis()).name()) : label(hud.stage());
+        y = section(g, font, y + 4, "state", stage, stateHeight);
         String title = edit && roof != null ? mode("roof") : mode(p.mode());
         if (roof != null) title += "  ·  " + roofStyle(roof);
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
