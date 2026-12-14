@@ -145,9 +145,9 @@ Frame a build from the same spot as it changes. In Survival or Creative, hold th
 2. Look around and fly with your movement keys. Jump to rise, sneak to descend and scroll to change speed. Hold **C** to switch lenses.
 3. **Right-click** to save the position, direction and lens and return to your player. **Esc** returns without saving.
 
-Press **]** to cycle through saved views with a camera anywhere in your inventory, including your offhand. Rebind **Cycle Cameras** in Controls. While viewing, press **F1** to hide the HUD and **F2** to take a screenshot. **Left-click** to fly from that view, then **right-click** to update the same slot or press **Esc** to keep the original. **Esc** also exits a saved view.
+Press **]** to cycle through saved views in slot order with a camera anywhere in your inventory, including your offhand. After the last view, press **]** to return to your character and press it again to open the first view. Rebind **Cycle Cameras** in Controls. While viewing, press **F1** to hide the HUD and **F2** to take a screenshot. **Left-click** to fly from that view, then **right-click** to update the same slot or press **Esc** to keep the original. **Esc** also exits a saved view.
 
-While holding the camera or looking through a saved view, hold **C** to choose a numbered view or switch between Clear and Grayscale. Tap **C** to cycle saved views or double-tap to open the first. A lens change from a saved view takes effect immediately and stays with that view. **Delete** removes the selected view, even if a block now obstructs it.
+While holding the camera or looking through a saved view, hold **C** to choose a numbered view or switch between Clear and Grayscale. Tap **C** to follow the same cycle as **]** or double-tap to open the first view. A lens change from a saved view takes effect immediately and stays with that view. **Delete** removes the selected view, even if a block now obstructs it.
 
 Save up to **six views per dimension**. While you hold the camera, a tripod marks a point within 2.4 blocks of support below, and a balloon marks a floating camera. Only you see the markers. The camera uses chunks loaded around your character and stops at solid surfaces. Your character stays behind, subject to gravity and mobs. Taking damage ends the view.
 

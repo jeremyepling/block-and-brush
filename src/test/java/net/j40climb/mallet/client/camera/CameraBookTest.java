@@ -105,16 +105,26 @@ class CameraBookTest {
     }
 
     @Test
-    void cyclingSkipsGapsAndWrapsToTheFirstOccupiedSlot() throws IOException {
+    void cyclingWithOneViewAlternatesBetweenPlayerAndView() throws IOException {
         var book = open();
         assertNull(book.nextAfter(0));
+        var only = new View(3, tripod, true, false);
+        book.save(only);
+        assertEquals(only, book.nextAfter(0));
+        assertNull(book.nextAfter(3));
+        assertEquals(only, book.nextAfter(0));
+    }
+
+    @Test
+    void cyclingSkipsGapsAndReturnsToPlayerAfterLastView() throws IOException {
+        var book = open();
         var high = new View(6, balloon, false, true);
         var low = new View(2, tripod, true, false);
         book.save(high);
-        assertEquals(high, book.nextAfter(6));
         book.save(low);
         assertEquals(low, book.nextAfter(0));
         assertEquals(high, book.nextAfter(2));
-        assertEquals(low, book.nextAfter(6));
+        assertNull(book.nextAfter(6));
+        assertEquals(low, book.nextAfter(0));
     }
 }

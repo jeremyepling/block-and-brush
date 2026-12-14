@@ -62,7 +62,7 @@ public final class CameraBook {
 
     View nextAfter(int selected) {
         for (var view : views) if (view.id() > selected) return view;
-        return views.isEmpty() ? null : views.getFirst();
+        return null;
     }
 
     View find(int id) {

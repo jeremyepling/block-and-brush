@@ -256,6 +256,7 @@ public final class ArchitectsCamera {
         if (flying || !safe() || book == null) return;
         var next = book.nextAfter(first ? 0 : selected);
         if (next != null) open(next);
+        else if (selected != 0) leave();
     }
 
     private static void open(View view) {
