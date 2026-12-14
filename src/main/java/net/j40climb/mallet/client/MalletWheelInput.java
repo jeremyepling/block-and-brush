@@ -16,6 +16,8 @@ import net.minecraft.world.item.ItemStack;
 final class MalletWheelInput {
     static final String KEY_NAME = "key.builders_workshop.wheel";
     static final String UNDO = "key.builders_workshop.undo";
+    static final String CYCLE_CAMERA = "key.builders_workshop.cycle_camera";
+    static final int DEFAULT_CYCLE_CAMERA = InputConstants.KEY_RBRACKET;
     static final int DEFAULT_KEY = InputConstants.KEY_C;
     static final Identifier CATEGORY_ID = Identifier.fromNamespaceAndPath("builders_workshop", "actions");
     static final String LEGACY_CATEGORY = "key.category.builders_workshop.actions";
@@ -117,7 +119,7 @@ final class MalletWheelInput {
         boolean camera() { return tool == null; }
 
         static WheelOwner capture(Minecraft client) {
-            if (ArchitectsCamera.holdingCamera(client) && ArchitectsCamera.ready())
+            if ((ArchitectsCamera.active() || ArchitectsCamera.holdingCamera(client)) && ArchitectsCamera.ready())
                 return new WheelOwner(null, ArchitectsCamera.revision());
             var context = Context.capture(client.player);
             return context == null ? null : new WheelOwner(context, 0);
@@ -126,7 +128,8 @@ final class MalletWheelInput {
 
     record Context(LocalPlayer player, net.minecraft.world.level.Level level, int slot, ToolItem item) {
         static Context capture(LocalPlayer player) {
-            if (player == null || !player.isAlive() || player.isSpectator()) return null;
+            // A saved view can be opened while holding any tool. Suspend its previews and shortcuts.
+            if (player == null || !player.isAlive() || player.isSpectator() || ArchitectsCamera.active()) return null;
             if (!(player.getMainHandItem().getItem() instanceof ToolItem item)) return null;
             //? if >=26.1 {
             return new Context(player, player.level(), player.getInventory().getSelectedSlot(), item);

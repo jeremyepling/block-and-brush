@@ -17,13 +17,13 @@ public final class CameraBook {
     static final int LIMIT = 6;
     private static final Gson JSON = new Gson();
 
-    public record Pose(double x, double y, double z, float yaw, float pitch, float fov) {
+    // Gson skips the extra fov property in older saves.
+    public record Pose(double x, double y, double z, float yaw, float pitch) {
         public Pose {
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
-                    || !Float.isFinite(yaw) || !Float.isFinite(pitch) || !Float.isFinite(fov))
+                    || !Float.isFinite(yaw) || !Float.isFinite(pitch))
                 throw new IllegalArgumentException("Non-finite camera pose");
             pitch = Math.clamp(pitch, -90, 90);
-            fov = Math.clamp(fov, 15, 110);
         }
 
         public Vec3 position() { return new Vec3(x, y, z); }
@@ -59,6 +59,11 @@ public final class CameraBook {
     }
 
     List<View> views() { return views; }
+
+    View nextAfter(int selected) {
+        for (var view : views) if (view.id() > selected) return view;
+        return views.isEmpty() ? null : views.getFirst();
+    }
 
     View find(int id) {
         for (var view : views) if (view.id() == id) return view;

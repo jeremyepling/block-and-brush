@@ -39,7 +39,7 @@ public final class CameraItems {
     private static final class Camera extends Item {
         Camera(Properties properties) { super(properties.stacksTo(1)); }
 
-        // A pin is never a mining action, including in Creative.
+        // Starting camera flight must never mine a block, including in Creative.
         @Override
         //? if >=26.1 {
         public boolean canDestroyBlock(ItemStack stack, BlockState state, Level level, BlockPos pos,

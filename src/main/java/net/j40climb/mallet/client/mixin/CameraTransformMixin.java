@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Camera.class)
 abstract class CameraTransformMixin {
@@ -19,11 +18,6 @@ abstract class CameraTransformMixin {
     @Shadow private boolean detached;
 
     //? if >=26.1 {
-    @Inject(method = "calculateFov", at = @At("HEAD"), cancellable = true)
-    private void workshop$cameraZoom(CallbackInfoReturnable<Float> ci) {
-        if (ArchitectsCamera.active()) ci.setReturnValue(ArchitectsCamera.currentPose().fov());
-    }
-
     @Inject(method = "alignWithEntity", at = @At("HEAD"), cancellable = true)
     //?} else {
     /*@Inject(method = "setup", at = @At("TAIL"))

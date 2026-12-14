@@ -4,12 +4,12 @@ import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.minecraft.client.Minecraft;
 
-/** Only the equipped main-hand tool owns world clicks. Screens own their own input. */
+/** A detached camera takes priority over the equipped main-hand tool. Screens own their own input. */
 public final class WorkshopClicks {
     private WorkshopClicks() {}
 
     public static boolean active(Minecraft mc) {
-        return MalletWheelInput.screen(mc) == null && (ArchitectsCamera.holdingCamera(mc)
+        return MalletWheelInput.screen(mc) == null && (ArchitectsCamera.active() || ArchitectsCamera.holdingCamera(mc)
                 || MalletWheelInput.Context.capture(mc.player) != null);
     }
 

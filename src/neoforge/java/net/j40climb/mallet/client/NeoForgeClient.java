@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
@@ -34,6 +35,9 @@ public final class NeoForgeClient {
         *///?}
         var key = new KeyMapping(MalletWheelInput.KEY_NAME, KeyConflictContext.IN_GAME, type,
                 MalletWheelInput.DEFAULT_KEY, category);
+        var cycle = new KeyMapping(MalletWheelInput.CYCLE_CAMERA, KeyConflictContext.IN_GAME, type,
+                MalletWheelInput.DEFAULT_CYCLE_CAMERA, category);
+        ArchitectsCamera.setCycleKey(cycle);
         var axis = new KeyMapping(WorkshopTarget.AXIS, KeyConflictContext.IN_GAME, type,
                 WorkshopTarget.DEFAULT_AXIS, category);
         WorkshopTarget.bindAdjustment(axis);
@@ -49,6 +53,7 @@ public final class NeoForgeClient {
             event.registerCategory(category);
             //?}
             event.register(key);
+            event.register(cycle);
             event.register(edit);
             event.register(compare);
             event.register(undo);

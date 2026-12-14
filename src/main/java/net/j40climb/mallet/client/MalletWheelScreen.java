@@ -23,12 +23,17 @@ final class MalletWheelScreen extends Screen {
     private boolean chosen;
 
     MalletWheelScreen(KeyMapping binding, MalletWheelInput.WheelOwner context) {
-        super(net.minecraft.client.Minecraft.getInstance().player.getMainHandItem().getHoverName());
+        this(binding, context, context.camera() ? ArchitectsCamera.cameraStack()
+                : net.minecraft.client.Minecraft.getInstance().player.getMainHandItem());
+    }
+
+    private MalletWheelScreen(KeyMapping binding, MalletWheelInput.WheelOwner context, ItemStack icon) {
+        super(icon.getHoverName());
         this.binding = binding;
         this.context = context;
         palette = WheelPalette.forTier(context.camera() ? net.j40climb.mallet.Tool.Tier.BASIC : context.tool().item().tier);
         original = net.minecraft.client.Minecraft.getInstance().player.getMainHandItem();
-        held = original.copy();
+        held = icon.copy();
         hint = Component.translatable("wheel.builders_workshop.hint", binding.getTranslatedKeyMessage());
     }
 

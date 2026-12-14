@@ -17,11 +17,7 @@ final class Flight {
 
     static Pose rotate(Pose pose, double dx, double dy) {
         return new Pose(pose.x(), pose.y(), pose.z(), pose.yaw() + (float) dx * 0.15f,
-                pose.pitch() + (float) dy * 0.15f, pose.fov());
-    }
-
-    static Pose zoom(Pose pose, double delta) {
-        return new Pose(pose.x(), pose.y(), pose.z(), pose.yaw(), pose.pitch(), pose.fov() - 4 * (float) Math.signum(delta));
+                pose.pitch() + (float) dy * 0.15f);
     }
 
     static Pose advance(Pose pose, double speed, double dt) {
@@ -32,7 +28,7 @@ final class Flight {
         if (forward == 0 && right == 0 && rise == 0) return pose;
         Vec3 delta = direction(pose.yaw(), forward, right, rise).scale(Math.min(dt, 0.05) * speed * 10);
         Vec3 p = sweep(pose.position(), delta, Flight::clear);
-        return new Pose(p.x, p.y, p.z, pose.yaw(), pose.pitch(), pose.fov());
+        return new Pose(p.x, p.y, p.z, pose.yaw(), pose.pitch());
     }
 
     private static int direction(KeyMapping positive, KeyMapping negative) {
@@ -59,11 +55,6 @@ final class Flight {
 
     private static AABB box(Vec3 at) {
         return new AABB(at, at).inflate(RADIUS);
-    }
-
-    static Vec3 raiseTripod(Vec3 point) {
-        // The pin already stands 0.35 blocks above the top face.
-        return clear(box(point).expandTowards(0, 1.15, 0)) ? point.add(0, 1.15, 0) : point;
     }
 
     static boolean available(Vec3 at) {

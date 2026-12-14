@@ -72,7 +72,7 @@ final class MalletHud {
         //?} else {
         /*if (mc.gui.hud.isHidden()) return;
         *///?}
-        if (ArchitectsCamera.holdingCamera(mc)) {
+        if (ArchitectsCamera.active() || ArchitectsCamera.holdingCamera(mc)) {
             if (MalletWheelInput.screen(mc) == null) camera(g, mc);
             return;
         }
@@ -242,40 +242,41 @@ final class MalletHud {
     private static void camera(GuiGraphicsExtractor g, Minecraft mc) {
         var font = mc.font;
         boolean active = ArchitectsCamera.active(), flying = ArchitectsCamera.flying();
-        boolean pinned = ArchitectsCamera.pinned();
         var wheel = ArchitectsCamera.wheel();
+        var cycle = ArchitectsCamera.cycleKey();
         float scale = Math.min(1f, (g.guiWidth() / 2f - 8) / (RIGHT + 6));
         if (scale < 1f) RadialButton.push(g, 0, 0, scale);
-        if (!ArchitectsCamera.ready() || wheel == null) {
+        if (!ArchitectsCamera.ready() || wheel == null || cycle == null) {
             int y = section(g, font, 6, "camera", "", 12);
             text(g, font, label("camera_locked"), LEFT, y, RIGHT - LEFT, WARNING);
         } else {
-            String status = active || pinned ? label(flying || pinned ? "cancel" : "camera_exit") : "";
-            int y = section(g, font, 6, "controls", status, flying ? 48 : 36);
-            if (!active) {
-                control(g, font, mc.options.keyAttack, pinned ? "camera_repin" : "camera_pin", y, TEXT);
-                control(g, font, mc.options.keyUse, "camera_enter", y + 12, pinned ? WheelPalette.HONEY : QUIET);
-            } else if (flying) {
+            String status = active ? label(flying ? "cancel" : "camera_exit") : "";
+            int y = section(g, font, 6, "controls", status, active ? 48 : 36);
+            if (flying) {
                 control(g, font, mc.options.keyUse, "camera_save", y, WheelPalette.HONEY);
                 String move = label("camera_fly", mc.options.keyJump.getTranslatedKeyMessage(),
                         mc.options.keyShift.getTranslatedKeyMessage());
                 text(g, font, move, LEFT, y + 12, RIGHT - LEFT, TEXT);
-                text(g, font, label("camera_speed_zoom"), LEFT, y + 24, RIGHT - LEFT, QUIET);
-                y += 12;
+                text(g, font, label("camera_speed"), LEFT, y + 24, RIGHT - LEFT, QUIET);
+                y += 36;
             } else {
-                text(g, font, label("camera_zoom"), LEFT, y, RIGHT - LEFT, TEXT);
-                control(g, font, mc.options.keyScreenshot, "camera_shot", y + 12, TEXT);
+                control(g, font, mc.options.keyAttack, active ? "camera_edit" : "camera_enter", y, WheelPalette.HONEY);
+                if (active) {
+                    y += 12;
+                    control(g, font, mc.options.keyScreenshot, "camera_shot", y, TEXT);
+                }
+                control(g, font, cycle, "camera_cycle", y + 12, TEXT);
+                y += 24;
             }
-            control(g, font, wheel, "camera_wheel", y + 24, TEXT);
-            var pose = ArchitectsCamera.previewPose();
+            control(g, font, wheel, flying ? "camera_lens" : "camera_wheel", y, TEXT);
+            var pose = ArchitectsCamera.currentPose();
             int id = ArchitectsCamera.selected();
             String lens = mode(ArchitectsCamera.grayscaleVisible() ? "camera_grayscale" : "camera_clear");
-            y = section(g, font, y + 41, "camera", lens, pose == null ? 12 : 24);
-            String name = id > 0 ? label("camera_number", id) : label(pinned ? "camera_pinned" : "camera_new");
+            y = section(g, font, y + 17, "camera", lens, pose == null ? 12 : 24);
+            String name = id > 0 ? label("camera_number", id) : label("camera_new");
             text(g, font, name, LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
             if (pose != null) {
-                String mount = label(ArchitectsCamera.grounded(pose) ? "camera_tripod" : "camera_balloon");
-                String details = mount + "  ·  " + Math.round(pose.fov()) + "°";
+                String details = label(ArchitectsCamera.grounded(pose) ? "camera_tripod" : "camera_balloon");
                 if (flying) details += String.format(Locale.ROOT, "  ·  %.1f m/s", ArchitectsCamera.speed() * 10);
                 text(g, font, details, LEFT, y + 12, RIGHT - LEFT, QUIET);
             }

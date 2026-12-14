@@ -139,13 +139,15 @@ An empty offhand selects the default material. In Survival you still need the li
 
 ## Architect’s Camera
 
-Frame a build from the same spot as it changes. Keep the camera in your main hand in Survival or Creative.
+Frame a build from the same spot as it changes. In Survival or Creative, hold the camera in your main hand to make a new view.
 
-1. **Left-click** a face up to 30 blocks away to pin the camera. A top face gives you a level view from tripod height where there’s room. Aim into open air for a pin eight blocks ahead. Left-click again to move the pin.
-2. **Right-click** to enter the view. Look around and fly with your movement keys, jump to rise and sneak to descend. Scroll to change flight speed or hold **Ctrl** while scrolling to zoom.
-3. **Right-click again** to save the position, direction, zoom and lens. The live view stays open. Press **F1** to hide the HUD and **F2** for a normal Minecraft screenshot. **Esc** returns to your player and discards any unsaved move or pin.
+1. **Left-click** to start flying the camera from eye level. You can be looking at a block or into open air.
+2. Look around and fly with your movement keys. Jump to rise, sneak to descend and scroll to change speed. Hold **C** to switch lenses.
+3. **Right-click** to save the position, direction and lens and return to your player. **Esc** returns without saving.
 
-Hold **C** to choose a numbered view or switch between Clear and Grayscale. Tap **C** to cycle saved views, or double-tap to open the first. From a saved view, scroll for temporary zoom. Choose **Move** to adjust the framing and right-click to save it. A lens change from a saved view takes effect immediately and stays with that view. **Delete** removes the selected view, even if a block now obstructs it.
+Press **]** to cycle through saved views with a camera anywhere in your inventory, including your offhand. Rebind **Cycle Cameras** in Controls. While viewing, press **F1** to hide the HUD and **F2** to take a screenshot. **Left-click** to fly from that view, then **right-click** to update the same slot or press **Esc** to keep the original. **Esc** also exits a saved view.
+
+While holding the camera or looking through a saved view, hold **C** to choose a numbered view or switch between Clear and Grayscale. Tap **C** to cycle saved views or double-tap to open the first. A lens change from a saved view takes effect immediately and stays with that view. **Delete** removes the selected view, even if a block now obstructs it.
 
 Save up to **six views per dimension**. While you hold the camera, a tripod marks a point within 2.4 blocks of support below, and a balloon marks a floating camera. Only you see the markers. The camera uses chunks loaded around your character and stops at solid surfaces. Your character stays behind, subject to gravity and mobs. Taking damage ends the view.
 

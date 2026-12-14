@@ -10,11 +10,13 @@ MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, l
 
 ### Architect’s Camera
 
-Run `:26.3-fabric:test --tests '*Camera*Test' --tests '*FlightTest' -PskipPlaytestSync`. CameraBookTest checks save, reopen, scope isolation and failed writes. CameraWorldTest covers world identity and multiplayer opt-in. CameraResourcesTest checks recipes and artwork. FlightTest checks movement, zoom, thin walls and loaded chunk boundaries.
+Run `:26.3-fabric:test --tests '*Camera*Test' --tests '*FlightTest' -PskipPlaytestSync`. CameraBookTest checks save, reopen, cycling, scope isolation and failed writes. CameraWorldTest covers world identity and multiplayer opt-in. CameraResourcesTest checks recipes, artwork and control hints. FlightTest checks movement, thin walls and loaded chunk boundaries.
 
-In a Survival client, left-click a top face to pin a tripod. Right-click and hold to enter without saving. Fly with the movement keys, jump and sneak. Scroll for speed and Ctrl + scroll for zoom. Release and right-click again to save. Press Esc and repeat in open air to make a balloon. Confirm the player stayed behind and neither pin changed a block.
+In Survival, hold the camera and left-click a nearby block. Confirm flight starts at eye level with the same facing and the block intact. Fly with the movement keys, jump and sneak. Scroll with and without Ctrl and check that speed changes while field of view stays fixed. Right-click and hold to save one view and return to the player without using an item. Repeat looking into open air and save a second view higher up. Check the player stayed behind and both tripod and balloon markers appear while holding the camera.
 
-Hold C and release on a view. Check that a center release cancels, a tap cycles and a double-tap opens the first view. Switch to Grayscale with a lens in inventory, hide the HUD with F1 and take an F2 screenshot. Reopen after reconnect and check framing, lens and inventory. Choose Move, cancel with Esc and verify the old pose. Retry and save, then Delete just that view. Confirm damage or loss of the held camera returns control and another dimension starts with its own views.
+Put the camera in the main inventory outside the hotbar, then the offhand. In both cases, hold a Mallet and press ] to open, advance and wrap. Check C shows camera actions and the camera icon. Verify U and Ctrl+Z leave the build untouched. Left-click to edit, fly, cancel with Esc and reopen the original pose. Retry and save, then check the same slot changed and no slot was added. Exit and confirm the Mallet wheel works again. Rebind Cycle Cameras and repeat. Remove the camera and confirm the key does nothing.
+
+With the camera in hand, hold C and release on a view. Check that a center release cancels, a tap cycles and a double-tap opens the first view. Switch to Grayscale with a lens in inventory, hide the HUD with F1 and take an F2 screenshot. Reopen after reconnect and check framing, lens and inventory. Delete just that view. Confirm damage or loss of the camera returns control and another dimension starts with its own views.
 
 ### Sculptor’s Chisel
 

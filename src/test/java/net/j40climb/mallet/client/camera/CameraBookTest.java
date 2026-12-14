@@ -15,8 +15,8 @@ import org.junit.jupiter.api.io.TempDir;
 class CameraBookTest {
     @TempDir Path root;
     private final UUID world = UUID.randomUUID(), owner = UUID.randomUUID();
-    private final Pose tripod = new Pose(2.5, 71, 3, 45, -10, 70);
-    private final Pose balloon = new Pose(12, 92.5, 13, 0, 23, 44);
+    private final Pose tripod = new Pose(2.5, 71, 3, 45, -10);
+    private final Pose balloon = new Pose(12, 92.5, 13, 0, 23);
 
     private CameraBook open() throws IOException {
         return CameraBook.open(root, world, owner, "minecraft:overworld");
@@ -79,10 +79,42 @@ class CameraBookTest {
     }
 
     @Test
-    void posesRejectInvalidCoordinatesAndBoundZoomAndLook() {
-        assertThrows(IllegalArgumentException.class, () -> new Pose(Double.NaN, 0, 0, 0, 0, 70));
-        var pose = new Pose(0, 0, 0, 0, -100, 999);
+    void posesRejectInvalidCoordinatesAndBoundLook() {
+        assertThrows(IllegalArgumentException.class, () -> new Pose(Double.NaN, 0, 0, 0, 0));
+        var pose = new Pose(0, 0, 0, 0, -100);
         assertEquals(-90f, pose.pitch());
-        assertEquals(110f, pose.fov());
+    }
+
+    @Test
+    void olderViewsKeepFramingMountAndLensButDropZoomOnNextWrite() throws IOException {
+        var saved = new View(3, tripod, true, true);
+        open().save(saved);
+        Path file;
+        try (var files = Files.walk(root)) {
+            file = files.filter(Files::isRegularFile).findFirst().orElseThrow();
+        }
+        Files.writeString(file, """
+                [{"id":3,"pose":{"x":2.5,"y":71,"z":3,"yaw":45,"pitch":-10,"fov":21},
+                  "grounded":true,"grayscale":true}]
+                """);
+        var book = open();
+        assertEquals(saved, book.find(3));
+        book.save(new View(1, balloon, false, false));
+        assertFalse(Files.readString(file).contains("fov"));
+        assertEquals(saved, open().find(3));
+    }
+
+    @Test
+    void cyclingSkipsGapsAndWrapsToTheFirstOccupiedSlot() throws IOException {
+        var book = open();
+        assertNull(book.nextAfter(0));
+        var high = new View(6, balloon, false, true);
+        var low = new View(2, tripod, true, false);
+        book.save(high);
+        assertEquals(high, book.nextAfter(6));
+        book.save(low);
+        assertEquals(low, book.nextAfter(0));
+        assertEquals(high, book.nextAfter(2));
+        assertEquals(low, book.nextAfter(6));
     }
 }

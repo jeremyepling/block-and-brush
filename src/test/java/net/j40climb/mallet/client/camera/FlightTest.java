@@ -17,15 +17,13 @@ class FlightTest {
     }
 
     @Test
-    void turnAndZoomOnlyChangeTheDetachedPose() {
-        var start = new CameraBook.Pose(2, 4, 8, 0, 85, 17);
+    void turningClampsPitchAndPreservesPosition() {
+        var start = new CameraBook.Pose(2, 4, 8, 0, 85);
         var turned = Flight.rotate(start, 100, 100);
         assertEquals(15, turned.yaw(), 1e-5);
         assertEquals(90, turned.pitch());
-        assertEquals(15, Flight.zoom(turned, 1).fov());
-        assertEquals(21, Flight.zoom(turned, -1).fov());
         assertEquals(start.position(), turned.position());
-        assertEquals(17, start.fov());
+        assertEquals(85, start.pitch());
     }
 
     @Test

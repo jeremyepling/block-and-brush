@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import net.j40climb.mallet.CameraItems;
-import net.j40climb.mallet.ChiselService;
 import net.j40climb.mallet.client.camera.CameraBook.Pose;
 import net.j40climb.mallet.client.camera.CameraBook.View;
 import net.minecraft.client.KeyMapping;
@@ -15,15 +14,13 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
 
 /** Only the view moves. The local player remains the server's camera and chunk source. */
 public final class ArchitectsCamera {
     private record Owner(ClientLevel level, LocalPlayer player, CameraAccess access, int slot, ItemStack stack) {
         static Owner capture(Minecraft mc) {
             var p = mc.player;
-            if (!holdingCamera(mc) || mc.level == null || mc.gameMode == null || !p.isAlive()
+            if (p == null || mc.level == null || mc.gameMode == null || !p.isAlive()
                     || p.isPassenger() || p.isSleeping() || p.isUsingItem() || mc.getCameraEntity() != p
                     || !(p.isCreative() || mc.gameMode.getPlayerMode() == GameType.SURVIVAL)) return null;
             var access = CameraAccess.current();
@@ -33,16 +30,22 @@ public final class ArchitectsCamera {
             //?} else {
             /*int slot = p.getInventory().selected;
             *///?}
-            return new Owner(mc.level, p, access, slot, p.getMainHandItem());
+            if (holdingCamera(mc)) return new Owner(mc.level, p, access, slot, p.getMainHandItem());
+            var inventory = p.getInventory();
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                var stack = inventory.getItem(i);
+                if (CameraItems.isCamera(stack)) return new Owner(mc.level, p, access, i, stack);
+            }
+            return null;
         }
     }
 
     private static Owner owner;
     private static CameraBook book;
-    private static KeyMapping wheel;
-    private static Pose pin, pose;
+    private static KeyMapping wheel, cycleKey;
+    private static Pose pose;
     private static int selected;
-    private static boolean flying, gray, inWheel;
+    private static boolean flying, gray, inWheel, cycleHeld;
     private static long frame, revision;
     private static double speed;
     private static float health;
@@ -59,8 +62,9 @@ public final class ArchitectsCamera {
         return pose != null && owner != null && owner.player == mc.player && owner.level == mc.level;
     }
 
-    public static boolean pinned() { return pin != null; }
-    public static Pose previewPose() { return pose == null ? pin : pose; }
+    public static ItemStack cameraStack() { return owner == null ? ItemStack.EMPTY : owner.stack; }
+    public static void setCycleKey(KeyMapping key) { cycleKey = key; }
+    public static KeyMapping cycleKey() { return cycleKey; }
     public static Pose currentPose() { return pose; }
     public static boolean flying() { return flying; }
     public static boolean grayscale() { return gray; }
@@ -74,6 +78,11 @@ public final class ArchitectsCamera {
     public static void tick(Minecraft mc, KeyMapping binding, boolean wheelOpen, boolean otherScreen) {
         inWheel = wheelOpen;
         wheel = binding;
+        boolean cyclePressed = false;
+        if (cycleKey != null) {
+            while (cycleKey.consumeClick()) cyclePressed = !cycleHeld;
+            cycleHeld = cycleKey.isDown();
+        }
         var next = Owner.capture(mc);
         if (!java.util.Objects.equals(owner, next)) {
             leave();
@@ -90,8 +99,8 @@ public final class ArchitectsCamera {
         }
         if (book == null) return;
         if (otherScreen || !safe() || pose != null && !Flight.available(pose.position())) {
-            if (pose != null || pin != null || selected != 0) leave();
-        }
+            if (pose != null || selected != 0) leave();
+        } else if (cyclePressed && !inWheel) cycle(false);
         if (gray && !CameraItems.hasGrayscale(mc.player)) gray = false;
         health = health(mc.player);
         hurtTime = mc.player.hurtTime;
@@ -107,54 +116,35 @@ public final class ArchitectsCamera {
     }
 
     public static boolean attack(Minecraft mc) {
-        if (!holdingCamera(mc)) return false;
-        if (active()) return true;
+        if (!active() && !holdingCamera(mc)) return false;
+        if (flying) return true;
         if (book == null || !safe()) {
             message("camera_denied");
             return true;
         }
-        var player = mc.player;
-        var hit = ChiselService.pick(player);
-        Vec3 point = hit.getLocation();
-        if (hit.getType() == HitResult.Type.BLOCK) {
-            // Keep the lens on the visible side of the face, away from its collision shape.
-            var face = hit.getDirection();
-            point = point.add(face.getStepX() * .35, face.getStepY() * .35, face.getStepZ() * .35);
+        if (pose == null) {
+            if (book.firstFree() == 0) {
+                message("camera_full");
+                return true;
+            }
+            var eye = mc.player.getEyePosition();
+            if (!Flight.available(eye)) {
+                message("camera_unavailable");
+                return true;
+            }
+            selected = 0;
+            pose = new Pose(eye.x, eye.y, eye.z, mc.player.getYRot(), mc.player.getXRot());
         }
-        boolean tripod = hit.getType() == HitResult.Type.BLOCK && hit.getDirection() == net.minecraft.core.Direction.UP;
-        if (tripod) point = Flight.raiseTripod(point);
-        if (!Flight.available(point)) {
-            message("camera_unavailable");
-            return true;
-        }
-        selected = 0;
-        pin = new Pose(point.x, point.y, point.z, player.getYRot(), tripod ? 0 : player.getXRot(),
-                mc.options.fov().get());
-        revision++;
-        return true;
-    }
-
-    /** The existing Workshop repeat guard ensures that Use needs a new press. */
-    public static boolean use(Minecraft mc) {
-        if (!holdingCamera(mc)) return false;
-        if (active()) return true;
-        if (book == null || !safe()) message("camera_denied");
-        else if (pin == null) message("camera_pin_first");
-        else if (!Flight.available(pin.position())) message("camera_unavailable");
-        else if (book.firstFree() == 0) message("camera_full");
-        else {
-            pose = pin;
-            pin = null;
-            fly();
-        }
-        return true;
-    }
-
-    private static void fly() {
         flying = true;
         speed = .75;
         frame = 0;
         revision++;
+        return true;
+    }
+
+    /** Only a fresh Use press captured during detached flight can save a camera. */
+    public static boolean use(Minecraft mc) {
+        return active() || holdingCamera(mc);
     }
 
     public static void advanceFlight() {
@@ -170,24 +160,21 @@ public final class ArchitectsCamera {
     }
 
     public static void scroll(double amount) {
-        if (!active() || inWheel || amount == 0) return;
-        //? if >=26.1 {
-        boolean control = Minecraft.getInstance().hasControlDown();
-        //?} else {
-        /*boolean control = net.minecraft.client.gui.screens.Screen.hasControlDown();
-        *///?}
-        if (flying && !control) speed = Math.clamp(speed * (amount > 0 ? 1.25 : .8), .1, 3);
-        else pose = Flight.zoom(pose, amount);
+        if (!active() || !flying || inWheel || amount == 0) return;
+        speed = Math.clamp(speed * (amount > 0 ? 1.25 : .8), .1, 3);
     }
 
     public static void input(Minecraft mc) {
+        boolean attack = mc.options.keyAttack.consumeClick();
         boolean use = mc.options.keyUse.consumeClick();
         discardClicks(mc);
         if (!safe()) {
             leave();
             return;
         }
-        if (use && flying && Flight.available(pose.position())) {
+        if (attack && !flying) {
+            attack(mc);
+        } else if (use && flying && Flight.available(pose.position())) {
             int id = selected != 0 ? selected : book.firstFree();
             if (id == 0) {
                 message("camera_full");
@@ -195,9 +182,7 @@ public final class ArchitectsCamera {
             }
             try {
                 book.save(new View(id, pose, grounded(pose), gray && CameraItems.hasGrayscale(mc.player)));
-                selected = id;
-                flying = false;
-                revision++;
+                leave();
                 message("camera_saved", id);
             } catch (IOException e) {
                 problem("camera_write_error", e);
@@ -207,19 +192,31 @@ public final class ArchitectsCamera {
 
     private static void discardClicks(Minecraft mc) {
         for (var key : mc.options.keyMappings) {
-            if (key != wheel && key != mc.options.keyScreenshot) while (key.consumeClick()) {}
+            if (key != wheel && key != cycleKey && key != mc.options.keyScreenshot) while (key.consumeClick()) {}
         }
     }
 
     public static boolean escape() {
-        if (pin == null && pose == null && selected == 0) return false;
+        if (pose == null && selected == 0) return false;
         leave();
         return true;
     }
 
     public static void leave() {
-        if (pose != null) discardClicks(Minecraft.getInstance());
-        pose = pin = null;
+        if (pose != null) {
+            var mc = Minecraft.getInstance();
+            discardClicks(mc);
+            // Vanilla also polls held buttons for mining and repeated use after the camera exits.
+            mc.options.keyUse.setDown(false);
+            mc.options.keyAttack.setDown(false);
+            // The wheel binding can belong to a different tool as soon as the view closes.
+            if (wheel != null) {
+                while (wheel.consumeClick()) {}
+                wheel.setDown(false);
+            }
+            if (cycleKey != null) while (cycleKey.consumeClick()) {}
+        }
+        pose = null;
         selected = 0;
         flying = false;
         revision++;
@@ -231,10 +228,7 @@ public final class ArchitectsCamera {
 
     public static List<View> markers() {
         if (book == null || active() || !holdingCamera(Minecraft.getInstance())) return List.of();
-        if (pin == null) return book.views();
-        var markers = new ArrayList<>(book.views());
-        markers.add(new View(0, pin, grounded(pin), gray));
-        return markers;
+        return book.views();
     }
 
     public record Choice(String action, int id) {
@@ -250,27 +244,18 @@ public final class ArchitectsCamera {
     public static List<Choice> choices() {
         var result = new ArrayList<Choice>();
         if (book == null) return result;
-        for (var view : book.views()) result.add(new Choice("view", view.id()));
+        if (!flying) for (var view : book.views()) result.add(new Choice("view", view.id()));
         result.add(new Choice(gray ? "clear" : "grayscale", 0));
         if (selected != 0 && !flying) {
-            if (active()) result.add(new Choice("move", selected));
             result.add(new Choice("delete", selected));
         }
         return result;
     }
 
     public static void cycle(boolean first) {
-        if (!safe() || book == null || book.views().isEmpty()) return;
-        var next = book.views().getFirst();
-        if (!first) {
-            for (var view : book.views()) {
-                if (view.id() > selected) {
-                    next = view;
-                    break;
-                }
-            }
-        }
-        open(next);
+        if (flying || !safe() || book == null) return;
+        var next = book.nextAfter(first ? 0 : selected);
+        if (next != null) open(next);
     }
 
     private static void open(View view) {
@@ -290,7 +275,6 @@ public final class ArchitectsCamera {
         try {
             switch (choice.action()) {
                 case "view" -> open(book.find(choice.id()));
-                case "move" -> fly();
                 case "delete" -> {
                     book.delete(selected);
                     message("camera_deleted", selected);

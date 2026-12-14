@@ -31,12 +31,7 @@ abstract class CameraRendererMixin {
         Optics.apply(resourcePool);
     }
     //?} else {
-    /*@Inject(method = "getFov", at = @At("HEAD"), cancellable = true)
-    private void workshop$cameraZoom(CallbackInfoReturnable<Double> ci) {
-        if (ArchitectsCamera.active()) ci.setReturnValue((double) ArchitectsCamera.currentPose().fov());
-    }
-
-    @Inject(method = "renderLevel", at = @At("RETURN"))
+    /*@Inject(method = "renderLevel", at = @At("RETURN"))
     private void workshop$cameraOptics(CallbackInfo ci) {
         Optics.apply();
     }

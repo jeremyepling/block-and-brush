@@ -17,11 +17,11 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Local geometry only. The pending pin uses slot zero and a copper pennant. */
+/** Local geometry for saved views, with one pennant color per numbered slot. */
 public final class CameraMarkers {
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,
             "textures/entity/architects_camera.png");
-    private static final int[] FLAGS = {0xffffad79, 0xfff0cd83, 0xff56f7e8, 0xffac72ed, 0xfffff8dd, 0xfff16942, 0xff84c26d};
+    private static final int[] FLAGS = {0xfff0cd83, 0xff56f7e8, 0xffac72ed, 0xfffff8dd, 0xfff16942, 0xff84c26d};
     private static final int[][] FACES = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {3, 2, 6, 7}, {4, 5, 1, 0}};
     private static final int[][] NORMALS = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
     private static final int WOOD = 0, BRASS = 1, BELLOWS = 2, GLASS = 3, CANVAS = 4, ROPE = 5, FLAG = 6;
@@ -113,7 +113,7 @@ public final class CameraMarkers {
                 balloon(stack, out, marker.light());
             }
             rotate(stack, Axis.XP.rotationDegrees(pose.pitch()));
-            camera(stack, out, marker.light(), FLAGS[view.id()]);
+            camera(stack, out, marker.light(), FLAGS[view.id() - 1]);
             stack.popPose();
         }
     }

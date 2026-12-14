@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 //?} else {
 /*import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 *///?}
+import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.minecraft.client.KeyMapping;
 
 public final class FabricClient implements ClientModInitializer {
@@ -19,6 +20,8 @@ public final class FabricClient implements ClientModInitializer {
         var category = KeyMapping.Category.register(MalletWheelInput.CATEGORY_ID);
         var key = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, category));
+        var cycle = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(MalletWheelInput.CYCLE_CAMERA, MalletWheelInput.DEFAULT_CYCLE_CAMERA, category));
         var axis = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(WorkshopTarget.AXIS, WorkshopTarget.DEFAULT_AXIS, category));
         var undo = KeyMappingHelper.registerKeyMapping(
@@ -31,6 +34,8 @@ public final class FabricClient implements ClientModInitializer {
         /*net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(MalletHud::draw);
         var key = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(MalletWheelInput.KEY_NAME, MalletWheelInput.DEFAULT_KEY, MalletWheelInput.LEGACY_CATEGORY));
+        var cycle = KeyBindingHelper.registerKeyBinding(new KeyMapping(MalletWheelInput.CYCLE_CAMERA,
+                MalletWheelInput.DEFAULT_CYCLE_CAMERA, MalletWheelInput.LEGACY_CATEGORY));
         var axis = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(WorkshopTarget.AXIS, WorkshopTarget.DEFAULT_AXIS, MalletWheelInput.LEGACY_CATEGORY));
         var undo = KeyBindingHelper.registerKeyBinding(
@@ -40,6 +45,7 @@ public final class FabricClient implements ClientModInitializer {
         var compare = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(BrushClient.COMPARE, BrushClient.DEFAULT_COMPARE, MalletWheelInput.LEGACY_CATEGORY));
         *///?}
+        ArchitectsCamera.setCycleKey(cycle);
         WorkshopTarget.bindAdjustment(axis);
         BrushClient.bindCompare(compare);
         ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key, undo)::tick);

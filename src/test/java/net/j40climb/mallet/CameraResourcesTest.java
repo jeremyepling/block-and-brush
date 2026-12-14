@@ -17,6 +17,17 @@ class CameraResourcesTest {
     private static final String DATA = "/data/builders_workshop/";
     private static final String CLEAR = "builders_workshop:camera_clear_lens";
 
+    @Test void cameraControlsExposeTheCycleBindingAndShowRemappedKeys() throws IOException {
+        var lang = json(ASSETS + "lang/en_us.json");
+        assertFalse(lang.get("key.builders_workshop.cycle_camera").getAsString().isBlank());
+        for (String action : List.of("enter", "edit", "save", "cycle", "wheel", "lens", "shot")) {
+            String hint = lang.get("mallet.builders_workshop.camera_" + action).getAsString();
+            assertTrue(hint.formatted("Rebound").contains("Rebound"), action);
+        }
+        String flight = lang.get("mallet.builders_workshop.camera_fly").getAsString().formatted("Jump", "Sneak");
+        assertTrue(flight.contains("Jump") && flight.contains("Sneak"));
+    }
+
     @Test void eachRecipeProducesOneItemAndUnlocksFromItsMaterial() throws IOException {
         var clear = recipe("camera_clear_lens", "minecraft:glass_pane");
         assertEquals(List.of("CPC"), strings(clear, "pattern"));
