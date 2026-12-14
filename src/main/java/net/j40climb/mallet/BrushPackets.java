@@ -2,6 +2,7 @@ package net.j40climb.mallet;
 
 import java.util.*;
 import net.j40climb.mallet.brush.*;
+import net.j40climb.mallet.edit.ChiselSettings;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.j40climb.mallet.edit.Roof;
 import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
@@ -160,6 +161,29 @@ public final class BrushPackets {
                 }));
     }
 
+    /** Like a Mallet hover, this carries only the current aim. Locked points stay on the server. */
+    public record Sculpt(long id, BlockPos target, Direction face, ChiselSettings settings) {
+        static final CustomPacketPayload.Type<Scoped<Sculpt>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"chisel_v1"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Sculpt>> CODEC = scoped(TYPE,StreamCodec.of(
+                (b,r) -> {
+                    b.writeVarLong(r.id);
+                    b.writeBlockPos(r.target);
+                    b.writeEnum(r.face);
+                    put(b,r.settings);
+                }, b -> new Sculpt(b.readVarLong(),b.readBlockPos(),b.readEnum(Direction.class),chisel(b))));
+    }
+
+    private static void put(RegistryFriendlyByteBuf b, ChiselSettings settings) {
+        for (int n : settings.encode()) b.writeVarInt(n);
+    }
+
+    private static ChiselSettings chisel(RegistryFriendlyByteBuf b) {
+        int[] values = new int[ChiselSettings.ENCODED_SIZE];
+        for (int i = 0; i < values.length; i++) values[i] = b.readVarInt();
+        return ChiselSettings.decode(values);
+    }
+
     /** Anchor and build refer to displayed revisions. Release and cancel refer to the original anchor. */
     public enum Action { DISPLAY, ANCHOR, RELEASE, CANCEL, BUILD, POINT, DISCARD, SELECT }
 
@@ -177,7 +201,7 @@ public final class BrushPackets {
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v11"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v12"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -223,6 +247,8 @@ public final class BrushPackets {
                         b.writeVarInt(roof.rotation());
                         b.writeVarInt(roof.elevation());
                     }
+                    b.writeBoolean(v.chisel() != null);
+                    if (v.chisel() != null) put(b,v.chisel());
                 }, b -> {
                     long id = b.readVarLong();
                     return new Ghost(id, !b.readBoolean() ? null : new MalletPreview(
@@ -234,7 +260,8 @@ public final class BrushPackets {
                             positions(b), positions(b),
                             b.readBoolean() ? Map.of(b.readBlockPos(),b.readEnum(Direction.class)) : Map.of(),
                             b.readBoolean() ? new Roof(b.readEnum(Roof.Style.class),b.readVarInt(),b.readVarInt(),
-                                    b.readVarInt(),b.readVarInt()) : null));
+                                    b.readVarInt(),b.readVarInt()) : null,
+                            b.readBoolean() ? chisel(b) : null));
                 }));
     }
 

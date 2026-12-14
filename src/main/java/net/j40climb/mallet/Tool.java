@@ -7,7 +7,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 public enum Tool {
     MALLET("mallet", "line", "circle", "extrude", "fill", "roof", "break", "move"),
     BRUSH("paintbrush", "paint", "texture", "depth"),
-    SHEARS("gardening_shears", "grow");
+    CHISEL("sculptors_chisel", "branch", "form", "foliage", "trail");
 
     public enum Tier {
         BASIC(64, 5, 4, 1),

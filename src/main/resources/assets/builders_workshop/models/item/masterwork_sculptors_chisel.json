@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "builders_workshop:item/masterwork_sculptors_chisel"
+  }
+}

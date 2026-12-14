@@ -5,7 +5,7 @@ modId="builders_workshop"
 version="${version}"
 displayName="Builder's Workshop"
 authors="j40climb"
-description="Structural building and painting tools."
+description="Build structures, paint surfaces and sculpt branches, volumes, foliage and trails."
 
 [[mixins]]
 config="builders_workshop.client.mixins.json"

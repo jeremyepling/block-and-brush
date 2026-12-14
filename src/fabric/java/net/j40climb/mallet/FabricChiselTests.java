@@ -1,0 +1,31 @@
+package net.j40climb.mallet;
+
+//? if >=26.1.2 {
+import net.fabricmc.fabric.api.event.registry.DynamicRegistrySetupCallback;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.FunctionGameTestInstance;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+
+final class FabricChiselTests {
+    static void register() {
+        var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_chisel");
+        Registry.register(BuiltInRegistries.TEST_FUNCTION, id, ChiselTests::run);
+        DynamicRegistrySetupCallback.EVENT.register(registries ->
+                registries.getOptional(Registries.TEST_INSTANCE).ifPresent(instances -> {
+                    Holder<TestEnvironmentDefinition<?>> environment = Registry.registerForHolder(
+                            registries.getOptional(Registries.TEST_ENVIRONMENT).orElseThrow(), id,
+                            (TestEnvironmentDefinition<?>) new TestEnvironmentDefinition.AllOf());
+                    var plot = Identifier.fromNamespaceAndPath("fabric-gametest-api-v1", "empty");
+                    Registry.register(instances, id, new FunctionGameTestInstance(
+                            ResourceKey.create(Registries.TEST_FUNCTION, id),
+                            new TestData<>(environment, plot, 100, 0, true)));
+                }));
+    }
+}
+//?}

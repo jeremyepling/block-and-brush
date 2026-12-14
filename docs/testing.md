@@ -8,6 +8,12 @@ Run the eight Stonecutter targets with `:test` and `:assemble` and both 26.1.2 `
 
 MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks player-relative horizontal signs, world-up vertical movement, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
 
+### Sculptor’s Chisel
+
+Run `:26.3-fabric:test --tests '*Chisel*' --tests '*EngineTest' --tests '*BrushPacketsTest' --tests '*ToolModelTest' --tests '*WheelActionTest'` for geometry, mode controls, costs, replay, sprites and the packet codec. The focused server case is `:26.3-fabric:runGameTestServer -PgameTestFilter=builders_workshop:survival_chisel`. Check the report contains the named case. It sends requests to the server handlers with a Survival player, checks a stale middle block without re-aiming, replays the rejected revision, retries with fresh stock and tests all four modes. The leaf undo happens after the distance from the nearby log updates.
+
+For a client check, start Branch on a solid block, pin a second point in the sky and aim at an endpoint. Cycle settings with Pick Block and adjust the highlighted value. Confirm that changing the offhand or pressing Escape clears the pins. Pin a Form, look away and verify that the volume stays centered. For Trail, use width 5 and different Center, Inner and Edge materials across a slope. Compare the preview to the committed strip and use Undo. Check all three Chisel tiers in the hotbar and both hands.
+
 ### Directional Extrude and Roof on 26.3 Fabric
 
 Face south, select a north face, scroll down once, then add a second group by its top face. Both groups must preview one layer north and retain the first arrow. Confirm stock, apply, undo, then start a new selection on top and check upward extrusion. ExtrusionTest covers all six normals and inward carving.

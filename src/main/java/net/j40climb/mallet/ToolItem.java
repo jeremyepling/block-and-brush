@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class ToolItem extends Item {
     public static final String MOD_ID = "builders_workshop";
-    private static final List<Tool> AVAILABLE = List.of(Tool.MALLET, Tool.BRUSH);
+    private static final List<Tool> AVAILABLE = List.of(Tool.values());
     private static final Map<ServerPlayer,Map<Tool,String>> MODES = new WeakHashMap<>();
     public final Tool tool;
     public final Tool.Tier tier;
@@ -42,7 +42,7 @@ public final class ToolItem extends Item {
 
     static ToolItem held(ServerPlayer player) {
         if (player.getMainHandItem().getItem() instanceof ToolItem t) return t;
-        throw new IllegalStateException("Hold a Mallet or Paintbrush in your main hand");
+        throw new IllegalStateException("Hold a Workshop tool in your main hand");
     }
 
     String mode(ServerPlayer player) {
@@ -60,6 +60,7 @@ public final class ToolItem extends Item {
     static void rememberMode(ServerPlayer player, Tool tool, String mode) {
         MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(tool,mode);
         if (tool == Tool.MALLET) MalletService.reset(player);
+        if (tool == Tool.CHISEL) ChiselService.reset(player);
     }
 
     static void changedDimension(ServerPlayer player) {
@@ -67,6 +68,7 @@ public final class ToolItem extends Item {
         // old-world packets during transfer or assume a player has a modded client.
         BrushService.leaveLevel(player);
         MalletService.leaveLevel(player);
+        ChiselService.leaveLevel(player);
     }
 
     static void setMode(ServerPlayer player, String mode) {
@@ -116,6 +118,13 @@ public final class ToolItem extends Item {
     /*public net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> use(
             Level level, Player player, InteractionHand hand) {
     *///?}
+        if (tool == Tool.CHISEL && hand == InteractionHand.MAIN_HAND) {
+            //? if >=26.1 {
+            return InteractionResult.SUCCESS;
+            //?} else {
+            /*return net.minecraft.world.InteractionResultHolder.success(player.getItemInHand(hand));
+            *///?}
+        }
         var hit = hand == InteractionHand.MAIN_HAND ? ToolTarget.pick(player) : null;
         if (hit == null) return super.use(level,player,hand);
         if (player instanceof ServerPlayer server) activate(server,hit.getBlockPos(),hit.getDirection());
@@ -135,12 +144,13 @@ public final class ToolItem extends Item {
                 String result = MalletService.click(player,hit,face);
                 if (!"OK".equals(result)) feedback(player,result);
             }
-            case SHEARS -> feedback(player,"Gardening Shears are unavailable");
+            case CHISEL -> { /* Only the preview-bound network action can commit. */ }
         }
     }
 
     static int history(ServerPlayer player, String command) {
         BrushService.clear(player);
+        ChiselService.reset(player);
         String result = BuildService.replay(player,command.equals("redo"));
         feedback(player,command+" · "+result);
         return "OK".equals(result) ? 1 : 0;

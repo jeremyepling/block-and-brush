@@ -881,6 +881,40 @@ class EngineTest {
         assertTrue(bag.items.isEmpty());
     }
 
+    @Test void trailTradesDirtForPathsAndRejectsUndoUntilRefundIsAvailable(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("trail.json"));
+        engine = new Engine(file);
+        var grass = "minecraft:grass_block";
+        var dirt = "minecraft:dirt";
+        var path = "minecraft:dirt_path";
+        var neighbor = START.offset(1,0,0);
+        world.blocks.put(START,grass);
+        world.blocks.put(neighbor,dirt);
+        var plan = new Plan("trail",List.of(
+                new Change(START,read.apply(START),new Cell(path,null)),
+                new Change(neighbor,read.apply(neighbor),new Cell(path,null))));
+        assertEquals(Map.of(dirt,1,grass,-1),plan.costs());
+        assertThrows(IllegalStateException.class, () -> apply(plan));
+        assertEquals(Map.of(START,grass,neighbor,dirt),world.blocks);
+        bag.items.put(dirt,1);
+        apply(plan);
+        assertEquals(0,bag.count(dirt));
+        assertEquals(1,bag.count(grass));
+        assertEquals(0,bag.count(path));
+        engine = new Engine(file);
+        bag.items.clear();
+        assertThrows(IllegalStateException.class, this::undo);
+        assertEquals(Map.of(START,path,neighbor,path),world.blocks);
+        bag.items.put(grass,1);
+        undo();
+        assertEquals(Map.of(START,grass,neighbor,dirt),world.blocks);
+        assertEquals(1,bag.count(dirt));
+        assertEquals(0,bag.count(grass));
+        redo();
+        assertEquals(1,bag.count(grass));
+        assertEquals(0,bag.count(dirt));
+    }
+
     private void apply(Plan plan) { engine.apply(OWNER, false, world, materials, plan); }
     private void undo() { engine.replay(OWNER, false, world, materials, false); }
     private void redo() { engine.replay(OWNER, false, world, materials, true); }

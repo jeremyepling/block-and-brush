@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import java.util.*;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushPackets.Action;
+import net.j40climb.mallet.ChiselService;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.FaceMotion;
 import net.j40climb.mallet.Tool;
@@ -39,6 +40,7 @@ public final class WorkshopTarget {
     private static int age, delay;
     private static boolean requested;
     private static final MalletControls controls = new MalletControls();
+    private static final ChiselControls chisel = new ChiselControls();
     private static MalletPreview preview;
     // The last drawn geometry is visual only. A retarget revokes preview immediately.
     private static MalletPreview visual;
@@ -105,8 +107,7 @@ public final class WorkshopTarget {
     public static boolean suppressVanillaOutline() {
         Minecraft mc = Minecraft.getInstance();
         var current = MalletWheelInput.Context.capture(mc.player);
-        return current != null && (current.item().tool == Tool.BRUSH || current.item().tool == Tool.MALLET)
-                && MalletWheelInput.screen(mc) == null;
+        return current != null && MalletWheelInput.screen(mc) == null;
     }
 
     public static boolean brushTargeting() {
@@ -160,7 +161,7 @@ public final class WorkshopTarget {
     }
 
     public static void invalidateMallet() {
-        if (owner != null && owner.item().tool == Tool.MALLET) {
+        if (owner != null && owner.item().tool != Tool.BRUSH) {
             selection = null;
             forgetAnchor();
             resetAim();
@@ -193,6 +194,7 @@ public final class WorkshopTarget {
             delay = 1;
             return;
         }
+        if (value.chisel() != null) chisel.accept(value.chisel());
         boolean surfaceMode = Tool.usesSurface(value.shape());
         boolean confirmed = surfaceMode ? !value.selected().isEmpty() : anchor == null && !value.vertices().isEmpty();
         selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(), surfaceMode, true) : null;
@@ -231,6 +233,8 @@ public final class WorkshopTarget {
     }
 
     static String axisKey() { return axisKey.getTranslatedKeyMessage().getString(); }
+
+    static String chiselAxis() { return chisel.axis(); }
 
     static MalletControls.Axis axis() { return axis; }
 
@@ -284,6 +288,7 @@ public final class WorkshopTarget {
         var mc = Minecraft.getInstance();
         if (mc.level == level && mc.getConnection() != null) BrushNetwork.mallet(0,Action.DISCARD);
         selection = null;
+        chisel.reset();
         displayed = 0;
         delay = 0;
         resetAim();
@@ -328,10 +333,12 @@ public final class WorkshopTarget {
             acknowledge();
             boolean surfaceMode = Tool.usesSurface(preview.shape());
             boolean corners = MalletControls.usesCorners(preview.mode());
-            if (surfaceMode || preview.shape().equals("line") || corners && preview.vertices().isEmpty()) {
+            if (surfaceMode || preview.chisel() != null || preview.shape().equals("line")
+                    || corners && preview.vertices().isEmpty()) {
                 if (surfaceMode && preview.candidate().isEmpty()) return true;
                 BrushNetwork.mallet(displayed,surfaceMode ? Action.SELECT : Action.POINT);
-                selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), surfaceMode, !preview.selected().isEmpty());
+                selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), surfaceMode,
+                        !preview.selected().isEmpty() || !preview.vertices().isEmpty());
                 displayed = 0;
                 retarget();
                 return true;
@@ -384,7 +391,15 @@ public final class WorkshopTarget {
         return selection != null && selection.capturesScroll() && extrusionFace != null;
     }
 
+    private static boolean sculpting() {
+        return selection != null && selection.confirmed() && owner != null && owner.item().tool == Tool.CHISEL;
+    }
+
     private static void advanceAxis() {
+        if (sculpting()) {
+            chisel.cycle();
+            return;
+        }
         if (extruding()) {
             // Predict the next face immediately so wheel input in this tick uses the new axis.
             var next = FaceMotion.next(extrusionFace);
@@ -403,7 +418,7 @@ public final class WorkshopTarget {
 
     private static void updateAxis() {
         int taps = axisTaps();
-        if (extruding() || canAdjust() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
+        if (sculpting() || extruding() || canAdjust() && !anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
         else if (BrushClient.selection() != null)
             for (int i = 0; i < taps; i++) BrushClient.pick(Minecraft.getInstance());
     }
@@ -412,7 +427,7 @@ public final class WorkshopTarget {
     private static boolean aimingMallet() {
         Minecraft mc = Minecraft.getInstance();
         var next = MalletWheelInput.Context.capture(mc.player);
-        if (next == null || next.item().tool != Tool.MALLET || MalletWheelInput.screen(mc) != null) return false;
+        if (next == null || next.item().tool == Tool.BRUSH || MalletWheelInput.screen(mc) != null) return false;
         updateAim(mc, next);
         return aim != null;
     }
@@ -429,7 +444,8 @@ public final class WorkshopTarget {
         if (waitForRelease) return true;
         if (!previewReady() || !MalletControls.canUse(preview.mode(), anchored, preview.vertices().size(),
                 preview.selected().size(), preview.height())
-                || !preview.message().isBlank() && (preview.mode().equals("move") || preview.mode().equals("line")
+                || !preview.message().isBlank() && (preview.chisel() != null
+                        || preview.mode().equals("move") || preview.mode().equals("line")
                         || preview.mode().equals("circle") || Tool.usesSurface(preview.mode())
                         || preview.mode().equals("roof") || preview.mode().equals("break"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
@@ -437,7 +453,7 @@ public final class WorkshopTarget {
         }
         acknowledge();
         boolean finishBreak = MalletControls.finishBreak(preview.mode(), anchored, preview.vertices().size());
-        if (anchored || finishBreak) {
+        if (anchored || finishBreak || preview.chisel() != null) {
             if (finishBreak) {
                 // Lock and commit the same rendered offer in order. The server rechecks
                 // the ray and both supports, and rejects BUILD if ANCHOR failed.
@@ -445,6 +461,7 @@ public final class WorkshopTarget {
                 selection = null;
             }
             BrushNetwork.mallet(displayed,Action.BUILD);
+            if (preview.chisel() != null) selection = null;
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             forgetAnchor();
             resetAim();
@@ -454,7 +471,7 @@ public final class WorkshopTarget {
     }
 
     public static boolean cycleAxis() {
-        if (!extruding() && (!adjustInput() || anchor.radiusOnly())) return false;
+        if (!sculpting() && !extruding() && (!adjustInput() || anchor.radiusOnly())) return false;
         updateAxis();
         advanceAxis();
         return true;
@@ -492,7 +509,7 @@ public final class WorkshopTarget {
 
     public static boolean scroll(double delta) {
         if (delta == 0) return false;
-        if (selection != null && selection.capturesScroll()) {
+        if (selection != null && (sculpting() || selection.capturesScroll())) {
             var mc = Minecraft.getInstance();
             if (MalletWheelInput.screen(mc) != null) return false;
             // Validate ownership immediately. The tick resolves the ray once for the whole burst.
@@ -500,6 +517,15 @@ public final class WorkshopTarget {
                     || mc.player.getMainHandItem() != selection.stack()) {
                 discardSelection();
                 return false;
+            }
+            if (sculpting()) {
+                consumeAxisInputs();
+                if (chisel.scroll(delta)) {
+                    // A previous reply must never overwrite newer settings, even on the same ray.
+                    controls.clear();
+                    withdraw();
+                }
+                return true;
             }
             if (!extruding()) return true;
             consumeAxisInputs();
@@ -583,6 +609,7 @@ public final class WorkshopTarget {
             if (level != mc.level) forgetAnchor();
             level = mc.level;
             owner = next;
+            chisel.reset();
             locked = List.of();
             lockedOutline.clear();
             brushSelection = Set.of();
@@ -594,7 +621,7 @@ public final class WorkshopTarget {
                     && level.hasChunkAt(aim.pos) && level.getBlockState(aim.pos) == aim.state) return;
             resetAim();
         }
-        var hit = ToolTarget.pick(mc.player);
+        var hit = owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player) : ToolTarget.pick(mc.player);
         if (hit == null && visual != null && !MalletGhost.leftRoof(visual,null)
                 && owner.item().tool == Tool.MALLET
                 && MalletWheelInput.screen(mc) == null && ItemStack.matches(material, mc.player.getOffhandItem())) {
@@ -612,7 +639,7 @@ public final class WorkshopTarget {
         }
         var pos = hit.getBlockPos();
         var current = new Aim(pos,hit.getDirection(),level.getBlockState(pos));
-        boolean mallet = owner.item().tool == Tool.MALLET;
+        boolean mallet = owner.item().tool != Tool.BRUSH;
         var offhand = mc.player.getOffhandItem();
         if (!current.equals(aim) || mallet && (mc.player.getDirection() != facing || !ItemStack.matches(material, offhand))) {
             if (!mallet && brushSelection.contains(pos)) {
@@ -653,7 +680,7 @@ public final class WorkshopTarget {
         if (aim == null) return;
         if (delay > 0) delay--;
         age++;
-        if (owner.item().tool == Tool.MALLET) {
+        if (owner.item().tool != Tool.BRUSH) {
             acknowledge();
             if (recenter != null && recenter.equals(aim) && previewReady()) {
                 recenter = null;
@@ -664,7 +691,9 @@ public final class WorkshopTarget {
             if (!controls.pending() && (controls.adjusting() ? !scrolling || delay == 0
                     : delay == 0 && (preview == null || rendered && age >= 10))) {
                 long id = ++serial;
-                BrushNetwork.mallet(id,aim.pos,aim.side,controls.begin(id),anchor == null ? 0 : anchor.id());
+                var steps = controls.begin(id);
+                if (owner.item().tool == Tool.CHISEL) BrushNetwork.chisel(id,aim.pos,aim.side,chisel.settings());
+                else BrushNetwork.mallet(id,aim.pos,aim.side,steps,anchor == null ? 0 : anchor.id());
                 // Coalesce a fast wheel into at most ten geometry rebuilds per second.
                 delay = !scrolling && selection != null && selection.capturesScroll() ? 1 : 2;
                 age = 0;
@@ -683,7 +712,7 @@ public final class WorkshopTarget {
         var shape = hit.state.getShape(level,p);
         if (shape.isEmpty()) return List.of();
         var result = new ArrayList<Line>();
-        int color = owner != null && owner.item().tool == Tool.MALLET ? MalletGhost.BORDER : WorkshopOutline.PREVIEW;
+        int color = owner != null && owner.item().tool != Tool.BRUSH ? MalletGhost.BORDER : WorkshopOutline.PREVIEW;
         shape.forAllEdges((x,y,z,u,v,w) -> result.add(new Line(
                 p.getX()+expand(x),p.getY()+expand(y),p.getZ()+expand(z),
                 p.getX()+expand(u),p.getY()+expand(v),p.getZ()+expand(w),color)));

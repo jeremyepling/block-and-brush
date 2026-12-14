@@ -26,6 +26,20 @@ public final class WorkshopStates {
             if (!id.startsWith("minecraft:") || block instanceof FallingBlock
                     || !(block.asItem() instanceof BlockItem item) || item.getBlock() != block
                     || !BuiltInRegistries.ITEM.getKey(item).toString().equals(id)) continue;
+            // The Chisel trades one ordinary item per block. Leaf distance follows
+            // nearby logs and changes on scheduled ticks, even on persistent leaves.
+            if (block instanceof LeavesBlock) {
+                BlockState persistent = block.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+                register(persistent, id);
+                for (BlockState state : block.getStateDefinition().getPossibleStates())
+                    if (state.getValue(LeavesBlock.PERSISTENT) && state.getFluidState().isEmpty())
+                        NAMES.put(state, id);
+                continue;
+            }
+            if (block == Blocks.GRASS_BLOCK || block == Blocks.COARSE_DIRT || block == Blocks.DIRT_PATH) {
+                register(block.defaultBlockState(), id);
+                continue;
+            }
             var propertiesOfBlock = block.defaultBlockState().getProperties();
             boolean flat = propertiesOfBlock.isEmpty() || propertiesOfBlock.size() == 1
                     && propertiesOfBlock.contains(BlockStateProperties.AXIS);

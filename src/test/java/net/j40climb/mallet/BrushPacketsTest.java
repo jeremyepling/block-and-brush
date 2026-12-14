@@ -5,8 +5,10 @@ import java.util.*;
 import net.j40climb.mallet.BrushPackets.Result;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.edit.ChiselSettings;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
@@ -15,6 +17,29 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
+    @Test void sculptRequestAndDisplayedSettingsRoundTripWithPinnedPoints() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","the_nether");
+        var hit = new BlockPos(-12,48,7);
+        var settings = ChiselSettings.defaults(ChiselSettings.Mode.FORM)
+                .adjust("form",1).adjust("rotation",-2).adjust("seed",-23).adjust("subtract",1);
+        var request = new BrushPackets.Scoped<>(BrushPackets.Sculpt.TYPE,dimension,
+                new BrushPackets.Sculpt(4,hit,Direction.EAST,settings));
+        var view = new MalletPreview("form","form",Direction.NORTH,4,5,6,0,0,0,0,
+                List.of(),List.of(hit),List.of(),Map.of(),Map.of("minecraft:stone",-1),Map.of(),
+                false,"",List.of(hit.above()),List.of(),false,List.of(),List.of(hit),Map.of(),null,settings);
+        var reply = new BrushPackets.Scoped<>(BrushPackets.Ghost.TYPE,dimension,new BrushPackets.Ghost(4,view));
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            BrushPackets.Sculpt.CODEC.encode(buffer,request);
+            BrushPackets.Ghost.CODEC.encode(buffer,reply);
+            assertEquals(request,BrushPackets.Sculpt.CODEC.decode(buffer));
+            assertEquals(reply,BrushPackets.Ghost.CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void fullOutlineFitsWithBothSparseAndDensePreviews() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var outline = new ArrayList<BlockPos>();

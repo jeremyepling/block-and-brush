@@ -3,7 +3,7 @@
   "id": "builders_workshop",
   "version": "${version}",
   "name": "Builder's Workshop",
-  "description": "Structural building and painting tools.",
+  "description": "Build structures, paint surfaces and sculpt branches, volumes, foliage and trails.",
   "authors": [
     "j40climb"
   ],

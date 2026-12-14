@@ -52,6 +52,12 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         cutting.removeAll(blocked);
         var selected = new HashSet<>(preview.selected());
         var candidate = new HashSet<>(preview.candidate());
+        // Pins and the next point are guides. Keep the complete shape under them, including cuts.
+        if (preview.chisel() != null) {
+            OutlineEdges.trace(lines,preview.vertices(),WorkshopOutline.PREVIEW);
+            OutlineEdges.trace(lines,candidate,WheelPalette.HONEY);
+            candidate.clear();
+        }
         candidate.removeAll(selected);
         if (preview.mode().equals("fill")) selected.removeAll(preview.extension());
         selected.removeAll(cutting);

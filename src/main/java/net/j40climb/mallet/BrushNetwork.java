@@ -2,6 +2,7 @@ package net.j40climb.mallet;
 
 import net.j40climb.mallet.brush.*;
 import net.j40climb.mallet.BrushPackets.*;
+import net.j40climb.mallet.edit.ChiselSettings;
 import net.minecraft.core.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.level.Level;
@@ -10,12 +11,15 @@ import net.minecraft.server.level.ServerPlayer;
 public final class BrushNetwork {
     private BrushNetwork() {}
 
-    private static Level clientLevel() {
-        return net.minecraft.client.Minecraft.getInstance().level;
+    // Keep the ClientLevel -> Level conversion out of the dedicated server verifier.
+    private static final class Client {
+        static Level level() {
+            return net.minecraft.client.Minecraft.getInstance().level;
+        }
     }
 
     private static <T> void send(CustomPacketPayload.Type<Scoped<T>> type, T body) {
-        Level level = clientLevel();
+        Level level = Client.level();
         if (level != null) BrushTransport.send(BrushPackets.in(level,type,body));
     }
 
@@ -29,13 +33,18 @@ public final class BrushNetwork {
                 }
             }
             case Adjust adjust -> MalletService.packet(player,adjust);
-            case Seen seen -> MalletService.packet(player,seen);
+            case Sculpt sculpt -> ChiselService.packet(player,sculpt);
+            case Seen seen -> {
+                if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool == Tool.CHISEL)
+                    ChiselService.packet(player,seen);
+                else MalletService.packet(player,seen);
+            }
             default -> throw new IllegalArgumentException("Invalid Workshop request");
         }
     }
 
     static void receive(Scoped<?> packet) {
-        if (!packet.matches(clientLevel())) return;
+        if (!packet.matches(Client.level())) return;
         switch (packet.body()) {
             case Ghost ghost -> receive(ghost);
             case Result result -> receive(result);
@@ -65,6 +74,10 @@ public final class BrushNetwork {
 
     public static void mallet(long id, Action action) {
         send(Seen.TYPE,new Seen(id,action));
+    }
+
+    public static void chisel(long id, BlockPos pos, Direction face, ChiselSettings settings) {
+        send(Sculpt.TYPE,new Sculpt(id,pos,face,settings));
     }
 
     private static void receive(Ghost result) {

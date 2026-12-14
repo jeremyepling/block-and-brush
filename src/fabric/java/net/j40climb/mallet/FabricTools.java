@@ -22,6 +22,13 @@ public final class FabricTools implements ModInitializer {
     @Override
     public void onInitialize() {
         BrushTransport.init();
+        //? if >=26.1.2 {
+        if (System.getProperty("fabric-api.gametest") != null) FabricChiselTests.register();
+        //?}
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
+                server.getPlayerList().getPlayers().forEach(ChiselService::tick));
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, server) -> ChiselService.leaveLevel(handler.player));
         // A return trip can restore the same dimension and held stack before another brush request.
         //? if >=26.1 {
         net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL

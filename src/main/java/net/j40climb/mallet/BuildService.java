@@ -35,12 +35,18 @@ public final class BuildService {
 
     static String material(Block block) {
         if (WorkshopStates.kind(block) != 0) throw new IllegalStateException("Select a full block");
-        return WorkshopStates.encode(block.defaultBlockState());
+        String id = WorkshopStates.encode(block.defaultBlockState());
+        if (ChiselMaterials.exclusive(id)) throw new IllegalStateException("Use the Sculptor's Chisel");
+        return id;
     }
 
-    record World(ServerLevel level, ServerPlayer player) implements Engine.World {
+    record World(ServerLevel level, ServerPlayer player, boolean sculpting) implements Engine.World {
+        World(ServerLevel level, ServerPlayer player) { this(level, player, false); }
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
         private void checkMaterial(String id) {
+            if (sculpting && ChiselMaterials.wood(id)) return;
+            if (!sculpting && ChiselMaterials.exclusive(id))
+                throw new IllegalStateException("Use the Sculptor's Chisel");
             if (!player.isCreative() && Pigments.creativeOnly(id))
                 throw new IllegalStateException("Creative-only material " + id);
         }
@@ -84,7 +90,7 @@ public final class BuildService {
         void validateReach(Plan plan) {
             // Mallet anchors are ray-checked when acquired. The resulting geometry and its
             // undo may extend across loaded chunks. validateCell still checks every position.
-            if (Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
+            if (Tool.CHISEL.modes.contains(plan.operation()) || Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
                     || plan.operation().equals("edit") || plan.operation().equals("floor")
                     || plan.operation().equals("single")) return; // Preserve replay of retired modes.
             // Brush sources are acquired by a server ray per stroke. The connected surface may
@@ -149,6 +155,7 @@ public final class BuildService {
 
         private static boolean soil(BlockState state) {
             return state.is(Blocks.DIRT) || state.is(Blocks.MOSS_BLOCK)
+                    || state.is(Blocks.COARSE_DIRT) || state.is(Blocks.DIRT_PATH)
                     || state.is(Blocks.MUD) || state.is(Blocks.GRASS_BLOCK);
         }
 
@@ -162,6 +169,12 @@ public final class BuildService {
                 if (state.isAir() || WorkshopStates.kind(state.getBlock()) != 0) continue;
                 // A falling block depends only on the block directly below it. Glass
                 // has no support requirement. Keep unknown attachments conservative.
+                if (state.is(Blocks.DIRT_PATH)) {
+                    if (d == Direction.DOWN && !after.isAir()) return false;
+                    continue;
+                }
+                if (state.getBlock() instanceof LeavesBlock && state.getValue(LeavesBlock.PERSISTENT)
+                        && state.getFluidState().isEmpty()) continue;
                 if (state.getBlock() instanceof FallingBlock) {
                     if (d == Direction.UP && FallingBlock.isFree(before) != FallingBlock.isFree(after)) return false;
                 } else if (!state.isSolidRender() && !state.is(Blocks.GLASS)
@@ -204,7 +217,7 @@ public final class BuildService {
             if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild)
                 throw new IllegalStateException("Building unavailable");
             ToolItem.held(player);
-            engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player),
+            engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player,true),
                     PlayerMaterials.resolve(player),redo);
             MalletService.reset(player);
             return "OK";

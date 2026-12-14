@@ -2,9 +2,7 @@ package net.j40climb.mallet;
 
 import net.neoforged.bus.api.IEventBus;
 //? if >=26.1.2 {
-import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.MapCodec;
-import io.netty.channel.embedded.EmbeddedChannel;
 import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
@@ -23,13 +21,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInstance;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
-import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -59,8 +54,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 //?}
 
 public final class MalletTests {
@@ -85,6 +80,9 @@ public final class MalletTests {
 
     private static void registerTests(RegisterGameTestsEvent event) {
         var environment = event.registerEnvironment(id("default"), new TestEnvironmentDefinition.AllOf());
+        event.registerTest(id("survival_chisel"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-chisel", ChiselTests::run));
         event.registerTest(id("survival_structure_history"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-builder", MalletTests::exerciseHistory));
@@ -133,10 +131,18 @@ public final class MalletTests {
 
     private static class SurvivalTest extends GameTestInstance {
         private final String name;
-        private final BiConsumer<GameTestHelper, ServerPlayer> scenario;
+        private final Consumer<GameTestHelper> scenario;
 
         private SurvivalTest(TestData<Holder<TestEnvironmentDefinition<?>>> testData,
                              String name, BiConsumer<GameTestHelper, ServerPlayer> scenario) {
+            this(testData, name, helper -> {
+                withPlayer(helper, name, PLAYER, scenario);
+                helper.succeed();
+            });
+        }
+
+        private SurvivalTest(TestData<Holder<TestEnvironmentDefinition<?>>> testData,
+                             String name, Consumer<GameTestHelper> scenario) {
             super(testData);
             this.name = name;
             this.scenario = scenario;
@@ -144,31 +150,13 @@ public final class MalletTests {
 
         @Override
         public void run(GameTestHelper helper) {
-            withPlayer(helper, name, PLAYER, scenario);
-            helper.succeed();
+            scenario.accept(helper);
         }
 
         private static void withPlayer(GameTestHelper helper, String name, BlockPos stand,
                                        BiConsumer<GameTestHelper, ServerPlayer> scenario) {
-            // The vanilla mock hard-codes Creative even after setGameMode(SURVIVAL).
-            var level = helper.getLevel();
-            var players = level.getServer().getPlayerList();
-            var profile = new GameProfile(UUID.randomUUID(), name);
-            var cookie = CommonListenerCookie.createInitial(profile, false);
-            var player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
-            var connection = new Connection(PacketFlow.SERVERBOUND);
-            var channel = new EmbeddedChannel(connection);
-            try {
-                players.placeNewPlayer(connection, player, cookie);
-                player.setGameMode(GameType.SURVIVAL);
-                helper.assertTrue(!player.isCreative() && !player.isSpectator(), "Expected a Survival player");
-                player.getInventory().clearContent();
-                helper.setBlock(stand.below(), Blocks.STONE);
-                player.snapTo(helper.absolutePos(stand), 180, 0);
-                scenario.accept(helper, player);
-            } finally {
-                players.remove(player);
-                channel.finishAndReleaseAll();
+            try (var fixture = SurvivalPlayer.join(helper, name, stand)) {
+                scenario.accept(helper, fixture.player());
             }
         }
 

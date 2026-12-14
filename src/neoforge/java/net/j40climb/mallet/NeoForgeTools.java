@@ -37,6 +37,12 @@ public final class NeoForgeTools {
             }
         });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> ToolItem.commands(event.getDispatcher()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) ChiselService.tick(player);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) ChiselService.leaveLevel(player);
+        });
         BrushTransport.init(bus);
         MalletTests.register(bus);
         if (FMLLoader.getCurrent().getDist().isClient()) NeoForgeClient.init(bus);

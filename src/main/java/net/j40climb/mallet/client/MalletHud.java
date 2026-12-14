@@ -7,6 +7,7 @@ import java.util.Map;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.ToolTarget;
+import net.j40climb.mallet.edit.ChiselSettings;
 import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -72,11 +73,13 @@ final class MalletHud {
         *///?}
         var attack = mc.options.keyAttack;
         var use = mc.options.keyUse;
-        if (brush) {
+        if (brush || p != null && p.chisel() != null) {
             // Keep all three sections clear of the crosshair and hotbar at high GUI scales.
-            float scale = Math.min(1f, Math.min((g.guiWidth() / 2f - 8) / (RIGHT + 6), (g.guiHeight() - 48) / 256f));
+            float scale = Math.min(1f, Math.min((g.guiWidth() / 2f - 8) / (RIGHT + 6),
+                    (g.guiHeight() - 48) / (brush ? 256f : 288f)));
             if (scale < 1f) RadialButton.push(g, 0, 0, scale);
-            brush(g, mc);
+            if (brush) brush(g, mc);
+            else chisel(g, mc, p);
             if (scale < 1f) RadialButton.pop(g);
             return;
         }
@@ -216,11 +219,68 @@ final class MalletHud {
         }
 
         if (((breaking || movingBox) && !hud.cornerBox()) || !impact.visible(p.creative())) return;
+        String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+        resources(g, font, y, changes(impact), impact, p.moveReplacements().size(), p.creative(), p.costs(), p.stock(), status);
+    }
+
+    private static String chiselOption(ChiselSettings settings, String axis) {
+        String value = settings.value(axis);
+        if (Character.isLetter(value.charAt(0))) value = label("chisel_" + value.toLowerCase(Locale.ROOT));
+        return switch (axis) {
+            case "subtract", "hollow", "mix" -> value;
+            case "width", "height", "depth", "rotation" -> label(axis) + " " + value;
+            default -> label("chisel_" + axis) + " " + value;
+        };
+    }
+
+    private static void chisel(GuiGraphicsExtractor g, Minecraft mc, MalletPreview p) {
+        var font = mc.font;
+        var settings = p.chisel();
+        int points = p.vertices().size();
+        boolean pinned = points > 0;
+        boolean ready = WorkshopTarget.previewReady() && p.message().isBlank();
+        boolean path = settings.mode() == ChiselSettings.Mode.BRANCH || settings.mode() == ChiselSettings.Mode.TRAIL;
+        String click = settings.mode() == ChiselSettings.Mode.FORM ? (pinned ? "move_center" : "set_center")
+                : path && !pinned ? "pick_start" : "add_point";
+        int y = section(g, font, 6, "controls", pinned ? label("cancel") : "", pinned ? 36 : 24);
+        control(g, font, mc.options.keyAttack, click, y, TEXT);
+        control(g, font, mc.options.keyUse, path ? "build_line" : "apply_edit", y + 12, ready ? TEXT : 0xff999999);
+        y += 24;
+        if (pinned) {
+            pairedControl(g, font, mc.options.keyPickItem, "cycle", y, label("scroll_setting"), WorkshopTarget.axisKey());
+            y += 12;
+        }
+
+        var axes = settings.axes();
+        int rows = (axes.size() + 1) / 2;
+        boolean warning = !p.message().isBlank();
+        String stage = !WorkshopTarget.previewReady() ? "updating" : ready ? "ready" : pinned ? "adjusting" : "aiming";
+        y = section(g, font, y + 4, "state", label(stage), 12 + rows * 14 + (warning ? 12 : 0));
+        String title = mode(p.mode()) + "  ·  " + label(points == 1 ? "one_point" : "points", points);
+        text(g, font, title, LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
+        y += 12;
+        int width = (RIGHT - LEFT) / 2;
+        for (int i = 0; i < axes.size(); i++) {
+            String key = axes.get(i);
+            option(g, font, LEFT + i % 2 * width, y + 2 + i / 2 * 14, width,
+                    chiselOption(settings, key), pinned && key.equals(WorkshopTarget.chiselAxis()));
+        }
+        y += rows * 14;
+        if (warning) {
+            text(g, font, p.message(), LEFT, y, RIGHT - LEFT, WARNING);
+            y += 12;
+        }
+        var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
+                p.removed().size(), p.blocked().size(), p.message());
+        if (!impact.visible(p.creative())) return;
+        resources(g, font, y, changes(impact), impact, 0, p.creative(), p.costs(), p.stock(), warning ? "no_change" : "no_cost");
+    }
+
+    private static String changes(MalletImpact impact) {
         String changes = impact.place() > 0 ? label("place_count", impact.place()) : "";
         if (impact.remove() > 0)
             changes += (changes.isEmpty() ? "" : "  /  ") + label("remove_count", impact.remove());
-        String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
-        resources(g, font, y, changes, impact, p.moveReplacements().size(), p.creative(), p.costs(), p.stock(), status);
+        return changes;
     }
 
     private static void brush(GuiGraphicsExtractor g, Minecraft mc) {

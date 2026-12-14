@@ -105,8 +105,7 @@ final class MalletWheelInput {
     record Context(LocalPlayer player, net.minecraft.world.level.Level level, int slot, ToolItem item) {
         static Context capture(LocalPlayer player) {
             if (player == null || !player.isAlive() || player.isSpectator()) return null;
-            if (!(player.getMainHandItem().getItem() instanceof ToolItem item)
-                    || (item.tool != Tool.MALLET && item.tool != Tool.BRUSH)) return null;
+            if (!(player.getMainHandItem().getItem() instanceof ToolItem item)) return null;
             //? if >=26.1 {
             return new Context(player, player.level(), player.getInventory().getSelectedSlot(), item);
             //?} else {

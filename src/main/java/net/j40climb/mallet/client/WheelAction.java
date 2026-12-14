@@ -17,7 +17,6 @@ record WheelAction(String id, String command) {
     }
 
     static List<WheelAction> forTool(Tool tool) {
-        if (tool != Tool.MALLET && tool != Tool.BRUSH) return List.of();
         var actions = new ArrayList<WheelAction>();
         for (String mode : tool.modes) actions.add(mode(mode));
         if (tool == Tool.BRUSH) actions.add(SAMPLE);

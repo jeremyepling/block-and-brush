@@ -95,11 +95,15 @@ public record Plan(String operation, List<Change> changes) {
     public Plan inverse() {
         return new Plan(operation, changes.reversed().stream().map(Change::reversed).toList());
     }
+    // A path is shaped dirt. Undo returns dirt, never an unobtainable path item.
+    private static String payment(String state) {
+        return state.equals("minecraft:dirt_path") ? "minecraft:dirt" : item(state);
+    }
     public Map<String,Integer> costs() {
         var result = new TreeMap<String,Integer>();
         for (var c : changes) {
-            result.merge(item(c.after.block), 1, Integer::sum);
-            result.merge(item(c.before.block), -1, Integer::sum);
+            result.merge(payment(c.after.block), 1, Integer::sum);
+            result.merge(payment(c.before.block), -1, Integer::sum);
         }
         result.remove(AIR);
         result.values().removeIf(n -> n == 0);

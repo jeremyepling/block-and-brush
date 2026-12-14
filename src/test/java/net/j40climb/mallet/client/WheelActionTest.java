@@ -25,7 +25,13 @@ class WheelActionTest {
                 actions.stream().limit(3).map(WheelAction::command).toList());
         assertSame(WheelAction.SAMPLE, actions.getLast());
         assertTrue(WheelAction.SAMPLE.command().isEmpty());
-        assertTrue(WheelAction.forTool(Tool.SHEARS).isEmpty());
+    }
+
+    @Test
+    void chiselHasFourModesAndSharedHistory() {
+        assertEquals(List.of("mallet mode branch", "mallet mode form", "mallet mode foliage", "mallet mode trail",
+                        "mallet undo", "mallet redo"),
+                WheelAction.forTool(Tool.CHISEL).stream().map(WheelAction::command).toList());
     }
 
     @Test
@@ -49,8 +55,8 @@ class WheelActionTest {
     }
 
     @Test
-    void labelsAndEntirePaintedAreaAreClickableOnBothWheels() {
-        for (var tool : List.of(Tool.MALLET, Tool.BRUSH)) {
+    void labelsAndEntirePaintedAreaAreClickableOnAllWheels() {
+        for (var tool : Tool.values()) {
             int count = WheelAction.forTool(tool).size();
             boolean[][] painted = new boolean[192][192];
             for (int i = 0; i < count; i++) {

@@ -1,6 +1,6 @@
 # Builder’s Workshop
 
-Draw an outline, pull it into walls and preview a texture directly on the build. Roofs remember their shape so you can return to them and try a different profile.
+Draw an outline, pull it into walls and preview a texture directly on the build. Roofs remember their shape so you can return to them and try a different profile. Use a Sculptor’s Chisel to bend a branch through the air, shape a boulder, add a canopy or draw a trail over the ground.
 
 Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge on **1.21.1, 26.1.2, 26.3 and 26.4**. Install the matching mod on the server and client. Fabric also requires Fabric API. Hammer and Building Wands are optional and run separately.
 
@@ -30,11 +30,11 @@ Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your off
 
 Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Looking into the sky or beyond reach keeps the last preview visible. Aim back within reach to build. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
-Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline** or Paintbrush **Paint**. You can rebind the wheel in Controls. Mode choices last for the player session.
+Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline**, Paintbrush **Paint** or Chisel **Branch**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
-Press **U** or **Ctrl+Z** with either tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet wheel or `/mallet redo` for Redo.
+Press **U** or **Ctrl+Z** with any Workshop tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet or Chisel wheel or `/mallet redo` for Redo.
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
 
@@ -44,6 +44,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 | --- | --- |
 | Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Fill** extends each column to its first obstruction. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
 | Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
+| Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Foliage** clusters leaves and **Trail** follows the ground. |
 
 ## Mallet
 
@@ -119,17 +120,28 @@ Open a swatch to see matching shades followed by neighboring colors from the wid
 
 Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
-Gardening Shears, color-to-material mapping and external storage integrations are planned separately.
+## Sculptor’s Chisel
+
+**Try a tree.** Start in Creative with a Chisel and an empty offhand. Choose **Branch** with **C**. Left-click the top of the ground, look up into clear air, left-click to bend the trunk, then aim a little higher and right-click. Start another branch on the side of a log. Switch to **Foliage**, left-click two branch tips, adjust Density and right-click to place both clusters together. **U** removes the leaves in one step and leaves the trunk in place.
+
+Left-click to pin a point. After pinning, middle-click or tap **Backtick** to cycle the highlighted setting and scroll to change it. A new Seed changes the variation. Right-click applies the preview, **Esc** cancels. Changing tools, offhand material, modes or dimensions clears the selection. Use up to 32 points. A missed ray gives you an air point eight blocks from your eyes except in Trail, which needs a surface.
+
+- **Branch** follows your pinned points through the current aim. Start with an oak log or hold another supported block in your offhand. Adjust the starting and tip widths, taper, curve and variation. Logs follow the local direction of the branch. Existing blocks stay in place.
+- **Form** centers a shape beside the face you hit, or in the air. Left-click again to move the center. Choose Sphere, Ellipsoid, Cylinder, Cone or Irregular. Adjust the diameter for a sphere or set each dimension and rotate the other shapes. Choose Hollow for a shell or Subtract to cut into supported blocks. The default material is stone. Mixed materials adds patches of andesite, or stone with an andesite base.
+- **Foliage** centers a cluster on each pinned block. Adjust width, height, depth, density, droop and variation. Use oak leaves by default or hold other leaves in your offhand. Mixed materials adds oak to other leaves or birch to oak. Subtract removes only dry persistent leaves. Logs and naturally decaying leaves stay in place.
+- **Trail** draws a route through the pinned points to your current aim. Width, curve and variation shape the strip. It follows exposed dirt, grass blocks, moss and supported stone within five blocks vertically, skipping unsuitable columns. Replace changes the surface, Above adds a layer and Carve removes one layer. Footpath mixes dirt paths, dirt and coarse dirt. Stone mixes stone, andesite and cobblestone. Wear favors the center of the path. Custom uses your offhand material. Inner and Edge match the center by default. Set them independently to another mix, moss or Keep to leave gaps. Try width 5 with a stone center, footpath inside and moss edges. Clear plants from the route first.
+
+An empty offhand selects the default material. In Survival you still need the listed supplies. Paths use and refund dirt. A change to a support or the proposed edit requires a new preview. As with other Workshop edits, natural changes to the recorded blocks can block undo.
 
 ## Crafting and progression
 
-For a **Mallet**, place three planks across the top, a plank on either side of an iron ingot in the middle, and a stick in the bottom center. For a **Paintbrush**, stack wool, a copper ingot and a stick vertically.
+For a **Mallet**, place three planks across the top, a plank on either side of an iron ingot in the middle, and a stick in the bottom center. For a **Paintbrush**, stack wool, a copper ingot and a stick vertically. For a **Sculptor’s Chisel**, stack an iron ingot, a copper ingot and a stick vertically.
 
-Upgrade either tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
+Upgrade any tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
 
 Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 
-| Tier | Survival Paintbrush change limit |
+| Tier | Survival Paintbrush and Chisel change limit |
 | --- | --- |
 | Basic | 64 |
 | Reinforced | 512 |

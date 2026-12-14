@@ -3,7 +3,7 @@ package net.j40climb.mallet;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Server quote shared by both tools. The physical stack, not its item type, owns the offer. */
+/** All Workshop tools bind a server offer to the exact physical stack. */
 record PreviewBinding<T>(long revision, UUID owner, String dimension, int slot, T stack, boolean creative) {
     static PreviewBinding<net.minecraft.world.item.ItemStack> capture(ServerPlayer player, long revision) {
         //? if >=26.1 {

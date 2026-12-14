@@ -40,7 +40,7 @@ class ToolModelTest {
         var prefixes = Map.of(Tool.Tier.BASIC, "", Tool.Tier.REINFORCED, "reinforced_",
                 Tool.Tier.MASTERWORK, "masterwork_");
         for (var tier : Tool.Tier.values()) {
-            for (String tool : List.of("mallet", "paintbrush")) {
+            for (String tool : List.of("mallet", "paintbrush", "sculptors_chisel")) {
                 String id = prefixes.get(tier) + tool;
                 var pixels = sprite("textures/item/" + id + ".png");
                 assertTrue(pixels.contains(WheelPalette.forTier(tier).metal()), id);
@@ -54,13 +54,13 @@ class ToolModelTest {
 
     @Test void eachWheelActionHasDistinctArtInTheWorkshopPalette() throws IOException {
         var palette = new HashSet<Integer>();
-        for (String tool : List.of("mallet", "paintbrush")) {
+        for (String tool : List.of("mallet", "paintbrush", "sculptors_chisel")) {
             for (String prefix : List.of("", "reinforced_", "masterwork_")) {
                 palette.addAll(sprite("textures/item/" + prefix + tool + ".png"));
             }
         }
         var icons = new HashSet<List<Integer>>();
-        var actions = List.of(Tool.MALLET, Tool.BRUSH).stream()
+        var actions = List.of(Tool.values()).stream()
                 .flatMap(tool -> WheelAction.forTool(tool).stream()).distinct().toList();
         for (var action : actions) {
             var pixels = sprite(action.iconPath());
@@ -71,7 +71,7 @@ class ToolModelTest {
     }
 
     @Test void allTiersUseTheirIconOnVanillaHandheldGeometry() throws IOException {
-        for (String tool : List.of("mallet", "paintbrush")) {
+        for (String tool : List.of("mallet", "paintbrush", "sculptors_chisel")) {
             for (String tier : List.of("", "reinforced_", "masterwork_")) {
                 String id = tier + tool;
                 var held = model(id);
