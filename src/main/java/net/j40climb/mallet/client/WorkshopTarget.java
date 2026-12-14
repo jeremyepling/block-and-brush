@@ -56,9 +56,9 @@ public final class WorkshopTarget {
     private static MalletControls.RoofAxis roofAxis = MalletControls.RoofAxis.STYLE;
     private static Roof.Style roofStyle = Roof.Style.GABLE;
     private static ItemStack anchorStack;
-    // A pending first click can be cancelled immediately. Only confirmed Extrude selections own scroll.
-    private record Selection(ItemStack stack, boolean extrude, boolean confirmed) {
-        boolean capturesScroll() { return extrude && confirmed; }
+    // A pending first click can be cancelled immediately. Only confirmed surface selections own scroll.
+    private record Selection(ItemStack stack, boolean surfaceMode, boolean confirmed) {
+        boolean capturesScroll() { return surfaceMode && confirmed; }
     }
     private static Selection selection;
     private static Aim recenter;
@@ -193,9 +193,9 @@ public final class WorkshopTarget {
             delay = 1;
             return;
         }
-        boolean extrude = value.shape().equals("extrude");
-        boolean confirmed = extrude ? !value.selected().isEmpty() : anchor == null && !value.vertices().isEmpty();
-        selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, true) : null;
+        boolean surfaceMode = Tool.usesSurface(value.shape());
+        boolean confirmed = surfaceMode ? !value.selected().isEmpty() : anchor == null && !value.vertices().isEmpty();
+        selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(), surfaceMode, true) : null;
         if (anchor != null && value.roof() != null) {
             roofStyle = value.roof().style();
             if (roofAxis == MalletControls.RoofAxis.ROTATION && !MalletControls.RoofAxis.rotates(roofStyle)) {
@@ -203,17 +203,17 @@ public final class WorkshopTarget {
                 controls.reset();
             }
         }
-        if (confirmed && extrude && (pivot == null || visual == null || !value.selected().equals(visual.selected())))
+        if (confirmed && surfaceMode && (pivot == null || visual == null || !value.selected().equals(visual.selected())))
             pivot = MalletControls.Pivot.of(value.selected(),aim.pos);
         if (controls.adjusting()) {
             // Show progress during continuous scrolling, without granting Use on an intermediate offer.
-            if (extrude && !value.equals(visual)) {
+            if (surfaceMode && !value.equals(visual)) {
                 visual = value;
                 refreshGhost(value);
             }
             return;
         }
-        extrusionFace = confirmed && extrude && !value.arrows().isEmpty()
+        extrusionFace = confirmed && surfaceMode && !value.arrows().isEmpty()
                 ? value.arrows().values().iterator().next() : null;
         if (!value.equals(preview)) {
             preview = visual = value;
@@ -326,12 +326,12 @@ public final class WorkshopTarget {
         if (previewReady()) {
             recenter = null;
             acknowledge();
-            boolean extrude = preview.shape().equals("extrude");
+            boolean surfaceMode = Tool.usesSurface(preview.shape());
             boolean corners = MalletControls.usesCorners(preview.mode());
-            if (extrude || preview.shape().equals("line") || corners && preview.vertices().isEmpty()) {
-                if (extrude && preview.candidate().isEmpty()) return true;
-                BrushNetwork.mallet(displayed,extrude ? Action.SELECT : Action.POINT);
-                selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), extrude, !preview.selected().isEmpty());
+            if (surfaceMode || preview.shape().equals("line") || corners && preview.vertices().isEmpty()) {
+                if (surfaceMode && preview.candidate().isEmpty()) return true;
+                BrushNetwork.mallet(displayed,surfaceMode ? Action.SELECT : Action.POINT);
+                selection = new Selection(Minecraft.getInstance().player.getMainHandItem(), surfaceMode, !preview.selected().isEmpty());
                 displayed = 0;
                 retarget();
                 return true;
@@ -430,7 +430,7 @@ public final class WorkshopTarget {
         if (!previewReady() || !MalletControls.canUse(preview.mode(), anchored, preview.vertices().size(),
                 preview.selected().size(), preview.height())
                 || !preview.message().isBlank() && (preview.mode().equals("move") || preview.mode().equals("line")
-                        || preview.mode().equals("circle") || preview.mode().equals("extrude")
+                        || preview.mode().equals("circle") || Tool.usesSurface(preview.mode())
                         || preview.mode().equals("roof") || preview.mode().equals("break"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             return true;
@@ -503,7 +503,10 @@ public final class WorkshopTarget {
             }
             if (!extruding()) return true;
             consumeAxisInputs();
-            controls.extrude(movement(extrusionFace,delta));
+            double signed = movement(extrusionFace,delta);
+            if (visual != null && visual.mode().equals("fill"))
+                extrusionFace = controls.fillDirection(extrusionFace,signed);
+            else controls.extrude(signed);
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }
@@ -573,7 +576,7 @@ public final class WorkshopTarget {
     private static void updateAim(Minecraft mc, MalletWheelInput.Context next) {
         if (selection != null && (level != mc.level || next == null || !next.equals(owner)
                 || mc.player.getMainHandItem() != selection.stack()
-                || !selection.extrude() && mc.player.getOffhandItem().getItem() != material.getItem()))
+                || !selection.surfaceMode() && mc.player.getOffhandItem().getItem() != material.getItem()))
             discardSelection();
         if (next == null || !next.equals(owner) || mc.level != level) {
             // The server already withdrew the old level's offer. Never send its withdrawal in the new level.

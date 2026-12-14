@@ -34,7 +34,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
     static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,
                             boolean adjustable, boolean ready, boolean offset) {
         boolean drawing = mode.equals("line") && points > 0;
-        boolean extruding = mode.equals("extrude") && selected > 0;
+        boolean extruding = net.j40climb.mallet.Tool.usesSurface(mode) && selected > 0;
         boolean moving = mode.equals("move");
         boolean corner = MalletControls.usesCorners(mode) && points > 0;
         boolean cycle = anchored && adjustable;
@@ -45,6 +45,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
         String use = switch (mode) {
             case "line" -> "build_line";
             case "break" -> MalletControls.finishBreak(mode, anchored, points) ? "finish_break" : "break_blocks";
+            case "fill" -> "fill";
             case "extrude" -> height < 0 ? "carve" : "extend";
             case "move" -> "move_blocks";
             case "edit" -> "apply_edit";

@@ -53,6 +53,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         var selected = new HashSet<>(preview.selected());
         var candidate = new HashSet<>(preview.candidate());
         candidate.removeAll(selected);
+        if (preview.mode().equals("fill")) selected.removeAll(preview.extension());
         selected.removeAll(cutting);
         if (!movingBox) selected.removeAll(blocked);
         candidate.removeAll(cutting);
@@ -87,6 +88,10 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                 var axis = arrowDirection;
                 extrusionArrow(lines,end,axis,0,placing);
                 extrusionArrow(lines,end,axis.getOpposite(),0,placing);
+            } else if (preview.mode().equals("fill")) {
+                BlockPos tip = source;
+                while (placing.contains(tip.relative(normal))) tip = tip.relative(normal);
+                extrusionArrow(lines,tip,normal,0,placing);
             } else extrusionArrow(lines,source,normal,preview.height(),placing);
         });
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape())) {

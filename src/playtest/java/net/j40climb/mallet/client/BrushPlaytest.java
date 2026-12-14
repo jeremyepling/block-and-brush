@@ -57,6 +57,7 @@ public final class BrushPlaytest {
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
     private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
+    private static final KeyEvent COMPARE = new KeyEvent(InputConstants.KEY_V, 0, 0);
     private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
     private static BrushPlaytest active;
 
@@ -146,16 +147,47 @@ public final class BrushPlaytest {
         client("receive 95% from the server", mc -> editor(mc).preview().settings().intensity() == 95);
         click("increase intensity", 161, 105);
         client("restore the full preview", BrushPlaytest::preview);
-        client("hold Space to compare", mc -> editor(mc).keyPressed(SPACE) && BrushTerrain.current() == null);
+        client("Space leaves the sidebar preview visible", mc -> {
+            editor(mc).keyPressed(SPACE);
+            require(preview(mc), "Space hid the sidebar preview");
+            return true;
+        });
+        client("hold V to compare in the sidebar", mc -> editor(mc).keyPressed(COMPARE)
+                && BrushTerrain.current() == null);
         frame("02-compare", false);
-        client("release Space", mc -> editor(mc).keyReleased(SPACE));
+        client("release V in the sidebar", mc -> editor(mc).keyReleased(COMPARE));
         client("restore the same wall", BrushPlaytest::preview);
         minimize();
+        client("Space reaches vanilla Jump during a locked preview", mc -> {
+            ControlsPlaytest.key(mc, GLFW.GLFW_KEY_SPACE, 0, GLFW.GLFW_PRESS);
+            require(mc.options.keyJump.isDown() && terrain(Blocks.RED_WOOL), "Space did not remain a jump input");
+            ControlsPlaytest.key(mc, GLFW.GLFW_KEY_SPACE, 0, GLFW.GLFW_RELEASE);
+            return true;
+        });
+        worldCompare(GLFW.GLFW_KEY_V);
+        client("rebind compare to G", mc -> {
+            var binding = BrushClient.compareKey();
+            require(binding.isDefault(), "Expected the default binding in the disposable game");
+            binding.setKey(InputConstants.getKey("key.keyboard.g"));
+            KeyMapping.resetMapping();
+            require(BrushClient.compareHint().getString().equals("Hold G to compare"), "Stale compare hint");
+            return true;
+        });
+        worldCompare(GLFW.GLFW_KEY_G);
         client("press the default J binding", mc -> {
             KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
             return true;
         });
         client("reopen the locked surface without applying it", BrushPlaytest::preview);
+        client("use the rebound key in the sidebar and restore the default", mc -> {
+            var screen = editor(mc);
+            var rebound = new KeyEvent(GLFW.GLFW_KEY_G, 0, 0);
+            require(screen.keyPressed(rebound) && BrushTerrain.current() == null, "Sidebar ignored the rebound key");
+            require(screen.keyReleased(rebound) && preview(mc), "Sidebar did not restore the preview");
+            BrushClient.compareKey().setKey(BrushClient.compareKey().getDefaultKey());
+            KeyMapping.resetMapping();
+            return true;
+        });
         click("open Depth", Tab.DEPTH.x, 32);
         click("increase depth", 161, 76);
         client("receive 5% depth", mc -> editor(mc).preview().settings().depth() == 5);
@@ -185,6 +217,14 @@ public final class BrushPlaytest {
         mixedPreview();
         new ReachPlaytest(this).steps();
         new DimensionPlaytest(this).steps();
+    }
+
+    private void worldCompare(int key) {
+        client("press compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, GLFW.GLFW_PRESS));
+        client("show the original wall with compare held", mc -> BrushClient.comparing()
+                && BrushTerrain.current() == null && wall(mc.level, Blocks.WHITE_WOOL));
+        client("release compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, GLFW.GLFW_RELEASE));
+        client("restore the in-world preview", mc -> !BrushClient.comparing() && terrain(Blocks.RED_WOOL));
     }
 
     void chooseSolidPaint() {

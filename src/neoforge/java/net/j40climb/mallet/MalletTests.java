@@ -91,6 +91,12 @@ public final class MalletTests {
         event.registerTest(id("survival_mallet_edit"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-editor", MalletTests::exerciseEdit));
+        event.registerTest(id("survival_mallet_fill"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-fill", MalletTests::exerciseFill) {
+                    // A normal test's barrier ceiling would give the open column a stopping block.
+                    @Override public boolean skyAccess() { return true; }
+                });
         event.registerTest(id("survival_mallet_move"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-mover", MalletTests::exerciseMove));
@@ -125,7 +131,7 @@ public final class MalletTests {
         return Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, path);
     }
 
-    private static final class SurvivalTest extends GameTestInstance {
+    private static class SurvivalTest extends GameTestInstance {
         private final String name;
         private final BiConsumer<GameTestHelper, ServerPlayer> scenario;
 
@@ -481,6 +487,88 @@ public final class MalletTests {
             helper.assertBlockPresent(z < depth ? WHITE_WOOL : Blocks.AIR, WALL.offset(x, 0, -z));
         helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 25 - 5 * depth,
                 "Wrong wool balance for floor depth " + depth);
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
+    }
+
+    private static void exerciseFill(GameTestHelper helper, ServerPlayer player) {
+        equip(helper, player, "mallet");
+        selectFixtureMode(player, "fill");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 5));
+        var reserve = new ItemStack(WHITE_WOOL.asItem(), 2);
+        reserve.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved"));
+        player.getInventory().setItem(9, reserve.copy());
+
+        for (var source : List.of(WALL.west(), WALL, WALL.east())) helper.setBlock(source, WHITE_WOOL);
+        helper.setBlock(WALL.above(2), Blocks.GLASS);
+        var stop = WALL.west().above(3);
+        helper.setBlock(stop, Blocks.STONE);
+        var hit = helper.absolutePos(WALL);
+        player.lookAt(Anchor.EYES, Vec3.atCenterOf(hit).relative(Direction.UP, .5));
+        selectFill(helper, player, hit, 1);
+        checkFill(helper, player, reserve, false, Blocks.STONE);
+
+        // Only the off-aim stop changes. Neither the clicked support nor any planned write has changed.
+        helper.setBlock(stop, Blocks.AIR);
+        var refusal = MalletService.click(player, hit, Direction.UP);
+        helper.assertTrue(refusal.startsWith("Fill boundary changed"), "Expected stale Fill boundary, got " + refusal);
+        checkFill(helper, player, reserve, false, Blocks.AIR);
+        var journal = BuildService.journal(helper.getLevel());
+        helper.assertTrue(!journal.load().timelines().containsKey(player.getUUID()), "Refused Fill wrote history");
+
+        helper.setBlock(stop, Blocks.STONE);
+        selectFill(helper, player, hit, 3);
+        var result = MalletService.click(player, hit, Direction.UP);
+        helper.assertTrue("OK".equals(result), "Fill retry failed: " + result);
+        checkFill(helper, player, reserve, true, Blocks.STONE);
+        var timeline = journal.load().timelines().get(player.getUUID());
+        helper.assertTrue(timeline != null && timeline.undo().size() == 1 && timeline.redo().isEmpty()
+                        && timeline.top(false).plan().operation().equals("fill")
+                        && timeline.top(false).plan().changes().size() == 3,
+                "Expected one three-block Fill transaction, got " + timeline);
+        edit(helper, player, "undo", WALL);
+        checkFill(helper, player, reserve, false, Blocks.STONE);
+        edit(helper, player, "redo", WALL);
+        checkFill(helper, player, reserve, true, Blocks.STONE);
+    }
+
+    private static void selectFill(GameTestHelper helper, ServerPlayer player, BlockPos hit, long id) {
+        var ray = ToolTarget.pick(player);
+        helper.assertTrue(ray != null && ray.getBlockPos().equals(hit) && ray.getDirection() == Direction.UP,
+                "Expected the top face of the middle wool block");
+        // Supply the server ray directly. The embedded player has no client to receive a ghost packet.
+        var hover = MalletService.offer(player, id, hit, Direction.UP, List.of(), ray.getLocation());
+        var sources = Set.of(hit.west(), hit, hit.east());
+        helper.assertTrue(hover.selected().isEmpty() && Set.copyOf(hover.candidate()).equals(sources)
+                        && MalletService.accept(player, id), "Expected a fresh Fill selection: " + hover);
+        MalletService.packet(player, new BrushPackets.Seen(id, BrushPackets.Action.SELECT));
+        var preview = MalletService.preview(player, hit, Direction.UP, "hover", 0);
+        helper.assertTrue(preview.mode().equals("fill") && preview.message().isEmpty()
+                        && Set.copyOf(preview.selected()).equals(sources)
+                        && preview.arrows().equals(Map.of(hit, Direction.UP))
+                        && preview.extension().equals(List.of(hit.east()))
+                        && Set.copyOf(preview.footprint()).equals(Set.of(hit.above(), hit.west().above(), hit.west().above(2)))
+                        && preview.costs().equals(Map.of("minecraft:white_wool", 3))
+                        && preview.stock().equals(Map.of("minecraft:white_wool", 5)),
+                "Expected one short gap, one long gap and an open column without scrolling: " + preview);
+    }
+
+    private static void checkFill(GameTestHelper helper, ServerPlayer player, ItemStack reserve,
+                                  boolean filled, Block westStop) {
+        for (var source : List.of(WALL.west(), WALL, WALL.east())) helper.assertBlockPresent(WHITE_WOOL, source);
+        var gap = filled ? WHITE_WOOL : Blocks.AIR;
+        helper.assertBlockPresent(gap, WALL.above());
+        helper.assertBlockPresent(gap, WALL.west().above());
+        helper.assertBlockPresent(gap, WALL.west().above(2));
+        helper.assertBlockPresent(Blocks.GLASS, WALL.above(2));
+        helper.assertBlockPresent(westStop, WALL.west().above(3));
+        helper.assertBlockPresent(Blocks.AIR, WALL.above(3));
+        helper.assertBlockPresent(Blocks.AIR, WALL.west().above(4));
+        for (int y = 1; y <= 7; y++) helper.assertBlockPresent(Blocks.AIR, WALL.east().above(y));
+        int ordinary = filled ? 2 : 5;
+        helper.assertTrue(ItemStack.matches(reserve, player.getInventory().getItem(9))
+                        && ItemStack.matches(new ItemStack(WHITE_WOOL.asItem(), ordinary), player.getOffhandItem())
+                        && player.getInventory().countItem(WHITE_WOOL.asItem()) == ordinary + reserve.getCount(),
+                "Expected " + ordinary + " ordinary wool and the intact named reserve");
         helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
     }
 

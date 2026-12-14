@@ -41,12 +41,16 @@ public final class NeoForgeClient {
                 InputConstants.KEY_U, category);
         var edit = new KeyMapping(BrushClient.EDIT, KeyConflictContext.IN_GAME, type,
                 BrushClient.DEFAULT_EDIT, category);
+        var compare = new KeyMapping(BrushClient.COMPARE, KeyConflictContext.UNIVERSAL, type,
+                BrushClient.DEFAULT_COMPARE, category);
+        BrushClient.bindCompare(compare);
         bus.addListener((RegisterKeyMappingsEvent event) -> {
             //? if >=26.1 {
             event.registerCategory(category);
             //?}
             event.register(key);
             event.register(edit);
+            event.register(compare);
             event.register(undo);
             event.register(axis);
         });

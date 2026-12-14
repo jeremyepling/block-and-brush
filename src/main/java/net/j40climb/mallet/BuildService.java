@@ -49,6 +49,19 @@ public final class BuildService {
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)) throw new IllegalStateException("Outside loaded world");
             return p;
         }
+        Extrusion.Space space(Point point) {
+            return fillSpace(point,null);
+        }
+        Extrusion.Space fillSpace(Point point, Direction direction) {
+            var p = pos(point);
+            if (!level.isInWorldBounds(p) || !level.getWorldBorder().isWithinBounds(p) || !level.hasChunkAt(p))
+                return Extrusion.Space.OUTSIDE;
+            // Once above the highest non-air block there is no need to walk to build height.
+            if (direction == Direction.UP && p.getY() >= level.getHeight(
+                    net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,p.getX(),p.getZ()))
+                return Extrusion.Space.OUTSIDE;
+            return level.getBlockState(p).isAir() ? Extrusion.Space.AIR : Extrusion.Space.SOLID;
+        }
         boolean occupied(Point point) {
             return !level.getBlockState(loaded(point)).isAir();
         }

@@ -42,7 +42,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Fill** extends each column to its first obstruction. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
 | Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
 
 ## Mallet
@@ -59,6 +59,12 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 2. Left-click more groups to add them. All groups share an axis and distance. Middle-click or tap Backtick to cycle the axis and keep the signed distance. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
 3. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward your side of the selection and up to push away. For example, scroll down to extend a wall toward you or extend a ceiling downward. The arrow indicates positive extrusion distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks. At deeper settings, a purple wireframe shows empty space on the final layer. Only red Xs mark removals.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
+
+### Fill
+
+Choose **Fill** beside Extrude. Left-click a connected face and the preview fills each gap up to the first occupied block. Left-click more surfaces to include them. Each column copies its own starting material and leaves the stopping block untouched.
+
+The first face sets the direction. Middle-click or tap Backtick to cycle axes. Scroll up for up or away from you, down for down or toward you. Scrolling never carves. Amber marks open columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty. Right-click to apply everything in one undo step, or press Esc to cancel.
 
 ### Move
 
@@ -90,7 +96,7 @@ The HUD groups mouse actions under Controls. Current state shows the mode and hi
 
 A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** on the wheel for patches or **Paint** for a **Solid** fill using the first shade. A saved mix keeps its pattern.
 
-**Left-click** to preview a surface immediately. Click another to add it, or a selected group to remove it. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **Space** to compare against the original. **Esc** in the world cancels.
+**Left-click** to preview a surface immediately. Click another to add it, or a selected group to remove it. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
 
 **Middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or the surface under your cursor.
 
@@ -111,7 +117,7 @@ Open a swatch to see matching shades followed by neighboring colors from the wid
 - **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
 - **Sample** recalls a roof’s last treatment or suggests a mix from the targeted block. Each mode remembers adjustments while using the brush. **Save mix** stores the current mode on the held brush for later sessions. **Reset** clears that mode’s preset. **Recall** retrieves the selected roof’s last treatment.
 
-Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **Space** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 Gardening Shears, color-to-material mapping and external storage integrations are planned separately.
 

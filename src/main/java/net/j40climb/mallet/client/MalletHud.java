@@ -93,16 +93,16 @@ final class MalletHud {
 
         boolean line = p.shape().equals("line");
         boolean circle = p.shape().equals("circle");
-        boolean extrude = p.shape().equals("extrude");
+        boolean surfaceMode = net.j40climb.mallet.Tool.usesSurface(p.shape());
         boolean placingRoof = p.mode().equals("roof");
         Roof roof = p.roof();
         boolean cone = roof != null && roof.style() == Roof.Style.CONE;
-        boolean selected = extrude && !p.selected().isEmpty();
+        boolean selected = surfaceMode && !p.selected().isEmpty();
         boolean switchAxis = movingBox && adjusting || selected;
         int points = p.vertices().size();
         boolean drawing = line && points > 0;
         if (line) toggle = drawing ? "add_point" : "start_line";
-        if (extrude) toggle = selected ? "add_selection" : "select_group";
+        if (surfaceMode) toggle = selected ? "add_selection" : "select_group";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
         if (breaking || movingBox || placingRoof)
             toggle = MalletHudState.cornerAction(adjusting, points);
@@ -168,7 +168,8 @@ final class MalletHud {
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
                 : hud.cornerBox() ? p.width() + "×" + p.height() + "×" + p.length()
                 : circle ? label("radius") + " " + p.width()
-                : extrude ? label("distance") + " " + signed(p.height()) : "";
+                : p.mode().equals("fill") ? (p.extension().isEmpty() ? "" : label("open_columns",p.extension().size()))
+                : surfaceMode ? label("distance") + " " + signed(p.height()) : "";
         if (adjustable && p.rise() > 0) detail += "  " + label("rise") + " " + p.rise();
         int titleX = LEFT;
         if (roof != null) {
@@ -236,7 +237,7 @@ final class MalletHud {
             else text(g, font, label(hud.scroll()), LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
         }
-        String hint = selected ? Component.translatable("brush.builders_workshop.compare").getString() : "";
+        String hint = selected ? BrushClient.compareHint().getString() : "";
         if (BrushClient.editKey() != null) pairedControl(g, font, BrushClient.editKey(), "edit_mix", y, hint);
         y += 16;
         if (!selected) {

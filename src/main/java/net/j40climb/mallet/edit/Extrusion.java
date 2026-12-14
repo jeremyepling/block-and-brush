@@ -92,11 +92,7 @@ public final class Extrusion {
         if (direction == null || Math.abs((long)direction.x()) + Math.abs((long)direction.y())
                 + Math.abs((long)direction.z()) != 1)
             return MalletPlanner.invalid(MODE,size,List.of(),"Choose a face to extrude");
-        var ends = new ArrayList<Point>();
-        for (Point p : selected.keySet()) {
-            Point next = project(p,direction,1);
-            if (next == null || !selected.containsKey(next)) ends.add(p);
-        }
+        var ends = ends(selected,direction);
         if (height < 0) return cut(selected,ends,direction,size);
 
         // The next run supplies its own, nearer state for all destinations beyond it.
@@ -112,7 +108,55 @@ public final class Extrusion {
                     return MalletPlanner.invalid(MODE,size,List.of(),"One preview supports up to " + MAX_CELLS + " blocks");
             }
         }
-        return extend(selected,sources,size,tier,occupied);
+        return extend(MODE,selected,sources,size,occupied);
+    }
+
+    private static List<Point> ends(Map<Point,Cell> selected, Point direction) {
+        var ends = new ArrayList<Point>();
+        for (Point p : selected.keySet()) {
+            Point next = project(p,direction,1);
+            if (next == null || !selected.containsKey(next)) ends.add(p);
+        }
+        return ends;
+    }
+
+    public enum Space { AIR, SOLID, OUTSIDE }
+    public record Fill(Preview preview, Set<Point> open, Set<Point> stops) {
+        public Fill {
+            open = Set.copyOf(open);
+            stops = Set.copyOf(stops);
+        }
+    }
+
+    /** Only materialize a run after finding its stop. An unloaded edge is never a backing block. */
+    public static Fill fill(Map<Point,Cell> selected, Point direction, Function<Point,Space> space) {
+        checkSize(selected.size());
+        if (Math.abs((long)direction.x()) + Math.abs((long)direction.y()) + Math.abs((long)direction.z()) != 1
+                || selected.containsValue(EMPTY)) throw new IllegalArgumentException("Choose a face to fill");
+        var size = new Settings(selected.size(),0,1,0,0,0,0);
+        var open = new LinkedHashSet<Point>();
+        var stops = new LinkedHashSet<Point>();
+        var sources = new LinkedHashMap<Point,Point>();
+        for (Point end : ends(selected,direction)) {
+            for (int layer = 1; ; layer++) {
+                Point p = project(end,direction,layer);
+                Space state = p == null ? Space.OUTSIDE : selected.containsKey(p) ? Space.SOLID : space.apply(p);
+                if (state == Space.AIR) continue;
+                if (state == Space.OUTSIDE) open.add(end);
+                else if (layer > 1) {
+                    checkSize(sources.size() + layer - 1);
+                    stops.add(p);
+                    for (int i = 1; i < layer; i++) sources.put(project(end,direction,i),end);
+                }
+                break;
+            }
+        }
+        if (sources.isEmpty()) {
+            String reason = selected.isEmpty() ? "" : open.isEmpty() ? "No gap to fill" : "No stopping block in range";
+            return new Fill(new Preview("fill",size,Set.of(),Set.of(),Set.of(),Map.of(),Map.of(),null,reason),open,stops);
+        }
+        // The scan already checked every destination on this server tick.
+        return new Fill(extend("fill",selected,sources,size,p -> false),open,stops);
     }
 
     private static Point project(Point p, Point direction, int layer) {
@@ -140,8 +184,8 @@ public final class Extrusion {
         return new Preview(MODE,size,removed,removed,Set.of(),Map.of(),plan.costs(),plan,"");
     }
 
-    private static Preview extend(Map<Point,Cell> selected, Map<Point,Point> sources, Settings size,
-                                  Tier tier, Predicate<Point> occupied) {
+    private static Preview extend(String mode, Map<Point,Cell> selected, Map<Point,Point> sources,
+                                  Settings size, Predicate<Point> occupied) {
         var walls = new HashMap<Point,Piece>();
         var blocked = new LinkedHashSet<Point>();
         var placements = new LinkedHashMap<Point,String>();
@@ -162,6 +206,11 @@ public final class Extrusion {
             }
             Point end = entry.getValue();
             Cell source = selected.get(end);
+            if (mode.equals("fill")) {
+                placements.put(p,source.block());
+                changes.add(new Change(p,EMPTY,new Cell(source.block(),null)));
+                continue;
+            }
             Piece piece = source.piece();
             int layer = 0;
             // Only upward copies continue the vertical layers of an Outline or Circle.
@@ -177,9 +226,9 @@ public final class Extrusion {
             placements.put(p,source.block());
             changes.add(new Change(p,EMPTY,new Cell(source.block(),piece,layer)));
         }
-        Plan plan = changes.isEmpty() ? null : new Plan(MODE,changes);
+        Plan plan = changes.isEmpty() ? null : new Plan(mode,changes);
         if (plan == null && error.isEmpty()) error = "All destinations occupied";
-        return new Preview(MODE,size,sources.keySet(),Set.of(),blocked,placements,
+        return new Preview(mode,size,sources.keySet(),Set.of(),blocked,placements,
                 plan == null ? Map.of() : plan.costs(),error.isEmpty() ? plan : null,error);
     }
 }

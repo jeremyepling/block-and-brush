@@ -5,7 +5,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
-    MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
+    MALLET("mallet", "line", "circle", "extrude", "fill", "roof", "break", "move"),
     BRUSH("paintbrush", "paint", "texture", "depth"),
     SHEARS("gardening_shears", "grow");
 
@@ -42,6 +42,10 @@ public enum Tool {
         String mode = selected != null ? selected : preset;
         return mode != null && BrushSettings.MODES.contains(mode) ? BrushSettings.wheelMode(mode) : "texture";
     }
+    public static boolean usesSurface(String mode) {
+        return "extrude".equals(mode) || "fill".equals(mode);
+    }
+
     public static boolean usesCorners(String mode) {
         return mode.equals("break") || mode.equals("move") || mode.equals("roof");
     }

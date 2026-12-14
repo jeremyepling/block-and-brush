@@ -12,6 +12,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void fillChoosesDirectionWithoutAccumulatingDistance() {
+        var controls = new MalletControls();
+        var up = net.minecraft.core.Direction.UP;
+        assertEquals(up,controls.fillDirection(up,4));
+        assertEquals(up,controls.fillDirection(up,-.5));
+        assertFalse(controls.adjusting());
+        var down = controls.fillDirection(up,-.5);
+        assertEquals(up.getOpposite(),down);
+        assertEquals(down,controls.fillDirection(down,3));
+        assertEquals(java.util.List.of(net.j40climb.mallet.FaceMotion.choose(down)),controls.begin(1));
+        assertFalse(MalletControls.canUse("fill",false,0,0,0));
+        assertTrue(MalletControls.canUse("fill",false,0,3,0));
+        var hud = MalletHudState.of("fill",false,0,3,0,false,true,false);
+        assertEquals("fill",hud.use());
+        assertTrue(hud.enabled() && hud.cancel());
+    }
+
     @Test void moveAndExtrudeUseWorldUpAndThePlayersSideOfTheOriginalBox() {
         var pivot = MalletControls.Pivot.of(List.of(new BlockPos(-7,64,3),
                 new BlockPos(-4,80,8),new BlockPos(-7,64,4)),BlockPos.ZERO);

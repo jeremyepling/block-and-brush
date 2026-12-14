@@ -37,6 +37,7 @@ final class MalletControls {
             case "circle", "roof", "move" -> anchored;
             case "break" -> points == 0 || points == 1;
             case "extrude" -> selected > 0 && height != 0;
+            case "fill" -> selected > 0;
             default -> true;
         };
     }
@@ -139,6 +140,15 @@ final class MalletControls {
     void chooseFace(net.minecraft.core.Direction face) {
         reset();
         queue.addLast(net.j40climb.mallet.FaceMotion.choose(face));
+    }
+
+    /** Wheel direction selects a side, so repeated notches never toggle or carve. */
+    Direction fillDirection(Direction current, double signed) {
+        int amount = steps("fill",signed);
+        if (amount >= 0) return current;
+        Direction next = current.getOpposite();
+        chooseFace(next);
+        return next;
     }
 
     void extrude(double delta) {

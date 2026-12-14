@@ -477,7 +477,7 @@ final class BrushScreen extends Screen {
         String status = fit(message, space);
         text(g, status, RIGHT - font.width(status), y + 4, pending ? QUIET : RED);
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
-        center(g, label("compare"), EDGE + WIDTH / 2, y + 19, QUIET);
+        center(g, BrushClient.compareHint().getString(), EDGE + WIDTH / 2, y + 19, QUIET);
         g.fill(EDGE, y + 30, RIGHT, y + 31, LINE);
         if (link(g, EDGE, y + 31, 42, label("reset"), pending ? null : () -> command("reset")))
             tip = label("reset_hint");
@@ -523,7 +523,7 @@ final class BrushScreen extends Screen {
         tip = null;
         hits.clear();
         if (comparing) {
-            g.centeredText(font, label("before"), width / 2, 10, TEXT);
+            g.centeredText(font, label("before", BrushClient.compareKey().getTranslatedKeyMessage()), width / 2, 10, TEXT);
             return;
         }
         //? if >=26.1 {
@@ -589,10 +589,12 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+        if (BrushClient.compareKey().matchesMouse(event)) return compare(true);
         double x = event.x(), y = event.y();
         int button = event.button();
     //?} else {
     /*public boolean mouseClicked(double x, double y, int button) {
+        if (BrushClient.compareKey().matchesMouse(button)) return compare(true);
     *///?}
         if (!BrushLayout.acceptsClick(button, comparing)) return false;
         if (switchingMode()) return true;
@@ -622,8 +624,10 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (BrushClient.compareKey().matchesMouse(event)) return compare(false);
     //?} else {
     /*public boolean mouseReleased(double x, double y, int button) {
+        if (BrushClient.compareKey().matchesMouse(button)) return compare(false);
     *///?}
         dragging = false;
         return true;
@@ -646,15 +650,12 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean keyPressed(KeyEvent event) {
+        if (BrushClient.compareKey().matches(event)) return compare(true);
         int key = event.key();
     //?} else {
     /*public boolean keyPressed(int key, int scan, int modifiers) {
+        if (BrushClient.compareKey().matches(key, scan)) return compare(true);
     *///?}
-        if (key == InputConstants.KEY_SPACE) {
-            hover(null);
-            BrushClient.compare(comparing = true);
-            return true;
-        }
         if (key == InputConstants.KEY_ESCAPE) {
             back();
             return true;
@@ -669,12 +670,17 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean keyReleased(KeyEvent event) {
-        if (event.key() != InputConstants.KEY_SPACE) return super.keyReleased(event);
+        return BrushClient.compareKey().matches(event) ? compare(false) : super.keyReleased(event);
+    }
     //?} else {
     /*public boolean keyReleased(int key, int scan, int modifiers) {
-        if (key != InputConstants.KEY_SPACE) return super.keyReleased(key, scan, modifiers);
+        return BrushClient.compareKey().matches(key, scan) ? compare(false) : super.keyReleased(key, scan, modifiers);
+    }
     *///?}
-        BrushClient.compare(comparing = false);
+
+    private boolean compare(boolean held) {
+        if (held) hover(null);
+        BrushClient.compare(comparing = held);
         return true;
     }
 
