@@ -3,6 +3,7 @@ package net.j40climb.mallet.client.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.j40climb.mallet.client.WorkshopOutline;
 import net.j40climb.mallet.client.WorkshopTarget;
+import net.j40climb.mallet.client.camera.CameraMarkers;
 import net.minecraft.client.renderer.LevelRenderer;
 //? if >=26.1 {
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -20,6 +21,7 @@ abstract class WorkshopOutlineMixin {
     /*@Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
     private void workshop$outline(PoseStack stack, net.minecraft.client.renderer.SubmitNodeCollector collector,
                                   LevelRenderState state, CallbackInfo ci) {
+        CameraMarkers.submit(stack, collector, state.cameraRenderState.pos);
         var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) {
             if (WorkshopTarget.suppressVanillaOutline()) ci.cancel();
@@ -43,6 +45,7 @@ abstract class WorkshopOutlineMixin {
     @Inject(method = "renderBlockOutline", at = @At("HEAD"), cancellable = true)
     private void workshop$outline(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers,
                                   PoseStack stack, boolean translucent, LevelRenderState state, CallbackInfo ci) {
+        if (!translucent) CameraMarkers.draw(stack, buffers, state.cameraRenderState.pos);
         var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) {
             if (WorkshopTarget.suppressVanillaOutline()) ci.cancel();
@@ -73,11 +76,12 @@ abstract class WorkshopOutlineMixin {
                                   net.minecraft.client.renderer.LightTexture light, org.joml.Matrix4f view,
                                   org.joml.Matrix4f projection, CallbackInfo ci) {
         workshop$replaceOutline = false;
+        var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
+        CameraMarkers.draw(new PoseStack(), buffers, camera.getPosition());
         if (!renderOutline) return;
         var lines = WorkshopTarget.renderLines();
         workshop$replaceOutline = !lines.isEmpty() || WorkshopTarget.suppressVanillaOutline();
         if (lines.isEmpty()) return;
-        var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
         var pose = new PoseStack().last();
         var faces = WorkshopTarget.faces();
         if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,

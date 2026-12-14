@@ -1,6 +1,6 @@
 # Builder’s Workshop
 
-Draw an outline, pull it into walls and preview a texture directly on the build. Roofs remember their shape so you can return to them and try a different profile. Use a Sculptor’s Chisel to bend a branch through the air, shape a boulder, add a canopy or draw a trail over the ground.
+Draw an outline, pull it into walls and preview a texture directly on the build. Roofs remember their shape so you can return to them and try a different profile. Use a Sculptor’s Chisel to bend a branch through the air, shape a boulder, add a canopy or draw a trail over the ground. Save a live view of your progress with the [Architect’s Camera](#architects-camera).
 
 Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge on **1.21.1, 26.1.2, 26.3 and 26.4**. Install the matching mod on the server and client. Fabric also requires Fabric API. Hammer and Building Wands are optional and run separately.
 
@@ -14,7 +14,7 @@ Builder’s Workshop is a standalone Minecraft Java mod for Fabric and NeoForge 
 
 Aim to preview a Mallet edit, then right-click once to build. You can use the Paintbrush entirely in the world or open the sidebar with **J**.
 
-The inventory and hotbar use 16×16 icons for each tool and tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
+The inventory and hotbar use 16×16 icons for each Mallet, Paintbrush and Chisel tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
 
 ## Try a 5×5 hut
 
@@ -34,11 +34,11 @@ Hold **C**, point at a wedge and release **C** to choose it. Release over the ce
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
-Press **U** or **Ctrl+Z** with any Workshop tool in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet or Chisel wheel or `/mallet redo` for Redo.
+Press **U** or **Ctrl+Z** with a Mallet, Paintbrush or Chisel in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet or Chisel wheel or `/mallet redo` for Redo.
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
 
-Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a tool in your main hand. Both `/mallet mode outline` and the older `/mallet mode line` select Outline.
+Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a Mallet, Paintbrush or Chisel in your main hand. Both `/mallet mode outline` and the older `/mallet mode line` select Outline.
 
 | Tool | Modes |
 | --- | --- |
@@ -137,11 +137,29 @@ Left-click to pin a point. After pinning, middle-click or tap **Backtick** to cy
 
 An empty offhand selects the default material. In Survival you still need the listed supplies. Paths use and refund dirt. A change to a support or the proposed edit requires a new preview. As with other Workshop edits, natural changes to the recorded blocks can block undo.
 
+## Architect’s Camera
+
+Frame a build from the same spot as it changes. Keep the camera in your main hand in Survival or Creative.
+
+1. **Left-click** a face up to 30 blocks away to pin the camera. A top face gives you a level view from tripod height where there’s room. Aim into open air for a pin eight blocks ahead. Left-click again to move the pin.
+2. **Right-click** to enter the view. Look around and fly with your movement keys, jump to rise and sneak to descend. Scroll to change flight speed or hold **Ctrl** while scrolling to zoom.
+3. **Right-click again** to save the position, direction, zoom and lens. The live view stays open. Press **F1** to hide the HUD and **F2** for a normal Minecraft screenshot. **Esc** returns to your player and discards any unsaved move or pin.
+
+Hold **C** to choose a numbered view or switch between Clear and Grayscale. Tap **C** to cycle saved views, or double-tap to open the first. From a saved view, scroll for temporary zoom. Choose **Move** to adjust the framing and right-click to save it. A lens change from a saved view takes effect immediately and stays with that view. **Delete** removes the selected view, even if a block now obstructs it.
+
+Save up to **six views per dimension**. While you hold the camera, a tripod marks a point within 2.4 blocks of support below, and a balloon marks a floating camera. Only you see the markers. The camera uses chunks loaded around your character and stops at solid surfaces. Your character stays behind, subject to gravity and mobs. Taking damage ends the view.
+
+The camera has a built-in Clear Lens. Carry a Grayscale Lens in Survival to use it repeatedly. Creative players can use both lenses with the camera alone. Active Iris shader packs use Clear.
+
+**Multiplayer** requires the server owner to set `allow_architects_camera_multiplayer=true` in `<world>/serverconfig/builders-workshop.properties`. The first remote join creates the file with the setting off. Rejoin after changing it. This applies to LAN guests too. The singleplayer owner always has access. Saved views live on your client under `config/builders_workshop/cameras`, grouped by world, player and dimension.
+
 ## Crafting and progression
 
 For a **Mallet**, place three planks across the top, a plank on either side of an iron ingot in the middle, and a stick in the bottom center. For a **Paintbrush**, stack wool, a copper ingot and a stick vertically. For a **Sculptor’s Chisel**, stack an iron ingot, a copper ingot and a stick vertically.
 
-Upgrade any tool at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
+For a **Clear Lens**, put a glass pane between copper ingots. To craft the **Architect’s Camera**, put a Clear Lens between copper ingots in the top row, leather between any two planks in the middle and sticks in the bottom corners. Combine another Clear Lens with gray dye and an amethyst shard in any arrangement for a **Grayscale Lens**.
+
+Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
 
 Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 

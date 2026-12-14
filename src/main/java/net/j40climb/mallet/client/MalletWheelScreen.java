@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.j40climb.mallet.internal.toolkit.radial.RadialWheel;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,19 +15,19 @@ import net.minecraft.world.item.ItemStack;
 /** A release selects under the pointer unless the player already chose explicitly. */
 final class MalletWheelScreen extends Screen {
     private final KeyMapping binding;
-    private final MalletWheelInput.Context context;
+    private final MalletWheelInput.WheelOwner context;
     private final ItemStack original, held;
     private final Component hint;
     private final WheelPalette palette;
     private int outer;
     private boolean chosen;
 
-    MalletWheelScreen(KeyMapping binding, MalletWheelInput.Context context) {
-        super(context.player().getMainHandItem().getHoverName());
+    MalletWheelScreen(KeyMapping binding, MalletWheelInput.WheelOwner context) {
+        super(net.minecraft.client.Minecraft.getInstance().player.getMainHandItem().getHoverName());
         this.binding = binding;
         this.context = context;
-        palette = WheelPalette.forTier(context.item().tier);
-        original = context.player().getMainHandItem();
+        palette = WheelPalette.forTier(context.camera() ? net.j40climb.mallet.Tool.Tier.BASIC : context.tool().item().tier);
+        original = net.minecraft.client.Minecraft.getInstance().player.getMainHandItem();
         held = original.copy();
         hint = Component.translatable("wheel.builders_workshop.hint", binding.getTranslatedKeyMessage());
     }
@@ -35,17 +36,21 @@ final class MalletWheelScreen extends Screen {
     protected void init() {
         outer = RadialWheel.fitRadius(width - 48, height - 48);
         var wheel = new RadialWheel(width / 2, height / 2, outer);
-        var actions = WheelAction.forTool(context.item().tool);
+        var actions = context.camera()
+                ? ArchitectsCamera.choices().stream().map(WheelAction::camera).toList()
+                : WheelAction.forTool(context.tool().item().tool);
         for (int i = 0; i < actions.size(); i++) {
             var action = actions.get(i);
             var wedge = wheel.wedge(i, actions.size());
-            var label = Component.translatable("wheel.builders_workshop." + action.id());
+            var label = context.camera()
+                    ? Component.translatable("wheel.builders_workshop.camera_" + action.id(), action.choice().id())
+                    : Component.translatable("wheel.builders_workshop." + action.id());
             addRenderableWidget(new RadialButton(wedge, label, action, palette, ignored -> choose(action)));
         }
     }
 
     private boolean valid() {
-        return context.equals(MalletWheelInput.Context.capture(minecraft.player))
+        return context.equals(MalletWheelInput.WheelOwner.capture(minecraft))
                 && original == minecraft.player.getMainHandItem();
     }
 
@@ -55,7 +60,10 @@ final class MalletWheelScreen extends Screen {
             return;
         }
         chosen = true;
-        if (action == WheelAction.SAMPLE) {
+        if (context.camera()) {
+            onClose();
+            ArchitectsCamera.choose(action.choice());
+        } else if (action == WheelAction.SAMPLE) {
             onClose();
             BrushClient.sample(minecraft);
         } else {

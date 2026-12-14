@@ -25,13 +25,14 @@ public final class ToolItem extends Item {
     public final Tool tool;
     public final Tool.Tier tier;
 
-    static void register(BiConsumer<String, Function<Properties, ToolItem>> registrar) {
+    static void register(BiConsumer<String, Function<Properties, Item>> registrar) {
         for (var tool : AVAILABLE) {
             for (var tier : Tool.Tier.values()) {
                 String prefix = tier == Tool.Tier.BASIC ? "" : tier.name().toLowerCase(Locale.ROOT) + "_";
                 registrar.accept(prefix + tool.id, properties -> new ToolItem(properties, tool, tier));
             }
         }
+        CameraItems.register(registrar);
     }
 
     public ToolItem(Properties settings, Tool tool, Tool.Tier tier) {

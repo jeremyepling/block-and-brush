@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.ChiselSettings;
@@ -64,13 +65,18 @@ final class MalletHud {
         var p = WorkshopTarget.visualPreview();
         boolean adjusting = WorkshopTarget.adjusting();
         boolean brush = WorkshopTarget.brushTargeting();
-        if (p == null && !adjusting && !brush) return;
+
         var mc = Minecraft.getInstance();
         //? if <26.3 {
         if (mc.options.hideGui) return;
         //?} else {
         /*if (mc.gui.hud.isHidden()) return;
         *///?}
+        if (ArchitectsCamera.holdingCamera(mc)) {
+            if (MalletWheelInput.screen(mc) == null) camera(g, mc);
+            return;
+        }
+        if (p == null && !adjusting && !brush) return;
         var attack = mc.options.keyAttack;
         var use = mc.options.keyUse;
         if (brush || p != null && p.chisel() != null) {
@@ -231,6 +237,50 @@ final class MalletHud {
             case "width", "height", "depth", "rotation" -> label(axis) + " " + value;
             default -> label("chisel_" + axis) + " " + value;
         };
+    }
+
+    private static void camera(GuiGraphicsExtractor g, Minecraft mc) {
+        var font = mc.font;
+        boolean active = ArchitectsCamera.active(), flying = ArchitectsCamera.flying();
+        boolean pinned = ArchitectsCamera.pinned();
+        var wheel = ArchitectsCamera.wheel();
+        float scale = Math.min(1f, (g.guiWidth() / 2f - 8) / (RIGHT + 6));
+        if (scale < 1f) RadialButton.push(g, 0, 0, scale);
+        if (!ArchitectsCamera.ready() || wheel == null) {
+            int y = section(g, font, 6, "camera", "", 12);
+            text(g, font, label("camera_locked"), LEFT, y, RIGHT - LEFT, WARNING);
+        } else {
+            String status = active || pinned ? label(flying || pinned ? "cancel" : "camera_exit") : "";
+            int y = section(g, font, 6, "controls", status, flying ? 48 : 36);
+            if (!active) {
+                control(g, font, mc.options.keyAttack, pinned ? "camera_repin" : "camera_pin", y, TEXT);
+                control(g, font, mc.options.keyUse, "camera_enter", y + 12, pinned ? WheelPalette.HONEY : QUIET);
+            } else if (flying) {
+                control(g, font, mc.options.keyUse, "camera_save", y, WheelPalette.HONEY);
+                String move = label("camera_fly", mc.options.keyJump.getTranslatedKeyMessage(),
+                        mc.options.keyShift.getTranslatedKeyMessage());
+                text(g, font, move, LEFT, y + 12, RIGHT - LEFT, TEXT);
+                text(g, font, label("camera_speed_zoom"), LEFT, y + 24, RIGHT - LEFT, QUIET);
+                y += 12;
+            } else {
+                text(g, font, label("camera_zoom"), LEFT, y, RIGHT - LEFT, TEXT);
+                control(g, font, mc.options.keyScreenshot, "camera_shot", y + 12, TEXT);
+            }
+            control(g, font, wheel, "camera_wheel", y + 24, TEXT);
+            var pose = ArchitectsCamera.previewPose();
+            int id = ArchitectsCamera.selected();
+            String lens = mode(ArchitectsCamera.grayscaleVisible() ? "camera_grayscale" : "camera_clear");
+            y = section(g, font, y + 41, "camera", lens, pose == null ? 12 : 24);
+            String name = id > 0 ? label("camera_number", id) : label(pinned ? "camera_pinned" : "camera_new");
+            text(g, font, name, LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
+            if (pose != null) {
+                String mount = label(ArchitectsCamera.grounded(pose) ? "camera_tripod" : "camera_balloon");
+                String details = mount + "  ·  " + Math.round(pose.fov()) + "°";
+                if (flying) details += String.format(Locale.ROOT, "  ·  %.1f m/s", ArchitectsCamera.speed() * 10);
+                text(g, font, details, LEFT, y + 12, RIGHT - LEFT, QUIET);
+            }
+        }
+        if (scale < 1f) RadialButton.pop(g);
     }
 
     private static void chisel(GuiGraphicsExtractor g, Minecraft mc, MalletPreview p) {

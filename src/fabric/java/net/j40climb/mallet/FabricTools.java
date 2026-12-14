@@ -22,9 +22,7 @@ public final class FabricTools implements ModInitializer {
     @Override
     public void onInitialize() {
         BrushTransport.init();
-        //? if >=26.1.2 {
         if (System.getProperty("fabric-api.gametest") != null) FabricChiselTests.register();
-        //?}
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
                 server.getPlayerList().getPlayers().forEach(ChiselService::tick));
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
@@ -38,7 +36,7 @@ public final class FabricTools implements ModInitializer {
                 .register((player, from, to) -> ToolItem.changedDimension(player));
         Registry.register(BuiltInRegistries.RECIPE_SERIALIZER,
                 Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, BrushUpgradeRecipe.ID), BrushUpgradeRecipe.SERIALIZER);
-        var items = new ArrayList<ToolItem>();
+        var items = new ArrayList<Item>();
         ToolItem.register((path, factory) -> {
             var key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, path));
             var properties = new Item.Properties();

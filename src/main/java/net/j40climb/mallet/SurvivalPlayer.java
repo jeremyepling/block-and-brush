@@ -1,6 +1,5 @@
 package net.j40climb.mallet;
 
-//? if >=26.1.2 {
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
@@ -29,7 +28,11 @@ record SurvivalPlayer(ServerPlayer player, EmbeddedChannel channel) implements A
             helper.assertTrue(!player.isCreative() && !player.isSpectator(), "Expected a Survival player");
             player.getInventory().clearContent();
             helper.setBlock(stand.below(), Blocks.STONE);
+            //? if >=26.1 {
             player.snapTo(helper.absolutePos(stand), 180, 0);
+            //?} else {
+            /*player.moveTo(helper.absolutePos(stand), 180, 0);
+            *///?}
             return fixture;
         } catch (RuntimeException | Error failure) {
             fixture.close();
@@ -42,4 +45,3 @@ record SurvivalPlayer(ServerPlayer player, EmbeddedChannel channel) implements A
         channel.finishAndReleaseAll();
     }
 }
-//?}

@@ -11,9 +11,11 @@ import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+//?}
 
 final class FabricChiselTests {
     static void register() {
+        //? if >=26.1.2 {
         var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_chisel");
         Registry.register(BuiltInRegistries.TEST_FUNCTION, id, ChiselTests::run);
         DynamicRegistrySetupCallback.EVENT.register(registries ->
@@ -26,6 +28,8 @@ final class FabricChiselTests {
                             ResourceKey.create(Registries.TEST_FUNCTION, id),
                             new TestData<>(environment, plot, 100, 0, true)));
                 }));
+        //?} else {
+        /*net.minecraft.gametest.framework.GameTestRegistry.register(ChiselTests.Generator.class);
+        *///?}
     }
 }
-//?}

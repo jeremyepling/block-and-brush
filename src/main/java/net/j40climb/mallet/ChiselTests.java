@@ -1,6 +1,5 @@
 package net.j40climb.mallet;
 
-//? if >=26.1.2 {
 import net.j40climb.mallet.BrushPackets.*;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.BrushSettings.Shape;
@@ -46,9 +45,33 @@ final class ChiselTests {
     private final SurvivalPlayer fixture;
     private final ServerPlayer player;
 
+    //? if fabric {
+    /*private static final String PLOT = "fabric-gametest-api-v1:empty";
+    *///?} else {
+    private static final String PLOT = ToolItem.MOD_ID + ":edit_plot";
+    //?}
+
+    //? if <26.1 {
+    /*public static final class Generator {
+        @net.minecraft.gametest.framework.GameTestGenerator
+        public List<net.minecraft.gametest.framework.TestFunction> functions() {
+            var id = ToolItem.MOD_ID + ":survival_chisel";
+            var filter = System.getProperty("builders_workshop.gameTestFilter", "builders_workshop:*");
+            if (!org.apache.commons.io.FilenameUtils.wildcardMatch(id, filter)) return List.of();
+            return List.of(new net.minecraft.gametest.framework.TestFunction(id, id, PLOT, 100, 0, true, ChiselTests::run));
+        }
+    }
+    *///?}
+
     static void run(GameTestHelper helper) {
         var fixture = SurvivalPlayer.join(helper, "workshop-chisel", new BlockPos(4, 1, 6));
         try {
+            //? if neoforge {
+            // Only advertise the Workshop replies. A full mock handshake also enables NeoForge
+            // config sync, but this embedded player never ran its configuration phase.
+            net.neoforged.neoforge.network.registration.NetworkRegistry.onMinecraftRegister(
+                    fixture.player().connection.getConnection(), java.util.Set.of(Ghost.TYPE.id(), Result.TYPE.id()));
+            //?}
             var test = new ChiselTests(helper, fixture);
             test.branch();
             test.trail();
@@ -75,7 +98,7 @@ final class ChiselTests {
         this.fixture = fixture;
         player = fixture.player();
         var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "sculptors_chisel");
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getValue(id)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow()));
         for (var pos : ROW) helper.setBlock(pos.north(), Blocks.STONE);
     }
 
@@ -106,10 +129,10 @@ final class ChiselTests {
         display(3, END, STRAIGHT);
         act(3, Action.BUILD);
         act(3, Action.BUILD);
-        for (var pos : ROW) helper.assertBlockState(pos,
+        for (var pos : ROW) assertState(pos,
                 Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
         count(Items.OAK_LOG, 2);
-        var history = BuildService.journal(player.level()).load().timelines().get(player.getUUID());
+        var history = BuildService.journal(helper.getLevel()).load().timelines().get(player.getUUID());
         helper.assertTrue(history != null && history.undo().size() == 1 && history.redo().isEmpty()
                         && history.top(false).plan().operation().equals("branch"),
                 "Expected one branch transaction, got " + history);
@@ -125,7 +148,7 @@ final class ChiselTests {
         helper.assertBlockPresent(obstructed ? Blocks.STONE : Blocks.AIR, CENTER);
         for (var pos : ROW) helper.assertBlockPresent(Blocks.STONE, pos.north());
         count(Items.OAK_LOG, 5);
-        helper.assertTrue(!BuildService.journal(player.level()).load().timelines().containsKey(player.getUUID()),
+        helper.assertTrue(!BuildService.journal(helper.getLevel()).load().timelines().containsKey(player.getUUID()),
                 "Preview or stale branch wrote history");
     }
 
@@ -197,6 +220,11 @@ final class ChiselTests {
         undoBranch(item);
     }
 
+    private void assertState(BlockPos pos, BlockState expected) {
+        var actual = helper.getBlockState(pos);
+        helper.assertTrue(actual == expected, "Expected " + expected + " at " + pos + ", got " + actual);
+    }
+
     private void previewState(MalletPreview preview, BlockPos pos, BlockState expected) {
         var hit = helper.absolutePos(pos);
         var state = preview.placements().get(new Point(hit.getX(), hit.getY(), hit.getZ()));
@@ -208,7 +236,7 @@ final class ChiselTests {
         count(block.asItem(), 0);
         for (var pos : ROW) {
             helper.assertBlockPresent(Blocks.STONE, pos.north());
-            helper.assertBlockState(pos, branchState(block, pos, covered));
+            assertState(pos, branchState(block, pos, covered));
         }
     }
 
@@ -275,14 +303,14 @@ final class ChiselTests {
                 "Unexpected tapered branch quote " + preview);
         branch.forEach((pos, state) -> previewState(preview, pos, state));
         act(15, Action.BUILD);
-        branch.forEach(helper::assertBlockState);
+        branch.forEach(this::assertState);
         count(Items.OAK_LOG, 3); // Includes the reserved log.
         count(Items.MUD_BRICK_WALL, 2);
         count(Items.OAK_FENCE, 0);
 
         var chisel = player.getMainHandItem();
         var brush = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getValue(brush)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(brush).orElseThrow()));
         ToolItem.setMode(player, "paint");
         var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
         helper.setBlock(leaf, leaves);
@@ -299,7 +327,7 @@ final class ChiselTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, chisel);
         undo();
         for (var pos : branch.keySet()) helper.assertBlockPresent(Blocks.AIR, pos);
-        helper.assertBlockState(leaf, leaves);
+        assertState(leaf, leaves);
         count(Items.OAK_LOG, 5);
         count(Items.MUD_BRICK_WALL, 3);
         count(Items.OAK_FENCE, 1);
@@ -339,19 +367,19 @@ final class ChiselTests {
             helper.assertTrue(encoded != null && WorkshopStates.decode(encoded) == state,
                     "Incorrect filtered preview at " + member + ": " + encoded);
         });
-        selection.forEach(helper::assertBlockState);
+        selection.forEach(this::assertState);
         count(original, originalCount);
         count(replacement, amount);
         long applyId = preview.id();
         if (shape == Shape.FENCE) {
-            var journal = BuildService.journal(player.level());
+            var journal = BuildService.journal(helper.getLevel());
             var before = journal.load();
             player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
             var retry = BrushService.respond(player, new Request("apply", applyId, null, null, null));
             helper.assertTrue(retry != null && retry.open() && retry.id() > applyId && retry.settings().equals(settings)
                             && retry.message().equals("Missing 1 " + to) && retry.blocks().equals(preview.blocks()),
                     "Missing fence should reopen the filtered draft: " + retry);
-            selection.forEach(helper::assertBlockState);
+            selection.forEach(this::assertState);
             count(original, originalCount);
             count(replacement, 0);
             helper.assertTrue(before.equals(journal.load()), "Failed payment changed history");
@@ -360,11 +388,11 @@ final class ChiselTests {
         }
         helper.assertTrue(BrushService.respond(player, new Request("apply", applyId, null, null, null)) == null,
                 "Filtered brush did not apply " + shape);
-        selection.forEach((member, state) -> helper.assertBlockState(member, replacements.getOrDefault(member, state)));
+        selection.forEach((member, state) -> assertState(member, replacements.getOrDefault(member, state)));
         count(original, originalCount + amount);
         count(replacement, 0);
         undo();
-        selection.forEach(helper::assertBlockState);
+        selection.forEach(this::assertState);
         count(original, originalCount);
         count(replacement, amount);
     }
@@ -372,7 +400,7 @@ final class ChiselTests {
     private void woolCluster() {
         ToolItem.setMode(player, "cluster");
         helper.setBlock(CENTER, Blocks.OAK_LOG);
-        var wool = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("white_wool"));
+        var wool = BuiltInRegistries.BLOCK.getOptional(Identifier.withDefaultNamespace("white_wool")).orElseThrow();
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(wool.asItem(), 2));
         var preview = display(16, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
         helper.assertTrue(preview.placements().size() == 2 && preview.costs().equals(Map.of("minecraft:white_wool", 2))
@@ -438,7 +466,11 @@ final class ChiselTests {
                 return preview;
             }
         }
+        //? if >=26.1 {
         throw helper.assertionException("No chisel preview " + id);
+        //?} else {
+        /*throw new net.minecraft.gametest.framework.GameTestAssertException("No chisel preview " + id);
+        *///?}
     }
 
     private void act(long id, Action action) {
@@ -448,7 +480,7 @@ final class ChiselTests {
     private void count(Item item, int expected) {
         int actual = player.getInventory().countItem(item);
         helper.assertTrue(actual == expected, "Expected " + expected + " " + item + ", got " + actual);
-        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("item")));
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.withDefaultNamespace("item")).orElseThrow());
     }
 
     private void undo() {
@@ -456,4 +488,3 @@ final class ChiselTests {
         helper.assertTrue("OK".equals(result), "Chisel undo failed: " + result);
     }
 }
-//?}

@@ -40,6 +40,9 @@ public final class NeoForgeTools {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) -> {
             if (event.getEntity() instanceof ServerPlayer player) ChiselService.tick(player);
         });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) CameraGrant.join(player);
+        });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) ChiselService.leaveLevel(player);
         });

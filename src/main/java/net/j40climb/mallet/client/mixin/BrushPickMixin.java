@@ -34,7 +34,7 @@ abstract class BrushPickMixin {
 
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void workshop$waitForPreview(CallbackInfo ci) {
-        if (BrushClient.use((Minecraft)(Object)this) || WorkshopTarget.waitingForPreview()) ci.cancel();
+        if (WorkshopClicks.use((Minecraft)(Object)this)) ci.cancel();
     }
 
     //? if >=26.1 {

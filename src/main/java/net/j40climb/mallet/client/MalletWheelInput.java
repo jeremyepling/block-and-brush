@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.j40climb.mallet.internal.toolkit.input.TapHoldGesture;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -22,7 +23,7 @@ final class MalletWheelInput {
     private final KeyMapping binding, undo;
     private boolean undoHeld;
     private final TapHoldGesture gesture = new TapHoldGesture();
-    private Context context;
+    private WheelOwner context;
     private ItemStack pressedStack;
     private boolean waitForRelease;
 
@@ -32,6 +33,9 @@ final class MalletWheelInput {
     }
 
     void tick(Minecraft client) {
+        var screen = screen(client);
+        ArchitectsCamera.tick(client, binding, screen instanceof MalletWheelScreen,
+                screen != null && !(screen instanceof MalletWheelScreen));
         boolean undoPressed = false;
         while (undo.consumeClick()) undoPressed = true;
         if (undoPressed && !undoHeld) WorkshopUndo.press(client);
@@ -40,7 +44,7 @@ final class MalletWheelInput {
         boolean down = binding.isDown();
         int clicks = 0;
         while (binding.consumeClick()) clicks++;
-        Context next = Context.capture(client.player);
+        WheelOwner next = WheelOwner.capture(client);
         if (screen(client) != null || next == null) {
             gesture.reset();
             context = null;
@@ -67,9 +71,14 @@ final class MalletWheelInput {
     }
 
     private void dispatch(Minecraft client, TapHoldGesture.Action action) {
+        if (context.camera()) {
+            if (action == TapHoldGesture.Action.HOLD) setScreen(client, new MalletWheelScreen(binding, context));
+            else ArchitectsCamera.cycle(action == TapHoldGesture.Action.DOUBLE_TAP);
+            return;
+        }
         switch (action) {
             case TAP -> send(client, "mallet mode next");
-            case DOUBLE_TAP -> send(client, "mallet mode " + context.item().tool.shortcut());
+            case DOUBLE_TAP -> send(client, "mallet mode " + context.tool().item().tool.shortcut());
             case HOLD -> setScreen(client, new MalletWheelScreen(binding, context));
         }
     }
@@ -100,6 +109,19 @@ final class MalletWheelInput {
         //?} else {
         /*client.gui.setScreen(screen);
         *///?}
+    }
+
+    // Keep cameras out of editing, undo and preview contexts. Reject a wheel release after
+    // an interruption even when the same camera stack is still in the same slot.
+    record WheelOwner(Context tool, long cameraRevision) {
+        boolean camera() { return tool == null; }
+
+        static WheelOwner capture(Minecraft client) {
+            if (ArchitectsCamera.holdingCamera(client) && ArchitectsCamera.ready())
+                return new WheelOwner(null, ArchitectsCamera.revision());
+            var context = Context.capture(client.player);
+            return context == null ? null : new WheelOwner(context, 0);
+        }
     }
 
     record Context(LocalPlayer player, net.minecraft.world.level.Level level, int slot, ToolItem item) {

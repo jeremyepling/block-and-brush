@@ -44,11 +44,9 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,17 +55,21 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 //?}
+import java.util.Arrays;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
 public final class MalletTests {
     private MalletTests() {}
 
     public static void register(IEventBus bus) {
-        //? if >=26.1.2 {
         String[] namespaces = System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",");
         if (Arrays.asList(namespaces).contains(ToolItem.MOD_ID)) {
+            //? if >=26.1.2 {
             bus.addListener(MalletTests::registerTests);
+            //?} else {
+            /*bus.addListener((RegisterGameTestsEvent event) -> event.register(ChiselTests.Generator.class));
+            *///?}
         }
-        //?}
     }
 
     //? if >=26.1.2 {

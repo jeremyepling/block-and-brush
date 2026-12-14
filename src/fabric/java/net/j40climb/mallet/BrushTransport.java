@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 final class BrushTransport {
     static void init() {
         //? if >=26.1 {
+        PayloadTypeRegistry.clientboundPlay().register(CameraGrant.TYPE,CameraGrant.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Result.TYPE,Result.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Ghost.TYPE,Ghost.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE,Request.CODEC);
@@ -15,13 +16,17 @@ final class BrushTransport {
         PayloadTypeRegistry.serverboundPlay().register(Sculpt.TYPE,Sculpt.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Seen.TYPE,Seen.CODEC);
         //?} else {
-        /*PayloadTypeRegistry.playS2C().register(Result.TYPE,Result.CODEC);
+        /*PayloadTypeRegistry.playS2C().register(CameraGrant.TYPE,CameraGrant.CODEC);
+        PayloadTypeRegistry.playS2C().register(Result.TYPE,Result.CODEC);
         PayloadTypeRegistry.playS2C().register(Ghost.TYPE,Ghost.CODEC);
         PayloadTypeRegistry.playC2S().register(Request.TYPE,Request.CODEC);
         PayloadTypeRegistry.playC2S().register(Adjust.TYPE,Adjust.CODEC);
         PayloadTypeRegistry.playC2S().register(Sculpt.TYPE,Sculpt.CODEC);
         PayloadTypeRegistry.playC2S().register(Seen.TYPE,Seen.CODEC);
         *///?}
+        ServerPlayConnectionEvents.JOIN.register((handler,sender,server) -> {
+            if (ServerPlayNetworking.canSend(handler.player,CameraGrant.TYPE)) CameraGrant.join(handler.player);
+        });
         ServerPlayNetworking.registerGlobalReceiver(Adjust.TYPE,
                 (packet,context) -> BrushNetwork.receive(context.player(),packet));
         ServerPlayNetworking.registerGlobalReceiver(Sculpt.TYPE,
@@ -32,7 +37,10 @@ final class BrushTransport {
                 (packet,context) -> BrushNetwork.receive(context.player(),packet));
     }
 
+    static void grant(ServerPlayer player, CameraGrant grant) { ServerPlayNetworking.send(player,grant); }
+
     static void initClient() {
+        ClientPlayNetworking.registerGlobalReceiver(CameraGrant.TYPE,(packet,context) -> packet.receive());
         ClientPlayNetworking.registerGlobalReceiver(Ghost.TYPE,
                 (packet,context) -> BrushNetwork.receive(packet));
         ClientPlayNetworking.registerGlobalReceiver(Result.TYPE,
