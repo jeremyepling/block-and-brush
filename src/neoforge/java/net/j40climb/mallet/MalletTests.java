@@ -217,7 +217,8 @@ public final class MalletTests {
         assertState(helper, player, WHITE_WOOL, WHITE_WOOL, false, 19, 64, "break restored");
 
         equip(helper, player, "paintbrush");
-        ToolItem.setMode(player, "paint");
+        // The embedded player has no client to receive a mode-switch preview.
+        ToolItem.rememberMode(player, Tool.BRUSH, "paint");
         ItemStack red = player.getInventory().getItem(9);
         player.getInventory().setItem(9, player.getOffhandItem());
         player.setItemInHand(InteractionHand.OFF_HAND, red);
