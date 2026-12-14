@@ -2,6 +2,8 @@ package net.j40climb.mallet;
 
 //? if >=26.1.2 {
 import net.j40climb.mallet.BrushPackets.*;
+import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushSettings.Shape;
 import net.j40climb.mallet.edit.ChiselSettings;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
@@ -27,6 +29,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,6 +55,7 @@ final class ChiselTests {
             test.form();
             test.thinBranch(8, Blocks.SPRUCE_FENCE);
             test.thinBranch(10, Blocks.MUD_BRICK_WALL);
+            test.taperedBranchAndPaint();
             test.foliage();
             helper.runAfterDelay(3, () -> {
                 try (fixture) {
@@ -244,11 +248,130 @@ final class ChiselTests {
         connected(Blocks.MUD_BRICK_WALL, false);
     }
 
+    private void taperedBranchAndPaint() {
+        var tip = CENTER.east(2);
+        var leaf = CENTER.west(2);
+        helper.setBlock(tip.north(), Blocks.STONE);
+        player.getInventory().setItem(18, new ItemStack(Items.OAK_FENCE));
+        ToolItem.setMode(player, "branch");
+        var settings = STRAIGHT.adjust("profile", 3);
+        display(14, START, settings);
+        act(14, Action.POINT);
+        var preview = display(15, tip.north(), settings);
+        var log = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
+        var wall = branchState(Blocks.MUD_BRICK_WALL, CENTER, false);
+        var fence = Blocks.OAK_FENCE.defaultBlockState().setValue(BlockStateProperties.NORTH, true)
+                .setValue(BlockStateProperties.WEST, true);
+        // A wall and a wooden fence do not link directly. The second log bridges the join.
+        var branch = new LinkedHashMap<BlockPos, BlockState>();
+        branch.put(CENTER.west(), log);
+        branch.put(CENTER, wall);
+        branch.put(CENTER.east(), log);
+        branch.put(tip, fence);
+        helper.assertTrue(preview.costs().equals(Map.of("minecraft:oak_log", 2, "minecraft:mud_brick_wall", 1,
+                        "minecraft:oak_fence", 1)) && preview.placements().size() == branch.size(),
+                "Unexpected tapered branch quote " + preview);
+        branch.forEach((pos, state) -> previewState(preview, pos, state));
+        act(15, Action.BUILD);
+        branch.forEach(helper::assertBlockState);
+        count(Items.OAK_LOG, 3); // Includes the reserved log.
+        count(Items.MUD_BRICK_WALL, 2);
+        count(Items.OAK_FENCE, 0);
+
+        var chisel = player.getMainHandItem();
+        var brush = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getValue(brush)));
+        ToolItem.setMode(player, "paint");
+        var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+        helper.setBlock(leaf, leaves);
+        var selection = new LinkedHashMap<>(branch);
+        selection.put(leaf, leaves);
+        recolor(selection, Shape.FENCE, 0, Map.of(tip, Blocks.BIRCH_FENCE.defaultBlockState()
+                .setValue(BlockStateProperties.NORTH, true).setValue(BlockStateProperties.WEST, true)));
+        recolor(selection, Shape.WALL, 2, Map.of(CENTER, branchState(Blocks.COBBLESTONE_WALL, CENTER, false)));
+        var spruce = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
+        recolor(selection, Shape.FULL, 3, Map.of(CENTER.west(), spruce, CENTER.east(), spruce));
+        recolor(selection, Shape.LEAVES, 2, Map.of(leaf, Blocks.SPRUCE_LEAVES.defaultBlockState()
+                .setValue(LeavesBlock.PERSISTENT, true)));
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, chisel);
+        undo();
+        for (var pos : branch.keySet()) helper.assertBlockPresent(Blocks.AIR, pos);
+        helper.assertBlockState(leaf, leaves);
+        count(Items.OAK_LOG, 5);
+        count(Items.MUD_BRICK_WALL, 3);
+        count(Items.OAK_FENCE, 1);
+    }
+
+    private void recolor(Map<BlockPos, BlockState> selection, Shape shape, int originalCount,
+                         Map<BlockPos, BlockState> replacements) {
+        var pos = replacements.keySet().iterator().next();
+        var original = selection.get(pos).getBlock().asItem();
+        var replacement = replacements.get(pos).getBlock().asItem();
+        var from = BuiltInRegistries.ITEM.getKey(original).toString();
+        var to = BuiltInRegistries.ITEM.getKey(replacement).toString();
+        int amount = replacements.size();
+        var stock = new ItemStack(replacement, amount);
+        helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected an empty offhand before supplying " + to);
+        player.setItemInHand(InteractionHand.OFF_HAND, stock);
+        BrushService.dispatch(player, new Request("single", 0, null, null, null));
+        long id = 0;
+        for (var member : selection.keySet()) {
+            id = BrushService.dispatch(player, new Request("toggle", 0, null, helper.absolutePos(member), Direction.SOUTH)).id();
+        }
+        helper.assertTrue(BrushService.outline(player).size() == selection.size(), "Incomplete mixed brush selection");
+        var settings = BrushSettings.defaults("paint", List.of(to), 29).withShape(shape);
+        // With the same palette, excluding the fence must hide its otherwise compatible swatch.
+        if (shape == Shape.FENCE) {
+            var excluded = BrushService.dispatch(player, new Request("update", id, settings.withShape(Shape.WALL), null, null));
+            helper.assertTrue(excluded.blocks().isEmpty() && excluded.costs().isEmpty(), "Wall filter painted a fence");
+            id = excluded.id();
+        }
+        var preview = BrushService.dispatch(player, new Request("update", id, settings, null, null));
+        helper.assertTrue(preview.message().isEmpty() && preview.blocks().size() == amount
+                        && preview.costs().equals(Map.of(from, -amount, to, amount)),
+                "Unexpected filtered " + shape + " quote " + preview);
+        replacements.forEach((member, state) -> {
+            var hit = helper.absolutePos(member);
+            var encoded = preview.blocks().get(new Point(hit.getX(), hit.getY(), hit.getZ()));
+            helper.assertTrue(encoded != null && WorkshopStates.decode(encoded) == state,
+                    "Incorrect filtered preview at " + member + ": " + encoded);
+        });
+        selection.forEach(helper::assertBlockState);
+        count(original, originalCount);
+        count(replacement, amount);
+        long applyId = preview.id();
+        if (shape == Shape.FENCE) {
+            var journal = BuildService.journal(player.level());
+            var before = journal.load();
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            var retry = BrushService.respond(player, new Request("apply", applyId, null, null, null));
+            helper.assertTrue(retry != null && retry.open() && retry.id() > applyId && retry.settings().equals(settings)
+                            && retry.message().equals("Missing 1 " + to) && retry.blocks().equals(preview.blocks()),
+                    "Missing fence should reopen the filtered draft: " + retry);
+            selection.forEach(helper::assertBlockState);
+            count(original, originalCount);
+            count(replacement, 0);
+            helper.assertTrue(before.equals(journal.load()), "Failed payment changed history");
+            player.setItemInHand(InteractionHand.OFF_HAND, stock);
+            applyId = retry.id();
+        }
+        helper.assertTrue(BrushService.respond(player, new Request("apply", applyId, null, null, null)) == null,
+                "Filtered brush did not apply " + shape);
+        selection.forEach((member, state) -> helper.assertBlockState(member, replacements.getOrDefault(member, state)));
+        count(original, originalCount + amount);
+        count(replacement, 0);
+        undo();
+        selection.forEach(helper::assertBlockState);
+        count(original, originalCount);
+        count(replacement, amount);
+    }
+
     private void foliage() {
         ToolItem.setMode(player, "foliage");
         helper.setBlock(CENTER, Blocks.OAK_LOG);
-        display(13, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
-        act(13, Action.BUILD);
+        display(16, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
+        act(16, Action.BUILD);
         helper.assertBlockPresent(Blocks.OAK_LOG, CENTER);
         count(Items.OAK_LEAVES, 0);
         for (var side : List.of(CENTER.west(), CENTER.east())) {
