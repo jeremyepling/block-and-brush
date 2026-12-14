@@ -21,6 +21,21 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         if (n > MAX_CELLS) throw new IllegalStateException("Select a smaller surface (maximum " + MAX_CELLS + ")");
     }
 
+    /** Keep the original selection intact so cycling the filter can restore every surface. */
+    public BrushSelection filtered(BrushSettings.Shape shape) {
+        if (shape == BrushSettings.Shape.ALL) return this;
+        var selected = new LinkedHashMap<Point,Cell>();
+        cells.forEach((p,c) -> {
+            if (Pigments.matches(c.block(),shape)) selected.put(p,c);
+        });
+        if (selected.isEmpty()) throw new IllegalStateException("No matching shapes in selection");
+        var faces = new HashMap<>(normals);
+        var membership = new HashMap<>(groups);
+        faces.keySet().retainAll(selected.keySet());
+        membership.keySet().retainAll(selected.keySet());
+        return new BrushSelection(selected,faces,label,membership);
+    }
+
     public BrushSelection plus(BrushSelection other) {
         var combined = new LinkedHashMap<>(cells);
         var faces = new LinkedHashMap<>(normals);

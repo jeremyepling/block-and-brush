@@ -3,13 +3,12 @@ package net.j40climb.mallet;
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Pigments;
-import net.j40climb.mallet.edit.Plan;
+import net.j40climb.mallet.brush.BrushSettings.Shape;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
@@ -28,15 +27,7 @@ public final class DepthPlanner {
 
     /** Return the full-block palette entry for a shape, without bootstrapping a game registry. */
     public static String full(String encoded) {
-        String id = Plan.item(encoded);
-        for (String suffix : List.of("_stairs", "_wall", "_slab")) {
-            if (!id.endsWith(suffix)) continue;
-            String family = id.substring(0, id.length() - suffix.length());
-            for (String ending : List.of("", "s", "_planks", "_block")) {
-                if (Pigments.supports(family + ending)) return family + ending;
-            }
-        }
-        return id;
+        return Pigments.base(encoded);
     }
 
     static String match(String base, List<String> choices, boolean similar) {
@@ -83,25 +74,30 @@ public final class DepthPlanner {
         }
         var changes = new LinkedHashMap<Point, String>();
         var matches = new HashMap<Match, Optional<Block>>();
-        // Color edits never flatten a stair roof or discard slab halves or wall connections.
+        // Exact swatches already name the shaped item. Transfer the source geometry,
+        // including connections, log axis, stair half and persistent foliage.
         colors.forEach((point, color) -> {
             String before = cells.get(point).block();
             if (before.equals(color)) return;
             BlockState state = WorkshopStates.decode(before);
-            int kind = WorkshopStates.kind(state.getBlock());
-            if (kind != 0) {
-                Block shape = resolve(full(color), kind, false, settings, matches);
-                if (shape == null) return;
-                color = WorkshopStates.encode(shape.withPropertiesOf(state));
-            } else if (state.hasProperty(BlockStateProperties.AXIS)) {
-                color = WorkshopStates.encode(WorkshopStates.decode(color).getBlock().withPropertiesOf(state));
+            Block block;
+            if (Pigments.shape(before) == Pigments.shape(color)) {
+                block = WorkshopStates.block(color);
+            } else {
+                int kind = WorkshopStates.kind(state.getBlock());
+                if (kind == 0 || Pigments.shape(color) != Shape.FULL) return;
+                block = resolve(color, kind, false, settings, matches);
             }
-            if (!before.equals(color)) changes.put(point, color);
+            if (block == null) return;
+            String after = WorkshopStates.encode(block.withPropertiesOf(state));
+            if (!before.equals(after)) changes.put(point, after);
         });
         if (settings.depth() == 0 || settings.mask() == 0) return changes;
 
         var candidates = new ArrayList<Candidate>();
         for (Point p : cells.keySet()) {
+            Shape shape = Pigments.shape(cells.get(p).block());
+            if (shape == Shape.FENCE || shape == Shape.LEAVES) continue;
             Point normal = normals.get(p);
             if (normal == null || cells.containsKey(step(p, normal, 1))) continue;
             int kind = WorkshopStates.kind(WorkshopStates.decode(cells.get(p).block()).getBlock());

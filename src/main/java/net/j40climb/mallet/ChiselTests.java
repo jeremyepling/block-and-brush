@@ -39,7 +39,7 @@ final class ChiselTests {
     private static final BlockPos END = START.east(2);
     private static final BlockPos CENTER = START.east().south();
     private static final List<BlockPos> ROW = List.of(CENTER.west(), CENTER, CENTER.east());
-    private static final ChiselSettings STRAIGHT = ChiselSettings.DEFAULT.adjust("curvature", -15).adjust("irregularity", -2);
+    private static final ChiselSettings STRAIGHT = ChiselSettings.DEFAULT.adjust("profile", -1).adjust("curvature", -15).adjust("irregularity", -2);
     private static final ChiselSettings DENSE = ChiselSettings.defaults(ChiselSettings.Mode.FOLIAGE)
             .adjust("depth", -4).adjust("density", 9).adjust("droop", -5).adjust("irregularity", -12);
     private final GameTestHelper helper;
@@ -56,6 +56,7 @@ final class ChiselTests {
             test.thinBranch(8, Blocks.SPRUCE_FENCE);
             test.thinBranch(10, Blocks.MUD_BRICK_WALL);
             test.taperedBranchAndPaint();
+            test.woolCluster();
             test.foliage();
             helper.runAfterDelay(3, () -> {
                 try (fixture) {
@@ -172,9 +173,10 @@ final class ChiselTests {
         var item = block.asItem();
         String key = BuiltInRegistries.ITEM.getKey(item).toString();
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(item, 3));
-        display(id, START, STRAIGHT);
+        var settings = block == Blocks.MUD_BRICK_WALL ? ChiselSettings.DEFAULT.adjust("curvature",-15) : STRAIGHT;
+        display(id, START, settings);
         act(id, Action.POINT);
-        var preview = display(id + 1, END, STRAIGHT);
+        var preview = display(id + 1, END, settings);
         helper.assertTrue(preview.footprint().equals(ROW.stream().map(helper::absolutePos).toList())
                         && preview.costs().equals(Map.of(key, 3)) && preview.stock().equals(Map.of(key, 3)),
                 "Expected three payable " + key + " from the offhand, got " + preview);
@@ -367,11 +369,38 @@ final class ChiselTests {
         count(replacement, amount);
     }
 
+    private void woolCluster() {
+        ToolItem.setMode(player, "cluster");
+        helper.setBlock(CENTER, Blocks.OAK_LOG);
+        var wool = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("white_wool"));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(wool.asItem(), 2));
+        var preview = display(16, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
+        helper.assertTrue(preview.placements().size() == 2 && preview.costs().equals(Map.of("minecraft:white_wool", 2))
+                        && preview.stock().equals(Map.of("minecraft:white_wool", 2)),
+                "Expected a two-wool Cluster around the log, got " + preview);
+        var sides = List.of(CENTER.west(), CENTER.east());
+        for (var side : sides) {
+            previewState(preview, side, wool.defaultBlockState());
+            helper.assertBlockPresent(Blocks.AIR, side);
+        }
+        count(wool.asItem(), 2);
+        act(16, Action.BUILD);
+        helper.assertBlockPresent(Blocks.OAK_LOG, CENTER);
+        for (var side : sides) helper.assertBlockPresent(wool, side);
+        count(wool.asItem(), 0);
+        count(Items.OAK_LEAVES, 2);
+        undo();
+        helper.assertBlockPresent(Blocks.OAK_LOG, CENTER);
+        for (var side : sides) helper.assertBlockPresent(Blocks.AIR, side);
+        count(wool.asItem(), 2);
+        count(Items.OAK_LEAVES, 2);
+        helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected an empty offhand for the leaf control");
+    }
+
     private void foliage() {
         ToolItem.setMode(player, "foliage");
-        helper.setBlock(CENTER, Blocks.OAK_LOG);
-        display(16, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
-        act(16, Action.BUILD);
+        display(17, CENTER, DENSE.adjust("width", -2).adjust("height", -2));
+        act(17, Action.BUILD);
         helper.assertBlockPresent(Blocks.OAK_LOG, CENTER);
         count(Items.OAK_LEAVES, 0);
         for (var side : List.of(CENTER.west(), CENTER.east())) {

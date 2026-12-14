@@ -1,6 +1,7 @@
 package net.j40climb.mallet.brush;
 
 import java.util.*;
+import net.j40climb.mallet.brush.BrushSettings.Shape;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -57,8 +58,47 @@ class PigmentsTest {
         }
         for (String id : List.of("minecraft:gravel", "minecraft:chest", "minecraft:diamond_ore", "minecraft:bedrock"))
             assertFalse(Pigments.supports(id, true));
-        assertEquals(Pigments.mix("minecraft:stone_bricks", Set.of(), 144, true),
+        assertEquals(Pigments.mix("minecraft:stone_brick_stairs", Set.of(), 144, true),
                 Pigments.mix("minecraft:stone_brick_stairs[facing=east]", Set.of(), 144, true));
+    }
+
+    @Test void brushCatalogUsesExactSurvivalItemsWithoutExpandingConstruction() {
+        var all = Pigments.catalog(false, Shape.ALL);
+        for (String path : List.of("oak_log", "stripped_birch_wood", "crimson_stem", "warped_hyphae",
+                "mangrove_leaves", "flowering_azalea_leaves", "oak_fence", "stone_brick_wall",
+                "spruce_stairs", "smooth_stone_slab")) {
+            String id = "minecraft:" + path;
+            assertTrue(Pigments.paintable(id, false), id);
+            assertTrue(all.contains(id));
+            assertFalse(Pigments.supports(id));
+            assertTrue(Pigments.catalog(false, Pigments.shape(id)).contains(id));
+        }
+        assertTrue(Pigments.brushOnly("minecraft:oak_fence[north=true]"));
+        assertTrue(Pigments.brushOnly("minecraft:oak_leaves"));
+        assertFalse(Pigments.brushOnly("minecraft:oak_log[axis=x]"));
+        assertFalse(Pigments.paintable("minecraft:diamond_block", false));
+        for (String path : List.of("oak_fence_gate", "fake_leaves", "oak_slab[type=double]", "oak_wall",
+                "stone_fence", "cracked_stone_brick_wall", "gold_block_stairs")) {
+            assertFalse(Pigments.paintable("minecraft:" + path, true));
+        }
+    }
+
+    @Test void sampledTextureMixAndStockRespectTheExactShape() {
+        for (Shape shape : Shape.values()) {
+            if (shape == Shape.ALL || shape == Shape.FULL) continue;
+            for (String id : Pigments.catalog(false, shape)) {
+                var mix = Pigments.mix(id, Set.of(), 144);
+                assertEquals(id, mix.getFirst());
+                assertEquals(5, new HashSet<>(mix).size(), id);
+                assertTrue(mix.stream().allMatch(swatch -> Pigments.shape(swatch) == shape));
+            }
+        }
+        assertEquals(List.of("minecraft:oak_fence", "minecraft:spruce_fence"),
+                Pigments.mix("minecraft:oak_fence[north=true]",
+                        Set.of("minecraft:spruce_fence", "minecraft:oak_planks"), 144));
+        assertEquals(List.of("minecraft:oak_log", "minecraft:spruce_log"),
+                Pigments.mix("minecraft:oak_log[axis=z]",
+                        Set.of("minecraft:oak_planks", "minecraft:spruce_log"), 144));
     }
 
     @Test void addingSurfaceKeepsPatternSeedAndDepthWhenAutomaticMixGrows() {

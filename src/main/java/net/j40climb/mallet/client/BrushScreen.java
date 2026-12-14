@@ -202,7 +202,10 @@ final class BrushScreen extends Screen {
     private boolean swatch(GuiGraphicsExtractor g, String id, int x, int y, int width, boolean chosen, Runnable action) {
         boolean hover = region(x, y, width, 22, action);
         g.fill(x, y, x + width, y + 22, chosen ? TEXT : hover ? QUIET : FACE);
-        swatches.draw(g, item(id), x + (width - 20) / 2, y + 1);
+        // Raw face sprites lose leaf tint and hide the difference between planks and fences.
+        if (Pigments.shape(id) == BrushSettings.Shape.FULL)
+            swatches.draw(g, item(id), x + (width - 20) / 2, y + 1);
+        else g.item(item(id), x + (width - 16) / 2, y + 3);
         if (hover) {
             tip = name(id) + (preview.creative() ? "" : " · " + label("stock", preview.stock().getOrDefault(id, 0)));
             if (tab.equals("paint")) tip += "\n" + label("mix_help");
@@ -244,16 +247,24 @@ final class BrushScreen extends Screen {
             return 135;
         }
         counter(g, 97, "intensity", draft.intensity, 0, 100, 5, n -> draft.intensity = n);
-        if (pattern.equals("flat") || pattern.equals("random")) return 113;
-        counter(g, 115, "size", draft.size, 1, 12, 1, n -> draft.size = n);
-        if (draft.mode.equals("gradient")) return 131;
-        int y = 133;
+        int y = 115;
+        boolean sized = !pattern.equals("flat") && !pattern.equals("random");
+        if (sized) {
+            counter(g, y, "size", draft.size, 1, 12, 1, n -> draft.size = n);
+            y += 18;
+        }
         if (draft.mode.equals("weather")) {
             counter(g, y, "reach", draft.reach, 1, 12, 1, n -> draft.reach = n);
             y += 18;
         }
-        button(g, EDGE, y, 82, 15, label("original"), !draft.darker, () -> { draft.darker = false; update(); });
-        button(g, EDGE + 84, y, 82, 15, label("darker"), draft.darker, () -> { draft.darker = true; update(); });
+        boolean tone = sized && !draft.mode.equals("gradient");
+        String filter = label("shape_filter") + " " + label("shape_" + draft.shape.name().toLowerCase(Locale.ROOT)) + " >";
+        if (button(g, EDGE, y, tone ? 80 : WIDTH, 15, filter, draft.shape != BrushSettings.Shape.ALL,
+                () -> { draft.cycleShape(); update(); })) tip = label("shape_filter_hint");
+        if (tone) {
+            button(g, EDGE + 82, y, 44, 15, label("original"), !draft.darker, () -> { draft.darker = false; update(); });
+            button(g, EDGE + 128, y, 38, 15, label("darker"), draft.darker, () -> { draft.darker = true; update(); });
+        }
         return y + 15;
     }
 
@@ -335,11 +346,11 @@ final class BrushScreen extends Screen {
         var ordered = new LinkedHashSet<String>();
         if (shape < 0 && (!inventory || !available.isEmpty())) {
             String sample = draft.mix.get(editing < draft.mix.size() ? editing : 0);
-            ordered.addAll(preview.creative() ? Pigments.creativeSuggestions(sample, available)
-                    : Pigments.suggest(sample, available));
+            ordered.addAll(preview.creative() ? Pigments.creativeSuggestions(sample, available, draft.shape)
+                    : Pigments.suggest(sample, available, draft.shape));
         }
         suggestions = ordered.size();
-        var all = shape < 0 ? Pigments.catalog(preview.creative()) : WorkshopStates.shapes(1 << shape);
+        var all = shape < 0 ? Pigments.catalog(preview.creative(), draft.shape) : WorkshopStates.shapes(1 << shape);
         all.stream().filter(id -> !inventory || available.contains(id))
                 .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).forEach(ordered::add);
         choices = List.copyOf(ordered);

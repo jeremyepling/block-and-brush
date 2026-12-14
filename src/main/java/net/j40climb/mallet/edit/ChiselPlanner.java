@@ -9,12 +9,14 @@ public final class ChiselPlanner {
     private ChiselPlanner() {}
 
     public enum Band { CENTER, INTERIOR, EDGE }
-    public record Voxel(Point point, String axis, Band band) {}
+    public record Voxel(Point point, String axis, Band band, Profile section) {
+        public Voxel(Point point, String axis, Band band) { this(point,axis,band,Profile.SOLID); }
+    }
 
     public static List<Voxel> plan(ChiselSettings s, List<Point> points) {
         if (points.isEmpty() || points.size() > MAX_POINTS)
             throw new IllegalStateException("Choose 1 to " + MAX_POINTS + " points");
-        var output = new Output();
+        var output = new Output(s.profile() == Profile.TAPERED);
         switch (s.mode()) {
             case FORM -> {
                 if (points.size() != 1) throw new IllegalStateException("Choose one form center");
@@ -33,6 +35,9 @@ public final class ChiselPlanner {
         private final Map<Point,Double> nearest = new HashMap<>();
         // Bound overlapping stamps and sparse candidates independently of the number of changed blocks.
         private int remaining = 64 * MAX_CELLS;
+        private final boolean tapered;
+
+        Output(boolean tapered) { this.tapered = tapered; }
 
         void reserve(int count) {
             if (count > remaining) throw new IllegalStateException("Choose a smaller shape or shorter route");
@@ -42,6 +47,33 @@ public final class ChiselPlanner {
         void add(Point p, String axis) {
             cells.putIfAbsent(p,new Voxel(p,axis,Band.CENTER));
             checkSize(cells.size());
+        }
+
+        void branch(Point p, String axis, Profile section, double distance) {
+            // Keep the original first-stamp axes on uniform branches. On a tapered branch a wide
+            // stamp can reach several steps ahead, so use the closest center for each section.
+            if (!tapered) cells.putIfAbsent(p,new Voxel(p,axis,Band.CENTER,section));
+            else if (distance < nearest.getOrDefault(p,Double.POSITIVE_INFINITY)) {
+                cells.put(p,new Voxel(p,axis,Band.CENTER,section));
+                nearest.put(p,distance);
+            }
+            checkSize(cells.size());
+        }
+
+        // Vanilla walls and fences don't attach sideways. A full block joins both.
+        // Keep the fence tip even on a three-cell twig. Vertical joins need no spacer.
+        void joinSections(Point tip) {
+            for (var fence : cells.values()) {
+                if (fence.section() != Profile.FENCE) continue;
+                Point p = fence.point();
+                for (var q : List.of(p.offset(1,0,0),p.offset(-1,0,0),p.offset(0,0,1),p.offset(0,0,-1))) {
+                    var wall = cells.get(q);
+                    if (wall == null || wall.section() != Profile.WALL) continue;
+                    var joint = p.equals(tip) ? wall : fence;
+                    cells.put(joint.point(),new Voxel(joint.point(),joint.axis(),Band.CENTER));
+                    if (joint == fence) break;
+                }
+            }
         }
 
         void trail(Point p, Band band, double distance) {
@@ -229,6 +261,8 @@ public final class ChiselPlanner {
         return Math.hypot(Math.hypot((double) b.x()-a.x(),(double) b.z()-a.z()),(double) b.y()-a.y());
     }
 
+    private record BranchStep(Point point, String axis, double widthProgress, boolean bridge) {}
+
     /** Sample a cardinal spline through the pins. Taper by distance so adding a nearby pin is local. */
     private static void route(Output out, ChiselSettings s, List<Point> points) {
         boolean trail = s.mode() == Mode.TRAIL;
@@ -236,6 +270,7 @@ public final class ChiselPlanner {
         for (int i = 1; i < points.size(); i++) total += distance(points.get(i-1),points.get(i));
         if (total == 0) throw new IllegalStateException("Choose another point");
         if (total > MAX_CELLS) throw new IllegalStateException("Route too long");
+        var strand = new ArrayList<BranchStep>();
         double travelled = 0;
         Point previous = null;
         for (int i = 1; i < points.size(); i++) {
@@ -267,16 +302,34 @@ public final class ChiselPlanner {
                     int dx = Integer.compare(p.x(),from.x()), dy = Integer.compare(p.y(),from.y());
                     int dz = Integer.compare(p.z(),from.z());
                     from = dx != 0 ? from.offset(dx,0,0) : dy != 0 ? from.offset(0,dy,0) : from.offset(0,0,dz);
-                    if (!from.equals(p) && !trail) out.add(from,dx != 0 ? "x" : dy != 0 ? "y" : "z");
+                    if (!from.equals(p) && !trail)
+                        strand.add(new BranchStep(from,dx != 0 ? "x" : dy != 0 ? "y" : "z",0,true));
                     if (!from.equals(p) && trail) out.trail(from,Band.CENTER,Double.POSITIVE_INFINITY);
                 }
                 double progress = (travelled + t * length) / total;
                 if (trail) trail(out,s,p,a,b,x,z);
-                else branch(out,s,p,a,b,progress);
+                else {
+                    int dx = Math.abs(b.x()-a.x()), dy = Math.abs(b.y()-a.y()), dz = Math.abs(b.z()-a.z());
+                    String axis = dy >= dx && dy >= dz ? "y" : dx >= dz ? "x" : "z";
+                    strand.add(new BranchStep(p,axis,progress,false));
+                }
                 previous = p;
             }
             travelled += length;
         }
+        // Each face-connected step is one block along the actual strand, including diagonal bridges.
+        // Measure before expanding width, deduplicating bends or skipping occupied blocks.
+        for (int i = 0; i < strand.size(); i++) {
+            var step = strand.get(i);
+            var section = s.profile();
+            if (section == Profile.TAPERED) {
+                double progress = i / (double) (strand.size()-1);
+                section = progress < 1.0 / 3 ? Profile.SOLID : progress < 2.0 / 3 ? Profile.WALL : Profile.FENCE;
+            }
+            if (step.bridge()) out.branch(step.point(),step.axis(),section,0);
+            else branch(out,s,step,section);
+        }
+        if (s.profile() == Profile.TAPERED) out.joinSections(points.getLast());
     }
 
     private static double interpolate(int before, int a, int b, int after, double left, double right, double along) {
@@ -290,10 +343,10 @@ public final class ChiselPlanner {
         return (int) result;
     }
 
-    private static void branch(Output out, ChiselSettings s, Point p, Point a, Point b, double progress) {
-        int dx = Math.abs(b.x()-a.x()), dy = Math.abs(b.y()-a.y()), dz = Math.abs(b.z()-a.z());
-        String axis = dy >= dx && dy >= dz ? "y" : dx >= dz ? "x" : "z";
-        double taper = Math.pow(progress,Math.pow(2,(50 - s.taper()) / 50.0));
+    private static void branch(Output out, ChiselSettings s, BranchStep step, Profile section) {
+        Point p = step.point();
+        String axis = step.axis();
+        double taper = Math.pow(step.widthProgress(),Math.pow(2,(50 - s.taper()) / 50.0));
         double size = s.width() + (s.endWidth() - s.width()) * taper;
         if (size > 1 && s.irregularity() > 0)
             size += (Noise.field(p,s.seed(),3) - .5) * s.irregularity() / 100.0 * Math.max(2,size * .55);
@@ -306,7 +359,8 @@ public final class ChiselPlanner {
                 double u = x - (axis.equals("x") ? 0 : shift);
                 double v = y - (axis.equals("y") ? 0 : shift);
                 double w = z - (axis.equals("z") ? 0 : shift);
-                if (u*u + v*v + w*w <= width * width / 4.0) out.add(offset(p,x,y,z),axis);
+                if (u*u + v*v + w*w <= width * width / 4.0)
+                    out.branch(offset(p,x,y,z),axis,section,x*x + y*y + z*z);
             }
     }
 

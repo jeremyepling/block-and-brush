@@ -7,8 +7,9 @@ import java.util.Objects;
 public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int height, int depth,
                              int endWidth, int taper, int curvature, int irregularity, int rotation,
                              int density, int droop, boolean hollow, boolean subtract, int seed,
-                             Style style, int wear, boolean mix, Border interior, Border edge) {
+                             Style style, int wear, boolean mix, Border interior, Border edge, Profile profile) {
     public enum Mode { BRANCH, FORM, FOLIAGE, TRAIL }
+    public enum Profile { SOLID, WALL, FENCE, TAPERED }
     public enum Form { SPHERE, ELLIPSOID, CYLINDER, CONE, IRREGULAR }
     public enum Trail { REPLACE, ABOVE, CARVE }
     public enum Style { FOOTPATH, STONE, CUSTOM }
@@ -18,7 +19,7 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
     public static final int MAX_DIMENSION = 63;
     private static final List<String> FIELDS = List.of("mode","form","trail","width","height","depth",
             "endWidth","taper","curvature","irregularity","rotation","density","droop","hollow",
-            "subtract","seed","style","wear","mix","interior","edge");
+            "subtract","seed","style","wear","mix","interior","edge","profile");
     public static final int ENCODED_SIZE = FIELDS.size();
     public static final ChiselSettings DEFAULT = defaults(Mode.BRANCH);
 
@@ -29,6 +30,9 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
         Objects.requireNonNull(style);
         Objects.requireNonNull(interior);
         Objects.requireNonNull(edge);
+        Objects.requireNonNull(profile);
+        if (mode != Mode.BRANCH && profile != Profile.SOLID)
+            throw new IllegalArgumentException("Profile requires Branch mode");
         for (int size : new int[]{width,height,depth,endWidth}) {
             if (size < 1 || size > MAX_DIMENSION) throw new IllegalArgumentException("Invalid chisel size");
         }
@@ -55,12 +59,13 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
         };
         int density = mode == Mode.FOLIAGE ? 55 : 85;
         return new ChiselSettings(mode,Form.SPHERE,Trail.REPLACE,width,mode == Mode.FOLIAGE ? 3 : width,width,
-                1,50,75,variation,0,density,25,false,false,0,Style.FOOTPATH,50,false,Border.MATCH,Border.MATCH);
+                1,50,75,variation,0,density,25,false,false,0,Style.FOOTPATH,50,false,Border.MATCH,Border.MATCH,
+                mode == Mode.BRANCH ? Profile.WALL : Profile.SOLID);
     }
 
     public List<String> axes() {
         return switch (mode) {
-            case BRANCH -> List.of("width","endWidth","taper","curvature","irregularity","seed");
+            case BRANCH -> List.of("width","endWidth","profile","taper","curvature","irregularity","seed");
             case FORM -> form == Form.SPHERE
                     ? List.of("form","width","irregularity","hollow","subtract","mix","seed")
                     : List.of("form","width","height","depth","rotation","irregularity","hollow","subtract","mix","seed");
@@ -73,6 +78,7 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
 
     public String value(String axis) {
         return switch (axis) {
+            case "profile" -> profile.name();
             case "form" -> form.name();
             case "trail" -> trail.name();
             case "style" -> style.name();
@@ -94,6 +100,7 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
         int index = FIELDS.indexOf(axis);
         int current = values[index];
         values[index] = switch (axis) {
+            case "profile" -> Math.floorMod(current + (long) steps,Profile.values().length);
             case "form" -> Math.floorMod(current + (long) steps,Form.values().length);
             case "trail" -> Math.floorMod(current + (long) steps,Trail.values().length);
             case "interior","edge" -> Math.floorMod(current + (long) steps,Border.values().length);
@@ -110,16 +117,17 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
     public int[] encode() {
         return new int[]{mode.ordinal(),form.ordinal(),trail.ordinal(),width,height,depth,endWidth,taper,
                 curvature,irregularity,rotation,density,droop,hollow ? 1 : 0,subtract ? 1 : 0,seed,
-                style.ordinal(),wear,mix ? 1 : 0,interior.ordinal(),edge.ordinal()};
+                style.ordinal(),wear,mix ? 1 : 0,interior.ordinal(),edge.ordinal(),profile.ordinal()};
     }
 
     public static ChiselSettings decode(int[] v) {
-        if (v.length != ENCODED_SIZE || ((v[13] | v[14] | v[18]) & ~1) != 0)
+        if ((v.length != ENCODED_SIZE && v.length != 21) || ((v[13] | v[14] | v[18]) & ~1) != 0)
             throw new IllegalArgumentException("Invalid chisel settings");
         return new ChiselSettings(option(Mode.values(),v[0]),option(Form.values(),v[1]),option(Trail.values(),v[2]),
                 v[3],v[4],v[5],v[6],v[7],v[8],v[9],v[10],v[11],v[12],v[13] == 1,v[14] == 1,v[15],
                 option(Style.values(),v[16]),v[17],v[18] == 1,
-                option(Border.values(),v[19]),option(Border.values(),v[20]));
+                option(Border.values(),v[19]),option(Border.values(),v[20]),
+                v.length == 21 ? Profile.SOLID : option(Profile.values(),v[21]));
     }
 
     private static <E> E option(E[] options, int index) {

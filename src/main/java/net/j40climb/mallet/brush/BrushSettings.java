@@ -5,13 +5,28 @@ import java.util.*;
 /** Complete reproducible treatment. A shuffle changes only the seed. */
 public record BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
         int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
-        String stairs, String walls, String slabs) {
+        String stairs, String walls, String slabs, Shape shape) {
+    public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB }
+
+    public BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
+            int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
+            String stairs, String walls, String slabs) {
+        this(mode,pattern,mix,darker,intensity,size,reach,seed,depth,mask,similar,stairs,walls,slabs,Shape.ALL);
+    }
+
+    public BrushSettings withShape(Shape filter) {
+        return new BrushSettings(mode,pattern,mix,darker,intensity,size,reach,seed,depth,mask,
+                similar,stairs,walls,slabs,filter);
+    }
+
     public static final Set<String> MODES = Set.of("paint","single","texture","weather","gradient","depth");
     public static final Set<String> PATTERNS = Set.of("patches","random","vertical","horizontal",
             "ground","shadow","runoff","blend");
 
     public BrushSettings {
         mix = List.copyOf(mix);
+        // Saved presets from before shape filters have no shape field.
+        if (shape == null || mode.equals("depth")) shape = Shape.ALL;
         if (!MODES.contains(mode) || !PATTERNS.contains(pattern) || mix.isEmpty() || mix.size() > 5
                 || intensity < 0 || intensity > 100 || depth < 0 || depth > 100 || mask < 0 || mask > 7
                 || size < 1 || size > 12 || reach < 1 || reach > 12)
@@ -40,7 +55,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     /** Keep the mode's controls and seed independent from its palette. */
     public BrushSettings withMix(List<String> colors) {
         return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,
-                similar,stairs,walls,slabs);
+                similar,stairs,walls,slabs,shape);
     }
 
     public boolean samePalette(BrushSettings other) {
@@ -50,17 +65,17 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
     BrushSettings withPalette(BrushSettings palette) {
         return new BrushSettings(mode,pattern,palette.mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,palette.stairs,palette.walls,palette.slabs);
+                similar,palette.stairs,palette.walls,palette.slabs,shape);
     }
 
     BrushSettings sampled(List<String> colors) {
-        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","");
+        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape);
     }
 
-    /** A sidebar style click changes just the style of the destination mode. */
+    /** Keep the visible target filter when the sidebar changes pattern or mode. */
     public BrushSettings withStyle(BrushSettings style) {
         return new BrushSettings(style.mode,style.pattern,mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,stairs,walls,slabs);
+                similar,stairs,walls,slabs,style.shape);
     }
 
     public BrushSettings resample(int cells) {

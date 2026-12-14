@@ -29,7 +29,7 @@ class WheelActionTest {
 
     @Test
     void chiselHasFourModesAndSharedHistory() {
-        assertEquals(List.of("mallet mode branch", "mallet mode form", "mallet mode foliage", "mallet mode trail",
+        assertEquals(List.of("mallet mode branch", "mallet mode form", "mallet mode cluster", "mallet mode trail",
                         "mallet undo", "mallet redo"),
                 WheelAction.forTool(Tool.CHISEL).stream().map(WheelAction::command).toList());
     }

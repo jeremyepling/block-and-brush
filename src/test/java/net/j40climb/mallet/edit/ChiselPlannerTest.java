@@ -40,6 +40,39 @@ class ChiselPlannerTest {
         assertEquals(DEFAULT,DEFAULT.adjust("subtract",1));
     }
 
+    @Test void oldSettingsDefaultToSolidAndOnlyBranchesAcceptProfiles() {
+        for (var mode : Mode.values()) {
+            var settings = defaults(mode);
+            assertEquals(Profile.SOLID,decode(Arrays.copyOf(settings.encode(),21)).profile());
+        }
+        assertEquals(Profile.WALL,DEFAULT.profile());
+        assertEquals(Profile.TAPERED,DEFAULT.adjust("profile",2).profile());
+        assertEquals(DEFAULT,DEFAULT.adjust("profile",4));
+        int[] invalid = defaults(Mode.FORM).encode();
+        invalid[21] = Profile.FENCE.ordinal();
+        assertThrows(IllegalArgumentException.class,() -> decode(invalid));
+    }
+
+    @Test void routeProgressIncludesBridgesAndIgnoresWidthAndPinSpacing() {
+        var straight = DEFAULT.adjust("profile",2).adjust("curvature",-15).adjust("irregularity",-2);
+        var diagonal = plan(straight,List.of(CENTER,CENTER.offset(1,1,0)));
+        assertEquals(List.of(Profile.SOLID,Profile.WALL,Profile.FENCE),diagonal.stream().map(Voxel::section).toList());
+        var horizontal = plan(straight,List.of(CENTER,CENTER.offset(3,0,0)));
+        assertEquals(List.of(Profile.SOLID,Profile.WALL,Profile.SOLID,Profile.FENCE),
+                horizontal.stream().map(Voxel::section).toList());
+        var shortTwig = plan(straight,List.of(CENTER,CENTER.offset(2,0,0)));
+        assertEquals(List.of(Profile.SOLID,Profile.SOLID,Profile.FENCE),shortTwig.stream().map(Voxel::section).toList());
+        var pins = List.of(CENTER,CENTER.offset(1,0,0),CENTER.offset(8,0,0),CENTER.offset(8,4,0));
+        var wide = plan(straight.adjust("width",4).adjust("endWidth",4),pins);
+        var sections = new HashMap<Point,Profile>();
+        wide.forEach(v -> sections.put(v.point(),v.section()));
+        assertEquals(Profile.SOLID,sections.get(pins.get(1)));
+        assertEquals(Profile.WALL,sections.get(CENTER.offset(4,0,0)));
+        assertEquals(Profile.WALL,sections.get(CENTER.offset(6,0,2)));
+        assertEquals(Profile.SOLID,sections.get(pins.get(2)));
+        assertEquals(Profile.FENCE,sections.get(pins.getLast()));
+    }
+
     @Test void diagonalTwigsRemainFaceConnectedThroughAllPins() {
         var pins = List.of(CENTER,CENTER.offset(0,8,2),CENTER.offset(7,11,4),CENTER.offset(9,13,-4));
         var twig = DEFAULT;

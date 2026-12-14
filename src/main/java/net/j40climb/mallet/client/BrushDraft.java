@@ -9,6 +9,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 /** Mutable only inside one editor. A server revision must match the draft before confirmation. */
 final class BrushDraft {
     String mode, pattern;
+    BrushSettings.Shape shape;
     final List<String> mix;
     boolean darker, similar;
     int intensity, size, reach, depth, mask;
@@ -18,6 +19,7 @@ final class BrushDraft {
     BrushDraft(BrushSettings value) {
         mode = value.mode();
         pattern = value.pattern();
+        shape = value.shape();
         mix = new ArrayList<>(value.mix());
         darker = value.darker();
         intensity = value.intensity();
@@ -32,7 +34,12 @@ final class BrushDraft {
 
     BrushSettings settings() {
         return new BrushSettings(mode, pattern, mix, darker, intensity, size, reach, seed, depth, mask,
-                similar, overrides[0], overrides[1], overrides[2]);
+                similar, overrides[0], overrides[1], overrides[2], shape);
+    }
+
+    void cycleShape() {
+        var options = BrushSettings.Shape.values();
+        shape = options[(shape.ordinal() + 1) % options.length];
     }
 
     void choose(int index, String material) {

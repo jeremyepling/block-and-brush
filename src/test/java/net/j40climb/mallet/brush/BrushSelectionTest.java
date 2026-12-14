@@ -11,6 +11,26 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushSelectionTest {
+    @Test void shapeFiltersKeepTheOriginalGroupsAndIgnoreOtherMaterialsInGradients() {
+        var a = START.offset(0,1,0);
+        var b = START.offset(0,2,0);
+        var branch = new Cell("minecraft:oak_fence[east=true]",null);
+        var mixed = BrushSelection.surface(Map.of(START,WOOL),NORTH)
+                .plus(BrushSelection.surface(Map.of(a,branch,b,branch),NORTH));
+        var filtered = mixed.filtered(BrushSettings.Shape.FENCE);
+        assertEquals(Set.of(a,b),filtered.cells().keySet());
+        assertEquals(filtered.cells().keySet(),filtered.normals().keySet());
+        assertEquals(filtered.cells().keySet(),filtered.groups().keySet());
+        assertTrue(filtered.deselect(a).isEmpty());
+        assertThrows(IllegalStateException.class,() -> mixed.filtered(BrushSettings.Shape.LEAVES));
+        assertEquals(3,mixed.filtered(BrushSettings.Shape.ALL).cells().size());
+        var settings = BrushSettings.defaults("gradient",List.of("minecraft:oak_fence","minecraft:birch_fence"),2)
+                .withShape(BrushSettings.Shape.FENCE);
+        var colors = Patterns.paint(filtered.cells(),filtered.normals(),settings,p -> false);
+        assertEquals(Set.of(a,b),colors.keySet());
+        assertNotEquals(colors.get(a),colors.get(b));
+    }
+
     @Test void eachAddedGroupNeedsANearbyMemberEvenAfterAnotherGroupIsAdded() {
         var a = new Point(0,0,0);
         var b = new Point(1,0,0);

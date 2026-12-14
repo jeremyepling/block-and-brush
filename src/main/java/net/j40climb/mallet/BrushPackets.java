@@ -175,12 +175,18 @@ public final class BrushPackets {
     }
 
     private static void put(RegistryFriendlyByteBuf b, ChiselSettings settings) {
-        for (int n : settings.encode()) b.writeVarInt(n);
+        // The low byte is the legacy mode. Keeping a fixed field count lets a
+        // decoder stop exactly at this packet even when another follows in the buffer.
+        int[] values = settings.encode();
+        values[0] |= settings.profile().ordinal() << 8;
+        for (int i = 0; i < values.length - 1; i++) b.writeVarInt(values[i]);
     }
 
     private static ChiselSettings chisel(RegistryFriendlyByteBuf b) {
         int[] values = new int[ChiselSettings.ENCODED_SIZE];
-        for (int i = 0; i < values.length; i++) values[i] = b.readVarInt();
+        for (int i = 0; i < values.length - 1; i++) values[i] = b.readVarInt();
+        values[values.length - 1] = values[0] >>> 8;
+        values[0] &= 255;
         return ChiselSettings.decode(values);
     }
 
@@ -348,7 +354,8 @@ public final class BrushPackets {
         b.writeVarInt(s.reach());
         b.writeLong(s.seed());
         b.writeVarInt(s.depth());
-        b.writeVarInt(s.mask());
+        // The low three bits remain the Depth mask. Old presets decode as All.
+        b.writeVarInt(s.mask() | (s.shape().ordinal() << 3));
         b.writeBoolean(s.similar());
         b.writeUtf(s.stairs(),80);
         b.writeUtf(s.walls(),80);
@@ -359,8 +366,12 @@ public final class BrushPackets {
         String mode = b.readUtf(16), pattern = b.readUtf(16);
         List<String> mix = new ArrayList<>();
         for (int i=count(b,5); i>0; i--) mix.add(b.readUtf(80));
-        return new BrushSettings(mode,pattern,mix,b.readBoolean(),b.readVarInt(),b.readVarInt(),
-                b.readVarInt(),b.readLong(),b.readVarInt(),b.readVarInt(),b.readBoolean(),
-                b.readUtf(80),b.readUtf(80),b.readUtf(80));
+        boolean darker = b.readBoolean();
+        int intensity = b.readVarInt(), size = b.readVarInt(), reach = b.readVarInt();
+        long seed = b.readLong();
+        int depth = b.readVarInt(), mask = b.readVarInt(), shape = mask >>> 3;
+        if (shape >= BrushSettings.Shape.values().length) throw new IllegalArgumentException("Invalid shape");
+        return new BrushSettings(mode,pattern,mix,darker,intensity,size,reach,seed,depth,mask & 7,b.readBoolean(),
+                b.readUtf(80),b.readUtf(80),b.readUtf(80),BrushSettings.Shape.values()[shape]);
     }
 }

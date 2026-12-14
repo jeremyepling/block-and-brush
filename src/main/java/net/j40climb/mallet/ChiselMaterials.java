@@ -15,7 +15,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import static net.j40climb.mallet.edit.ChiselSettings.*;
 
 /** Resolve the offhand once. Both the preview and payment use the resulting plan. */
-record ChiselMaterials(ChiselSettings settings, String base) {
+record ChiselMaterials(ChiselSettings settings, String base, String wall, String fence) {
+    ChiselMaterials(ChiselSettings settings, String base) {
+        this(settings,base,base,base);
+    }
+
     static ChiselMaterials of(ServerPlayer player, ChiselSettings settings) {
         var held = player.getOffhandItem();
         var mode = settings.mode();
@@ -33,15 +37,34 @@ record ChiselMaterials(ChiselSettings settings, String base) {
         } else if (held.getItem() instanceof BlockItem item) {
             var block = item.getBlock();
             if (mode == Mode.FOLIAGE) {
-                if (!(block instanceof LeavesBlock)) throw new IllegalStateException("Hold leaves in your offhand");
-                id = WorkshopStates.encode(block.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+                // Cluster takes the exact offhand material. Only the reversible catalog
+                // can enter history. Leaves also need the player-placed persistence flag.
+                var state = block.defaultBlockState();
+                if (block instanceof LeavesBlock) state = state.setValue(LeavesBlock.PERSISTENT, true);
+                if (block == Blocks.DIRT_PATH || block == Blocks.GRASS_BLOCK)
+                    throw new IllegalStateException("Use Trail for this ground material");
+                id = WorkshopStates.encode(state);
             } else if (mode == Mode.BRANCH && (block instanceof FenceBlock || block instanceof WallBlock)) {
                 id = WorkshopStates.encode(block.defaultBlockState());
             } else {
                 id = block == Blocks.COARSE_DIRT ? "minecraft:coarse_dirt" : BuildService.material(block);
             }
         } else throw new IllegalStateException("Hold a block in your offhand");
-        return new ChiselMaterials(settings, id);
+        if (settings.profile() == Profile.SOLID) return new ChiselMaterials(settings, id);
+        // The offhand can override one component of a tapered branch. Use real catalog states
+        // so connections, the material quote and undo all refer to the same blocks.
+        String wall = Plan.item(id).endsWith("_wall") ? id : WorkshopStates.encode(Blocks.MUD_BRICK_WALL.defaultBlockState());
+        var fence = WorkshopStates.block(fenceItem(id));
+        if (!(fence instanceof FenceBlock)) throw new IllegalStateException("Unsupported branch fence");
+        return new ChiselMaterials(settings,wood(id) ? id : "minecraft:oak_log",wall,
+                WorkshopStates.encode(fence.defaultBlockState()));
+    }
+
+    static String fenceItem(String state) {
+        String id = Plan.item(state);
+        if (id.endsWith("_fence")) return id;
+        if (!wood(id)) return "minecraft:oak_fence";
+        return id.substring(0,id.lastIndexOf('_')).replace("minecraft:stripped_","minecraft:") + "_fence";
     }
 
     static boolean wood(String state) {
@@ -63,8 +86,11 @@ record ChiselMaterials(ChiselSettings settings, String base) {
     }
 
     String block(ChiselPlanner.Voxel voxel) {
-        if (settings.mode() == Mode.BRANCH && wood(base) && !"y".equals(voxel.axis()))
-            return base + "[axis=" + voxel.axis() + "]";
+        if (settings.mode() == Mode.BRANCH) {
+            if (voxel.section() == Profile.WALL) return wall;
+            if (voxel.section() == Profile.FENCE) return fence;
+            return wood(base) && !"y".equals(voxel.axis()) ? base + "[axis=" + voxel.axis() + "]" : base;
+        }
         if (settings.mode() == Mode.TRAIL) {
             var border = switch (voxel.band()) {
                 case CENTER -> Border.MATCH;
@@ -89,7 +115,7 @@ record ChiselMaterials(ChiselSettings settings, String base) {
         }
         if (settings.mix() && (settings.mode() == Mode.FORM || settings.mode() == Mode.FOLIAGE)
                 && Noise.field(voxel.point(), settings.seed(), 2) > .65) {
-            if (settings.mode() == Mode.FOLIAGE)
+            if (settings.mode() == Mode.FOLIAGE && base.endsWith("_leaves"))
                 return base.equals("minecraft:oak_leaves") ? "minecraft:birch_leaves" : "minecraft:oak_leaves";
             return base.equals("minecraft:andesite") ? "minecraft:stone" : "minecraft:andesite";
         }

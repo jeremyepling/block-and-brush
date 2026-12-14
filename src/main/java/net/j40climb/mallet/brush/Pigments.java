@@ -1,10 +1,10 @@
 package net.j40climb.mallet.brush;
 
 import java.util.*;
-import net.j40climb.mallet.DepthPlanner;
+import net.j40climb.mallet.brush.BrushSettings.Shape;
 import net.j40climb.mallet.edit.Plan;
 
-/** Plain full blocks with reversible item forms. No game registry is needed for color matching. */
+/** Brush swatches and the original full-block catalog used by construction. No game registry is needed for color matching. */
 public final class Pigments {
     private Pigments() {}
 
@@ -171,6 +171,76 @@ public final class Pigments {
     private static final List<String> CREATIVE = List.copyOf(TONES.keySet());
     private static final List<String> CATALOG = CREATIVE.subList(0, SURVIVAL.size());
 
+    // Keep construction's catalog fixed. The brush can exchange additional exact items.
+    private static final Map<String, String> FAMILIES = new LinkedHashMap<>();
+    private static final Map<Shape, Map<String,String>> VARIANTS = new EnumMap<>(Shape.class);
+    private static final Set<String> WOOD = new HashSet<>();
+    private static final List<String> PAINT, CREATIVE_PAINT;
+    static {
+        //? if >=26.3 {
+        /*add("poplar_planks", 0x978b80);
+        wood("poplar", 0x503d2b, 0xa5998c);
+        add("orange_poplar_leaves", 0xc15b18);
+        add("red_poplar_leaves", 0xa12e28);
+        add("yellow_poplar_leaves", 0xda8d29);
+        *///?}
+        // Representative foliage colors. Actual tints depend on biome and resource pack.
+        add("oak_leaves", 0x48812c);
+        add("spruce_leaves", 0x325538);
+        add("birch_leaves", 0x42682c);
+        add("jungle_leaves", 0x4e872d);
+        add("acacia_leaves", 0x49832d);
+        add("dark_oak_leaves", 0x4b862e);
+        add("mangrove_leaves", 0x405b22);
+        add("azalea_leaves", 0x5d762c);
+        add("flowering_azalea_leaves", 0x6b7252);
+        add("cherry_leaves", 0xe9b1cc);
+        //? if >= 26.1.2 {
+        add("pale_oak_leaves", 0x7a7f77);
+        //? }
+
+        for (String id : TONES.keySet()) {
+            if (id.endsWith("_log") || id.endsWith("_wood") || id.endsWith("_stem")
+                    || id.endsWith("_hyphae") || id.endsWith("bamboo_block") || id.endsWith("_planks"))
+                WOOD.add(id);
+            if (id.endsWith("_planks")) {
+                String family = id.substring(0, id.length() - "_planks".length());
+                FAMILIES.put(family + "_fence", id);
+                steps(family, id);
+            }
+            //? if >=26.3 {
+            /*if (id.endsWith("_wool") || id.endsWith("_concrete")) steps(id, id);
+            *///?}
+        }
+        FAMILIES.put("minecraft:nether_brick_fence", "minecraft:nether_bricks");
+        for (String path : List.of("cobblestone", "mossy_cobblestone", "stone_bricks", "mossy_stone_bricks",
+                "bricks", "mud_bricks", "sandstone", "red_sandstone", "granite", "diorite", "andesite",
+                "prismarine", "nether_bricks", "red_nether_bricks", "end_stone_bricks", "blackstone",
+                "polished_blackstone", "polished_blackstone_bricks", "cobbled_deepslate", "polished_deepslate",
+                "deepslate_bricks", "deepslate_tiles", "tuff")) {
+            String id = "minecraft:" + path;
+            String family = id.endsWith("s") ? id.substring(0, id.length() - 1) : id;
+            FAMILIES.put(family + "_wall", id);
+            steps(family, id);
+        }
+        for (String path : List.of("stone", "polished_granite", "polished_andesite", "polished_diorite",
+                "dark_prismarine", "smooth_quartz")) steps("minecraft:" + path, "minecraft:" + path);
+        steps("minecraft:prismarine_brick", "minecraft:prismarine_bricks");
+        steps("minecraft:quartz", "minecraft:quartz_block");
+        FAMILIES.put("minecraft:smooth_stone_slab", "minecraft:smooth_stone");
+
+        FAMILIES.forEach((id, base) -> VARIANTS.computeIfAbsent(shape(id), ignored -> new HashMap<>()).put(base, id));
+        var all = new ArrayList<>(TONES.keySet());
+        all.addAll(FAMILIES.keySet());
+        CREATIVE_PAINT = List.copyOf(all);
+        PAINT = all.stream().filter(id -> paintable(id, false)).toList();
+    }
+
+    private static void steps(String family, String id) {
+        FAMILIES.put(family + "_stairs", id);
+        FAMILIES.put(family + "_slab", id);
+    }
+
     private static void dyed(String color, int wool, int concrete, int terracotta) {
         add(color + "_wool", wool);
         add(color + "_concrete", concrete);
@@ -243,12 +313,54 @@ public final class Pigments {
     public static List<String> catalog() { return CATALOG; }
     public static List<String> catalog(boolean creative) { return creative ? CREATIVE : CATALOG; }
     public static boolean supports(String id) { return SURVIVAL.contains(id); }
-    public static boolean supports(String id, boolean creative) { return creative ? TONES.containsKey(id) : supports(id); }
+    public static boolean supports(String id, boolean creative) { return creative ? CREATIVE.contains(id) : supports(id); }
     public static boolean creativeOnly(String state) {
         String id = Plan.item(state);
-        return TONES.containsKey(id) && !supports(id);
+        return supports(id, true) && !supports(id);
     }
-    public static String base(String id) { return TONES.containsKey(id) ? id : DepthPlanner.full(id); }
+    public static String swatch(String encoded) { return Plan.item(encoded); }
+
+    public static String base(String encoded) {
+        String id = swatch(encoded);
+        return FAMILIES.getOrDefault(id, id);
+    }
+
+    public static Shape shape(String encoded) {
+        String id = swatch(encoded);
+        if (id.endsWith("_leaves")) return Shape.LEAVES;
+        if (id.endsWith("_fence")) return Shape.FENCE;
+        if (id.endsWith("_wall")) return Shape.WALL;
+        if (id.endsWith("_stairs")) return Shape.STAIRS;
+        if (id.endsWith("_slab")) return Shape.SLAB;
+        return Shape.FULL;
+    }
+
+    public static boolean matches(String encoded, Shape filter) {
+        return filter == Shape.ALL || shape(encoded) == filter;
+    }
+
+    /** Exact items apply to their own shape. Full-block palettes also work on matching variants. */
+    static String replacement(String before, String color) {
+        Shape target = shape(before);
+        if (target == shape(color)) return color;
+        return VARIANTS.getOrDefault(target, Map.of()).get(color);
+    }
+
+    public static boolean paintable(String id, boolean creative) {
+        if (FAMILIES.containsKey(id)) return true;
+        return TONES.containsKey(id) && (creative || supports(id) || WOOD.contains(id) || shape(id) == Shape.LEAVES);
+    }
+
+    public static boolean brushOnly(String encoded) {
+        String id = swatch(encoded);
+        return shape(id) == Shape.FENCE || shape(id) == Shape.LEAVES
+                || paintable(id, true) && !supports(base(id), true);
+    }
+
+    public static List<String> catalog(boolean creative, Shape filter) {
+        var all = creative ? CREATIVE_PAINT : PAINT;
+        return filter == Shape.ALL ? all : all.stream().filter(id -> matches(id, filter)).toList();
+    }
 
     public static int rgb(String id) {
         Tone tone = TONES.get(base(id));
@@ -271,10 +383,24 @@ public final class Pigments {
         return x != null && y != null && x.matches(y);
     }
 
+    private static boolean timber(String id) {
+        return WOOD.contains(id) && !id.endsWith("_planks");
+    }
+
+    private static boolean sameFamily(String first, String second) {
+        return timber(first) && timber(second)
+                || shape(first) != Shape.FULL && shape(first) == shape(second);
+    }
+
     /** Related shades, light to dark, excluding the reference. Empty stock means unrestricted. */
     public static List<String> suggest(String sample, Set<String> available) {
-        String reference = base(sample);
-        return CATALOG.stream().filter(id -> !id.equals(reference) && similar(reference, id))
+        return suggest(sample, available, shape(sample));
+    }
+
+    public static List<String> suggest(String sample, Set<String> available, Shape filter) {
+        String reference = swatch(sample);
+        return catalog(false, filter).stream().filter(id -> !id.equals(reference))
+                .filter(id -> similar(reference, id) || sameFamily(reference, id))
                 .filter(id -> available.isEmpty() || available.contains(id))
                 .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()
                         .thenComparingDouble(id -> distance(reference, id))).toList();
@@ -282,23 +408,30 @@ public final class Pigments {
 
     /** Full Creative picker, including the neighboring hues beyond the light-to-dark shade ramp. */
     public static List<String> creativeSuggestions(String sample, Set<String> available) {
-        String reference = base(sample);
-        Tone tone = TONES.get(reference);
+        return creativeSuggestions(sample, available, shape(sample));
+    }
+
+    public static List<String> creativeSuggestions(String sample, Set<String> available, Shape filter) {
+        String reference = swatch(sample);
+        Tone tone = TONES.get(base(sample));
         if (tone == null) return List.of();
         var shades = new ArrayList<String>();
         var neighbors = new ArrayList<String>();
-        for (String id : CREATIVE) {
+        var family = new ArrayList<String>();
+        for (String id : catalog(true, filter)) {
             if (id.equals(reference) || !available.isEmpty() && !available.contains(id)) continue;
-            switch (tone.match(TONES.get(id))) {
+            switch (tone.match(TONES.get(base(id)))) {
                 case SHADE -> shades.add(id);
                 case NEIGHBOR -> neighbors.add(id);
-                case NONE -> {}
+                case NONE -> { if (sameFamily(reference, id)) family.add(id); }
             }
         }
         var nearest = Comparator.comparingDouble((String id) -> distance(reference, id));
         shades.sort(Comparator.comparingDouble(Pigments::lightness).reversed().thenComparing(nearest));
-        neighbors.sort(Comparator.comparingDouble((String id) -> tone.hueDifference(TONES.get(id))).thenComparing(nearest));
+        neighbors.sort(Comparator.comparingDouble((String id) -> tone.hueDifference(TONES.get(base(id)))).thenComparing(nearest));
         shades.addAll(neighbors);
+        family.sort(nearest);
+        shades.addAll(family);
         return List.copyOf(shades);
     }
 
@@ -312,18 +445,21 @@ public final class Pigments {
     }
 
     public static List<String> mix(String sample, Set<String> available, int cells, boolean creative) {
-        String reference = base(sample);
-        if (!supports(reference, creative)) return List.of();
+        String reference = swatch(sample);
+        if (!paintable(reference, creative)) return List.of();
         int size = cells <= 64 ? 3 : cells < 144 ? 4 : 5;
         var mix = new ArrayList<String>(size);
         mix.add(reference);
+        // Narrow families (especially cherry and poplar leaves) can lack nearby hues.
+        // Keep automatic variations in the same shape, or in wood for a log sample.
         var candidates = creative ? creativeSuggestions(reference, available) : suggest(reference, available);
+        if (timber(reference)) candidates = candidates.stream().filter(Pigments::timber).toList();
         // A log and its all-bark variant share a side texture. Offer both for swaps,
         // but spend each automatic slot on a different tone.
         var colors = new HashSet<Integer>();
         colors.add(rgb(reference));
         for (String id : candidates.stream().sorted(Comparator.comparingDouble(id -> distance(reference, id))).toList()) {
-            if (!creative || colors.add(rgb(id))) mix.add(id);
+            if (colors.add(rgb(id))) mix.add(id);
             if (mix.size() == size) break;
         }
         return List.copyOf(mix);

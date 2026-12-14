@@ -36,7 +36,7 @@ public final class BuildService {
     static String material(Block block) {
         if (WorkshopStates.kind(block) != 0) throw new IllegalStateException("Select a full block");
         String id = WorkshopStates.encode(block.defaultBlockState());
-        if (ChiselMaterials.exclusive(id)) throw new IllegalStateException("Use the Sculptor's Chisel");
+        if (ChiselMaterials.exclusive(id) || Pigments.brushOnly(id)) throw new IllegalStateException("Use the Sculptor's Chisel");
         return id;
     }
 
@@ -44,12 +44,20 @@ public final class BuildService {
         private final ServerLevel level;
         private final ServerPlayer player;
         private final boolean sculpting;
+        private final boolean painting;
         private boolean projected;
 
         World(ServerLevel level, ServerPlayer player, boolean sculpting) {
+            this(level,player,sculpting,false);
+        }
+        private World(ServerLevel level, ServerPlayer player, boolean sculpting, boolean painting) {
+            this.painting = painting;
             this.level = level;
             this.player = player;
             this.sculpting = sculpting;
+        }
+        static World brush(ServerLevel level, ServerPlayer player) {
+            return new World(level,player,false,true);
         }
         ServerLevel level() { return level; }
         ServerPlayer player() { return player; }
@@ -57,7 +65,12 @@ public final class BuildService {
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
         private void checkMaterial(String id) {
             if (sculpting && ChiselMaterials.wood(id)) return;
-            if (!sculpting && ChiselMaterials.exclusive(id))
+            if (painting && !id.equals(AIR)) {
+                if (!Pigments.paintable(Plan.item(id),player.isCreative()))
+                    throw new IllegalStateException("Unsupported paint material " + Plan.item(id));
+                return;
+            }
+            if (!sculpting && (ChiselMaterials.exclusive(id) || Pigments.brushOnly(id)))
                 throw new IllegalStateException("Use the Sculptor's Chisel");
             if (!player.isCreative() && Pigments.creativeOnly(id))
                 throw new IllegalStateException("Creative-only material " + id);
@@ -96,10 +109,22 @@ public final class BuildService {
         }
         public void validate(Plan plan) {
             validateReach(plan);
-            projected = ChiselConnections.applies(plan.operation());
-            if (projected && !ChiselConnections.resolve(this,plan.changes()).equals(plan.changes()))
-                throw new IllegalStateException("Branch connections changed");
+            projected = ChiselConnections.applies(plan.operation()) || changesFenceFamily(plan);
+            if (projected) validateConnections(plan);
             for (var change : plan.changes()) validateCell(change, projected);
+        }
+
+        // A wooden fence and a nether brick fence have different connection rules.
+        // Apply an entire family change atomically or intermediate links would disappear.
+        static boolean changesFenceFamily(Plan plan) {
+            return net.j40climb.mallet.brush.BrushSettings.MODES.contains(plan.operation())
+                    && plan.changes().stream().anyMatch(c -> c.after().block().startsWith("minecraft:nether_brick_fence[")
+                            != c.before().block().startsWith("minecraft:nether_brick_fence["));
+        }
+
+        void validateConnections(Plan plan) {
+            if (!ChiselConnections.resolve(this,plan.changes()).equals(plan.changes()))
+                throw new IllegalStateException("Choose materials that keep the existing connections");
         }
 
         void validateReach(Plan plan) {

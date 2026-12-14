@@ -4,12 +4,39 @@ import java.util.List;
 import java.util.Map;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushSettings.Shape;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushDraftTest {
     private static final String WOOL = "minecraft:white_wool", RED = "minecraft:red_wool";
     private static final BrushSettings START = BrushSettings.defaults("texture", List.of(WOOL, RED), 9182);
+
+    @Test
+    void shapeCycleChangesOnlyTheFilterAndWrapsToAll() {
+        var draft = new BrushDraft(START);
+        assertEquals(Shape.ALL, draft.settings().shape());
+        for (var next : List.of(Shape.FULL, Shape.FENCE, Shape.WALL, Shape.LEAVES, Shape.STAIRS, Shape.SLAB, Shape.ALL)) {
+            draft.cycleShape();
+            assertEquals(START.withShape(next), draft.settings());
+        }
+    }
+
+    @Test
+    void gradientTrialsKeepExactItemsAndThePreviousDraft() {
+        for (var entry : Map.of(Shape.FENCE, List.of("minecraft:oak_fence", "minecraft:spruce_fence"),
+                Shape.WALL, List.of("minecraft:cobblestone_wall", "minecraft:stone_brick_wall"),
+                Shape.LEAVES, List.of("minecraft:oak_leaves", "minecraft:birch_leaves"),
+                Shape.FULL, List.of("minecraft:oak_wood", "minecraft:stripped_spruce_log")).entrySet()) {
+            var pair = entry.getValue();
+            var first = BrushSettings.defaults("gradient", List.of(pair.getFirst()), 24).withShape(entry.getKey());
+            var draft = new BrushDraft(first);
+            var trial = new BrushDraft(draft.settings());
+            trial.choose(1, pair.getLast());
+            assertEquals(first.withMix(pair), trial.settings());
+            assertEquals(first, draft.settings());
+        }
+    }
 
     @Test
     void swapAddReplaceAndRemoveDoNotChangeThePreviousRevision() {

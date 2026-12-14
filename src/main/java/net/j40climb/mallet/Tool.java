@@ -52,7 +52,7 @@ public enum Tool {
 
     // Preserve the line ID in journals and network snapshots.
     public static String commandName(String mode) {
-        return mode.equals("line") ? "outline" : mode;
+        return switch (mode) { case "line" -> "outline"; case "foliage" -> "cluster"; default -> mode; };
     }
 
     public String shortcut() {
@@ -60,6 +60,7 @@ public enum Tool {
     }
 
     public String select(String current, String requested) {
+        if (this == CHISEL && requested.equals("cluster")) return "foliage";
         if (this == MALLET && requested.equals("outline")) return "line";
         if ("next".equals(requested)) return modes.get((modes.indexOf(current)+1)%modes.size());
         if (!modes.contains(requested)) throw new IllegalStateException("Choose a mode for the held tool");

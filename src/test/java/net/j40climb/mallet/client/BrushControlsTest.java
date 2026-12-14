@@ -12,7 +12,7 @@ class BrushControlsTest {
 
     @Test void rapidScrollKeepsOneUpdateInFlightAcrossSettingChanges() {
         var controls = new BrushControls();
-        var start = mix("texture");
+        var start = mix("texture").withShape(BrushSettings.Shape.WALL);
         controls.scroll(start,.5);
         assertNull(controls.poll());
         controls.scroll(start,.5);
@@ -29,6 +29,7 @@ class BrushControlsTest {
         assertEquals(1,last.size());
         assertEquals(start.seed(),last.seed());
         assertEquals(start.mix(),last.mix());
+        assertEquals(BrushSettings.Shape.WALL,last.shape());
         controls.received(last);
         assertFalse(controls.pending());
     }

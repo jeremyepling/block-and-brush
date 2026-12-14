@@ -87,6 +87,35 @@ class PatternsTest {
         assertEquals(DARK, east.get(new Point(5,0,4)));
     }
 
+    @Test void gradientUsesExactItemsAndLeavesIncompatibleShapesAlone() {
+        String before = "minecraft:oak_fence[north=true,waterlogged=false]";
+        String low = "minecraft:birch_fence", high = "minecraft:spruce_fence";
+        var cells = wall(1, 9);
+        cells.replaceAll((p,c) -> new Cell(p.y() == 4 ? BASE : before, c.piece()));
+        var gradient = paint(cells, settings("vertical", List.of(low, high), 100, false, 42));
+        assertEquals(low, gradient.get(new Point(0,0,0)));
+        assertEquals(high, gradient.get(new Point(0,8,0)));
+        assertEquals(BASE, gradient.get(new Point(0,4,0)));
+        var matching = paint(cells, BrushSettings.defaults("paint", List.of("minecraft:oak_planks"), 5));
+        assertEquals(before, matching.get(new Point(0,0,0)));
+    }
+
+    @Test void textureRecognizesAnExactBaseAndProjectsLegacyFullBlockColors() {
+        for (String path : List.of("oak_fence", "oak_stairs", "oak_slab", "stone_brick_wall",
+                "oak_leaves", "oak_log")) {
+            String id = "minecraft:" + path;
+            String alternate = id.replace("oak", "spruce").replace("stone_brick", "cobblestone");
+            var cells = wall(8, 8);
+            cells.replaceAll((p,c) -> new Cell(id, null));
+            var patches = paint(cells, settings("patches", List.of(id, alternate), 100, false, 11));
+            assertEquals(Set.of(alternate), new HashSet<>(patches.values()), id);
+            if (!Pigments.base(id).equals(id)) {
+                var legacy = settings("patches", List.of(Pigments.base(id), Pigments.base(alternate)), 100, false, 11);
+                assertEquals(patches, paint(cells, legacy));
+            }
+        }
+    }
+
     @Test void outdoorGroundFollowsSlopesAndSkipsDecksAndIndoors() {
         var cells = wall(7, 6);
         Predicate<Point> solid = p -> p.y() <= (p.z() == -1 ? -1 : 0) && (p.x() != 1 || p.y() >= -1);

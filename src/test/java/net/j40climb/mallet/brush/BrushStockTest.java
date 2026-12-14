@@ -22,7 +22,7 @@ class BrushStockTest {
         assertEquals(1024, stock.size());
         assertEquals(3, stock.get("minecraft:shape_1499"));
         assertEquals(Integer.MAX_VALUE, stock.get("minecraft:red_wool"));
-        assertFalse(stock.containsKey("minecraft:oak_log"));
+        assertEquals(1,stock.get("minecraft:oak_log"));
         assertFalse(stock.containsKey(tooLong));
         assertTrue(stock.keySet().stream().allMatch(id -> id.startsWith("minecraft:")));
         assertEquals(1, BrushStock.visible(balances, Map.of(), true, shapes).get("minecraft:oak_log"));

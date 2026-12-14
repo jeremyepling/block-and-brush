@@ -121,7 +121,7 @@ final class BrushService {
         String mode = settings.wheelMode();
         if (pinned(mode) != null) return;
         try {
-            samples().remember(session.selection,mode,new SurfaceSamples.Sample(settings.mix(),session.automaticMix),painted);
+            samples().remember(session.selection.filtered(settings.shape()),mode,new SurfaceSamples.Sample(settings.mix(),session.automaticMix),painted);
         } catch (RuntimeException error) {
             // A failed history write must never turn a committed edit into a failed request.
             LOG.warn("Could not save Paintbrush history",error);
@@ -135,7 +135,7 @@ final class BrushService {
         if (saved != null) return new Draft(saved,false);
         if (lock != null) return new Draft(lock,false);
         if (sampleSurface)
-            return new Draft(BrushSettings.defaults(mode,List.of(Pigments.base(source.block())),level.getGameTime()),false);
+            return new Draft(BrushSettings.defaults(mode,List.of(sampleId(mode,source.block())),level.getGameTime()),false);
         var remembered = recall(source);
         if (remembered != null && remembered.wheelMode().equals(mode) && player.getOffhandItem().isEmpty())
             return new Draft(remembered,false);
@@ -312,7 +312,7 @@ final class BrushService {
         this.level = level;
         this.tool = tool;
         this.session = session;
-        world = new BuildService.World(level,player);
+        world = BuildService.World.brush(level,player);
         engine = BuildService.engine(level);
     }
 
@@ -431,8 +431,9 @@ final class BrushService {
 
     private void validate(BrushSettings s) {
         for (String id : s.mix()) {
-            if (!Pigments.supports(id, player.isCreative())) throw new IllegalStateException("Unsupported material " + id);
-            WorkshopStates.decode(id);
+            if (!Pigments.paintable(id, player.isCreative())) throw new IllegalStateException("Unsupported material " + id);
+            if (WorkshopStates.block(id) == null)
+                throw new IllegalStateException("Unavailable material " + id);
         }
         checkOverride(s.stairs(),1);
         checkOverride(s.walls(),2);
@@ -450,7 +451,7 @@ final class BrushService {
     // stored, but never open an uneditable preview with unavailable materials.
     private BrushSettings usable(BrushSettings stored) {
         if (stored == null || player.isCreative()) return stored;
-        return stored.mix().stream().allMatch(Pigments::supports) ? stored : null;
+        return stored.mix().stream().allMatch(id -> Pigments.paintable(id,false)) ? stored : null;
     }
 
     private BrushSettings recall(Cell c) {
@@ -461,12 +462,16 @@ final class BrushService {
         return usable(BrushMemory.read(player.getMainHandItem()));
     }
 
+    private static String sampleId(String mode, String block) {
+        return mode.equals("depth") ? Pigments.base(block) : Pigments.swatch(block);
+    }
+
     private Draft defaults(Cell c, String mode, boolean sample) {
-        String base = Pigments.base(c.block());
+        String base = sampleId(mode,c.block());
         var offhand = player.getOffhandItem().getItem();
         if (!sample && offhand instanceof BlockItem block) {
             String id = BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString();
-            if (Pigments.supports(id, player.isCreative())) base = id;
+            if (Pigments.paintable(id, player.isCreative())) base = sampleId(mode,id);
         }
         boolean singleColor = mode.equals("single") || mode.equals("depth") || mode.equals("paint") && !player.isCreative();
         var mix = singleColor ? List.of(base)
@@ -605,6 +610,7 @@ final class BrushService {
         validate(settings);
         selection.checkReach(p -> ToolTarget.nearby(player,pos(p)));
         selection.check(this::read);
+        selection = selection.filtered(settings.shape());
         var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,
                 this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)));
         var proposed = DepthPlanner.apply(selection.cells(),selection.normals(),colors,settings,level);
@@ -645,6 +651,7 @@ final class BrushService {
                 for (var c : session.plan.changes()) blocks.put(c.point(),c.after().block());
                 if (!player.isCreative()) tool.tier.check(blocks.size());
                 world.validateReach(session.plan);
+                if (BuildService.World.changesFenceFamily(session.plan)) world.validateConnections(session.plan);
                 for (var change : session.plan.changes()) {
                     try {
                         world.validateCell(change);

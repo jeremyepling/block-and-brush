@@ -55,8 +55,8 @@ public final class Patterns {
             Point face = normal(normals, p);
             long seed = settings.seed();
             double amount = settings.intensity() / 100.0;
-            String base = Pigments.base(original);
-            var alternatives = base.equals(mix.getFirst()) ? variations : shades;
+            String source = Pigments.swatch(original);
+            var alternatives = source.equals(Pigments.replacement(original, mix.getFirst())) ? variations : shades;
             String color;
             if (gradient) {
                 if (random(p, seed) >= amount) continue;
@@ -90,8 +90,13 @@ public final class Patterns {
                     color = tone(alternatives, value, settings.darker());
                 }
             }
-            // A matching shaped material keeps its exact facing, half and other state properties.
-            if (!color.equals(base)) result.put(p, color);
+            String replacement = Pigments.replacement(original, color);
+            if (replacement != null) {
+                if (!source.equals(replacement)) result.put(p, replacement);
+            } else if (settings.similar() && Pigments.shape(color) == BrushSettings.Shape.FULL) {
+                // DepthPlanner can find a similar stair, slab or wall in the live registry.
+                result.put(p, color);
+            }
         }
         return result;
     }

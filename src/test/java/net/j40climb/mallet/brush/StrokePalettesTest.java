@@ -7,6 +7,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StrokePalettesTest {
+    @Test void switchingToGradientKeepsTheActiveFilterAndOlderPresetsStartUnfiltered() {
+        var preset = BrushSettings.defaults("texture",List.of("minecraft:oak_fence"),42);
+        var style = BrushSettings.defaults("gradient",List.of("minecraft:birch_fence"),1)
+                .withShape(BrushSettings.Shape.FENCE);
+        var result = preset.withStyle(style);
+        assertEquals(BrushSettings.Shape.FENCE,result.shape());
+        assertEquals(preset.mix(),result.mix());
+        var gson = new com.google.gson.Gson();
+        var old = gson.toJsonTree(result).getAsJsonObject();
+        old.remove("shape");
+        assertEquals(BrushSettings.Shape.ALL,gson.fromJson(old,BrushSettings.class).shape());
+    }
+
     private static final String WHITE = "minecraft:white_wool", RED = "minecraft:red_wool", BLUE = "minecraft:blue_wool";
 
     @Test void newStrokeUsesLockThenHistoryThenClickedBlockOrEditorDefault() {

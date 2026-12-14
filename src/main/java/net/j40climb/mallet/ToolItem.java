@@ -163,7 +163,7 @@ public final class ToolItem extends Item {
                     history(ctx.getSource().getPlayerOrException(),command)));
         }
         var mode = Commands.literal("mode");
-        var choices = new LinkedHashSet<>(List.of("next","outline"));
+        var choices = new LinkedHashSet<>(List.of("next","outline","cluster"));
         for (var tool : AVAILABLE) choices.addAll(tool.modes);
         for (var choice : choices) {
             mode.then(Commands.literal(choice).executes(ctx -> {

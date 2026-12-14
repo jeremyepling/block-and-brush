@@ -40,6 +40,26 @@ class BrushPacketsTest {
         }
     }
 
+    @Test void filteredBrushAndTaperedBranchKeepTheirSettingsOnTheWire() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var brush = BrushSettings.defaults("gradient",List.of("minecraft:spruce_fence"),9)
+                .withShape(BrushSettings.Shape.FENCE);
+        var request = new BrushPackets.Scoped<>(BrushPackets.Request.TYPE,dimension,
+                new BrushPackets.Request("preview",2,brush,BlockPos.ZERO,Direction.WEST));
+        var sculpt = new BrushPackets.Scoped<>(BrushPackets.Sculpt.TYPE,dimension,
+                new BrushPackets.Sculpt(3,BlockPos.ZERO,Direction.UP,ChiselSettings.DEFAULT.adjust("profile",2)));
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            BrushPackets.Request.CODEC.encode(buffer,request);
+            BrushPackets.Sculpt.CODEC.encode(buffer,sculpt);
+            assertEquals(request,BrushPackets.Request.CODEC.decode(buffer));
+            assertEquals(sculpt,BrushPackets.Sculpt.CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void fullOutlineFitsWithBothSparseAndDensePreviews() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var outline = new ArrayList<BlockPos>();
