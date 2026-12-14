@@ -22,7 +22,7 @@ abstract class WorkshopOutlineMixin {
                                   LevelRenderState state, CallbackInfo ci) {
         var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) {
-            if (WorkshopTarget.brushTargeting()) ci.cancel();
+            if (WorkshopTarget.suppressVanillaOutline()) ci.cancel();
             return;
         }
         var camera = state.cameraRenderState.pos;
@@ -45,7 +45,7 @@ abstract class WorkshopOutlineMixin {
                                   PoseStack stack, boolean translucent, LevelRenderState state, CallbackInfo ci) {
         var lines = WorkshopTarget.renderLines();
         if (lines.isEmpty()) {
-            if (WorkshopTarget.brushTargeting()) ci.cancel();
+            if (WorkshopTarget.suppressVanillaOutline()) ci.cancel();
             return;
         }
         if (!translucent) {
@@ -75,7 +75,7 @@ abstract class WorkshopOutlineMixin {
         workshop$replaceOutline = false;
         if (!renderOutline) return;
         var lines = WorkshopTarget.renderLines();
-        workshop$replaceOutline = !lines.isEmpty() || WorkshopTarget.brushTargeting();
+        workshop$replaceOutline = !lines.isEmpty() || WorkshopTarget.suppressVanillaOutline();
         if (lines.isEmpty()) return;
         var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
         var pose = new PoseStack().last();

@@ -2,28 +2,22 @@ package net.j40climb.mallet.client;
 
 import java.util.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.j40climb.mallet.client.WorkshopTarget.Line;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PreviewReuseTest {
-    @Test void firstPointTracksHitOrPlacementAndNeverCarvesMove() {
+    @Test void onlyMoveCanPredictAnOutlineBeforeTheServerSuppliesFaces() {
+        for (String mode : List.of("line","circle","break","extrude","roof"))
+            assertFalse(FirstPoint.supports(mode),mode);
+        assertTrue(FirstPoint.supports("move"));
         var cursor = new FirstPoint();
         var p = new BlockPos(-4,90,8);
-        var move = cursor.lines("move",p,Direction.WEST);
+        var move = cursor.lines(p);
         assertEquals(12,move.size());
         assertTrue(move.stream().allMatch(l -> l.color() == WorkshopOutline.PREVIEW));
-        assertSame(move,cursor.lines("move",p,Direction.UP));
-        assertEquals(24,cursor.lines("break",p,Direction.WEST).size());
-        for (var mode : List.of("circle","line")) {
-            var above = cursor.lines(mode,p,Direction.UP);
-            assertEquals(12,above.size());
-            assertTrue(above.stream().allMatch(l -> l.y1() > 90.9));
-            assertNotEquals(above,cursor.lines(mode,p,Direction.DOWN));
-        }
-        assertFalse(FirstPoint.supports("extrude"));
-        assertFalse(FirstPoint.supports("roof"));
+        assertSame(move,cursor.lines(p));
+        assertNotEquals(move,cursor.lines(p.above()));
     }
 
     @Test void layerChangesOnlyRecheckTheNewLayerAndItsSharedFace() {

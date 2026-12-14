@@ -30,7 +30,6 @@ public final class WorkshopTarget {
     private static List<Line> hover = List.of(), locked = List.of();
     private static final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
     private static final FirstPoint cursor = new FirstPoint();
-    private static boolean localMarker;
     private static Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
     private static List<Line> combined = List.of();
     private static final OutlineEdges.Cache lockedOutline = new OutlineEdges.Cache();
@@ -87,24 +86,29 @@ public final class WorkshopTarget {
 
     /** Only the outline pass can mark a ghost as drawn. A network reply or HUD read is insufficient. */
     public static List<Line> renderLines() {
-        localMarker = false;
         var result = lines();
         if (!locked.isEmpty() && !result.isEmpty() && MalletWheelInput.screen(Minecraft.getInstance()) == null)
             BrushClient.rendered();
         // Render-only prediction. Never acknowledge a server offer using a local marker.
         if (!result.isEmpty() && visual != null && aim != null && selection == null && anchor == null
-                && visual.vertices().isEmpty() && FirstPoint.supports(visual.mode())) {
+                && visual.vertices().isEmpty() && FirstPoint.supports(visual.mode()) && ghost.faces().isEmpty()) {
             var hit = ToolTarget.pick(Minecraft.getInstance().player);
             if (hit != null && (preview == null || !hit.getBlockPos().equals(aim.pos) || hit.getDirection() != aim.side)) {
-                localMarker = true;
-                return cursor.lines(visual.mode(),hit.getBlockPos(),hit.getDirection());
+                return cursor.lines(hit.getBlockPos());
             }
         }
         if (preview != null && !result.isEmpty()) rendered = true;
         return result;
     }
 
-    /** Hide vanilla's single-block highlight even during the first brush round trip. */
+    /** Suppress the vanilla outline while the first complete Workshop frame is pending. */
+    public static boolean suppressVanillaOutline() {
+        Minecraft mc = Minecraft.getInstance();
+        var current = MalletWheelInput.Context.capture(mc.player);
+        return current != null && (current.item().tool == Tool.BRUSH || current.item().tool == Tool.MALLET)
+                && MalletWheelInput.screen(mc) == null;
+    }
+
     public static boolean brushTargeting() {
         Minecraft mc = Minecraft.getInstance();
         var current = MalletWheelInput.Context.capture(mc.player);
@@ -125,7 +129,6 @@ public final class WorkshopTarget {
         aim = null;
         surface = Set.of();
         brushOutline.clear();
-        localMarker = false;
         pending = 0;
         hover = combined = List.of();
         age = 0;
@@ -177,7 +180,7 @@ public final class WorkshopTarget {
     }
 
     public static List<MalletGhost.Face> faces() {
-        return localMarker || visualPreview() == null ? List.of() : ghost.faces();
+        return visualPreview() == null ? List.of() : ghost.faces();
     }
 
     public static void receive(long id, MalletPreview value) {
@@ -633,7 +636,7 @@ public final class WorkshopTarget {
             else resetAim();
             aim = current;
             if (mallet) {
-                if (visual == null) hover = blockLines(current);
+                // No provisional border. The server reply supplies both lines and material faces.
                 material = offhand.copy();
                 facing = mc.player.getDirection();
             }
