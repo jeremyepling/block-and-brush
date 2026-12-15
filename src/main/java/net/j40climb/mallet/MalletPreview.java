@@ -34,6 +34,13 @@ public record MalletPreview(String mode, String shape, Direction facing,
                 ? extension : List.of();
     }
 
+    /** Keep the selected shape visible while requesting a new offer with no hover target. */
+    public MalletPreview withoutCandidate() {
+        return new MalletPreview(mode,shape,facing,width,height,length,rise,moveX,moveY,moveZ,
+                footprint,removed,blocked,placements,costs,stock,creative,message,vertices,extension,
+                closing,selected,List.of(),arrows,roof,chisel);
+    }
+
     public MalletPreview {
         footprint = List.copyOf(footprint);
         removed = List.copyOf(removed);

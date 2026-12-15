@@ -34,6 +34,35 @@ class ChiselDraftTest {
         assertEquals("dirt",draft.take(3));
     }
 
+    @Test void onlyNewlyDisplayedRoutesCanSupplyAnEndpointForSkyPreviews() {
+        var draft = new ChiselDraft<Point>();
+        var stale = new Point(1,2,3);
+        var ground = new Point(4,5,6);
+        draft.offer(1,stale);
+        draft.offer(2,ground);
+        assertNull(draft.display(1));
+        assertEquals(ground,draft.display(2));
+        assertNull(draft.display(2));
+        assertNull(draft.display(0));
+        assertNull(draft.take(2));
+    }
+
+    @Test void trailWithoutAGroundEndpointKeepsOnlyExistingPins() {
+        assertEquals(List.of(),ChiselDraft.controls(TRAIL,List.of(),null));
+        var pins = List.of(new Point(1,2,3),new Point(4,5,6));
+        assertEquals(pins,ChiselDraft.controls(TRAIL,pins,null));
+    }
+
+    @Test void onlyPinnedVolumesCanBuildWithoutACursor() {
+        var pins = List.of(new Point(1,2,3));
+        for (var mode : List.of(FORM,FOLIAGE)) {
+            assertFalse(ChiselDraft.fixed(mode,List.of()));
+            assertTrue(ChiselDraft.fixed(mode,pins));
+            assertEquals(pins,ChiselDraft.controls(mode,pins,null));
+        }
+        for (var mode : List.of(BRANCH,TRAIL)) assertFalse(ChiselDraft.fixed(mode,pins));
+    }
+
     @Test void pathsHaveOneTemporaryEndpointAndPinnedVolumesIgnoreHover() {
         var start = new Point(1,2,3);
         var bend = new Point(3,4,5);

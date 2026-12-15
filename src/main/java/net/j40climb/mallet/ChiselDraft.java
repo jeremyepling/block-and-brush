@@ -16,13 +16,15 @@ final class ChiselDraft<T> {
         offered = quote;
     }
 
-    void display(long id) {
+    T display(long id) {
         if (id == 0) clear();
         else if (offered != null && id == offeredId) {
             displayed = offered;
             displayedId = id;
             offered = null;
+            return displayed;
         }
+        return null;
     }
 
     T take(long id) {
@@ -36,10 +38,15 @@ final class ChiselDraft<T> {
         offered = displayed = null;
     }
 
+    static boolean fixed(Mode mode, List<?> pins) {
+        return !pins.isEmpty() && mode.fixedVolume();
+    }
+
     /** Paths include a live endpoint. Pinned volumes stay put while the cursor moves. */
     static List<Point> controls(Mode mode, List<Point> pins, Point cursor) {
+        if (mode == Mode.TRAIL && cursor == null) return pins;
         if (pins.isEmpty()) return List.of(cursor);
-        if (mode == Mode.FORM || mode == Mode.FOLIAGE || pins.getLast().equals(cursor)) return pins;
+        if (fixed(mode,pins) || pins.getLast().equals(cursor)) return pins;
         if (pins.size() >= ChiselSettings.MAX_POINTS)
             throw new IllegalStateException("Finish on the last point");
         var path = new ArrayList<>(pins);

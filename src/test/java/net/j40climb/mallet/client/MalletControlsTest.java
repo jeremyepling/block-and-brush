@@ -12,6 +12,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void firstWheelTurnSurvivesAMissBeforeSelectionReply() {
+        var controls = new MalletControls();
+        controls.begin(1); // Acknowledging the first click is still in flight.
+        controls.extrude(2);
+        controls.retargetExtrude();
+        controls.chooseFace(Direction.EAST);
+        assertFalse(controls.complete(1,true));
+        assertEquals(List.of(new Step("height",2),FaceMotion.choose(Direction.EAST)),controls.begin(2));
+        controls.retargetExtrude(); // Aim returns to a live block before the adjustment arrives.
+        assertFalse(controls.complete(2,true));
+        assertTrue(controls.begin(3).isEmpty());
+    }
+
     @Test void fillChoosesDirectionWithoutAccumulatingDistance() {
         var controls = new MalletControls();
         var up = net.minecraft.core.Direction.UP;

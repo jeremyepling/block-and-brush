@@ -8,7 +8,11 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
                              int endWidth, int taper, int curvature, int irregularity, int rotation,
                              int density, int droop, boolean hollow, boolean subtract, int seed,
                              Style style, int wear, boolean mix, Border interior, Border edge, Profile profile) {
-    public enum Mode { BRANCH, FORM, FOLIAGE, TRAIL }
+    public enum Mode {
+        BRANCH, FORM, FOLIAGE, TRAIL;
+
+        public boolean fixedVolume() { return this == FORM || this == FOLIAGE; }
+    }
     public enum Profile { SOLID, WALL, FENCE, TAPERED }
     public enum Form { SPHERE, ELLIPSOID, CYLINDER, CONE, IRREGULAR }
     public enum Trail { REPLACE, ABOVE, CARVE }

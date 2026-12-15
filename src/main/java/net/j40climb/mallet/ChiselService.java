@@ -50,6 +50,7 @@ public final class ChiselService {
         final String mode;
         final List<Pin> pins = new ArrayList<>();
         final ChiselDraft<Offer> draft = new ChiselDraft<>();
+        Pin trailEnd;
         long last;
         int tick = -1, requests;
 
@@ -69,6 +70,15 @@ public final class ChiselService {
             if (!pins.isEmpty() && pins.getLast().point().equals(cursor.point())) return;
             if (pins.size() >= ChiselSettings.MAX_POINTS) throw new IllegalStateException("Too many control points");
             pins.add(cursor);
+            trailEnd = null;
+        }
+
+        void display(long id) {
+            var shown = draft.display(id);
+            // Remember only the endpoint of a rendered route, never the plan or permission to apply it.
+            if (shown != null && shown.preview().chisel().mode() == Mode.TRAIL && shown.cursor() != null
+                    && (!shown.preview().footprint().isEmpty() || !shown.preview().removed().isEmpty()))
+                trailEnd = shown.cursor();
         }
 
         boolean allow(int now) {
@@ -117,14 +127,18 @@ public final class ChiselService {
         ServerLevel level = player.level();
         var ray = pick(player);
         var hit = ray.getBlockPos();
-        if (!aimed(ray,request.target(),request.face()) || !accessible(level,player,hit)) return null;
         var mode = Mode.valueOf(session.mode.toUpperCase(Locale.ROOT));
         var settings = request.settings().mode() == mode ? request.settings() : ChiselSettings.defaults(mode);
         boolean air = ray.getType() == HitResult.Type.MISS;
+        boolean fixed = ChiselDraft.fixed(mode,session.pins);
+        boolean matched = aimed(ray,request.target(),request.face()) && accessible(level,player,hit);
+        boolean trailMiss = mode == Mode.TRAIL && (air || !matched && !session.pins.isEmpty());
+        if (!matched && !fixed && !trailMiss) return null;
         boolean adjacent = mode == Mode.BRANCH || mode == Mode.FORM && !settings.subtract();
         var center = !air && adjacent ? hit.relative(ray.getDirection()) : hit;
-        var cursor = new Pin(hit,ray.getDirection(),level.getBlockState(hit),
-                new Point(center.getX(),center.getY(),center.getZ()));
+        var cursor = matched && !trailMiss && accessible(level,player,center)
+                ? new Pin(hit,ray.getDirection(),level.getBlockState(hit),
+                        new Point(center.getX(),center.getY(),center.getZ())) : null;
         var world = new BuildService.World(level,player,true);
         var placing = new LinkedHashMap<Point,String>();
         var removed = new ArrayList<BlockPos>();
@@ -134,9 +148,11 @@ public final class ChiselService {
         Plan plan = null;
         String error = "";
         try {
-            if (air && mode == Mode.TRAIL) throw new IllegalStateException("Aim at the ground");
-            if (!accessible(level,player,center)) throw new IllegalStateException("Point outside the build area");
-            plan = plan(world,session,tier,cursor,settings);
+            var endpoint = cursor;
+            if (trailMiss) {
+                if (session.trailEnd != null && session.trailEnd.valid(level,player)) endpoint = session.trailEnd;
+            } else if (!fixed && cursor == null) throw new IllegalStateException("Point outside the build area");
+            plan = plan(world,session,tier,endpoint,settings);
             for (var change : plan.changes()) {
                 if (change.after().equals(EMPTY)) removed.add(pos(change.point()));
                 else placing.put(change.point(),change.after().block());
@@ -155,11 +171,12 @@ public final class ChiselService {
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             error = reason(invalid);
         }
+        if (trailMiss) error = "Aim at the ground to pin or finish";
         var view = new MalletPreview(session.mode,session.mode,player.getDirection(),settings.width(),settings.height(),
                 settings.depth(),0,0,0,0,placing.keySet().stream().map(BuildService.World::pos).toList(),
                 removed,blocked,placing,costs,stock,player.isCreative(),error,
                 session.pins.stream().map(pin -> pos(pin.point())).toList(),List.of(),false,List.of(),
-                List.of(center),Map.of(),null,settings);
+                cursor == null ? List.of() : List.of(center),Map.of(),null,settings);
         return new Offer(cursor,view,error.isBlank() ? plan : null);
     }
 
@@ -169,17 +186,19 @@ public final class ChiselService {
         if (session == null) return;
         switch (request.action()) {
             case DISCARD -> reset(player);
-            case DISPLAY -> session.draft.display(request.id());
+            case DISPLAY -> session.display(request.id());
             case POINT, BUILD -> {
                 var shown = session.draft.take(request.id());
                 if (shown == null) return;
                 ServerLevel level = player.level();
                 var cursor = shown.cursor();
                 var settings = shown.preview().chisel();
-                var ray = pick(player);
-                if (!cursor.valid(level,player) || !aimed(ray,cursor.hit(),cursor.face())
-                        || !accessible(level,player,pos(cursor.point()))
-                        || settings.mode() == Mode.TRAIL && ray.getType() == HitResult.Type.MISS) return;
+                if (request.action() == BrushPackets.Action.POINT || !ChiselDraft.fixed(settings.mode(),session.pins)) {
+                    var ray = pick(player);
+                    if (cursor == null || !cursor.valid(level,player) || !aimed(ray,cursor.hit(),cursor.face())
+                            || !accessible(level,player,pos(cursor.point()))
+                            || settings.mode() == Mode.TRAIL && ray.getType() == HitResult.Type.MISS) return;
+                }
                 try {
                     if (request.action() == BrushPackets.Action.POINT) {
                         session.pin(cursor,settings.mode());
@@ -210,7 +229,8 @@ public final class ChiselService {
             if (!pin.valid(level,player)) throw new IllegalStateException("Point changed. Press Escape to start again");
         }
         var mode = settings.mode();
-        var points = ChiselDraft.controls(mode,session.pins.stream().map(Pin::point).toList(),cursor.point());
+        var points = ChiselDraft.controls(mode,session.pins.stream().map(Pin::point).toList(),
+                cursor == null ? null : cursor.point());
         if ((mode == Mode.BRANCH || mode == Mode.TRAIL) && points.size() < 2)
             throw new IllegalStateException(session.pins.isEmpty() ? "Left-click a start point" : "Aim at an endpoint");
         var materials = ChiselMaterials.of(player,settings);

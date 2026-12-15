@@ -14,6 +14,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletGhostTest {
+    @Test void lookingAwayDropsOnlyTheHoverBoundary() {
+        var source = BlockPos.ZERO;
+        var hover = source.east(5);
+        for (String mode : List.of("extrude","fill")) {
+            var aimed = new MalletPreview(mode,mode,Direction.NORTH,1,2,1,0,0,0,0,
+                    List.of(source.above(),source.above(2)),List.of(),List.of(),Map.of(),
+                    Map.of("minecraft:white_wool",2),Map.of("minecraft:white_wool",4),false,"",
+                    List.of(),List.of(),false,List.of(source),List.of(hover),Map.of(source,Direction.UP),null);
+            var mesh = new MalletGhost.Mesh();
+            var before = MalletGhost.build(aimed,Direction.NORTH,mesh,false);
+            var away = aimed.withoutCandidate();
+            assertTrue(away.candidate().isEmpty());
+            assertEquals(List.of(source),away.selected());
+            assertEquals(aimed.arrows(),away.arrows());
+            assertEquals(aimed.costs(),away.costs());
+            assertEquals(aimed.stock(),away.stock());
+            assertEquals(aimed.height(),away.height());
+            var after = MalletGhost.build(away,Direction.NORTH,mesh,false);
+            assertEquals(12,before.lines().size()-after.lines().size());
+            assertTrue(after.lines().stream().allMatch(line -> Math.max(line.x1(),line.x2()) < 2));
+            assertEquals(before,MalletGhost.build(aimed,Direction.NORTH,mesh,false));
+        }
+    }
+
     @Test void moveCornersStayPurpleAndOnlyDisplacedDestinationsGetCrosses() {
         var start = BlockPos.ZERO;
         var end = start.east();

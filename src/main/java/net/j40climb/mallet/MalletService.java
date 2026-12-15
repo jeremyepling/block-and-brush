@@ -27,7 +27,7 @@ final class MalletService {
     private static Point point(BlockPos pos) { return new Point(pos.getX(),pos.getY(),pos.getZ()); }
     private record Evaluation(MalletPreview view, Plan plan, Draft draft, Map<Point,Cell> candidate, Set<Point> stops) {}
     private record Offer(long id, BlockPos hit, Direction face, BlockState support, Direction looking,
-                         Item material, PreviewBinding<ItemStack> binding, Vec3 point, Evaluation result) {
+                         Item material, PreviewBinding<ItemStack> binding, Vec3 point, Evaluation result, boolean selectedOnly) {
         ItemStack tool() { return binding.stack(); }
     }
     private static final Map<ServerPlayer,Draft> DRAFTS = new WeakHashMap<>();
@@ -47,7 +47,7 @@ final class MalletService {
         int height;
         ItemStack selectionTool;
         String selectionMode;
-        BlockPos axisOrigin;
+        Offer firstSurface;
         Direction axis;
         final SurfaceFinder surfaces = new SurfaceFinder();
 
@@ -57,7 +57,7 @@ final class MalletService {
             height = 0;
             selectionTool = null;
             selectionMode = null;
-            axisOrigin = null;
+            firstSurface = null;
             axis = null;
             surfaces.clear();
         }
@@ -107,7 +107,16 @@ final class MalletService {
         if (request.id() <= session.last) return;
         session.networked = true;
         var anchor = session.anchor;
-        if (request.anchor() != (anchor == null ? 0 : anchor.id())) return;
+        if (anchor != null && request.anchor() != anchor.id()) return;
+        // A miss after SELECT references the first acknowledged face. Never turn that face into
+        // a hover candidate or use client-supplied coordinates to acquire another surface.
+        var pin = anchor == null && request.anchor() != 0 ? session.firstSurface : null;
+        if (anchor == null && request.anchor() != 0 && (pin == null || request.anchor() != pin.id()
+                || !request.target().equals(pin.hit()) || request.face() != pin.face()
+                || !validAnchor(player,pin) || !ToolTarget.nearby(player,pin.hit()))) {
+            reset(player);
+            return;
+        }
         if (anchor != null && (!anchor.hit().equals(request.target()) || anchor.face() != request.face()
                 || !validAnchor(player,anchor))) {
             reset(player);
@@ -126,8 +135,14 @@ final class MalletService {
                     ToolItem.feedback(player,view.message().isEmpty() ? "Piece changed. Adjust again" : view.message());
                     return;
                 }
-            } else if (request.steps().isEmpty() || item.mode(player).equals(session.selectionMode)
-                    && !session.selected.isEmpty() && session.selectionTool == player.getMainHandItem()) {
+            } else if ((pin != null || !request.steps().isEmpty()) && (!item.mode(player).equals(session.selectionMode)
+                    || session.selected.isEmpty() || session.selectionTool != player.getMainHandItem())) {
+                // The first click may have failed while wheel input was already queued.
+                reset(player);
+                return;
+            } else if (pin != null) {
+                view = offer(player,request.id(),pin.hit(),pin.face(),request.steps(),pin.point(),true);
+            } else {
                 var ray = ToolTarget.pick(player);
                 if (ray != null && ray.getBlockPos().equals(request.target()) && ray.getDirection() == request.face())
                     view = offer(player,request.id(),request.target(),request.face(),request.steps(),ray.getLocation());
@@ -157,7 +172,7 @@ final class MalletService {
                 if (anchor == null && (session.corner != null || !session.line.vertices().isEmpty() || !session.selected.isEmpty())) reset(player);
             }
             case SELECT -> {
-                if (anchor != null || shown == null || shown.id() != request.id()
+                if (anchor != null || shown == null || shown.id() != request.id() || shown.selectedOnly()
                         || !Tool.usesSurface(shown.result().view().mode()) || !validAnchor(player,shown)
                         || !aimed(player,shown.hit(),shown.face())) return;
                 var item = ToolItem.held(player);
@@ -173,7 +188,7 @@ final class MalletService {
                     session.selectedPositions = positions(session.selected.keySet());
                     if (session.axis == null) {
                         session.axis = shown.face();
-                        session.axisOrigin = shown.hit();
+                        session.firstSurface = shown;
                     }
                     session.selectionTool = shown.tool();
                 } catch (IllegalStateException invalid) {
@@ -231,7 +246,14 @@ final class MalletService {
                 session.anchor = session.displayed = session.offered = null;
             }
             case BUILD -> {
-                if (anchor == null || shown == null || shown.id() != request.id()) return;
+                if (shown == null || shown.id() != request.id()) return;
+                if (anchor == null) {
+                    if (!shown.selectedOnly() || session.firstSurface == null
+                            || !Tool.usesSurface(shown.result().view().mode())) return;
+                    String result = use(player,shown.hit(),shown.face());
+                    if (!"OK".equals(result)) ToolItem.feedback(player,result);
+                    return;
+                }
                 String result = use(player,anchor.hit(),anchor.face(),anchor);
                 if (!"OK".equals(result)) {
                     // Rejection releases the anchor too. Drop pending Move and Edit changes.
@@ -262,15 +284,21 @@ final class MalletService {
 
     static MalletPreview offer(ServerPlayer player, long id, BlockPos hit, Direction face,
                                       List<BrushPackets.Step> steps, Vec3 point) {
+        return offer(player,id,hit,face,steps,point,false);
+    }
+
+    private static MalletPreview offer(ServerPlayer player, long id, BlockPos hit, Direction face,
+                                       List<BrushPackets.Step> steps, Vec3 point, boolean selectedOnly) {
         var session = SESSIONS.computeIfAbsent(player,p -> new Session());
         if (id <= session.last) throw new IllegalArgumentException("Stale Mallet request");
         session.last = id;
         if (!steps.isEmpty() || session.displayed != null
-                && (!session.displayed.hit().equals(hit) || session.displayed.face() != face)) session.displayed = null;
+                && (!session.displayed.hit().equals(hit) || session.displayed.face() != face
+                    || session.displayed.selectedOnly() != selectedOnly)) session.displayed = null;
         Direction looking = session.anchor == null ? player.getDirection() : session.anchor.looking();
         Evaluation result;
         try {
-            result = evaluate(player,hit,face,steps,looking);
+            result = evaluate(player,hit,face,steps,looking,selectedOnly);
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             String mode = ToolItem.held(player).mode(player);
             var view = new MalletPreview(mode,mode,looking,0,0,0,0,0,0,0,
@@ -280,7 +308,7 @@ final class MalletService {
             result = new Evaluation(view,null,null,Map.of(),Set.of());
         }
         session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
-                looking,player.getOffhandItem().getItem(),PreviewBinding.capture(player,id),point,result);
+                looking,player.getOffhandItem().getItem(),PreviewBinding.capture(player,id),point,result,selectedOnly);
         return result.view();
     }
 
@@ -312,7 +340,9 @@ final class MalletService {
             var session = SESSIONS.get(player);
             var shown = session == null ? null : session.displayed;
             if (shown == null || session.anchor != anchor || !shown.hit().equals(hit) || shown.face() != face) return WAIT;
-            if (anchor == null ? player.getDirection() != shown.looking() : !validAnchor(player,anchor)) return WAIT;
+            if (shown.selectedOnly()) {
+                if (session.firstSurface == null || !validAnchor(player,session.firstSurface)) return WAIT;
+            } else if (anchor == null ? player.getDirection() != shown.looking() : !validAnchor(player,anchor)) return WAIT;
             session.displayed = session.offered = null;
             var result = shown.result();
             if (!result.view().message().isEmpty()) return result.view().message();
@@ -327,7 +357,7 @@ final class MalletService {
             if (Tool.usesSurface(result.view().mode()) && (session.selected.isEmpty()
                     || session.selectionTool != player.getMainHandItem() || session.height != result.view().height()
                     || !session.selected.equals(draft.original()) || session.axis == null
-                    || !result.view().arrows().equals(Map.of(session.axisOrigin,session.axis)))) return WAIT;
+                    || !result.view().arrows().equals(Map.of(session.firstSurface.hit(),session.axis)))) return WAIT;
             ServerLevel level = player.level();
             var item = ToolItem.held(player);
             var context = draft.context();
@@ -374,7 +404,7 @@ final class MalletService {
     }
 
     private static Evaluation evaluate(ServerPlayer player, BlockPos hit, Direction face,
-                                       List<BrushPackets.Step> steps, Direction looking) {
+                                       List<BrushPackets.Step> steps, Direction looking, boolean selectedOnly) {
         ServerLevel level = player.level();
         ToolItem item = ToolItem.held(player);
         var session = SESSIONS.get(player);
@@ -501,15 +531,17 @@ final class MalletService {
                 session.axis = motion.face();
                 session.height = motion.distance();
             }
-            try {
-                candidate = session.surfaces.hover(world,point(hit),normal(face),player.tickCount);
-            } catch (IllegalStateException invalid) {
-                // An oversized neighbor must not disable the existing selection.
-                if (session.selected.isEmpty()) error = reason(invalid);
+            if (!selectedOnly) {
+                try {
+                    candidate = session.surfaces.hover(world,point(hit),normal(face),player.tickCount);
+                } catch (IllegalStateException invalid) {
+                    // An oversized neighbor must not disable the existing selection.
+                    if (session.selected.isEmpty()) error = reason(invalid);
+                }
             }
             var axis = session.axis == null ? face : session.axis;
             if (session.axis != null || !candidate.isEmpty())
-                arrows = Map.of(session.axisOrigin == null ? hit : session.axisOrigin,axis);
+                arrows = Map.of(session.firstSurface == null ? hit : session.firstSurface.hit(),axis);
             if (filling) {
                 var fill = Extrusion.fill(session.selected,normal(axis),p -> world.fillSpace(p,axis));
                 geometry = fill.preview();

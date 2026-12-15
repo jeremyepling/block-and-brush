@@ -42,7 +42,19 @@ Run LineDraftTest, PathPlannerTest, CirclePlannerTest, ExtrusionTest, MalletCont
 
 In Break, left-click two opposite corners at different depths. Verify the preview includes the hidden layer, skips air, and shows dimensions and refund counts under the controls. Left-click again to move the opposite corner and lock it again. Verify Escape cancels before and after pinning. Right-click to remove the entire box and undo once. Check that an unsupported cell prevents the whole cut.
 
-Select Extrude explicitly on a top face. Preview height +40 with the Basic Mallet. Aim above the horizon and verify the geometry remains visible but cannot be applied without a new target. Reacquire the target and return to +1. Stage two horizontally diagonal red blocks with a third red block underneath one, two separate white blocks and a disconnected red control. Start with 8 red and 11 white wool in Survival. Select red, scroll to +1 and add white. Verify both groups preview at +1, then apply. Expect 6 red and 9 white in inventory. Undo once. Reselect both groups and scroll to −1. Only the four selected top blocks should show red X marks. Apply, verify 10 red and 13 white, then undo and verify the original stacks and world. Check for zero drops and an unchanged control throughout.
+Select Extrude explicitly on a top face. Preview height +40 with the Basic Mallet. Aim above the horizon, scroll back to +1 and right-click while still looking at the sky. Verify one new layer and undo.
+
+Stage two horizontally diagonal red blocks with a third red block underneath one, two separate white blocks and a disconnected red control. Start with 8 red and 11 white wool in Survival. Select red, scroll to +1 and add white. Verify both groups preview at +1, then apply. Expect 6 red and 9 white in inventory. Undo once. Reselect both groups and scroll to −1. Only the four selected top blocks should show red X marks. Apply, verify 10 red and 13 white, then undo and verify the original stacks and world. Check for zero drops and an unchanged control throughout.
+
+### Adjusting a pinned preview in open air on 26.3 Fabric
+
+Start each case in Creative. Left-click a real face and let the selection appear. Turn toward clear sky before scrolling. Keep the crosshair off blocks through the right-click unless the case calls for a new target. Check that scrolling leaves the hotbar slot unchanged.
+
+- **Extrude**. Select the top of a hollow 6×6 stone perimeter three blocks high. Scroll up ten steps. Expect 20 selected, Distance +10, Total height 13 odd and 200 placements. The live ruler and hover candidate should disappear. Right-click and check all four walls, the empty interior and the untouched exterior.
+- **Fill**. Set a blue concrete block two spaces above a floor and leave three spaces to a stop above it. Select the top, then scroll down. Check the arrow points down. Apply and verify only the two lower spaces fill with blue concrete. Both stops stay intact.
+- **Circle, Form and Paint**. Scroll a pinned Circle from radius two to three, a pinned sphere from diameter four to five and a locked white Paint stroke from 100% to 90% and back. Confirm each edit at its original location.
+- **Trail**. Pin one start on flat stone. Aim seven blocks east until the route appears. Look into the sky, widen the route from three to five and try both clicks. The route should still be visible with one pin and a prompt to aim at the ground. Verify unchanged stone before turning back. Aim seven blocks west of the start and right-click. Only the west route should be built at width five.
+- **Branch**. Pin the start on the ground. Aim into open air and then raise the crosshair. Check the endpoint follows the new aim eight blocks from the eyes. Right-click and verify the branch reaches that second air point.
 
 ### Wider compatibility checks
 
