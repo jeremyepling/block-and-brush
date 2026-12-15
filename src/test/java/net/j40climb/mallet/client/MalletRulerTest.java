@@ -15,19 +15,18 @@ class MalletRulerTest {
         var row = List.of(new Run(Axis.X, start, start.east(5)));
         ruler.aim(row);
         var alone = ruler.overlay(List.of());
-        assertEquals(8, alone.size());
-        assertTrue(alone.subList(0, 4).stream().allMatch(line -> line.color() == MalletRuler.TICK_BORDER));
-        var ticks = alone.subList(4, 8);
-        assertTrue(ticks.stream().allMatch(line -> line.color() == 0xff56ffc2));
+        assertEquals(4, alone.size());
+        assertEquals(0xff56ffc2, MalletRuler.CENTER);
+        assertTrue(alone.stream().allMatch(line -> line.color() == 0x8256ffc2));
         assertTrue(alone.stream().allMatch(line -> line.x1() == 13 && line.x2() == 13));
-        for (var tick : ticks) {
-            assertEquals(1.0 / 3, Math.abs(tick.y2() - tick.y1()) + Math.abs(tick.z2() - tick.z1()), 1e-9);
+        for (var tick : alone) {
+            assertEquals(1, Math.abs(tick.y2() - tick.y1()) + Math.abs(tick.z2() - tick.z1()), 1e-9);
             if (tick.z1() == tick.z2()) {
                 assertEquals(64.5, (tick.y1() + tick.y2()) / 2);
-                assertEquals(.5 + 2 * OutlineEdges.PAD, Math.abs(tick.z1() + 2.5), 1e-9);
+                assertEquals(.5 + OutlineEdges.PAD, Math.abs(tick.z1() + 2.5), 1e-9);
             } else {
                 assertEquals(-2.5, (tick.z1() + tick.z2()) / 2);
-                assertEquals(.5 + 2 * OutlineEdges.PAD, Math.abs(tick.y1() - 64.5), 1e-9);
+                assertEquals(.5 + OutlineEdges.PAD, Math.abs(tick.y1() - 64.5), 1e-9);
             }
         }
 
@@ -48,11 +47,9 @@ class MalletRulerTest {
         ruler.aim(List.of(new Run(Axis.X, pos.west(), pos.east()), new Run(Axis.Y, pos.below(), pos.above()),
                 new Run(Axis.Z, pos.north(2), pos.south(2))));
         assertEquals(3, ruler.measure().runs().size());
-        var lines = ruler.overlay(List.of());
-        assertEquals(24, lines.size());
-        assertTrue(lines.subList(0, 12).stream().allMatch(line -> line.color() == MalletRuler.TICK_BORDER));
-        var ticks = lines.subList(12, 24);
-        assertTrue(ticks.stream().allMatch(line -> line.color() == MalletRuler.CENTER));
+        var ticks = ruler.overlay(List.of());
+        assertEquals(12, ticks.size());
+        assertTrue(ticks.stream().allMatch(line -> line.color() == 0x8256ffc2));
         for (var axis : Axis.values()) {
             for (int sign : List.of(-1, 1)) {
                 var face = ticks.stream().filter(line ->

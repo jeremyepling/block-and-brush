@@ -48,7 +48,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ## Mallet
 
-In any Mallet mode, aim at a straight row of matching blocks. **Measuring** shows its length and whether it’s odd or even. A short mint green tick marks the middle of an odd row or the seam between the two middle blocks of an even row. When two centers coincide, the ticks form a plus sign. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
+In any Mallet mode, aim at a straight row of matching blocks. **Measuring** shows its length and whether it’s odd or even. A faint mint green tick spans the face of the middle block of an odd row or follows the seam between the two middle blocks of an even row. When two centers coincide, the ticks form a plus sign. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
 
 Each axis counts matching blocks touching face to face in a straight line through your target. Side connections leave the count and center unchanged, so a pillar under a beam won’t split the beam’s measurement. The Mallet shows runs of 2 to 256 blocks when both ends are loaded. Look into the sky to clear the markers.
 

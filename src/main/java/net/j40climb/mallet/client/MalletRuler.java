@@ -12,7 +12,8 @@ import net.minecraft.world.phys.Vec3;
 
 /** The live crosshair and the selected surface can move independently. Neither grants build permission. */
 final class MalletRuler {
-    static final int CENTER = 0xff56ffc2, TICK_BORDER = 0xff102822;
+    static final int CENTER = 0xff56ffc2;
+    private static final int TICK = (CENTER & 0x00ffffff) | 0x82000000;
     private static final Direction[] FACES = Direction.values();
     private MalletMeasure measure = MalletMeasure.NONE;
     private List<Line> centers = List.of(), base, combined;
@@ -49,7 +50,6 @@ final class MalletRuler {
     void aim(List<MalletMeasure.Run> runs) {
         if (measure.runs().equals(runs)) return;
         measure = new MalletMeasure(runs, measure.height());
-        var lines = new ArrayList<Line>(runs.size() * 8);
         var ticks = new ArrayList<Line>(runs.size() * 4);
         for (var run : runs) {
             var start = Vec3.atCenterOf(run.start());
@@ -59,21 +59,14 @@ final class MalletRuler {
             for (var face : FACES) {
                 if (face.getAxis() == run.axis()) continue;
                 var normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
-                var across = normal.cross(along);
+                var half = normal.cross(along).scale(.5);
                 var center = middle.relative(face, .5 + OutlineEdges.PAD);
-                lines.add(tick(center, across.scale(3.0 / 16), TICK_BORDER));
-                ticks.add(tick(center.relative(face, OutlineEdges.PAD), across.scale(1.0 / 6), CENTER));
+                ticks.add(new Line(center.x - half.x, center.y - half.y, center.z - half.z,
+                        center.x + half.x, center.y + half.y, center.z + half.z, TICK));
             }
         }
-        // Draw all borders first so crossing ticks share one unbroken mint center.
-        lines.addAll(ticks);
-        centers = List.copyOf(lines);
+        centers = List.copyOf(ticks);
         base = combined = null;
-    }
-
-    private static Line tick(Vec3 center, Vec3 half, int color) {
-        return new Line(center.x - half.x, center.y - half.y, center.z - half.z,
-                center.x + half.x, center.y + half.y, center.z + half.z, color);
     }
 
     List<Line> overlay(List<Line> outline) {
