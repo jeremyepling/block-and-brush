@@ -7,11 +7,19 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/** Render each colored edge once at the vanilla line width. */
+/** Render tool outlines at vanilla width and keep the ruler readable on light and dark blocks. */
 public final class WorkshopOutline {
     // Match Hammer's charge bar without requiring Hammer to be installed.
     static final int PREVIEW = 0xFFAC72ED;
     //? if >=26.1 {
+    private static float strokeWidth(int color, float width) {
+        return switch (color) {
+            case MalletRuler.TICK_BORDER -> width * 2.5f;
+            case MalletRuler.CENTER -> width * 1.5f;
+            default -> width;
+        };
+    }
+
     public static final net.minecraft.client.renderer.rendertype.RenderType MATERIAL =
             net.minecraft.client.renderer.rendertype.RenderTypes.text(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
     // Iris maps this full-bright translucent pipeline. Some packs discard debug quads
@@ -66,7 +74,7 @@ public final class WorkshopOutline {
             // Perpendicular to the projected segment, without dividing by either endpoint depth.
             normal.set(a.y*b.z - b.y*a.z, b.x*a.z - a.x*b.z, 0);
             if (normal.lengthSquared() < 1e-12f) continue;
-            state.orientation.transform(normal.normalize(scale));
+            state.orientation.transform(normal.normalize(strokeWidth(line.color(), scale)));
             float da = -a.z, db = -b.z;
             state.orientation.transform(a);
             state.orientation.transform(b);
@@ -123,15 +131,34 @@ public final class WorkshopOutline {
     public static void draw(List<WorkshopTarget.Line> lines, Vec3 camera, PoseStack.Pose pose,
                             VertexConsumer vertices) {
         //? if >=26.1 {
-        float width = net.minecraft.client.Minecraft.getInstance().getWindow().getAppropriateLineWidth();
+        float baseWidth = net.minecraft.client.Minecraft.getInstance().getWindow().getAppropriateLineWidth();
         //?} else {
         /*float width = 1.0F; // Legacy RenderType.lines() sets the width for the entire batch.
+        var offset = new Vector3f();
         *///?}
         var normal = new Vector3f();
         for (var line : lines) {
             int color = line.color();
             normal.set((float) (line.x2() - line.x1()), (float) (line.y2() - line.y1()),
                     (float) (line.z2() - line.z1())).normalize();
+            //? if >=26.1 {
+            float width = strokeWidth(color, baseWidth);
+            //?} else {
+            /*if (color == MalletRuler.TICK_BORDER) {
+                // Spread two fixed-width strokes across the sight line to frame the mint stroke.
+                offset.set((float)(line.x1()-camera.x), (float)(line.y1()-camera.y), (float)(line.z1()-camera.z));
+                float spread = offset.length() * .0015f;
+                offset.cross(normal);
+                if (offset.lengthSquared() > 1e-12f) {
+                    offset.normalize(spread);
+                    for (int side = -1; side <= 1; side += 2) {
+                        double x = camera.x + side*offset.x, y = camera.y + side*offset.y, z = camera.z + side*offset.z;
+                        vertex(vertices, pose, line.x1()-x, line.y1()-y, line.z1()-z, normal, color, width);
+                        vertex(vertices, pose, line.x2()-x, line.y2()-y, line.z2()-z, normal, color, width);
+                    }
+                }
+            }
+            *///?}
             vertex(vertices, pose, line.x1() - camera.x, line.y1() - camera.y, line.z1() - camera.z, normal, color, width);
             vertex(vertices, pose, line.x2() - camera.x, line.y2() - camera.y, line.z2() - camera.z, normal, color, width);
         }

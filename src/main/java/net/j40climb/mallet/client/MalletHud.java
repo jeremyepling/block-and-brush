@@ -261,7 +261,7 @@ final class MalletHud {
             if (height.max() != height.min()) value += " – " + measured(height.max());
             int x = RIGHT - font.width(value);
             text(g, font, label("total_height"), LEFT, y, x - LEFT - 4, TEXT);
-            text(g, font, value, x, y, RIGHT - LEFT, WheelPalette.HONEY);
+            text(g, font, value, x, y, RIGHT - LEFT, MalletRuler.CENTER);
             y += 12;
         }
         if (!measure.runs().isEmpty()) {

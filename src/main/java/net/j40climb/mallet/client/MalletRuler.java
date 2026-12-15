@@ -1,17 +1,19 @@
 package net.j40climb.mallet.client;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.client.WorkshopTarget.Line;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 /** The live crosshair and the selected surface can move independently. Neither grants build permission. */
 final class MalletRuler {
-    static final int CENTER = 0xffffeb35;
+    static final int CENTER = 0xff56ffc2, TICK_BORDER = 0xff102822;
+    private static final Direction[] FACES = Direction.values();
     private MalletMeasure measure = MalletMeasure.NONE;
     private List<Line> centers = List.of(), base, combined;
     private BlockPos lastHit;
@@ -47,13 +49,31 @@ final class MalletRuler {
     void aim(List<MalletMeasure.Run> runs) {
         if (measure.runs().equals(runs)) return;
         measure = new MalletMeasure(runs, measure.height());
-        var targets = new LinkedHashSet<BlockPos>();
-        for (var run : runs) targets.addAll(run.centers());
-        var lines = new ArrayList<Line>();
-        // Keep the seam visible between the two middle blocks of an even run.
-        for (var pos : targets) OutlineEdges.trace(lines, List.of(pos), CENTER);
+        var lines = new ArrayList<Line>(runs.size() * 8);
+        var ticks = new ArrayList<Line>(runs.size() * 4);
+        for (var run : runs) {
+            var start = Vec3.atCenterOf(run.start());
+            var end = Vec3.atCenterOf(run.end());
+            var middle = start.lerp(end, .5);
+            var along = end.subtract(start).normalize();
+            for (var face : FACES) {
+                if (face.getAxis() == run.axis()) continue;
+                var normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
+                var across = normal.cross(along);
+                var center = middle.relative(face, .5 + OutlineEdges.PAD);
+                lines.add(tick(center, across.scale(3.0 / 16), TICK_BORDER));
+                ticks.add(tick(center.relative(face, OutlineEdges.PAD), across.scale(1.0 / 6), CENTER));
+            }
+        }
+        // Draw all borders first so crossing ticks share one unbroken mint center.
+        lines.addAll(ticks);
         centers = List.copyOf(lines);
         base = combined = null;
+    }
+
+    private static Line tick(Vec3 center, Vec3 half, int color) {
+        return new Line(center.x - half.x, center.y - half.y, center.z - half.z,
+                center.x + half.x, center.y + half.y, center.z + half.z, color);
     }
 
     List<Line> overlay(List<Line> outline) {
