@@ -64,14 +64,22 @@ public final class BrushPackets {
 
     /** Positive aim IDs are transient hover replies. A zero ID updates the edit session.
      * Outline membership includes unchanged cells in sparse patterns. */
-    public record Result(BrushPreview preview, long aim, List<BlockPos> outline) {
+    public record Result(BrushPreview preview, long aim, List<BlockPos> outline, String hoverMode) {
+        public Result(BrushPreview preview, long aim, List<BlockPos> outline) {
+            this(preview,aim,outline,"");
+        }
+
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v8"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v9"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
                     b.writeVarInt(r.outline.size());
                     for (var pos : r.outline) b.writeBlockPos(pos);
+                    if (r.aim > 0) {
+                        b.writeUtf(r.hoverMode,16);
+                        return;
+                    }
                     var v = r.preview;
                     b.writeBoolean(v != null);
                     if (v == null) return;
@@ -96,6 +104,7 @@ public final class BrushPackets {
                     long aim = b.readVarLong();
                     List<BlockPos> outline = new ArrayList<>();
                     for (int i=count(b,MAX_CELLS); i>0; i--) outline.add(b.readBlockPos());
+                    if (aim > 0) return new Result(null,aim,outline,b.readUtf(16));
                     if (!b.readBoolean()) return new Result(null,aim,outline);
                     long id = b.readLong();
                     String label = b.readUtf(128);

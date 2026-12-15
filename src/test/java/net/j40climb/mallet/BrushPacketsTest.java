@@ -17,6 +17,22 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
+    @Test void hoverCarriesTheCurrentBrushModeWithoutOpeningAnEdit() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            for (String mode : Tool.BRUSH.modes) {
+                var packet = new BrushPackets.Scoped<>(Result.TYPE,dimension,
+                        new Result(null,7,List.of(BlockPos.ZERO),mode));
+                Result.CODEC.encode(buffer,packet);
+                assertEquals(packet,Result.CODEC.decode(buffer));
+                assertFalse(buffer.isReadable());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void sculptRequestAndDisplayedSettingsRoundTripWithPinnedPoints() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","the_nether");
         var hit = new BlockPos(-12,48,7);

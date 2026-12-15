@@ -36,10 +36,12 @@ public final class WorkshopTarget {
     private static final FirstPoint cursor = new FirstPoint();
     private static final MalletRuler ruler = new MalletRuler();
     private static Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
+    private static String brushMode;
     private static List<Line> combined = List.of();
     private static final OutlineEdges.Cache lockedOutline = new OutlineEdges.Cache();
 
     static int selectedCount() { return brushSelection.size(); }
+    static String brushMode() { return brushMode; }
     private static long serial, pending;
     private static int age, delay;
     private static boolean requested;
@@ -139,6 +141,7 @@ public final class WorkshopTarget {
         if (anchor != null) release(MalletControls.usesCorners(anchor.mode()) ? Action.CANCEL : Action.RELEASE);
         aim = null;
         surface = Set.of();
+        brushMode = null;
         brushOutline.clear();
         pending = 0;
         hover = combined = List.of();
@@ -632,9 +635,10 @@ public final class WorkshopTarget {
         BrushClient.outline(blocks.isEmpty());
     }
 
-    public static void receive(long id, List<BlockPos> blocks) {
+    public static void receive(long id, List<BlockPos> blocks, String mode) {
         if (pending != id || aim == null) return;
         pending = 0;
+        brushMode = mode;
         surface = OutlineEdges.snapshot(blocks);
         combined = List.of();
         if (locked.isEmpty()) hover = linesFor(surface);

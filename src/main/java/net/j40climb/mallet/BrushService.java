@@ -169,6 +169,7 @@ final class BrushService {
                 || !current.dimension.equals(level.dimension().identifier().toString()))) current = null;
 
         List<BlockPos> cells;
+        String mode = "";
         try {
             var brush = new BrushService(player,level,item,current);
             var p = new Point(request.target().getX(),request.target().getY(),request.target().getZ());
@@ -176,8 +177,9 @@ final class BrushService {
             String kind = current == null ? "surface" : current.next.isEmpty() ? current.kind : current.next;
             if (current != null && current.selection != null && current.next.isEmpty() && current.selection.cells().containsKey(p))
                 return;
+            mode = current != null && current.settings != null ? current.settings.wheelMode() : item.mode(player,brush.preset());
             if (kind.equals("rectangle") && current.corner == null) {
-                BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),List.of(request.target())));
+                BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),List.of(request.target()),mode));
                 return;
             }
             var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
@@ -196,7 +198,7 @@ final class BrushService {
             // Unsupported or oversized surfaces have no selectable outline.
             cells = List.of();
         }
-        BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),cells));
+        BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),cells,mode));
     }
 
     // A rejected click must retire the pending input while retaining any earlier selection.

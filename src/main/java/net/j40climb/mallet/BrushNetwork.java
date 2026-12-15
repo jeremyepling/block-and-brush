@@ -91,7 +91,7 @@ public final class BrushNetwork {
             return;
         }
         if (result.aim() != 0) {
-            net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline());
+            net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline(),result.hoverMode());
             return;
         }
         var preview = result.preview();

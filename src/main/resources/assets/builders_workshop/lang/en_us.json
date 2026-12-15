@@ -36,7 +36,6 @@
   "mallet.builders_workshop.pick_start": "%s Pick start",
   "mallet.builders_workshop.pick_end": "%s Pick end",
   "mallet.builders_workshop.change_end": "%s Change end",
-  "mallet.builders_workshop.controls": "Controls",
   "mallet.builders_workshop.state": "Current state",
   "mallet.builders_workshop.measuring": "Measuring",
   "mallet.builders_workshop.measure_odd": "%s odd",

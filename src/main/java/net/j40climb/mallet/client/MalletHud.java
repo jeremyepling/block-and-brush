@@ -145,7 +145,8 @@ final class MalletHud {
         if (showResources) bottom += 21 + resourceHeight(impact, replaced, p.creative(), p.costs(), p.stock());
         float scale = Math.min(1f, Math.min((g.guiWidth() / 2f - 8) / (RIGHT + 6), (g.guiHeight() - 48f) / bottom));
         if (scale < 1f) RadialButton.push(g, 0, 0, scale);
-        int y = section(g, font, 6, "controls", hud.cancel() ? label("cancel") : "", controlHeight);
+        String modeName = mode(edit && roof != null ? "roof" : p.mode());
+        int y = section(g, font, 6, modeName, hud.cancel() ? label("cancel") : "", controlHeight);
         control(g, font, attack, toggle, y, TEXT);
         control(g, font, use, hud.use(), y + 12, hud.enabled() ? TEXT : 0xff999999);
         y += 24;
@@ -182,8 +183,8 @@ final class MalletHud {
         String stage = hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
                 : selected && motion != null ? label("selected_axis", motion.name()) : label(hud.stage());
-        y = section(g, font, y + 4, "state", stage, stateHeight);
-        String title = edit && roof != null ? mode("roof") : mode(p.mode());
+        y = section(g, font, y + 4, label("state"), stage, stateHeight);
+        String title = modeName;
         if (roof != null) title += "  ·  " + roofStyle(roof);
         if (line) title += "  ·  " + label(points == 1 ? "one_point" : "points", points);
         if (selected || hud.cornerBox()) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
@@ -253,7 +254,7 @@ final class MalletHud {
     }
 
     private static int measuring(GuiGraphicsExtractor g, Font font, int top, MalletMeasure measure) {
-        int y = section(g, font, top, "measuring", "", measureHeight(measure));
+        int y = section(g, font, top, label("measuring"), "", measureHeight(measure));
         var height = measure.height();
         if (height != null) {
             String value = measured(height.min());
@@ -294,11 +295,11 @@ final class MalletHud {
         float scale = Math.min(1f, (g.guiWidth() / 2f - 8) / (RIGHT + 6));
         if (scale < 1f) RadialButton.push(g, 0, 0, scale);
         if (!ArchitectsCamera.ready() || wheel == null || cycle == null) {
-            int y = section(g, font, 6, "camera", "", 12);
+            int y = section(g, font, 6, label("camera"), "", 12);
             text(g, font, label("camera_locked"), LEFT, y, RIGHT - LEFT, WARNING);
         } else {
             String status = active ? label(flying ? "cancel" : "camera_exit") : "";
-            int y = section(g, font, 6, "controls", status, active ? 48 : 36);
+            int y = section(g, font, 6, label("camera"), status, active ? 48 : 36);
             if (flying) {
                 control(g, font, mc.options.keyUse, "camera_save", y, WheelPalette.HONEY);
                 String move = label("camera_fly", mc.options.keyJump.getTranslatedKeyMessage(),
@@ -319,7 +320,7 @@ final class MalletHud {
             var pose = ArchitectsCamera.currentPose();
             int id = ArchitectsCamera.selected();
             String lens = mode(ArchitectsCamera.grayscaleVisible() ? "camera_grayscale" : "camera_clear");
-            y = section(g, font, y + 17, "camera", lens, pose == null ? 12 : 24);
+            y = section(g, font, y + 17, label("camera"), lens, pose == null ? 12 : 24);
             String name = id > 0 ? label("camera_number", id) : label("camera_new");
             text(g, font, name, LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
             if (pose != null) {
@@ -340,7 +341,8 @@ final class MalletHud {
         boolean path = settings.mode() == ChiselSettings.Mode.BRANCH || settings.mode() == ChiselSettings.Mode.TRAIL;
         String click = settings.mode() == ChiselSettings.Mode.FORM ? (pinned ? "move_center" : "set_center")
                 : path && !pinned ? "pick_start" : "add_point";
-        int y = section(g, font, 6, "controls", pinned ? label("cancel") : "", pinned ? 36 : 24);
+        String modeName = mode(p.mode());
+        int y = section(g, font, 6, modeName, pinned ? label("cancel") : "", pinned ? 36 : 24);
         control(g, font, mc.options.keyAttack, click, y, TEXT);
         control(g, font, mc.options.keyUse, path ? "build_line" : "apply_edit", y + 12, ready ? TEXT : 0xff999999);
         y += 24;
@@ -353,8 +355,8 @@ final class MalletHud {
         int rows = (axes.size() + 1) / 2;
         boolean warning = !p.message().isBlank();
         String stage = !WorkshopTarget.previewReady() ? "updating" : ready ? "ready" : pinned ? "adjusting" : "aiming";
-        y = section(g, font, y + 4, "state", label(stage), 12 + rows * 14 + (warning ? 12 : 0));
-        String title = mode(p.mode()) + "  ·  " + label(points == 1 ? "one_point" : "points", points);
+        y = section(g, font, y + 4, label("state"), label(stage), 12 + rows * 14 + (warning ? 12 : 0));
+        String title = modeName + "  ·  " + label(points == 1 ? "one_point" : "points", points);
         text(g, font, title, LEFT, y, RIGHT - LEFT, WheelPalette.HONEY);
         y += 12;
         int width = (RIGHT - LEFT) / 2;
@@ -388,7 +390,9 @@ final class MalletHud {
         var font = mc.font;
         List<String> options = selected ? BrushClient.adjustments() : List.of();
         var hud = MalletHudState.brush(selected ? preview : null, BrushClient.ready(), BrushClient.comparing(), options.size());
-        int y = section(g, font, 6, "controls", hud.cancel() ? label("cancel") : "", hud.scroll().isEmpty() ? 36 : 48);
+        String wheel = preview == null ? WorkshopTarget.brushMode() : preview.settings().wheelMode();
+        String modeName = mode(wheel);
+        int y = section(g, font, 6, modeName, hud.cancel() ? label("cancel") : "", hud.scroll().isEmpty() ? 36 : 48);
         control(g, font, mc.options.keyAttack, selected ? "toggle_surface" : "select_surface", y, TEXT);
         control(g, font, mc.options.keyUse, hud.use(), y + 12, hud.enabled() ? TEXT : 0xff999999);
         y += 24;
@@ -401,7 +405,7 @@ final class MalletHud {
         if (BrushClient.editKey() != null) pairedControl(g, font, BrushClient.editKey(), "edit_mix", y, hint);
         y += 16;
         if (!selected) {
-            y = section(g, font, y, "state", label(hud.stage()), 18);
+            y = section(g, font, y, label("state"), label(hud.stage()), 18);
             var held = mc.player.getMainHandItem();
             g.item(held, LEFT, y - 1);
             String prompt = preview == null ? held.getHoverName().getString() : preview.label();
@@ -414,17 +418,16 @@ final class MalletHud {
         int changed = preview.blocks().size();
         int rows = (options.size() + 1) / 2;
         boolean warning = !preview.message().isBlank();
-        y = section(g, font, y, "state", label(hud.stage()), 24 + rows * 14 + (warning ? 12 : 0));
+        y = section(g, font, y, label("state"), label(hud.stage()), 24 + rows * 14 + (warning ? 12 : 0));
         if (palette != settings.mix()) {
             palette = settings.mix();
             var hit = ToolTarget.pick(mc.player);
             swatches = new SwatchFace(hit == null ? Direction.NORTH : hit.getDirection());
         }
-        String wheel = settings.wheelMode();
         int shades = wheel.equals("texture") ? palette.size() : 1;
         int left = RIGHT - shades * 21;
         for (int i = 0; i < shades; i++) swatches.draw(g, item(palette.get(i)), left + i * 21, y);
-        String title = mode(wheel);
+        String title = modeName;
         if (wheel.equals("texture"))
             title += " · " + Component.translatable("brush.builders_workshop." + settings.pattern()).getString();
         text(g, font, title, LEFT, y + 1, left - LEFT - 3, WheelPalette.HONEY);
@@ -465,7 +468,7 @@ final class MalletHud {
                                   Map<String, Integer> stock, String status) {
         boolean split = impact.retained() > 0 && impact.obstructed() > 0;
         int resourceHeight = resourceHeight(impact, replaced, creative, costs, stock);
-        y = section(g, font, y + 4, "resources", changes, resourceHeight);
+        y = section(g, font, y + 4, label("resources"), changes, resourceHeight);
         if (replaced > 0) {
             text(g,font,label("replace_count",replaced),LEFT,y,RIGHT - LEFT,WARNING);
             y += 12;
@@ -500,10 +503,10 @@ final class MalletHud {
         }
     }
 
-    private static int section(GuiGraphicsExtractor g, Font font, int top, String key, String status, int height) {
+    private static int section(GuiGraphicsExtractor g, Font font, int top, String title, String status, int height) {
         g.fill(6, top, RIGHT + 6, top + 13, 0xf0353535);
         if (height > 0) g.fill(6, top + 13, RIGHT + 6, top + 18 + height, 0xdc18191b);
-        text(g, font, label(key), LEFT, top + 3, RIGHT - LEFT - font.width(status) - 4, TEXT);
+        text(g, font, title, LEFT, top + 3, RIGHT - LEFT - font.width(status) - 4, TEXT);
         text(g, font, status, RIGHT - font.width(status), top + 3, RIGHT - LEFT, QUIET);
         return top + 17;
     }
