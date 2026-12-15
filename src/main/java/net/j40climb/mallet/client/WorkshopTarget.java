@@ -18,6 +18,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** The renderer reads a completed immutable outline. Only the tick thread sends hover queries. */
 public final class WorkshopTarget {
@@ -198,6 +199,10 @@ public final class WorkshopTarget {
 
     public static List<MalletGhost.Face> faces() {
         return visualPreview() == null ? List.of() : ghost.faces();
+    }
+
+    public static List<MalletGhost.Face> faces(Vec3 camera) {
+        return visualPreview() == null ? List.of() : mesh.nearestFirst(camera);
     }
 
     public static void receive(long id, MalletPreview value) {
