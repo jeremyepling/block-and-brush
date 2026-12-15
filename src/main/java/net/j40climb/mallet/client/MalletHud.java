@@ -76,7 +76,8 @@ final class MalletHud {
             if (MalletWheelInput.screen(mc) == null) camera(g, mc);
             return;
         }
-        if (p == null && !adjusting && !brush) return;
+        var measure = WorkshopTarget.measure();
+        if (p == null && !adjusting && !brush && measure.equals(MalletMeasure.NONE)) return;
         var attack = mc.options.keyAttack;
         var use = mc.options.keyUse;
         if (brush || p != null && p.chisel() != null) {
@@ -91,9 +92,12 @@ final class MalletHud {
         }
         String toggle = adjusting ? "release" : "anchor";
         if (p == null) {
-            // Keep release visible while waiting for the adjusted preview.
-            g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
-            control(g, mc.font, attack, toggle, 11, WheelPalette.HONEY);
+            if (adjusting) {
+                // Keep release visible while waiting for the adjusted preview.
+                g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
+                control(g, mc.font, attack, toggle, 11, WheelPalette.HONEY);
+            }
+            if (!measure.equals(MalletMeasure.NONE)) measuring(g, mc.font, adjusting ? 29 : 6, measure);
             return;
         }
         var font = mc.font;
@@ -132,6 +136,15 @@ final class MalletHud {
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
         int controlHeight = 24 + (hud.cycle() || switchAxis ? 12 : 0) + (hud.scroll().isEmpty() ? 0 : 12)
                 + (modifiers ? 12 : 0) + (coneHint ? 12 : 0);
+        int stateHeight = 12 + (roof != null ? hud.cycle() ? 42 : 12 : hud.cycle() ? 15 : 0)
+                + (offset ? 12 : 0) + (warning ? 12 : 0);
+        boolean showResources = (!(breaking || movingBox) || hud.cornerBox()) && impact.visible(p.creative());
+        int replaced = p.moveReplacements().size();
+        int bottom = 6 + 17 + controlHeight + 4 + 18 + stateHeight;
+        if (!measure.equals(MalletMeasure.NONE)) bottom += 21 + measureHeight(measure);
+        if (showResources) bottom += 21 + resourceHeight(impact, replaced, p.creative(), p.costs(), p.stock());
+        float scale = Math.min(1f, Math.min((g.guiWidth() / 2f - 8) / (RIGHT + 6), (g.guiHeight() - 48f) / bottom));
+        if (scale < 1f) RadialButton.push(g, 0, 0, scale);
         int y = section(g, font, 6, "controls", hud.cancel() ? label("cancel") : "", controlHeight);
         control(g, font, attack, toggle, y, TEXT);
         control(g, font, use, hud.use(), y + 12, hud.enabled() ? TEXT : 0xff999999);
@@ -166,8 +179,6 @@ final class MalletHud {
             y += 12;
         }
 
-        int stateHeight = 12 + (roof != null ? hud.cycle() ? 42 : 12 : hud.cycle() ? 15 : 0)
-                + (offset ? 12 : 0) + (warning ? 12 : 0);
         String stage = hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
                 : selected && motion != null ? label("selected_axis", motion.name()) : label(hud.stage());
@@ -225,9 +236,44 @@ final class MalletHud {
             y += 12;
         }
 
-        if (((breaking || movingBox) && !hud.cornerBox()) || !impact.visible(p.creative())) return;
-        String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
-        resources(g, font, y, changes(impact), impact, p.moveReplacements().size(), p.creative(), p.costs(), p.stock(), status);
+        if (!measure.equals(MalletMeasure.NONE)) y = measuring(g, font, y + 4, measure);
+        if (showResources) {
+            String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+            resources(g, font, y, changes(impact), impact, replaced, p.creative(), p.costs(), p.stock(), status);
+        }
+        if (scale < 1f) RadialButton.pop(g);
+    }
+
+    private static int measureHeight(MalletMeasure measure) {
+        return (measure.height() == null ? 0 : 12) + (measure.runs().isEmpty() ? 0 : 12);
+    }
+
+    private static String measured(int blocks) {
+        return label(blocks % 2 == 0 ? "measure_even" : "measure_odd", blocks);
+    }
+
+    private static int measuring(GuiGraphicsExtractor g, Font font, int top, MalletMeasure measure) {
+        int y = section(g, font, top, "measuring", "", measureHeight(measure));
+        var height = measure.height();
+        if (height != null) {
+            String value = measured(height.min());
+            if (height.max() != height.min()) value += " – " + measured(height.max());
+            int x = RIGHT - font.width(value);
+            text(g, font, label("total_height"), LEFT, y, x - LEFT - 4, TEXT);
+            text(g, font, value, x, y, RIGHT - LEFT, WheelPalette.HONEY);
+            y += 12;
+        }
+        if (!measure.runs().isEmpty()) {
+            int width = (RIGHT - LEFT) / measure.runs().size();
+            int x = LEFT;
+            for (var run : measure.runs()) {
+                text(g, font, run.axis().name(), x, y, 10, TEXT);
+                text(g, font, measured(run.length()), x + 10, y, width - 12, MalletRuler.CENTER);
+                x += width;
+            }
+            y += 12;
+        }
+        return y;
     }
 
     private static String chiselOption(ChiselSettings settings, String axis) {
@@ -402,17 +448,23 @@ final class MalletHud {
                 preview.stock(), changed == 0 ? "no_change" : "no_cost");
     }
 
-    private static void resources(GuiGraphicsExtractor g, Font font, int y, String changes, MalletImpact impact,
-                                  int replaced, boolean creative, Map<String, Integer> costs,
-                                  Map<String, Integer> stock, String status) {
+    private static int resourceHeight(MalletImpact impact, int replaced, boolean creative,
+                                      Map<String, Integer> costs, Map<String, Integer> stock) {
         if (supplies == null || lastCosts != costs || lastStock != stock || supplies.creative() != creative) {
             supplies = HudSupplies.of(creative, costs, stock);
             lastCosts = costs;
             lastStock = stock;
         }
         boolean split = impact.retained() > 0 && impact.obstructed() > 0;
-        int resourceHeight = supplies.height() + (impact.hasDetails() ? 12 : 0) + (replaced > 0 ? 12 : 0)
+        return supplies.height() + (impact.hasDetails() ? 12 : 0) + (replaced > 0 ? 12 : 0)
                 + (split ? 12 : 0);
+    }
+
+    private static void resources(GuiGraphicsExtractor g, Font font, int y, String changes, MalletImpact impact,
+                                  int replaced, boolean creative, Map<String, Integer> costs,
+                                  Map<String, Integer> stock, String status) {
+        boolean split = impact.retained() > 0 && impact.obstructed() > 0;
+        int resourceHeight = resourceHeight(impact, replaced, creative, costs, stock);
         y = section(g, font, y + 4, "resources", changes, resourceHeight);
         if (replaced > 0) {
             text(g,font,label("replace_count",replaced),LEFT,y,RIGHT - LEFT,WARNING);

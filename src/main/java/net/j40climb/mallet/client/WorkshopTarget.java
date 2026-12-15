@@ -31,6 +31,7 @@ public final class WorkshopTarget {
     private static List<Line> hover = List.of(), locked = List.of();
     private static final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
     private static final FirstPoint cursor = new FirstPoint();
+    private static final MalletRuler ruler = new MalletRuler();
     private static Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
     private static List<Line> combined = List.of();
     private static final OutlineEdges.Cache lockedOutline = new OutlineEdges.Cache();
@@ -96,11 +97,13 @@ public final class WorkshopTarget {
                 && visual.vertices().isEmpty() && FirstPoint.supports(visual.mode()) && ghost.faces().isEmpty()) {
             var hit = ToolTarget.pick(Minecraft.getInstance().player);
             if (hit != null && (preview == null || !hit.getBlockPos().equals(aim.pos) || hit.getDirection() != aim.side)) {
-                return cursor.lines(hit.getBlockPos());
+                var point = cursor.lines(hit.getBlockPos());
+                return hit.getBlockPos().equals(aim.pos) && !measure().runs().isEmpty() ? ruler.overlay(point) : point;
             }
         }
         if (preview != null && !result.isEmpty()) rendered = true;
-        return result;
+        // Add centers only after checking the real outline. A measurement alone cannot acknowledge an offer.
+        return measure().runs().isEmpty() ? result : ruler.overlay(result);
     }
 
     /** Suppress the vanilla outline while the first complete Workshop frame is pending. */
@@ -125,6 +128,7 @@ public final class WorkshopTarget {
     }
 
     private static void resetAim() {
+        ruler.clear();
         recenter = null;
         if (anchor != null) release(MalletControls.usesCorners(anchor.mode()) ? Action.CANCEL : Action.RELEASE);
         aim = null;
@@ -174,10 +178,17 @@ public final class WorkshopTarget {
     }
 
     static MalletPreview visualPreview() {
-        if (visual == null || owner == null) return null;
+        return visual != null && visible() ? visual : null;
+    }
+
+    static MalletMeasure measure() {
+        return owner != null && owner.item().tool == Tool.MALLET && visible() ? ruler.measure() : MalletMeasure.NONE;
+    }
+
+    private static boolean visible() {
         Minecraft mc = Minecraft.getInstance();
-        return level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
-                && MalletWheelInput.screen(mc) == null ? visual : null;
+        return owner != null && level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
+                && MalletWheelInput.screen(mc) == null;
     }
 
     public static List<MalletGhost.Face> faces() {
@@ -258,6 +269,7 @@ public final class WorkshopTarget {
     }
 
     private static void refreshGhost(MalletPreview value) {
+        if (value.mode().equals("extrude") || ruler.measure().height() != null) ruler.project(level, value);
         ghost = MalletGhost.build(value, arrowDirection(value), mesh, anchor != null);
         hover = ghost.lines().isEmpty() ? blockLines(aim) : ghost.lines();
     }
@@ -677,6 +689,15 @@ public final class WorkshopTarget {
         if (!mc.options.keyUse.isDown()) waitForRelease = false;
         updateAim(mc, MalletWheelInput.Context.capture(mc.player));
         updateAxis();
+        if (owner != null && owner.item().tool == Tool.MALLET && level != null && MalletWheelInput.screen(mc) == null) {
+            // A pinned edit keeps its original aim. The ruler still follows the crosshair.
+            var pos = aim == null ? null : aim.pos;
+            if (anchor != null) {
+                var hit = ToolTarget.pick(mc.player);
+                pos = hit == null ? null : hit.getBlockPos();
+            }
+            ruler.tick(level, pos, visual);
+        }
         if (aim == null) return;
         if (delay > 0) delay--;
         age++;

@@ -48,6 +48,10 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ## Mallet
 
+In any Mallet mode, aim at a straight row of matching blocks. **Measuring** shows its length and whether it’s odd or even. Yellow outlines mark the middle block or the two middle blocks. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
+
+Only blocks touching face to face count. The Mallet shows runs of 2 to 256 blocks when both ends are loaded. Look into the sky to clear the markers.
+
 **Outline** is the default. Hold building blocks in your offhand. Left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
 
 * The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
@@ -56,6 +60,8 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
+
+After you select a surface, **Total height** shows the projected vertical size, including existing blocks. For example, raising a three-block wall by **Distance +2** gives **5 odd**. Carving one layer off the original wall gives **2 even**. If the columns differ, the HUD shows the shortest and tallest results. The yellow markers keep following the blocks under your crosshair.
 
 1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. Each click selects exposed faces of matching blocks on that plane. Faces can touch along an edge or diagonally at a corner. Selection stops at covered faces and never wraps around a corner or climbs a step.
 2. Left-click more groups to add them. All groups share an axis and distance. Middle-click or tap Backtick to cycle the axis and keep the signed distance. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.

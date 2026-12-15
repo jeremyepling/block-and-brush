@@ -1,0 +1,116 @@
+package net.j40climb.mallet.client;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.Tool.Tier;
+import net.j40climb.mallet.client.MalletMeasure.Height;
+import net.j40climb.mallet.client.MalletMeasure.Run;
+import net.j40climb.mallet.edit.Extrusion;
+import net.j40climb.mallet.edit.Plan;
+import net.j40climb.mallet.edit.Plan.Cell;
+import net.j40climb.mallet.edit.Plan.Point;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Direction.Axis;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MalletMeasureTest {
+    private static final BlockPos START = new BlockPos(-5, 60, -9);
+    private static final String BLUE = "minecraft:blue_wool", RED = "minecraft:red_wool";
+    private final Map<BlockPos,String> world = new HashMap<>();
+
+    @Test void endpointsCountAndCentersUpdateAfterBreakingOrReplacingABlock() {
+        for (int i = 0; i < 7; i++) world.put(START.east(i), BLUE);
+        world.put(START.west().north(), BLUE);
+        world.put(START.east(7), RED);
+        var seven = new Run(Axis.X, START, START.east(6));
+        assertEquals(List.of(seven), MalletMeasure.runs(world::get, START.east(6)));
+        assertEquals(7, seven.length());
+        assertEquals(List.of(START.east(3)), seven.centers());
+        world.remove(START.east(4));
+        assertEquals(List.of(START.east(), START.east(2)),
+                MalletMeasure.runs(world::get, START.east()).getFirst().centers());
+        world.put(START.east(4), RED);
+        assertEquals(List.of(new Run(Axis.X, START.east(5), START.east(6))),
+                MalletMeasure.runs(world::get, START.east(5)));
+        assertTrue(MalletMeasure.runs(world::get, START.west().north()).isEmpty());
+        assertTrue(MalletMeasure.runs(world::get, null).isEmpty());
+    }
+
+    @Test void cornersIncludeBothArmsAndBranchesEndTheApproachingSegment() {
+        for (int i = 0; i < 9; i++) world.put(START.east(i), BLUE);
+        for (int i = 1; i <= 3; i++) {
+            world.put(START.south(i), BLUE);
+            world.put(START.east(4).south(i), BLUE);
+        }
+        var segment = new Run(Axis.X, START, START.east(4));
+        var side = new Run(Axis.Z, START, START.south(3));
+        assertEquals(List.of(segment, side), MalletMeasure.runs(world::get, START));
+        assertEquals(List.of(segment), MalletMeasure.runs(world::get, START.east(3)));
+        assertEquals(List.of(START.south(), START.south(2)), side.centers());
+    }
+
+    @Test void parallelRowsMakeAWallInsteadOfManyShortBranches() {
+        for (int x = 0; x < 5; x++) for (int y = 0; y < 3; y++) world.put(START.east(x).above(y), BLUE);
+        var hit = START.east(2).above();
+        var row = new Run(Axis.X, START.above(), START.above().east(4));
+        var column = new Run(Axis.Y, START.east(2), START.east(2).above(2));
+        assertEquals(List.of(row, column), MalletMeasure.runs(world::get, hit));
+        assertEquals(List.of(hit), column.centers());
+    }
+
+    @Test void terrainAndUnloadedEdgesNeverProduceFalseCenters() {
+        int[] reads = {0};
+        assertTrue(MalletMeasure.runs(p -> {
+            assertTrue(++reads[0] < MalletMeasure.MAX_RUN * 40);
+            return BLUE;
+        }, START).isEmpty());
+        world.put(START, BLUE);
+        world.put(START.east(), BLUE);
+        assertTrue(MalletMeasure.runs(p -> p.equals(START.east(2)) ? MalletMeasure.UNLOADED : world.get(p),
+                START).isEmpty());
+    }
+
+    @Test void extrudeMeasuresActualProjectedColumnsNotDistanceOrCandidate() {
+        for (int y = 0; y < 3; y++) world.put(START.above(y), BLUE);
+        var top = START.above(2);
+        world.put(top.east(), RED);
+        assertEquals(new Height(3, 3), height(Direction.UP, 0, top));
+        assertEquals(new Height(5, 5), height(Direction.UP, 2, top));
+        assertEquals(new Height(5, 5), height(Direction.DOWN, 2, START));
+        assertEquals(new Height(3, 3), height(Direction.NORTH, 2, top));
+        assertEquals(new Height(3, 5), height(Direction.UP, 2, top, top.east()));
+        world.put(top.above(), RED);
+        assertEquals(new Height(3, 3), height(Direction.UP, 2, top));
+    }
+
+    @Test void deepCarveCountsOnlySelectedRemovalsAndDoesNotBridgeGaps() {
+        for (int y = 0; y < 4; y++) world.put(START.above(y), BLUE);
+        assertEquals(new Height(3, 3), height(Direction.UP, -8, START.above(3)));
+        assertEquals(new Height(2, 2), height(Direction.UP, -8, START.above(3), START.above(2)));
+        assertEquals(new Height(1, 2), height(Direction.UP, -1, START.above()));
+        assertEquals(new Height(0, 0), height(Direction.UP, -8, START, START.above(), START.above(2), START.above(3)));
+    }
+
+    private Height height(Direction face, int distance, BlockPos... selection) {
+        var selected = new HashMap<Point,Cell>();
+        for (var p : selection) selected.put(new Point(p.getX(), p.getY(), p.getZ()), new Cell(world.get(p), null));
+        var normal = new Point(face.getStepX(), face.getStepY(), face.getStepZ());
+        var plan = Extrusion.preview(selected, normal, distance, Tier.BASIC, p -> world.containsKey(pos(p)));
+        var view = new MalletPreview("extrude", "extrude", Direction.NORTH, selected.size(), distance, 1, 0,
+                0, 0, 0, positions(plan.footprint()), positions(plan.removed()), positions(plan.blocked()),
+                plan.placements(), plan.costs(), Map.of(), true, plan.error(), List.of(), List.of(), false,
+                List.of(selection), List.of(START.west()), Map.of(selection[0], face), null);
+        return MalletMeasure.height(world::get, Plan::item, view);
+    }
+
+    private static List<BlockPos> positions(Set<Point> points) {
+        return points.stream().map(MalletMeasureTest::pos).toList();
+    }
+
+    private static BlockPos pos(Point p) { return new BlockPos(p.x(), p.y(), p.z()); }
+}

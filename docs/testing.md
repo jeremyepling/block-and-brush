@@ -32,6 +32,10 @@ In Roof, set two opposite wall-top corners and confirm the wheel changes style o
 
 ### Outline, Circle and Extrude on 26.3 Fabric
 
+Run MalletMeasureTest and MalletRulerTest. Aim at a corner joining five wool blocks along X and six along Z, counting the corner in both runs. Check **X 5 odd** and **Z 6 even** in Measuring, with yellow boxes around block three on X and blocks three and four on Z. Switch between Break and Outline with an empty offhand. The same measurements should appear in both. Start an Outline and verify Segment stays separate. Look into the sky to clear the yellow boxes and both counts, even if the ghost remains.
+
+In Extrude, select the top of a three-block-high wall and scroll to +2. Check Distance +2 and Total height 5 odd. Scroll to −1 and check Total height 2 even. Switch back to Break and check that Total height disappears.
+
 Run LineDraftTest, PathPlannerTest, CirclePlannerTest, ExtrusionTest, MalletControlsTest and EngineTest. Draw a flat line and check that scroll does not change height. Place a circle at radius three, verifying the empty center and 16 blocks. Aim at a saved line in Outline mode and verify only the target preview appears. Left-click a start and right-click a new endpoint. Check the last segment, its cost and one-step undo. In Break, compare right-clicking the live end with locking it first. Both cuts must refund and undo the same box. Before each undo, aim at another supported block without changing tools or modes. Verify a rendered 1-by-1-by-1 offer with no corners, errors or stale box dimensions in the HUD, then check again after the periodic refresh. Choose Extrude to see the connected boundary. Check for red X marks on each exposed face when carving.
 
 In Break, left-click two opposite corners at different depths. Verify the preview includes the hidden layer, skips air, and shows dimensions and refund counts under the controls. Left-click again to move the opposite corner and lock it again. Verify Escape cancels before and after pinning. Right-click to remove the entire box and undo once. Check that an unsupported cell prevents the whole cut.
