@@ -17,7 +17,6 @@ public record MalletMeasure(List<Run> runs, Height height) {
     static final int MAX_RUN = 256;
     static final Object UNLOADED = new Object();
     private static final List<Direction> POSITIVE = List.of(Direction.EAST, Direction.UP, Direction.SOUTH);
-    private static final Direction[] SIDES = Direction.values();
 
     public record Run(Direction.Axis axis, BlockPos start, BlockPos end) {
         public int length() { return start.distManhattan(end) + 1; }
@@ -60,35 +59,14 @@ public record MalletMeasure(List<Run> runs, Height height) {
     private static BlockPos end(Function<BlockPos, ?> world, Object material, BlockPos hit,
                                 Direction along, int limit) {
         var current = hit;
-        int previousSides = 0, sides = 0;
         for (int i = 0; i < limit; i++) {
             var next = current.relative(along);
             var block = world.apply(next);
             if (block == UNLOADED) return null;
             if (!material.equals(block)) return current;
-            if (i > 0) {
-                // Slide three cross sections along the row. A side present only in the
-                // middle is an isolated branch, while parallel strips belong to the wall.
-                if (i == 1) {
-                    previousSides = sides(world, material, hit, along);
-                    sides = sides(world, material, current, along);
-                }
-                int nextSides = sides(world, material, next, along);
-                if ((sides & ~previousSides & ~nextSides) != 0) return current;
-                previousSides = sides;
-                sides = nextSides;
-            }
             current = next;
         }
         return null;
-    }
-
-    private static int sides(Function<BlockPos, ?> world, Object material, BlockPos pos, Direction along) {
-        int mask = 0;
-        for (var side : SIDES)
-            if (side.getAxis() != along.getAxis() && material.equals(world.apply(pos.relative(side))))
-                mask |= 1 << side.ordinal();
-        return mask;
     }
 
     static Height height(ClientLevel level, MalletPreview preview) {

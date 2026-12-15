@@ -41,17 +41,48 @@ class MalletMeasureTest {
         assertTrue(MalletMeasure.runs(world::get, null).isEmpty());
     }
 
-    @Test void cornersIncludeBothArmsAndBranchesEndTheApproachingSegment() {
+    @Test void cornersIncludeBothArmsAndSideBranchesLeaveTheRowIntact() {
         for (int i = 0; i < 9; i++) world.put(START.east(i), BLUE);
         for (int i = 1; i <= 3; i++) {
             world.put(START.south(i), BLUE);
             world.put(START.east(4).south(i), BLUE);
         }
-        var segment = new Run(Axis.X, START, START.east(4));
+        var segment = new Run(Axis.X, START, START.east(8));
         var side = new Run(Axis.Z, START, START.south(3));
         assertEquals(List.of(segment, side), MalletMeasure.runs(world::get, START));
         assertEquals(List.of(segment), MalletMeasure.runs(world::get, START.east(3)));
+        assertEquals(List.of(segment), MalletMeasure.runs(world::get, START.east(8)));
+        assertEquals(List.of(segment, new Run(Axis.Z, START.east(4), START.east(4).south(3))),
+                MalletMeasure.runs(world::get, START.east(4)));
         assertEquals(List.of(START.south(), START.south(2)), side.centers());
+    }
+
+    @Test void bothRowsAboveTheWindowsStayCenteredDespiteThePillarAtColumnNine() {
+        var rows = List.of(START, START.above());
+        for (var row : rows) for (int x = 0; x < 11; x++) world.put(row.east(x), BLUE);
+        for (int y = 1; y <= 3; y++) world.put(START.east(8).below(y), BLUE);
+
+        for (var row : rows) {
+            for (int x = 0; x < 11; x++) {
+                var run = MalletMeasure.runs(world::get, row.east(x)).getFirst();
+                assertEquals(new Run(Axis.X, row, row.east(10)), run);
+                assertEquals(11, run.length());
+                assertEquals(List.of(row.east(5)), run.centers());
+            }
+        }
+    }
+
+    @Test void readsOnlyTheThreeAxesThroughTheTarget() {
+        for (var axis : Axis.values())
+            for (int i = -3; i <= 3; i++) world.put(START.relative(axis, i), BLUE);
+        var runs = MalletMeasure.runs(pos -> {
+            int changed = (pos.getX() == START.getX() ? 0 : 1) + (pos.getY() == START.getY() ? 0 : 1)
+                    + (pos.getZ() == START.getZ() ? 0 : 1);
+            assertTrue(changed <= 1, () -> "Off-axis lookup at " + pos);
+            return world.get(pos);
+        }, START);
+        assertEquals(3, runs.size());
+        assertTrue(runs.stream().allMatch(run -> run.length() == 7));
     }
 
     @Test void parallelRowsMakeAWallInsteadOfManyShortBranches() {
@@ -75,7 +106,7 @@ class MalletMeasureTest {
                 START).isEmpty());
     }
 
-    @Test void aRunSharesItsBudgetAcrossBothDirectionsAndStopsAtTheLastValidBranch() {
+    @Test void aRunSharesItsBudgetAcrossBothDirectionsEvenWithASideBranch() {
         for (int x = 0; x < 256; x++) world.put(START.east(x), BLUE);
         var hit = START.east(128);
         var expected = List.of(new Run(Axis.X, START, START.east(255)));
@@ -83,7 +114,7 @@ class MalletMeasureTest {
         world.put(START.east(256), BLUE);
         assertTrue(MalletMeasure.runs(world::get, hit).isEmpty());
         world.put(START.east(255).south(), BLUE);
-        assertEquals(expected, MalletMeasure.runs(world::get, hit));
+        assertTrue(MalletMeasure.runs(world::get, hit).isEmpty());
     }
 
     @Test void projectingATallColumnReadsEachSourceOnlyOnce() {
