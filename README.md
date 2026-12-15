@@ -98,7 +98,7 @@ Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses
 
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the start, aim at the end and right-click to break the previewed box. To inspect it first, left-click the end to lock it. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. From a locked preview, left-click again to change the end, right-click to remove the marked blocks together, or press Escape to cancel. After a cut, the box and its counts clear and the next target is a single block. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
-The HUD groups mouse actions under Controls. Current state shows the mode and highlighted setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Undo reverses an entire roof adjustment in one step.
+The HUD shows the active mode and status above the controls. Dimmed actions become available as you complete the selection. A gold highlight marks the setting you can adjust. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
 
 ## Paintbrush
 
