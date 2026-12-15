@@ -13,6 +13,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import static net.j40climb.mallet.BuildService.World.positions;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** A draft owns no inventory or world state. Use submits the displayed server plan once. */
@@ -42,6 +43,7 @@ final class MalletService {
         ItemStack lineTool;
         Item lineMaterial;
         Map<Point,Cell> selected = Map.of();
+        List<BlockPos> selectedPositions = List.of();
         int height;
         ItemStack selectionTool;
         String selectionMode;
@@ -51,6 +53,7 @@ final class MalletService {
 
         void clearSelection() {
             selected = Map.of();
+            selectedPositions = List.of();
             height = 0;
             selectionTool = null;
             selectionMode = null;
@@ -167,6 +170,7 @@ final class MalletService {
                     if (!candidate.equals(shown.result().candidate()))
                         throw new IllegalStateException("Surface changed. Select again");
                     session.selected = Extrusion.include(session.selected,candidate,item.tier);
+                    session.selectedPositions = positions(session.selected.keySet());
                     if (session.axis == null) {
                         session.axis = shown.face();
                         session.axisOrigin = shown.hit();
@@ -272,7 +276,7 @@ final class MalletService {
             var view = new MalletPreview(mode,mode,looking,0,0,0,0,0,0,0,
                     List.of(),List.of(),List.of(hit),Map.of(),Map.of(),Map.of(),player.isCreative(),reason(invalid),
                     session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
-                    List.of(),false,positions(session.selected.keySet()),List.of(),Map.of(),null);
+                    List.of(),false,session.selectedPositions,List.of(),Map.of(),null);
             result = new Evaluation(view,null,null,Map.of(),Set.of());
         }
         session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
@@ -511,7 +515,7 @@ final class MalletService {
                 geometry = fill.preview();
                 guide = positions(fill.open());
                 stops = fill.stops();
-            } else geometry = Extrusion.preview(session.selected,normal(axis),session.height,item.tier,world::occupied);
+            } else geometry = Extrusion.placement(session.selected,normal(axis),session.height,world::occupied);
             size = geometry.resolved();
         } else if (circle) {
             int radius = draft == null ? 2 : draft.size().width();
@@ -539,12 +543,14 @@ final class MalletService {
                 geometry = MalletPlanner.preview(mode,anchor,dx,dz,material,item.tier,size,original.keySet(),read,world::occupied);
             }
         }
-        var next = new Draft(context,size,facing,Map.copyOf(original),roof);
+        // Surface selection is an immutable snapshot replaced only on a successful selection click.
+        var next = new Draft(context,size,facing,surface ? session.selected : Map.copyOf(original),roof);
         rememberDraft(player,next);
-        var materials = PlayerMaterials.resolve(player);
         if (error.isEmpty()) error = geometry.error();
         var blocked = new LinkedHashSet<>(geometry.blocked());
         Plan plan = geometry.plan();
+        // A selection hint has neither a plan nor any item counts to display.
+        var materials = plan == null && geometry.costs().isEmpty() ? null : PlayerMaterials.resolve(player);
         if (plan != null) {
             // Only the historical wall, floor and edit fixtures still create legacy shape records.
             if (Tool.MALLET.modes.contains(mode)) plan = plan.roofsOnly();
@@ -567,11 +573,14 @@ final class MalletService {
             }
         }
         var s = geometry.resolved();
-        var stock = new HashMap<>(materials.stock());
-        stock.keySet().retainAll(geometry.costs().keySet());
+        Map<String,Integer> stock = Map.of();
+        if (materials != null) {
+            stock = new HashMap<>(materials.stock());
+            stock.keySet().retainAll(geometry.costs().keySet());
+        }
         // The first Move target is a selection hint. Its extension list is reserved for displaced blocks.
         var selection = moving && session.corner == null ? List.of(hit)
-                : positions(moving ? original.keySet() : session.selected.keySet());
+                : moving ? positions(original.keySet()) : session.selectedPositions;
         // Keep Roof as the authoritative tool mode. The client uses the edit gesture for saved pieces.
         // Outline's footprint merges shared corners and retraced blocks. Measure the live segment separately.
         int length = line ? session.line.segmentBlocks(anchor) : s.length();
@@ -579,7 +588,7 @@ final class MalletService {
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
                 positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
-                guide,closing,selection,positions(candidate.keySet()),arrows,roof);
+                guide,closing,selection,candidate.isEmpty() ? List.of() : session.surfaces.positions(),arrows,roof);
         return new Evaluation(view,plan,next,candidate,stops);
     }
 
@@ -610,10 +619,6 @@ final class MalletService {
             default -> throw new IllegalArgumentException("Unknown dimension");
         }
         return MalletPlanner.adjust(shape,tier,size,field,steps);
-    }
-
-    private static List<BlockPos> positions(Collection<Point> points) {
-        return points.stream().map(BuildService.World::pos).toList();
     }
 
     private static String reason(RuntimeException error) {

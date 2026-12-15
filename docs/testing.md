@@ -8,6 +8,8 @@ Run the eight Stonecutter targets with `:test` and `:assemble` and both 26.1.2 `
 
 MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks player-relative horizontal signs, world-up vertical movement, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
 
+ExtrusionTest checks that oversized hovers reject only known members for fewer than ten ticks and that the optimized Extrude plan preserves costs, refunds and exact block states. With the Paintbrush or Mallet, move across a connected face to check that its outline stays steady. The server reuses the ordered positions for hover. Change a neighboring block before selecting and verify that the click scans the live surface. A stale Mallet candidate must be rejected. The Paintbrush builds its stroke from the new surface.
+
 ### Architect’s Camera
 
 Run `:26.3-fabric:test --tests '*Camera*Test' --tests '*FlightTest' -PskipPlaytestSync`. CameraBookTest checks save, reopen, cycling, scope isolation and failed writes. CameraWorldTest covers world identity and multiplayer opt-in. CameraResourcesTest checks recipes, artwork and control hints. FlightTest checks movement, thin walls and loaded chunk boundaries.

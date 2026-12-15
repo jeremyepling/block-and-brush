@@ -63,6 +63,13 @@ public final class BuildService {
         ServerPlayer player() { return player; }
         World(ServerLevel level, ServerPlayer player) { this(level, player, false); }
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
+        static List<BlockPos> positions(Collection<Point> points) {
+            if (points.isEmpty()) return List.of();
+            var result = new BlockPos[points.size()];
+            int i = 0;
+            for (Point point : points) result[i++] = pos(point);
+            return List.of(result);
+        }
         private void checkMaterial(String id) {
             if (sculpting && ChiselMaterials.wood(id)) return;
             if (painting && !id.equals(AIR)) {
@@ -97,7 +104,10 @@ public final class BuildService {
             return !level.getBlockState(loaded(point)).isAir();
         }
         public String block(Point point) {
-            String id = WorkshopStates.encode(level.getBlockState(loaded(point)));
+            return checkedMaterial(level.getBlockState(loaded(point)));
+        }
+        String checkedMaterial(BlockState state) {
+            String id = WorkshopStates.encode(state);
             checkMaterial(id);
             return id;
         }

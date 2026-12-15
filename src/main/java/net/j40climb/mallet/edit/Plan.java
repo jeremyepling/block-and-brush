@@ -28,6 +28,14 @@ public record Plan(String operation, List<Change> changes) {
     }
     public record Point(int x, int y, int z) {
         public Point offset(int dx, int dy, int dz) { return new Point(x+dx, y+dy, z+dz); }
+
+        // The record default hashes (x,y+1,z-31) exactly like (x,y,z). On a wall this
+        // also clusters adjacent keys into long probe chains in Map.copyOf and Set.copyOf.
+        @Override public int hashCode() {
+            int h = x * 0x9e3779b9 + y * 0x85ebca6b + z * 0xc2b2ae35;
+            h = (h ^ h >>> 16) * 0x7feb352d;
+            return h ^ h >>> 15;
+        }
     }
     public static final String AIR = "minecraft:air";
     /** The inventory trades items. A state-only change, such as turning a stair, costs nothing. */

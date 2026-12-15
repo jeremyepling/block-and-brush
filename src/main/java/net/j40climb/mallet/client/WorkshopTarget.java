@@ -579,7 +579,7 @@ public final class WorkshopTarget {
         resetAim();
         level = mc.level;
         owner = MalletWheelInput.Context.capture(mc.player);
-        brushSelection = Set.copyOf(blocks);
+        brushSelection = OutlineEdges.snapshot(blocks);
         var lines = new ArrayList<Line>();
         var selectionView = BrushClient.selection();
         if (selectionView == null || selectionView.blocked().isEmpty()) {
@@ -599,9 +599,9 @@ public final class WorkshopTarget {
     public static void receive(long id, List<BlockPos> blocks) {
         if (pending != id || aim == null) return;
         pending = 0;
-        surface = Set.copyOf(blocks);
+        surface = OutlineEdges.snapshot(blocks);
         combined = List.of();
-        if (locked.isEmpty()) hover = linesFor(blocks);
+        if (locked.isEmpty()) hover = linesFor(surface);
         else {
             var extra = new HashSet<>(surface);
             extra.removeAll(brushSelection);
@@ -742,15 +742,15 @@ public final class WorkshopTarget {
 
     private static double expand(double v) { return v + (v - .5) * (2 * OutlineEdges.PAD); }
 
-    private static List<Line> linesFor(List<BlockPos> blocks) {
+    private static List<Line> linesFor(Set<BlockPos> blocks) {
         if (blocks.isEmpty()) return List.of();
         if (blocks.size() == 1 && level != null) {
-            var pos = blocks.getFirst();
+            var pos = blocks.iterator().next();
             var state = level.getBlockState(pos);
             if (!state.getShape(level,pos).isEmpty()) return blockLines(new Aim(pos,Direction.UP,state));
         }
         var result = new ArrayList<Line>();
-        brushOutline.trace(result,new HashSet<>(blocks),WorkshopOutline.PREVIEW);
+        brushOutline.trace(result,blocks,WorkshopOutline.PREVIEW);
         return List.copyOf(result);
     }
 }

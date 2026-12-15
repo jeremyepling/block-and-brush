@@ -19,49 +19,117 @@ public final class Extrusion {
             new Point(0,1,0),new Point(0,-1,0));
 
     public static boolean reusable(Map<Point,Cell> group, Point hit, int age) {
-        return age >= 0 && age < 10 && group.containsKey(hit);
+        return fresh(age) && group.containsKey(hit);
     }
+
+    private static boolean fresh(int age) { return age >= 0 && age < 10; }
 
     /** Item identity connects different orientations and pieces. Keep their exact source cells for commit. */
     public static Map<Point,Cell> surface(Point start, Point normal, Function<Point,Cell> read,
                                           Predicate<Point> exposedSpace) {
-        var steps = new ArrayList<Point>(8);
-        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
-            if (a == 0 && b == 0) continue;
-            steps.add(normal.x() != 0 ? new Point(0,a,b)
-                    : normal.y() != 0 ? new Point(a,0,b) : new Point(a,b,0));
-        }
-        return connected(start,steps,p -> {
-            Point outside = project(p,normal,1);
-            return outside != null && exposedSpace.test(outside) ? read.apply(p) : EMPTY;
-        });
+        return survey(start,normal,read,exposedSpace).cells();
     }
 
-    private static Map<Point,Cell> connected(Point start, List<Point> steps, Function<Point,Cell> read) {
-        Cell first = read.apply(start);
+    /** An oversized scan can reject nearby hovers, but its partial component can never be selected. */
+    public static final class Surface {
+        private final Map<Point,Cell> found;
+        private final PlaneMask oversized;
+
+        private Surface(Map<Point,Cell> found, PlaneMask oversized) {
+            this.found = found;
+            this.oversized = oversized;
+        }
+
+        public boolean reusable(Point hit, int age) {
+            return fresh(age) && (oversized == null ? found.containsKey(hit) : oversized.contains(hit));
+        }
+
+        public Map<Point,Cell> cells() {
+            if (oversized != null)
+                throw new IllegalStateException("Choose a smaller connected group (maximum " + MAX_CELLS + ")");
+            return found;
+        }
+    }
+
+    /** Sparse 64 by 64 tiles. Most neighboring probes use the same tile and need no map lookup or Point. */
+    private static final class PlaneMask {
+        private final Point start, normal;
+        private final Map<Long,long[]> tiles = new HashMap<>();
+        private long lastKey;
+        private long[] rows;
+
+        PlaneMask(Point start, Point normal) {
+            this.start = start;
+            this.normal = normal;
+        }
+
+        int u(Point p) { return normal.x() != 0 ? p.y() : p.x(); }
+        int v(Point p) { return normal.z() != 0 ? p.y() : p.z(); }
+
+        private static long key(int u, int v) {
+            return ((long)(u >> 6) << 32) | Integer.toUnsignedLong(v >> 6);
+        }
+
+        boolean mark(int u, int v) {
+            long key = key(u,v);
+            if (rows == null || key != lastKey) {
+                lastKey = key;
+                rows = tiles.computeIfAbsent(key,k -> new long[64]);
+            }
+            long bit = 1L << (v & 63);
+            if ((rows[u & 63] & bit) != 0) return false;
+            rows[u & 63] |= bit;
+            return true;
+        }
+
+        boolean contains(Point p) {
+            if (normal.x() != 0 && p.x() != start.x() || normal.y() != 0 && p.y() != start.y()
+                    || normal.z() != 0 && p.z() != start.z()) return false;
+            int u = u(p), v = v(p);
+            var tile = tiles.get(key(u,v));
+            return tile != null && (tile[u & 63] & (1L << (v & 63))) != 0;
+        }
+    }
+
+    public static Surface survey(Point start, Point normal, Function<Point,Cell> read,
+                                 Predicate<Point> exposedSpace) {
+        if (Math.abs((long)normal.x()) + Math.abs((long)normal.y()) + Math.abs((long)normal.z()) != 1)
+            throw new IllegalArgumentException("Choose a face");
+        Function<Point,Cell> exposed = p -> {
+            Point outside = project(p,normal,1);
+            return outside != null && exposedSpace.test(outside) ? read.apply(p) : EMPTY;
+        };
+        Cell first = exposed.apply(start);
         if (first.equals(EMPTY)) throw new IllegalStateException("Choose an exposed, supported block");
         String material = item(first.block());
         var cells = new LinkedHashMap<Point,Cell>();
-        var visited = new HashSet<Point>();
+        var seen = new PlaneMask(start,normal);
+        seen.mark(seen.u(start),seen.v(start));
         var queue = new ArrayDeque<Point>();
         cells.put(start,first);
-        visited.add(start);
         queue.add(start);
         while (!queue.isEmpty()) {
             Point p = queue.removeFirst();
-            for (Point d : steps) {
-                Point next = p.offset(d.x(),d.y(),d.z());
-                if ((long)p.x() + d.x() != next.x() || (long)p.y() + d.y() != next.y()
-                        || (long)p.z() + d.z() != next.z() || !visited.add(next)) continue;
-                Cell cell = read.apply(next);
+            int u = seen.u(p), v = seen.v(p);
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+                if (!seen.mark(u+a,v+b)) continue;
+                Point step = normal.x() != 0 ? new Point(0,a,b)
+                        : normal.y() != 0 ? new Point(a,0,b) : new Point(a,b,0);
+                Point next = project(p,step,1);
+                if (next == null) continue;
+                Cell cell = exposed.apply(next);
                 if (!item(cell.block()).equals(material)) continue;
                 cells.put(next,cell);
-                if (cells.size() > MAX_CELLS)
-                    throw new IllegalStateException("Choose a smaller connected group (maximum " + MAX_CELLS + ")");
+                if (cells.size() > MAX_CELLS) {
+                    // Retain only proven members. The visited mask also includes holes and covered faces.
+                    var members = new PlaneMask(start,normal);
+                    for (Point q : cells.keySet()) members.mark(members.u(q),members.v(q));
+                    return new Surface(Map.of(),members);
+                }
                 queue.addLast(next);
             }
         }
-        return Collections.unmodifiableMap(cells);
+        return new Surface(Collections.unmodifiableMap(cells),null);
     }
 
     public static Map<Point,Cell> include(Map<Point,Cell> selected, Map<Point,Cell> candidate, Tier tier) {
@@ -82,6 +150,16 @@ public final class Extrusion {
     }
 
     public static Preview preview(Map<Point,Cell> selected, Point direction, int height, Tier tier, Predicate<Point> occupied) {
+        return preview(selected,direction,height,occupied,true);
+    }
+
+    /** New Mallet extrusions are ordinary blocks. Avoid grouping temporary walls only to strip them in roofsOnly. */
+    public static Preview placement(Map<Point,Cell> selected, Point direction, int height, Predicate<Point> occupied) {
+        return preview(selected,direction,height,occupied,false);
+    }
+
+    private static Preview preview(Map<Point,Cell> selected, Point direction, int height, Predicate<Point> occupied,
+                                   boolean retainPieces) {
         var size = new Settings(selected.size(),height,1,0,0,0,0);
         if (selected.size() > MAX_CELLS || Math.abs((long)height) > MAX_HEIGHT)
             return MalletPlanner.invalid(MODE,size,List.of(),"Extrusion exceeds the world or preview bounds");
@@ -108,7 +186,7 @@ public final class Extrusion {
                     return MalletPlanner.invalid(MODE,size,List.of(),"One preview supports up to " + MAX_CELLS + " blocks");
             }
         }
-        return extend(MODE,selected,sources,size,occupied);
+        return extend(MODE,selected,sources,size,occupied,retainPieces);
     }
 
     private static List<Point> ends(Map<Point,Cell> selected, Point direction) {
@@ -156,7 +234,7 @@ public final class Extrusion {
             return new Fill(new Preview("fill",size,Set.of(),Set.of(),Set.of(),Map.of(),Map.of(),null,reason),open,stops);
         }
         // The scan already checked every destination on this server tick.
-        return new Fill(extend("fill",selected,sources,size,p -> false),open,stops);
+        return new Fill(extend("fill",selected,sources,size,p -> false,false),open,stops);
     }
 
     private static Point project(Point p, Point direction, int layer) {
@@ -185,11 +263,11 @@ public final class Extrusion {
     }
 
     private static Preview extend(String mode, Map<Point,Cell> selected, Map<Point,Point> sources,
-                                  Settings size, Predicate<Point> occupied) {
+                                  Settings size, Predicate<Point> occupied, boolean retainPieces) {
         var walls = new HashMap<Point,Piece>();
         var blocked = new LinkedHashSet<Point>();
-        var placements = new LinkedHashMap<Point,String>();
-        var changes = new ArrayList<Change>();
+        var placements = LinkedHashMap.<Point,String>newLinkedHashMap(sources.size());
+        var changes = new ArrayList<Change>(sources.size());
         String error = "";
         for (var entry : sources.entrySet()) {
             Point p = entry.getKey();
@@ -206,9 +284,9 @@ public final class Extrusion {
             }
             Point end = entry.getValue();
             Cell source = selected.get(end);
-            if (mode.equals("fill")) {
+            if (!retainPieces) {
                 placements.put(p,source.block());
-                changes.add(new Change(p,EMPTY,new Cell(source.block(),null)));
+                changes.add(new Change(p,EMPTY,source.piece() == null ? source : new Cell(source.block(),null)));
                 continue;
             }
             Piece piece = source.piece();
@@ -217,10 +295,7 @@ public final class Extrusion {
             if (p.y() > end.y() && piece != null && piece.role().layered() && source.lineLayer() + size.height() < MAX_HEIGHT) {
                 layer = source.lineLayer() + (p.y() - end.y());
             } else {
-                if (!walls.containsKey(end)) {
-                    Piece wall = Piece.create(Role.WALL);
-                    connected(end,PIECE_STEPS,q -> selected.getOrDefault(q,EMPTY)).keySet().forEach(q -> walls.put(q,wall));
-                }
+                if (!walls.containsKey(end)) groupWall(end,selected,walls);
                 piece = walls.get(end);
             }
             placements.put(p,source.block());
@@ -230,5 +305,25 @@ public final class Extrusion {
         if (plan == null && error.isEmpty()) error = "All destinations occupied";
         return new Preview(mode,size,sources.keySet(),Set.of(),blocked,placements,
                 plan == null ? Map.of() : plan.costs(),error.isEmpty() ? plan : null,error);
+    }
+
+    /** Legacy walls can span multiple planes. Their assigned pieces also mark visited cells. */
+    private static void groupWall(Point start, Map<Point,Cell> selected, Map<Point,Piece> walls) {
+        var wall = Piece.create(Role.WALL);
+        String material = item(selected.get(start).block());
+        var queue = new ArrayDeque<Point>();
+        walls.put(start,wall);
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            Point p = queue.removeFirst();
+            for (Point d : PIECE_STEPS) {
+                Point next = project(p,d,1);
+                if (next == null || walls.containsKey(next)) continue;
+                Cell cell = selected.get(next);
+                if (cell == null || !item(cell.block()).equals(material)) continue;
+                walls.put(next,wall);
+                queue.addLast(next);
+            }
+        }
     }
 }

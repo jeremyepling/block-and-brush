@@ -66,13 +66,38 @@ class MalletMeasureTest {
     @Test void terrainAndUnloadedEdgesNeverProduceFalseCenters() {
         int[] reads = {0};
         assertTrue(MalletMeasure.runs(p -> {
-            assertTrue(++reads[0] < MalletMeasure.MAX_RUN * 40);
+            assertTrue(++reads[0] < MalletMeasure.MAX_RUN * 16);
             return BLUE;
         }, START).isEmpty());
         world.put(START, BLUE);
         world.put(START.east(), BLUE);
         assertTrue(MalletMeasure.runs(p -> p.equals(START.east(2)) ? MalletMeasure.UNLOADED : world.get(p),
                 START).isEmpty());
+    }
+
+    @Test void aRunSharesItsBudgetAcrossBothDirectionsAndStopsAtTheLastValidBranch() {
+        for (int x = 0; x < 256; x++) world.put(START.east(x), BLUE);
+        var hit = START.east(128);
+        var expected = List.of(new Run(Axis.X, START, START.east(255)));
+        assertEquals(expected, MalletMeasure.runs(world::get, hit));
+        world.put(START.east(256), BLUE);
+        assertTrue(MalletMeasure.runs(world::get, hit).isEmpty());
+        world.put(START.east(255).south(), BLUE);
+        assertEquals(expected, MalletMeasure.runs(world::get, hit));
+    }
+
+    @Test void projectingATallColumnReadsEachSourceOnlyOnce() {
+        for (int y = 0; y < 100; y++) world.put(START.above(y), BLUE);
+        var view = new MalletPreview("extrude", "extrude", Direction.NORTH, 1, 0, 1, 0,
+                0, 0, 0, List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), true, "",
+                List.of(), List.of(), false, List.of(START.above(99), START), List.of(), Map.of(), null);
+        var reads = new HashMap<BlockPos,Integer>();
+        assertEquals(new Height(100, 100), MalletMeasure.height(p -> {
+            reads.merge(p, 1, Integer::sum);
+            return world.get(p);
+        }, Plan::item, view));
+        assertEquals(102, reads.size());
+        assertTrue(reads.values().stream().allMatch(n -> n == 1));
     }
 
     @Test void extrudeMeasuresActualProjectedColumnsNotDistanceOrCandidate() {

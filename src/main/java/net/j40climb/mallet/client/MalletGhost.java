@@ -59,7 +59,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             candidate.clear();
         }
         candidate.removeAll(selected);
-        if (preview.mode().equals("fill")) selected.removeAll(preview.extension());
+        if (preview.mode().equals("fill")) preview.extension().forEach(selected::remove);
         selected.removeAll(cutting);
         if (!movingBox) selected.removeAll(blocked);
         candidate.removeAll(cutting);
@@ -251,7 +251,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             }
             for (var pos : blocks.keySet()) result.addAll(tiles.get(pos).faces());
             source = preview;
-            removals = Set.copyOf(cutting);
+            removals = OutlineEdges.snapshot(cutting);
             faces = List.copyOf(result);
             return faces;
         }

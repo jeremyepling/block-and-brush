@@ -44,7 +44,11 @@ public final class Engine {
     }
 
     public Cell read(World world, Point p) {
-        String block = world.block(p);
+        return withMembership(p,world.block(p));
+    }
+
+    /** Attach saved metadata only when it matches the exact state just observed at this position. */
+    public Cell withMembership(Point p, String block) {
         Cell tag = tags.get(p);
         return tag != null && tag.block().equals(block) ? tag : new Cell(block, null);
     }

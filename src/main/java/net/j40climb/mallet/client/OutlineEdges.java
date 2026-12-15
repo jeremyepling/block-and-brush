@@ -13,6 +13,12 @@ final class OutlineEdges {
 
     static final double PAD = .003;
 
+    // BlockPos uses a spatially clustered hash. Set.copyOf's linear probing can turn
+    // a single large wall into one long chain, even when very few hashes are identical.
+    static Set<BlockPos> snapshot(Collection<BlockPos> blocks) {
+        return blocks.isEmpty() ? Set.of() : Collections.unmodifiableSet(new HashSet<>(blocks));
+    }
+
     /** Retain one layer per live outline. A translated Move can reuse every merged edge. */
     static final class Cache {
         private Set<BlockPos> cells = Set.of();
@@ -49,7 +55,7 @@ final class OutlineEdges {
             this.y = y;
             this.z = z;
             this.color = color;
-            cells = Set.copyOf(blocks);
+            cells = snapshot(blocks);
             lines = List.copyOf(next);
             result.addAll(lines);
         }
@@ -118,6 +124,50 @@ final class OutlineEdges {
     }
 
     static List<Edge> trace(Collection<Point> cells) {
+        if (cells.isEmpty()) return List.of();
+        int x = Integer.MAX_VALUE, y = x, z = x;
+        int u = Integer.MIN_VALUE, v = u, w = u;
+        for (var p : cells) {
+            x = Math.min(x,p.x());
+            y = Math.min(y,p.y());
+            z = Math.min(z,p.z());
+            u = Math.max(u,p.x());
+            v = Math.max(v,p.y());
+            w = Math.max(w,p.z());
+        }
+        // Keep one empty slice at each end so a merged edge stops at the boundary.
+        // A sparse path or distant groups must never allocate their entire bounding box.
+        long width = (long)u-x+3, height = (long)v-y+3, depth = (long)w-z+3;
+        long limit = 12L*cells.size();
+        if (width > limit || width*height > limit || width*height*depth > limit)
+            return sparse(cells);
+        int row = (int)width, plane = (int)(width*height);
+        int[] stride = {1,row,plane};
+        var mask = new byte[(int)(plane*depth)];
+        var result = new ArrayList<Edge>();
+        for (int axis = 0; axis < 3; axis++) {
+            if (axis > 0) Arrays.fill(mask,(byte)0);
+            int along = stride[axis], a = stride[(axis+1)%3], b = stride[(axis+2)%3];
+            for (var p : cells) {
+                int i = p.x()-x+1 + (p.y()-y+1)*row + (p.z()-z+1)*plane;
+                mask[i] |= 1;
+                mask[i+a] |= 2;
+                mask[i+b] |= 4;
+                mask[i+a+b] |= 8;
+            }
+            for (int i = 0; i < mask.length; i++) {
+                int bits = mask[i];
+                if (!corner(bits) || mask[i-along] == bits) continue;
+                int length = 1;
+                while (mask[i+length*along] == bits) length++;
+                var p = new Point(x+i%row-1, y+i%plane/row-1, z+i/plane-1);
+                result.add(edge(p,axis,length,bits));
+            }
+        }
+        return result;
+    }
+
+    static List<Edge> sparse(Collection<Point> cells) {
         var result = new ArrayList<Edge>();
         for (int axis = 0; axis < 3; axis++) {
             // Four incident voxels per unit edge. Mark the occupied quadrants.
@@ -127,16 +177,24 @@ final class OutlineEdges {
             }
             for (var e : mask.entrySet()) {
                 int bits = e.getValue();
-                if (bits == 15 || bits == 3 || bits == 12 || bits == 5 || bits == 10) continue;
+                if (!corner(bits)) continue;
                 Point p = e.getKey();
                 if (mask.getOrDefault(shift(p,axis,-1,0,0),0) == bits) continue;
                 int length = 1;
                 while (mask.getOrDefault(shift(p,axis,length,0,0),0) == bits) length++;
-                int a = Integer.compare(Integer.bitCount(bits & 10),Integer.bitCount(bits & 5));
-                int b = Integer.compare(Integer.bitCount(bits & 12),Integer.bitCount(bits & 3));
-                result.add(new Edge(p,axis,length,a,b));
+                result.add(edge(p,axis,length,bits));
             }
         }
         return result;
+    }
+
+    private static boolean corner(int bits) {
+        return bits != 0 && bits != 15 && bits != 3 && bits != 12 && bits != 5 && bits != 10;
+    }
+
+    private static Edge edge(Point start, int axis, int length, int bits) {
+        int a = Integer.compare(Integer.bitCount(bits & 10),Integer.bitCount(bits & 5));
+        int b = Integer.compare(Integer.bitCount(bits & 12),Integer.bitCount(bits & 3));
+        return new Edge(start,axis,length,a,b);
     }
 }

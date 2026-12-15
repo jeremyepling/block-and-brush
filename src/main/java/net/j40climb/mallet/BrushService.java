@@ -13,6 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
+import static net.j40climb.mallet.BuildService.World.positions;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** All entry points run on the logical server. Sessions never own blocks or inventory. */
@@ -149,11 +150,7 @@ final class BrushService {
     static List<BlockPos> outline(ServerPlayer player) {
         Session s = SESSIONS.get(player);
         if (s == null || s.selection == null || !s.next.isEmpty()) return List.of();
-        return positions(s.selection);
-    }
-
-    private static List<BlockPos> positions(BrushSelection selection) {
-        return selection.cells().keySet().stream().map(BrushService::pos).toList();
+        return positions(s.selection.cells().keySet());
     }
 
     /** A hover never creates a selection or acknowledges an edit. */
@@ -183,9 +180,15 @@ final class BrushService {
                 BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),List.of(request.target())));
                 return;
             }
-            var selected = brush.resolve(p,new Point(face.getStepX(),face.getStepY(),face.getStepZ()),
-                    brush.read(p),kind,true);
-            cells = positions(selected);
+            var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
+            var selected = brush.explicitSelection(p,normal,brush.read(p),kind);
+            if (selected.isPresent()) cells = positions(selected.get().cells().keySet());
+            else {
+                // A connected hover needs only the outline. Defer stroke groups and normals to the click.
+                var finder = HOVERS.computeIfAbsent(player,key -> new SurfaceFinder());
+                finder.hover(brush.world,p,normal,now);
+                cells = finder.positions();
+            }
         } catch (JournalAccess.Unavailable error) {
             if (error.firstAttempt) ToolItem.feedback(player,error.getMessage());
             cells = List.of();
@@ -521,7 +524,8 @@ final class BrushService {
             }
         } else if (!sample || session.selection == null) {
             String scope = kind.isEmpty() || sample ? session.kind : kind;
-            BrushSelection selected = resolve(p,face,c,scope,false);
+            BrushSelection selected = explicitSelection(p,face,c,scope)
+                    .orElseGet(() -> BrushSelection.surface(SurfaceFinder.scan(world,p,face),face));
             if (!scope.equals("rectangle")) session.kind = scope;
             session.selection = extending ? session.selection.plus(selected) : selected;
         }
@@ -542,8 +546,8 @@ final class BrushService {
         return preview(request.action().equals("open") || request.action().equals("click"));
     }
 
-    /** Share exactly the same piece, connected-face and rectangle rules between hover and use. */
-    private BrushSelection resolve(Point p, Point face, Cell c, String kind, boolean hover) {
+    /** Hover and use both fall back to a connected face when no explicit selection applies. */
+    private Optional<BrushSelection> explicitSelection(Point p, Point face, Cell c, String kind) {
         if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
         Predicate<Point> visible = q -> !solid(q.offset(face.x(),face.y(),face.z()));
         BrushSelection selected;
@@ -562,12 +566,8 @@ final class BrushService {
                             Integer.compare(player.blockPosition().getZ(),p.z())));
             selected = BrushSelection.of(members,normal,this::read,
                     Character.toUpperCase(name.charAt(0))+name.substring(1));
-        } else {
-            var cells = hover ? HOVERS.computeIfAbsent(player,key -> new SurfaceFinder()).hover(world,p,face,player.tickCount)
-                    : SurfaceFinder.scan(world,p,face);
-            selected = BrushSelection.surface(cells,face);
-        }
-        return selected;
+        } else return Optional.empty();
+        return Optional.of(selected);
     }
 
     private Cell candidate(Point p) {

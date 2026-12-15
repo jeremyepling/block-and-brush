@@ -99,6 +99,38 @@ class ExtrusionTest {
         }
     }
 
+    @Test void planeTilesKeepBreadthFirstOrderAcrossSignedBoundariesOnEveryFace() {
+        var start = new Point(-30_000_000,64,29_999_936);
+        for (var face : List.of(new Point(1,0,0),new Point(-1,0,0),new Point(0,1,0),
+                new Point(0,-1,0),new Point(0,0,1),new Point(0,0,-1))) {
+            var expected = new LinkedHashSet<Point>();
+            expected.add(start);
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++)
+                expected.add(start.offset(face.x() == 0 ? a : 0,face.x() != 0 ? a : face.z() != 0 ? b : 0,
+                        face.z() == 0 ? b : 0));
+            // The same bit index occurs again after 64 steps in both plane coordinates.
+            for (int d = 2; d <= 130; d++)
+                expected.add(start.offset(face.x() == 0 ? d : 0,face.y() == 0 ? d : 0,face.z() == 0 ? d : 0));
+            var seen = new HashSet<Point>();
+            var cells = surface(start,face,p -> {
+                assertTrue(seen.add(p));
+                return expected.contains(p) ? WHITE : EMPTY;
+            },p -> true);
+            assertEquals(List.copyOf(expected),List.copyOf(cells.keySet()));
+        }
+    }
+
+    @Test void planeEdgesNeverReadWrappedCoordinates() {
+        var edge = new Point(Integer.MIN_VALUE,0,Integer.MAX_VALUE);
+        var cells = surface(edge,new Point(0,1,0),p -> p.equals(edge) ? WHITE : EMPTY,p -> {
+            assertTrue(p.x() < 0 && p.z() > 0);
+            return true;
+        });
+        assertEquals(Map.of(edge,WHITE),cells);
+        assertThrows(IllegalStateException.class,() -> surface(edge,new Point(-1,0,0),
+                p -> fail("Wrapped source"),p -> fail("Wrapped exposure")));
+    }
+
     @Test void hoverReuseExpiresEvenWhenCrossingSeams() {
         Point neighbor = START.offset(1,0,1);
         var group = Map.of(START,WHITE,neighbor,WHITE);
@@ -106,6 +138,48 @@ class ExtrusionTest {
         assertFalse(reusable(group,neighbor,10));
         assertFalse(reusable(group,START,-1));
         assertFalse(reusable(group,START.offset(0,1,0),1));
+    }
+
+    @Test void oversizedHoverRejectsOnlyProvenMembersAndNeverSuppliesAPartialSelection() {
+        Point up = new Point(0,1,0);
+        Point hole = START.offset(1,0,0);
+        var scanned = new HashSet<Point>();
+        var result = survey(START,up,p -> {
+            assertTrue(scanned.add(p));
+            return p.equals(hole) ? RED : WHITE;
+        },p -> true);
+        assertEquals(MAX_CELLS + 2,scanned.size());
+        assertThrows(IllegalStateException.class,result::cells);
+        assertFalse(result.reusable(hole,1));
+        assertFalse(result.reusable(START.offset(0,1,0),1));
+        assertFalse(result.reusable(START.offset(MAX_CELLS,0,0),1));
+        assertFalse(result.reusable(START.offset(1 << 25,0,0),1));
+        assertFalse(result.reusable(START.offset(0,0,-(1 << 25)),1));
+        assertTrue(result.reusable(START.offset(1,0,1),9));
+        assertFalse(result.reusable(START,10));
+        assertThrows(IllegalStateException.class,result::cells);
+        // A live scan after terrain changes must be able to select a smaller group immediately.
+        assertEquals(Map.of(START,WHITE),surface(START,up,p -> p.equals(START) ? WHITE : EMPTY,p -> true));
+    }
+
+    @Test void ordinaryExtrusionPreservesTheExactCommittedPlanWithoutCreatingTemporaryWalls() {
+        Point up = new Point(0,1,0);
+        Point side = START.offset(1,0,0);
+        Point column = START.offset(2,0,0);
+        var selected = Map.of(START,WHITE,side,new Cell("minecraft:oak_log[axis=x]",Piece.create(Role.LINE),3),
+                column,new Cell(RED.block(),Piece.create(Role.ROOF)));
+        Point obstruction = START.offset(0,1,0);
+        for (int height : List.of(-1,2)) {
+            var legacy = preview(selected,up,height,Tier.BASIC,obstruction::equals);
+            var view = placement(selected,up,height,obstruction::equals);
+            assertEquals(legacy.requirePlan().roofsOnly(),view.requirePlan());
+            assertSame(view.requirePlan(),view.requirePlan().roofsOnly());
+            assertEquals(legacy.placements(),view.placements());
+            assertEquals(legacy.blocked(),view.blocked());
+            assertEquals(legacy.removed(),view.removed());
+            assertEquals(height < 0 ? Map.of(WHITE.block(),-1,"minecraft:oak_log",-1,RED.block(),-1)
+                    : Map.of(WHITE.block(),1,"minecraft:oak_log",2,RED.block(),2),view.costs());
+        }
     }
 
     @Test void oversizedSelectionStopsExploringAtTheLimitAndCannotMutateAnExistingSelection() {

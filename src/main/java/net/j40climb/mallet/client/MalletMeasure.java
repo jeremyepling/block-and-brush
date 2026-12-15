@@ -3,7 +3,6 @@ package net.j40climb.mallet.client;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Function;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.WorkshopStates;
@@ -48,37 +47,48 @@ public record MalletMeasure(List<Run> runs, Height height) {
         if (material == null || material == UNLOADED) return List.of();
         var runs = new ArrayList<Run>(3);
         for (var direction : POSITIVE) {
-            var start = end(world, material, hit, direction.getOpposite());
+            var start = end(world, material, hit, direction.getOpposite(), MAX_RUN);
             if (start == null) continue;
-            var end = end(world, material, hit, direction);
+            var end = end(world, material, hit, direction, MAX_RUN - start.distManhattan(hit));
             if (end == null || start.equals(end)) continue;
-            var run = new Run(direction.getAxis(), start, end);
-            if (run.length() <= MAX_RUN) runs.add(run);
+            runs.add(new Run(direction.getAxis(), start, end));
         }
         return List.copyOf(runs);
     }
 
     // An unloaded edge or an exhausted budget cannot establish a midpoint.
-    private static BlockPos end(Function<BlockPos, ?> world, Object material, BlockPos hit, Direction along) {
+    private static BlockPos end(Function<BlockPos, ?> world, Object material, BlockPos hit,
+                                Direction along, int limit) {
         var current = hit;
-        for (int i = 0; i < MAX_RUN; i++) {
+        int previousSides = 0, sides = 0;
+        for (int i = 0; i < limit; i++) {
             var next = current.relative(along);
             var block = world.apply(next);
             if (block == UNLOADED) return null;
             if (!material.equals(block)) return current;
             if (i > 0) {
-                // Stop at an isolated branch. A parallel row is part of a filled wall or floor.
-                for (var side : SIDES) {
-                    if (side.getAxis() == along.getAxis()) continue;
-                    var neighbor = current.relative(side);
-                    if (material.equals(world.apply(neighbor))
-                            && !material.equals(world.apply(neighbor.relative(along.getOpposite())))
-                            && !material.equals(world.apply(neighbor.relative(along)))) return current;
+                // Slide three cross sections along the row. A side present only in the
+                // middle is an isolated branch, while parallel strips belong to the wall.
+                if (i == 1) {
+                    previousSides = sides(world, material, hit, along);
+                    sides = sides(world, material, current, along);
                 }
+                int nextSides = sides(world, material, next, along);
+                if ((sides & ~previousSides & ~nextSides) != 0) return current;
+                previousSides = sides;
+                sides = nextSides;
             }
             current = next;
         }
         return null;
+    }
+
+    private static int sides(Function<BlockPos, ?> world, Object material, BlockPos pos, Direction along) {
+        int mask = 0;
+        for (var side : SIDES)
+            if (side.getAxis() != along.getAxis() && material.equals(world.apply(pos.relative(side))))
+                mask |= 1 << side.ordinal();
+        return mask;
     }
 
     static Height height(ClientLevel level, MalletPreview preview) {
@@ -89,8 +99,8 @@ public record MalletMeasure(List<Run> runs, Height height) {
     static Height height(Function<BlockPos, ?> world, Function<String, ?> decode, MalletPreview preview) {
         if (preview == null || !preview.mode().equals("extrude") || preview.selected().isEmpty()) return null;
         var pending = new HashSet<>(preview.selected());
-        var removed = Set.copyOf(preview.removed());
-        var blocked = Set.copyOf(preview.blocked());
+        var removed = OutlineEdges.snapshot(preview.removed());
+        var blocked = OutlineEdges.snapshot(preview.blocked());
         Function<BlockPos, Object> projected = pos -> {
             if (!preview.placements().isEmpty() && !blocked.contains(pos)) {
                 var id = preview.placements().get(new Plan.Point(pos.getX(), pos.getY(), pos.getZ()));
@@ -105,13 +115,14 @@ public record MalletMeasure(List<Run> runs, Height height) {
             var material = world.apply(source);
             if (material == null || material == UNLOADED) return null;
             var bottom = source;
-            while (material.equals(projected.apply(bottom.below()))) {
-                if (source.getY() - bottom.getY() >= Plan.MAX_HEIGHT) return null;
-                bottom = bottom.below();
+            for (var below = source.below(); material.equals(projected.apply(below)); below = below.below()) {
+                if (source.getY() - below.getY() > Plan.MAX_HEIGHT) return null;
+                bottom = below;
             }
             int length = 0;
-            // A cut through the middle separates two runs. Never count air between them.
-            for (var pos = bottom; material.equals(projected.apply(pos)); pos = pos.above()) {
+            // Every cell through the source already matched on the way down. Cuts split
+            // that span into separate runs, but do not require a second world lookup.
+            for (var pos = bottom; pos.getY() <= source.getY() || material.equals(projected.apply(pos)); pos = pos.above()) {
                 if (--budget < 0) return null;
                 pending.remove(pos);
                 if (removed.contains(pos) && !blocked.contains(pos)) {

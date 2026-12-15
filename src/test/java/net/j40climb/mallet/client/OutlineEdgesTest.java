@@ -6,6 +6,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OutlineEdgesTest {
+    @Test void compactGridAndSparseTracerAgreeOnIrregularShapesInEveryAxis() {
+        var random = new Random(1234);
+        for (int pass = 0; pass < 24; pass++) {
+            var cells = new ArrayList<Point>();
+            for (int x = -4; x < 4; x++) for (int y = 60; y < 66; y++) for (int z = 3; z < 8; z++)
+                if (random.nextBoolean()) cells.add(new Point(x,y,z));
+            cells.add(cells.getFirst());
+            var expected = OutlineEdges.sparse(cells);
+            var actual = OutlineEdges.trace(cells);
+            assertEquals(expected.size(),actual.size());
+            assertEquals(new HashSet<>(expected),new HashSet<>(actual));
+        }
+        var distant = List.of(new Point(-29_000_000,0,0),new Point(29_000_000,0,0));
+        assertEquals(24,OutlineEdges.trace(distant).size());
+    }
+
     @Test void solidWallHasNoGridLinesAndUsesExteriorOffsets() {
         List<Point> wall = new ArrayList<>();
         for (int x=-2;x<3;x++) for (int y=0;y<4;y++) wall.add(new Point(x,y,-1));
