@@ -12,6 +12,17 @@ public final class PathPlanner {
 
     public static final int MAX_VERTICES = MAX_CELLS;
 
+    // The longest axis visits one new cell per step, including on 3D diagonals.
+    static int segmentBlocks(Point start, Point end) {
+        long dx = (long) end.x() - start.x();
+        long dy = (long) end.y() - start.y();
+        long dz = (long) end.z() - start.z();
+        long steps = Math.max(Math.abs(dx),Math.max(Math.abs(dy),Math.abs(dz)));
+        if (steps >= MAX_CELLS)
+            throw new IllegalStateException("Path exceeds " + MAX_CELLS + " blocks");
+        return (int) steps + 1;
+    }
+
     public static Set<Point> line(List<Point> points, Tier tier) {
         if (points.isEmpty()) throw new IllegalStateException("Choose a starting point");
         // At the cap a final click may close the path at any earlier vertex.
@@ -23,13 +34,10 @@ public final class PathPlanner {
         cells.add(start);
         for (int i = 1; i < points.size(); i++) {
             Point end = points.get(i);
-            long dx = (long) end.x() - start.x();
-            long dy = (long) end.y() - start.y();
-            long dz = (long) end.z() - start.z();
-            long steps = Math.max(Math.abs(dx),Math.max(Math.abs(dy),Math.abs(dz)));
-            // The longest axis alone visits steps + 1 distinct cells.
-            if (steps >= MAX_CELLS)
-                throw new IllegalStateException("Path exceeds " + MAX_CELLS + " blocks");
+            int steps = segmentBlocks(start,end) - 1;
+            int dx = end.x() - start.x();
+            int dy = end.y() - start.y();
+            int dz = end.z() - start.z();
             for (int step = 1; step <= steps; step++) {
                 cells.add(start.offset(interpolate(dx,step,steps),interpolate(dy,step,steps),
                         interpolate(dz,step,steps)));

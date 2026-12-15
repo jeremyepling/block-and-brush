@@ -12,6 +12,26 @@ class LineDraftTest {
     private final Point a = new Point(0,10,0), b = a.offset(3,0,0), c = b.offset(0,0,3);
     private final LineDraft draft = LineDraft.EMPTY.add(a,BASIC).add(b,BASIC).add(c,BASIC);
 
+    @Test void liveSegmentCountsBothEndsAndRestartsAtEachCorner() {
+        assertEquals(0,LineDraft.EMPTY.segmentBlocks(a));
+        var first = LineDraft.EMPTY.add(a,BASIC);
+        assertEquals(1,first.segmentBlocks(a));
+        assertEquals(4,first.segmentBlocks(b));
+        assertEquals(2,first.segmentBlocks(a.offset(1,0,0)));
+        var turn = first.add(b,BASIC);
+        assertEquals(1,turn.segmentBlocks(b));
+        assertEquals(4,turn.segmentBlocks(c));
+        assertEquals(7,turn.base(c,BASIC).size());
+        assertEquals(6,turn.segmentBlocks(b.offset(-2,-5,3)));
+    }
+
+    @Test void retracingAndClosingCountEveryBlockOnTheCurrentSegment() {
+        assertEquals(4,draft.segmentBlocks(b));
+        assertEquals(7,draft.base(b,BASIC).size());
+        assertEquals(4,draft.segmentBlocks(a));
+        assertEquals(9,draft.base(a,BASIC).size());
+    }
+
     @Test void liveEndpointIsPartOfThePlanButDoesNotMutateTheDraft() {
         var d = c.offset(-3,0,0);
         assertFalse(draft.closes(d));

@@ -573,7 +573,9 @@ final class MalletService {
         var selection = moving && session.corner == null ? List.of(hit)
                 : positions(moving ? original.keySet() : session.selected.keySet());
         // Keep Roof as the authoritative tool mode. The client uses the edit gesture for saved pieces.
-        var view = new MalletPreview(edit ? "edit" : mode,geometry.shape(),facing,s.width(),s.height(),s.length(),s.rise(),
+        // Outline's footprint merges shared corners and retraced blocks. Measure the live segment separately.
+        int length = line ? session.line.segmentBlocks(anchor) : s.length();
+        var view = new MalletPreview(edit ? "edit" : mode,geometry.shape(),facing,s.width(),s.height(),length,s.rise(),
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
                 positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),

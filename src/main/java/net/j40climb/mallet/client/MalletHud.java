@@ -178,6 +178,7 @@ final class MalletHud {
         if (selected || hud.cornerBox()) title += "  ·  " + label("selected", breaking ? p.removed().size() : p.selected().size());
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
                 : hud.cornerBox() ? p.width() + "×" + p.height() + "×" + p.length()
+                : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
                 : p.mode().equals("fill") ? (p.extension().isEmpty() ? "" : label("open_columns",p.extension().size()))
                 : surfaceMode ? label("distance") + " " + signed(p.height()) : "";

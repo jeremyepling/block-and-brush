@@ -277,6 +277,8 @@
   "mallet.builders_workshop.add_point": "%s Add point",
   "mallet.builders_workshop.one_point": "%s point",
   "mallet.builders_workshop.points": "%s points",
+  "mallet.builders_workshop.one_segment_block": "Segment %s block",
+  "mallet.builders_workshop.segment_blocks": "Segment %s blocks",
   "mallet.builders_workshop.selected": "%s selected",
   "mallet.builders_workshop.place_count": "Place %s",
   "mallet.builders_workshop.replace_count": "Replace %s",

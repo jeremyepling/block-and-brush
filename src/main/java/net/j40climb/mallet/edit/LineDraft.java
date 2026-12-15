@@ -29,6 +29,10 @@ public record LineDraft(List<Point> vertices) {
         return vertices.size() > 1 && !vertices.getLast().equals(target) && vertices.contains(target);
     }
 
+    public int segmentBlocks(Point target) {
+        return vertices.isEmpty() ? 0 : PathPlanner.segmentBlocks(vertices.getLast(),target);
+    }
+
     public Set<Point> base(Point target, Tier tier) {
         return PathPlanner.line(withEnd(target),tier);
     }

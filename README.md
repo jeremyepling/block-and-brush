@@ -50,6 +50,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 **Outline** is the default. Hold building blocks in your offhand. Left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
 
+* The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
 * Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
 * Press Escape to discard an unfinished outline. Switching tools or dimensions also clears it.
 In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
