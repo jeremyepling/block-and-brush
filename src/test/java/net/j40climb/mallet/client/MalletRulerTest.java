@@ -41,31 +41,30 @@ class MalletRulerTest {
         assertEquals(MalletMeasure.NONE, ruler.measure());
     }
 
-    @Test void oddRunsCrossAtTheFaceCenterAndExpireTogether() {
+    @Test void aimingAtACornerSpansBothWallsAndTheFloorThroughTheirCenters() {
         var ruler = new MalletRuler();
         var pos = BlockPos.ZERO;
-        ruler.aim(List.of(new Run(Axis.X, pos.west(), pos.east()), new Run(Axis.Y, pos.below(), pos.above()),
-                new Run(Axis.Z, pos.north(2), pos.south(2))));
+        ruler.aim(List.of(new Run(Axis.X, pos, pos.east(10)), new Run(Axis.Y, pos, pos.above(5)),
+                new Run(Axis.Z, pos, pos.south(6))));
         assertEquals(3, ruler.measure().runs().size());
-        var ticks = ruler.overlay(List.of());
-        assertEquals(12, ticks.size());
-        assertTrue(ticks.stream().allMatch(line -> line.color() == 0x8256ffc2));
-        for (var axis : Axis.values()) {
-            for (int sign : List.of(-1, 1)) {
-                var face = ticks.stream().filter(line ->
-                        sign * (axis.choose(line.x1(), line.y1(), line.z1()) - .5) > .5).toList();
-                assertEquals(2, face.size());
-                for (var tangent : Axis.values()) {
-                    if (tangent == axis) continue;
-                    assertEquals(1, face.stream().filter(line ->
-                            tangent.choose(line.x1(), line.y1(), line.z1()) != tangent.choose(line.x2(), line.y2(), line.z2())).count());
-                    for (var line : face)
-                        assertEquals(.5, tangent.choose(line.x1() + line.x2(), line.y1() + line.y2(), line.z1() + line.z2()) / 2, 1e-9);
-                }
-            }
+        var guides = ruler.overlay(List.of());
+        assertEquals(12, guides.size());
+        for (double face : List.of(.5 - (.5 + OutlineEdges.PAD), .5 + (.5 + OutlineEdges.PAD))) {
+            assertGuide(guides, 0, 3, face, 11, 3, face);
+            assertGuide(guides, 5.5, 0, face, 5.5, 6, face);
+            assertGuide(guides, face, 3, 0, face, 3, 7);
+            assertGuide(guides, face, 0, 3.5, face, 6, 3.5);
+            assertGuide(guides, 0, face, 3.5, 11, face, 3.5);
+            assertGuide(guides, 5.5, face, 0, 5.5, face, 7);
         }
         ruler.clear();
         assertEquals(MalletMeasure.NONE, ruler.measure());
         assertTrue(ruler.overlay(List.of()).isEmpty());
+    }
+
+    private static void assertGuide(List<Line> guides, double x, double y, double z, double u, double v, double w) {
+        var expected = new Line(x, y, z, u, v, w, 0x8256ffc2);
+        var reverse = new Line(u, v, w, x, y, z, 0x8256ffc2);
+        assertTrue(guides.contains(expected) || guides.contains(reverse), expected::toString);
     }
 }

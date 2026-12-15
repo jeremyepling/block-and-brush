@@ -13,7 +13,7 @@ import net.minecraft.world.phys.Vec3;
 /** The live crosshair and the selected surface can move independently. Neither grants build permission. */
 final class MalletRuler {
     static final int CENTER = 0xff56ffc2;
-    private static final int TICK = (CENTER & 0x00ffffff) | 0x82000000;
+    private static final int GUIDE = (CENTER & 0x00ffffff) | 0x82000000;
     private static final Direction[] FACES = Direction.values();
     private MalletMeasure measure = MalletMeasure.NONE;
     private List<Line> centers = List.of(), base, combined;
@@ -50,7 +50,7 @@ final class MalletRuler {
     void aim(List<MalletMeasure.Run> runs) {
         if (measure.runs().equals(runs)) return;
         measure = new MalletMeasure(runs, measure.height());
-        var ticks = new ArrayList<Line>(runs.size() * 4);
+        var guides = new ArrayList<Line>(runs.size() * 4);
         for (var run : runs) {
             var start = Vec3.atCenterOf(run.start());
             var end = Vec3.atCenterOf(run.end());
@@ -61,11 +61,18 @@ final class MalletRuler {
                 var normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
                 var half = normal.cross(along).scale(.5);
                 var center = middle.relative(face, .5 + OutlineEdges.PAD);
-                ticks.add(new Line(center.x - half.x, center.y - half.y, center.z - half.z,
-                        center.x + half.x, center.y + half.y, center.z + half.z, TICK));
+                // Span the other measured axis on this face, even when aiming away from its center.
+                for (var span : runs) {
+                    if (span.axis() == run.axis() || span.axis() == face.getAxis()) continue;
+                    center = center.with(span.axis(), span.start().get(span.axis()) + span.length() * .5);
+                    half = half.scale(span.length());
+                    break;
+                }
+                guides.add(new Line(center.x - half.x, center.y - half.y, center.z - half.z,
+                        center.x + half.x, center.y + half.y, center.z + half.z, GUIDE));
             }
         }
-        centers = List.copyOf(ticks);
+        centers = List.copyOf(guides);
         base = combined = null;
     }
 
