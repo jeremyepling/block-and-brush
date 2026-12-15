@@ -28,7 +28,7 @@ abstract class WorkshopOutlineMixin {
             return;
         }
         var camera = state.cameraRenderState.pos;
-        var faces = WorkshopTarget.faces();
+        var faces = WorkshopTarget.faces(camera);
         if (!faces.isEmpty()) collector.submitCustomGeometry(stack, WorkshopOutline.MATERIAL,
                 (pose, vertices) -> WorkshopOutline.fill(faces, camera, pose, vertices));
         if (WorkshopOutline.useQuads(lines)) {
@@ -53,7 +53,7 @@ abstract class WorkshopOutlineMixin {
         }
         if (!translucent) {
             var camera = state.cameraRenderState.pos;
-            var faces = WorkshopTarget.faces();
+            var faces = WorkshopTarget.faces(camera);
             if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera, stack.last(), buffers.getBuffer(WorkshopOutline.MATERIAL));
             if (WorkshopOutline.useQuads(lines)) {
                 WorkshopOutline.shaderPreview(lines, state.cameraRenderState, stack.last(),
@@ -83,7 +83,7 @@ abstract class WorkshopOutlineMixin {
         workshop$replaceOutline = !lines.isEmpty() || WorkshopTarget.suppressVanillaOutline();
         if (lines.isEmpty()) return;
         var pose = new PoseStack().last();
-        var faces = WorkshopTarget.faces();
+        var faces = WorkshopTarget.faces(camera.getPosition());
         if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,
                 buffers.getBuffer(net.minecraft.client.renderer.RenderType.text(
                         net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS)));

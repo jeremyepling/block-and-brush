@@ -16,6 +16,7 @@ import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.j40climb.mallet.client.WorkshopTarget.Line;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 /** Only the exposed faces and outer edges of each group are needed to render the preview. */
 public record MalletGhost(List<Line> lines, List<Face> faces) {
@@ -171,7 +172,11 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         private final Map<BlockPos,Tile> tiles = new HashMap<>();
         private MalletPreview source;
         private Set<BlockPos> removals = Set.of();
-        private List<Face> faces = List.of();
+        private GhostFaceOrder material = GhostFaceOrder.EMPTY;
+
+        List<Face> nearestFirst(Vec3 camera) {
+            return material.nearestFirst(camera);
+        }
 
         void clear() {
             depth.clear();
@@ -185,7 +190,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             tiles.clear();
             source = null;
             removals = Set.of();
-            faces = List.of();
+            material = GhostFaceOrder.EMPTY;
         }
 
         /** Geometry changes affect the changed voxel and only its six face neighbors. */
@@ -207,15 +212,15 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         List<Face> update(MalletPreview preview, Set<BlockPos> cutting) {
             if (source != null && removals.equals(cutting) && source.placements().equals(preview.placements())
                     && source.blocked().equals(preview.blocked())
-                    && source.selected().equals(preview.selected())) return faces;
+                    && source.selected().equals(preview.selected())) return material.faces;
             if (preview.placements().isEmpty() && cutting.isEmpty()) {
                 clearTiles();
-                return faces;
+                return material.faces;
             }
             var mc = Minecraft.getInstance();
             if (mc.level == null) {
                 clearTiles();
-                return faces;
+                return material.faces;
             }
             var blocks = new LinkedHashMap<BlockPos,BlockState>();
             preview.placements().forEach((point,id) -> blocks.put(
@@ -252,8 +257,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             for (var pos : blocks.keySet()) result.addAll(tiles.get(pos).faces());
             source = preview;
             removals = OutlineEdges.snapshot(cutting);
-            faces = List.copyOf(result);
-            return faces;
+            material = new GhostFaceOrder(result);
+            return material.faces;
         }
     }
 

@@ -84,7 +84,8 @@ public final class WorkshopOutline {
     //?}
 
     public static void fill(List<MalletGhost.Face> faces, Vec3 camera, PoseStack.Pose pose, VertexConsumer vertices) {
-        for (var face : faces) {
+        for (int index = 0; index < faces.size(); index++) {
+            var face = faces.get(index);
             var quad = face.quad();
             var pos = face.pos();
             float x = (float)(pos.getX() - camera.x);
