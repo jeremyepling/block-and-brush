@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class HudShortcutTest {
+    @Test void punctuationKeysStayLegibleInsideBrackets() {
+        assertEquals("[Left Bracket]", HudShortcut.key("["));
+        assertEquals("[Right Bracket]", HudShortcut.key("]"));
+        assertEquals("[Backtick]", HudShortcut.key("`"));
+    }
+
     @Test void onlyKeyboardBindingsGetBrackets() {
         assertEquals("[G]", HudShortcut.label("key.keyboard.g", "G"));
         assertEquals("[Left Shift]", HudShortcut.label("key.keyboard.left.shift", "Left Shift"));

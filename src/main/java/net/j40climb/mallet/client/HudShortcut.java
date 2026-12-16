@@ -14,7 +14,12 @@ final class HudShortcut {
     }
 
     static String key(String name) {
-        return "[" + name + "]";
+        return switch (name) {
+            case "[" -> "[Left Bracket]";
+            case "]" -> "[Right Bracket]";
+            case "`" -> "[Backtick]";
+            default -> "[" + name + "]";
+        };
     }
 
     private HudShortcut() {}
