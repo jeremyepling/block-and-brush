@@ -96,7 +96,11 @@ Keep both mods independently installable. The pinned Minecraft Toolkit supplies 
 
 ## Fill boundaries
 
-Fill uses Extrusion’s run ends and copies the exact source block state. Each ray terminates at its first non-air block or a loaded-world boundary. The server retains stop positions with the offer and rechecks them before the engine validates the selected sources, live destinations and material exchange. Unbounded rays add only their starting positions to the amber guide. They never create edits. The client sends absolute face changes using the existing axis gesture, and Fill rejects height deltas.
+Fill uses Extrusion’s run ends and copies the exact source block state. Each ray terminates at its first non-air block or a loaded-world boundary. The server retains stop positions with the offer and rechecks them before the engine validates the selected sources, live destinations and material exchange. Unbounded rays add only their starting positions to the amber guide. They never create edits.
+
+On the first SELECT, the server uses the fresh ray hit to fix a row through the clicked block parallel to the nearest face edge. It keeps the full selection as more faces are added. The preview, costs and commit use only the effective rows. Zero means all rows. Fill reuses the ghost’s length for the current row count, rise for the maximum and facing for the axis along the strip. The arrow still shows the direction of travel.
+
+The client keeps the active setting with the first surface pin. Cycling visits Rows after the initial axis, then resumes the other two axes. Absolute face changes and signed row deltas share the ordered adjustment queue. Changing aim keeps the pin and pending adjustments. Committing, cancelling, switching stacks or leaving the level ends the selection. Fill rejects height deltas.
 
 ## Preview ownership
 

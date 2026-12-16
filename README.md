@@ -72,7 +72,11 @@ After you select a surface, **Total height** shows the projected vertical size, 
 
 Choose **Fill** beside Extrude. Left-click a connected face and the preview fills each gap up to the first occupied block. Left-click more surfaces to include them. Each column copies its own starting material and leaves the stopping block untouched.
 
-The first face sets the direction. Middle-click or tap Backtick to cycle axes. Scroll up for up or away from you, down for down or toward you. Scrolling never carves. Amber marks open columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty. Right-click to apply everything in one undo step, or press Esc to cancel.
+The first face sets **Direction**. Scroll up for up or away from you, down for down or toward you. Scrolling never carves.
+
+To fill a strip, aim near an edge of the first block’s face when you left-click. Middle-click or tap Backtick once to highlight **Rows**, then scroll up once. The strip runs through the clicked block, parallel to that edge. Scroll up again to widen it away from the edge. Scroll down to narrow it, then down from **1** to restore **All**. Adding another surface keeps the original row and width. Rows appears only when there’s more than one row to choose from.
+
+Keep middle-clicking or tapping Backtick to cycle through the other two axes and back to the first. Amber marks open columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty. Right-click to apply everything in one undo step, or press Esc to cancel. The next selection starts with all rows.
 
 ### Move
 

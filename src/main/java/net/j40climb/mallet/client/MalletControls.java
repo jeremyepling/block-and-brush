@@ -142,6 +142,31 @@ final class MalletControls {
         queue.addLast(net.j40climb.mallet.FaceMotion.choose(face));
     }
 
+    /** Belongs to the first selected face, even when another surface is added or the ray misses. */
+    static final class FillCycle {
+        private final Direction.Axis first;
+        private boolean available, rows;
+
+        FillCycle(Direction face, int candidates) {
+            first = face.getAxis();
+            // Allow a quick cycle after SELECT. Only the server knows the exact hit within the face.
+            available = candidates > 1;
+        }
+
+        void confirm(int maxRows) {
+            available = maxRows > 1;
+            if (!available) rows = false;
+        }
+
+        boolean rows() { return rows; }
+
+        /** Rows follows the first axis. Advancing from Rows resumes the normal three-axis cycle. */
+        boolean enterRows(Direction current) {
+            rows = available && !rows && current.getAxis() == first;
+            return rows;
+        }
+    }
+
     /** Wheel direction selects a side, so repeated notches never toggle or carve. */
     Direction fillDirection(Direction current, double signed) {
         int amount = steps("fill",signed);

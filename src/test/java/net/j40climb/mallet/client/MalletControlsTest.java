@@ -12,6 +12,52 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void fillCyclesThroughRowsImmediatelyAfterItsFirstAxisOnEveryFace() {
+        for (var first : Direction.values()) {
+            var cycle = new MalletControls.FillCycle(first, 12);
+            var next = FaceMotion.next(first);
+            var last = FaceMotion.next(next);
+            assertFalse(cycle.rows());
+            assertTrue(cycle.enterRows(first.getOpposite())); // Scrolling reversed the original face.
+            cycle.confirm(3);
+            assertTrue(cycle.rows());
+            assertFalse(cycle.enterRows(first.getOpposite()));
+            assertFalse(cycle.enterRows(next));
+            assertFalse(cycle.enterRows(last));
+            assertTrue(cycle.enterRows(FaceMotion.next(last)));
+            assertFalse(new MalletControls.FillCycle(first, 12).rows());
+        }
+    }
+
+    @Test void fillSkipsRowsForSingleRowSurfacesAndEnablesThemWhenAnotherIsAdded() {
+        var cycle = new MalletControls.FillCycle(Direction.UP, 5);
+        assertTrue(cycle.enterRows(Direction.UP));
+        cycle.confirm(1);
+        assertFalse(cycle.rows());
+        assertFalse(cycle.enterRows(Direction.UP));
+        cycle.confirm(2);
+        assertTrue(cycle.enterRows(Direction.UP));
+        assertFalse(new MalletControls.FillCycle(Direction.WEST, 1).enterRows(Direction.WEST));
+    }
+
+    @Test void fillRowBurstsStayOrderedAcrossAnAimChangeAndExpireWithSelection() {
+        var controls = new MalletControls();
+        controls.translate("rows", .75);
+        controls.translate("rows", .25);
+        assertEquals(List.of(new Step("rows", 1)), controls.begin(1));
+        controls.retargetExtrude();
+        controls.translate("rows", 2);
+        controls.translate("rows", -1);
+        controls.chooseFace(Direction.SOUTH);
+        assertFalse(controls.complete(1, true));
+        assertEquals(List.of(new Step("rows", 2), new Step("rows", -1), FaceMotion.choose(Direction.SOUTH)),
+                controls.begin(2));
+        controls.translate("rows", 1);
+        controls.clear();
+        assertFalse(controls.complete(2, true));
+        assertTrue(controls.begin(3).isEmpty());
+    }
+
     @Test void firstWheelTurnSurvivesAMissBeforeSelectionReply() {
         var controls = new MalletControls();
         controls.begin(1); // Acknowledging the first click is still in flight.

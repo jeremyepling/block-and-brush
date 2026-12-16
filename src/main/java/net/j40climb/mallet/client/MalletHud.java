@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.client.MalletHudState.FillSetting;
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.ToolTarget;
@@ -137,14 +138,18 @@ final class MalletHud {
                 : previewReady && WorkshopTarget.aimingAtBlock() && (!surfaceMode || !p.candidate().isEmpty())
                         && (!drawing || !p.closing() && p.length() > 1)
                         && (!movingBox || points == 0 || !p.arrows().isEmpty());
-        var actions = Actions.of(mc, canAttack ? toggle : "", hud.enabled() ? hud.use() : "",
-                hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "", hud.scroll());
-        var settings = hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
+        boolean filling = selected && p.mode().equals("fill") && WorkshopTarget.fillDirection() != null;
+        var fillSetting = WorkshopTarget.adjustingRows() ? FillSetting.ROWS : FillSetting.DIRECTION;
+        String cycle = filling && p.fillMaxRows() > 1 ? "cycle_fill"
+                : hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
+        var actions = Actions.of(mc, canAttack ? toggle : "", hud.enabled() ? hud.use() : "", cycle,
+                filling ? fillSetting.scroll(p.fillRows()) : hud.scroll());
+        var settings = filling ? fillSettings(p, fillSetting) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
         var motion = WorkshopTarget.motionAxis();
         String stage = hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
-                : selected && motion != null ? label("selected_axis", motion.name()) : label(hud.stage());
+                : selected && !filling && motion != null ? label("selected_axis", motion.name()) : label(hud.stage());
         String title = roof != null && !hud.cycle() ? roofStyle(roof)
                 : line ? label(points == 1 ? "one_point" : "points", points)
                 : selected || hud.cornerBox() ? label("selected", breaking ? p.removed().size() : p.selected().size()) : "";
@@ -607,6 +612,15 @@ final class MalletHud {
 
     private static void pointer(GuiGraphicsExtractor g, int x, int y) {
         for (int i = 0; i < 3; i++) g.fill(x + i, y + 1 + i, x + i + 1, y + 6 - i, WheelPalette.HONEY);
+    }
+
+    private static Settings<FillSetting> fillSettings(MalletPreview p, FillSetting active) {
+        return new Settings<>(FillSetting.options(p.fillMaxRows()), active, key -> switch (key) {
+            case DIRECTION -> new Setting(label("fill_direction"),
+                    label("fill_" + WorkshopTarget.fillDirection().name().toLowerCase(Locale.ROOT)));
+            case ROWS -> new Setting(label("fill_rows"), p.fillRows() == 0 ? label("fill_all")
+                    : label("fill_strip", p.fillRows(), p.fillStripAxis().name()));
+        });
     }
 
     private static Settings<?> malletSettings(MalletPreview p, boolean depth) {

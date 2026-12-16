@@ -9,6 +9,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletHudStateTest {
+    @Test void fillOffersRowsOnlyWhenTheSelectionCanNarrow() {
+        var direction = MalletHudState.FillSetting.DIRECTION;
+        var rows = MalletHudState.FillSetting.ROWS;
+        assertEquals(List.of(direction), MalletHudState.FillSetting.options(1));
+        assertEquals(List.of(direction, rows), MalletHudState.FillSetting.options(3));
+        assertEquals("scroll_fill", direction.scroll(1));
+        assertEquals("scroll_start_strip", rows.scroll(0));
+        assertEquals("scroll_one_row", rows.scroll(1));
+        assertEquals("scroll_rows", rows.scroll(2));
+    }
+
     @Test void brushHoverCanPreviewButOnlyTheCurrentVisiblePlanCanApply() {
         var hover = MalletHudState.brush(null, false, false, 0);
         assertEquals("preview_surface", hover.use());

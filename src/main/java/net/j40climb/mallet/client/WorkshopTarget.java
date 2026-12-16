@@ -70,7 +70,7 @@ public final class WorkshopTarget {
     private static Roof.Style roofStyle = Roof.Style.GABLE;
     private static ItemStack anchorStack;
     // Queue input immediately after SELECT. Only a fresh server reply can arm Use.
-    private record SurfacePin(long id, Aim aim, boolean filling) {}
+    private record SurfacePin(long id, Aim aim, MalletControls.FillCycle fill) {}
     private record Selection(ItemStack stack, SurfacePin surface) {
         boolean capturesScroll() { return surface != null; }
     }
@@ -240,6 +240,8 @@ public final class WorkshopTarget {
         }
         selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(),
                 surfaceMode ? selection.surface : null) : null;
+        if (confirmed && surfaceMode && selection.surface.fill != null)
+            selection.surface.fill.confirm(value.fillMaxRows());
         if (anchor != null && value.roof() != null) {
             roofStyle = value.roof().style();
             if (roofAxis == MalletControls.RoofAxis.ROTATION && !MalletControls.RoofAxis.rotates(roofStyle)) {
@@ -247,7 +249,9 @@ public final class WorkshopTarget {
                 controls.reset();
             }
         }
-        if (confirmed && surfaceMode && (pivot == null || visual == null || !value.selected().equals(visual.selected())))
+        // Narrowing a strip must not flip which side of the original selection the player is on.
+        if (confirmed && surfaceMode && value.fillRows() == 0
+                && (pivot == null || visual == null || !value.selected().equals(visual.selected())))
             pivot = MalletControls.Pivot.of(value.selected(),aim.pos);
         if (controls.adjusting()) {
             // Show progress during continuous scrolling, without granting Use on an intermediate offer.
@@ -384,7 +388,9 @@ public final class WorkshopTarget {
                 if (surfaceMode) {
                     if (aim.miss) return true;
                     if (preview.selected().isEmpty()) {
-                        pin = new SurfacePin(displayed,new Aim(aim.pos,aim.side,aim.state,true),preview.mode().equals("fill"));
+                        var fill = preview.mode().equals("fill")
+                                ? new MalletControls.FillCycle(aim.side, preview.candidate().size()) : null;
+                        pin = new SurfacePin(displayed,new Aim(aim.pos,aim.side,aim.state,true),fill);
                         extrusionFace = aim.side;
                         pivot = MalletControls.Pivot.of(preview.candidate(),aim.pos);
                     } else pin = selection.surface;
@@ -443,6 +449,12 @@ public final class WorkshopTarget {
         return selection != null && selection.capturesScroll() && extrusionFace != null;
     }
 
+    static boolean adjustingRows() {
+        return extruding() && selection.surface.fill != null && selection.surface.fill.rows();
+    }
+
+    static Direction fillDirection() { return extrusionFace; }
+
     private static boolean sculpting() {
         return selection != null && owner != null && owner.item().tool == Tool.CHISEL;
     }
@@ -453,6 +465,10 @@ public final class WorkshopTarget {
             return;
         }
         if (extruding()) {
+            if (selection.surface.fill != null && selection.surface.fill.enterRows(extrusionFace)) {
+                controls.reset();
+                return;
+            }
             // Predict the next face immediately so wheel input in this tick uses the new axis.
             var next = FaceMotion.next(extrusionFace);
             extrusionFace = next == Direction.UP || movement(next,1) < 0 ? next : next.getOpposite();
@@ -584,10 +600,10 @@ public final class WorkshopTarget {
             }
             if (!extruding()) return true;
             consumeAxisInputs();
-            double signed = movement(extrusionFace,delta);
-            if (selection.surface.filling)
-                extrusionFace = controls.fillDirection(extrusionFace,signed);
-            else controls.extrude(signed);
+            if (adjustingRows()) controls.translate("rows",delta);
+            else if (selection.surface.fill != null)
+                extrusionFace = controls.fillDirection(extrusionFace,movement(extrusionFace,delta));
+            else controls.extrude(movement(extrusionFace,delta));
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }

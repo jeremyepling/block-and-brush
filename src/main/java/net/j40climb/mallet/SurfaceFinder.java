@@ -18,15 +18,27 @@ final class SurfaceFinder {
                          int tick, Extrusion.Surface surface) {}
     private Hover last;
     private List<BlockPos> positions;
+    private Map<Point,Cell> excluded;
 
     void clear() {
         last = null;
         positions = null;
+        excluded = null;
     }
 
     /** Both tools send the same ordered positions while hovering within a group. */
     List<BlockPos> positions() {
-        if (positions == null) positions = BuildService.World.positions(last.surface().cells().keySet());
+        return positionsExcept(Map.of());
+    }
+
+    /** Fill replaces the immutable full selection only on SELECT. Changing row count keeps this cache. */
+    List<BlockPos> positionsExcept(Map<Point,Cell> selected) {
+        if (positions == null || selected != excluded) {
+            var cells = last.surface().cells().keySet();
+            positions = selected.isEmpty() ? BuildService.World.positions(cells)
+                    : cells.stream().filter(p -> !selected.containsKey(p)).map(BuildService.World::pos).toList();
+            excluded = selected;
+        }
         return positions;
     }
 

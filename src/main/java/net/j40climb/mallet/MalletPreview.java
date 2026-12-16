@@ -29,6 +29,12 @@ public record MalletPreview(String mode, String shape, Direction facing,
                 placements,costs,stock,creative,message,vertices,extension,closing,selected,candidate,arrows,roof,null);
     }
 
+    // Fill has no depth or rise controls. Its preview carries the strip dimensions and
+    // orientation in those existing fields; the arrow still describes the direction of travel.
+    public int fillRows() { return mode.equals("fill") && rise > 0 ? length : 0; }
+    public int fillMaxRows() { return mode.equals("fill") ? rise : 0; }
+    public Direction.Axis fillStripAxis() { return facing.getAxis(); }
+
     public List<BlockPos> moveReplacements() {
         return mode.equals("move") && message.isBlank() && (moveX != 0 || moveY != 0 || moveZ != 0)
                 ? extension : List.of();

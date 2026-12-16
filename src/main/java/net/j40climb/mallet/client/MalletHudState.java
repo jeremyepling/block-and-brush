@@ -1,10 +1,24 @@
 package net.j40climb.mallet.client;
 
+import java.util.List;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 
 /** Describes the current gesture without predicting the next adjustment. */
 record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean cornerBox) {
+    enum FillSetting {
+        DIRECTION, ROWS;
+
+        static List<FillSetting> options(int maxRows) {
+            return maxRows > 1 ? List.of(DIRECTION, ROWS) : List.of(DIRECTION);
+        }
+
+        String scroll(int rows) {
+            if (this == DIRECTION) return "scroll_fill";
+            return rows == 0 ? "scroll_start_strip" : rows == 1 ? "scroll_one_row" : "scroll_rows";
+        }
+    }
+
     static MalletHudState brush(BrushPreview preview, boolean ready, boolean comparing, int settings) {
         if (preview == null)
             return new MalletHudState("aiming", "preview_surface", true, false, "", false, false);
