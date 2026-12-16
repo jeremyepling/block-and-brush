@@ -712,8 +712,10 @@ final class MalletHud {
     }
 
     private static void text(GuiGraphicsExtractor g, Font font, String value, int x, int y, int width, int color) {
-        if (width < 8) return;
-        if (font.width(value) > width) value = font.plainSubstrByWidth(value, width - 7) + "…";
+        if (font.width(value) > width) {
+            if (width < 8) return;
+            value = font.plainSubstrByWidth(value, width - 7) + "…";
+        }
         //? if >=26.1 {
         g.text(font, value, x, y, color, false);
         //?} else {
