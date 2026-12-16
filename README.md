@@ -85,7 +85,7 @@ The first face sets the direction. Middle-click or tap Backtick to cycle axes. S
 
 1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
 2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. Cone fits the same opposite corners and overhang as the other styles. It’s round on a square and oval on a rectangle. Left-click again to change the end point.
-3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. Scroll adjusts the honey-highlighted setting. The HUD underlines the current roof style and shows the available settings in cycle order. Flat uses rise for the rim. Only Gable and Shed need rotation. Elevation moves the entire roof vertically. Scroll up to raise it and down to lower it.
+3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. The highlighted row shows what scrolling will change. For example, when it shows **Style Flat**, scroll to choose another roof style. Switch to **Rise** to adjust the rim of a flat roof. Only Gable and Shed offer rotation. Elevation moves the entire roof vertically. Scroll up to raise it and down to lower it.
 4. Right-click to build or press Escape to cancel. In **Roof**, hover over a saved roof before picking a start. The purple outline shows the blocks that still belong to it. Left-click to adjust the roof. Scroll to adjust, then right-click to apply. If you already picked a start, the next click always sets the opposite corner. Older roofs without saved settings cannot be reopened.
 
 ### Other Mallet controls
@@ -98,7 +98,7 @@ Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses
 
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the start, aim at the end and right-click to break the previewed box. To inspect it first, left-click the end to lock it. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. From a locked preview, left-click again to change the end, right-click to remove the marked blocks together, or press Escape to cancel. After a cut, the box and its counts clear and the next target is a single block. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
-The HUD shows the active mode and status above the controls. Dimmed actions become available as you complete the selection. A gold highlight marks the setting you can adjust. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
+The HUD shows the active mode and status above the controls. Dimmed actions become available as you complete the selection. The gold-underlined row shows the setting you can adjust and its current value. When several settings are available, the list below follows the order you cycle through them. A small arrow marks the active setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
 
 ## Paintbrush
 
