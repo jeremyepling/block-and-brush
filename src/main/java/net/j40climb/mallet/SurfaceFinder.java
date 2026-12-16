@@ -31,7 +31,7 @@ final class SurfaceFinder {
         return positionsExcept(Map.of());
     }
 
-    /** Fill replaces the immutable full selection only on SELECT. Changing row count keeps this cache. */
+    /** Extrude replaces the immutable full selection only on SELECT. Changing row count keeps this cache. */
     List<BlockPos> positionsExcept(Map<Point,Cell> selected) {
         if (positions == null || selected != excluded) {
             var cells = last.surface().cells().keySet();

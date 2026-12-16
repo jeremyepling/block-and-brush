@@ -17,6 +17,30 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
+    @Test void extrudeStopAndStripRoundTripIndependentlyOfSignedDistance() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            for (var stop : ExtrudeStop.values()) {
+                var view = new MalletPreview("extrude","extrude",Direction.EAST,1,-4,2,5,0,0,0,
+                        List.of(),List.of(),List.of(),Map.of(),Map.of(),Map.of(),true,"",List.of(),
+                        List.of(),false,List.of(BlockPos.ZERO),List.of(BlockPos.ZERO.above()),
+                        Map.of(BlockPos.ZERO,Direction.UP),null,null,stop);
+                var packet = new BrushPackets.Scoped<>(BrushPackets.Ghost.TYPE,dimension,new BrushPackets.Ghost(7,view));
+                BrushPackets.Ghost.CODEC.encode(buffer,packet);
+                assertEquals(packet,BrushPackets.Ghost.CODEC.decode(buffer));
+                assertFalse(buffer.isReadable());
+                var pinned = view.withoutCandidate();
+                assertEquals(stop,pinned.stop());
+                assertEquals(2,pinned.fillRows());
+                assertEquals(5,pinned.fillMaxRows());
+                assertEquals(Direction.Axis.X,pinned.fillStripAxis());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void hoverCarriesTheCurrentBrushModeWithoutOpeningAnEdit() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);

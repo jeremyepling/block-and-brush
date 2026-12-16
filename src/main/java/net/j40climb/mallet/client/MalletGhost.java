@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.*;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.Minecraft;
@@ -60,7 +61,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             candidate.clear();
         }
         candidate.removeAll(selected);
-        if (preview.mode().equals("fill")) preview.extension().forEach(selected::remove);
+        boolean automatic = preview.mode().equals("extrude") && preview.stop() != ExtrudeStop.MANUAL;
+        if (automatic) preview.extension().forEach(selected::remove);
         selected.removeAll(cutting);
         if (!movingBox) selected.removeAll(blocked);
         candidate.removeAll(cutting);
@@ -95,7 +97,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                 var axis = arrowDirection;
                 extrusionArrow(lines,end,axis,0,placing);
                 extrusionArrow(lines,end,axis.getOpposite(),0,placing);
-            } else if (preview.mode().equals("fill")) {
+            } else if (automatic) {
                 BlockPos tip = source;
                 while (placing.contains(tip.relative(normal))) tip = tip.relative(normal);
                 extrusionArrow(lines,tip,normal,0,placing);
@@ -111,7 +113,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
     }
 
     static boolean airGuide(MalletPreview preview) {
-        return preview.mode().equals("extrude") && preview.height() < -1
+        return preview.mode().equals("extrude") && preview.stop() == ExtrudeStop.MANUAL && preview.height() < -1
                 && !preview.removed().isEmpty() && !preview.arrows().isEmpty();
     }
 

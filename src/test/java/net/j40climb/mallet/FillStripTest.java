@@ -10,8 +10,10 @@ import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
+import static net.j40climb.mallet.ExtrudeStop.*;
 import static net.j40climb.mallet.edit.Extrusion.Space.*;
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -54,8 +56,9 @@ class FillStripTest {
         var strip = FillStrip.start(BLOCK, UP, CENTER, NORTH, FLOOR);
         assertEquals(Direction.Axis.X, strip.along());
         assertEquals(3, strip.maxRows());
-        var mixed = strip.adjust(UP, 0, List.of(new Step("rows", 1), FaceMotion.choose(WEST)));
-        assertEquals(new FillStrip.Adjustment(WEST, 1), mixed);
+        var mixed = strip.adjust(new FaceMotion(UP, 2), 0, OBSTACLE,
+                List.of(new Step("rows", 1), FaceMotion.choose(WEST)), 384);
+        assertEquals(new FillStrip.Adjustment(new FaceMotion(WEST, 2), 1, OBSTACLE), mixed);
         var extra = new LinkedHashMap<>(FLOOR);
         var sameRow = CLICK.offset(5, 0, 0);
         extra.put(sameRow, STONE);
@@ -63,11 +66,48 @@ class FillStripTest {
         var expanded = strip.expanded(extra);
         assertEquals(4, expanded.maxRows());
         assertEquals(Set.of(CLICK, RIGHT, sameRow), expanded.select(extra, mixed.rows()).keySet());
-        assertEquals(3, expanded.adjust(WEST, 1, List.of(new Step("rows", 100), new Step("rows", -1))).rows());
-        assertEquals(0, expanded.adjust(WEST, 1, List.of(new Step("rows", -1))).rows());
-        assertThrows(IllegalArgumentException.class,
-                () -> strip.adjust(UP, 0, List.of(new Step("rows", 1), new Step("height", 1))));
+        assertEquals(3, expanded.adjust(mixed.motion(), 1, OBSTACLE,
+                List.of(new Step("rows", 100), new Step("rows", -1)), 384).rows());
+        assertEquals(0, expanded.adjust(mixed.motion(), 1, PLAYER, List.of(new Step("rows", -1)), 384).rows());
         assertEquals(FLOOR, strip.select(FLOOR, 0));
+    }
+
+    @Test void automaticStopsKeepSignedDistanceButRejectHiddenControls() {
+        var strip = FillStrip.start(BLOCK, UP, CENTER, NORTH, FLOOR);
+        var start = new FaceMotion(UP, 0);
+        var auto = strip.adjust(start, 0, MANUAL, List.of(new Step("height", -3), new Step("stop", 2),
+                new Step("rows", 1), new Step("stop", 3)), 384);
+        assertEquals(new FillStrip.Adjustment(new FaceMotion(UP, -3), 1, PLAYER), auto);
+        assertEquals(new FillStrip.Adjustment(new FaceMotion(UP, -2), 1, MANUAL),
+                strip.adjust(auto.motion(), auto.rows(), auto.stop(),
+                        List.of(new Step("stop", 1), new Step("height", 1)), 384));
+        for (var stop : List.of(OBSTACLE, PLAYER))
+            assertThrows(IllegalArgumentException.class, () -> strip.adjust(start, 0, stop,
+                    List.of(new Step("rows", 1), new Step("height", 1)), 384));
+        assertThrows(IllegalArgumentException.class,
+                () -> strip.adjust(start, 0, MANUAL, List.of(new Step("stop", 4)), 384));
+    }
+
+    @Test void manualExtensionAndCarvingUseOnlyTheVisibleRow() {
+        var strip = FillStrip.start(BLOCK, UP, CENTER, NORTH, FLOOR);
+        var row = strip.select(FLOOR, 1);
+        var up = new Point(0, 1, 0);
+        var add = Extrusion.placement(row, up, 1, p -> false);
+        assertEquals(Map.of(CLICK.offset(0, 1, 0), WOOL.block(), RIGHT.offset(0, 1, 0), STONE.block()),
+                add.placements());
+        var cut = Extrusion.placement(row, up, -3, p -> fail());
+        assertEquals(Set.of(CLICK, RIGHT), cut.removed());
+        assertEquals(Map.of(WOOL.block(), -1, STONE.block(), -1), cut.requirePlan().costs());
+    }
+
+    @Test void playerPlaneUsesTheNearSideOfTheBodyAndExcludesExactTouchingEdges() {
+        var box = new AABB(-1.25, 10.25, 3, -.65, 12, 3.6);
+        assertEquals(-2, playerPlane(EAST, box));
+        assertEquals(-1, playerPlane(WEST, box));
+        assertEquals(10, playerPlane(UP, box));
+        assertEquals(11, playerPlane(DOWN, box));
+        assertEquals(3, playerPlane(SOUTH, box));
+        assertEquals(3, playerPlane(NORTH, box));
     }
 
     @Test void stripChargesOnlyItsOwnColumnsAndEachStopsIndependently() {

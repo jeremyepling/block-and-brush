@@ -5,7 +5,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
-    MALLET("mallet", "line", "circle", "extrude", "fill", "roof", "break", "move"),
+    MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
     BRUSH("paintbrush", "paint", "texture", "depth"),
     CHISEL("sculptors_chisel", "branch", "form", "foliage", "trail");
 
@@ -38,12 +38,13 @@ public enum Tool {
     }
     // The wheel order stays fixed. A portable preset supplies the mode until the player chooses one.
     String mode(String selected, String preset) {
+        if (this == MALLET && "fill".equals(selected)) return "extrude";
         if (this != BRUSH) return selected != null ? selected : modes.getFirst();
         String mode = selected != null ? selected : preset;
         return mode != null && BrushSettings.MODES.contains(mode) ? BrushSettings.wheelMode(mode) : "texture";
     }
     public static boolean usesSurface(String mode) {
-        return "extrude".equals(mode) || "fill".equals(mode);
+        return "extrude".equals(mode);
     }
 
     public static boolean usesCorners(String mode) {

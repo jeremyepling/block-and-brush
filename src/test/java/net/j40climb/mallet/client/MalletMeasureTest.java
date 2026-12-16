@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.Tool.Tier;
 import net.j40climb.mallet.client.MalletMeasure.Height;
 import net.j40climb.mallet.client.MalletMeasure.Run;
@@ -142,6 +143,20 @@ class MalletMeasureTest {
         assertEquals(new Height(3, 5), height(Direction.UP, 2, top, top.east()));
         world.put(top.above(), RED);
         assertEquals(new Height(3, 3), height(Direction.UP, 2, top));
+    }
+
+    @Test void automaticStopsMeasureProjectedBlocksEvenWithANegativeStoredDistance() {
+        world.put(START, BLUE);
+        world.put(START.east(), BLUE);
+        var added = new Point(START.getX(), START.getY() + 1, START.getZ());
+        for (var stop : List.of(ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER)) {
+            var preview = new MalletPreview("extrude", "extrude", Direction.EAST, 2, -3, 1, 2,
+                    0, 0, 0, List.of(START.above()), List.of(), List.of(), Map.of(added, BLUE),
+                    Map.of(), Map.of(), true, "", List.of(), List.of(), false,
+                    List.of(START, START.east()), List.of(), Map.of(START, Direction.UP), null, null, stop);
+            assertEquals(new Height(1, 2), MalletMeasure.height(world::get, Plan::item, preview));
+            assertFalse(MalletGhost.airGuide(preview));
+        }
     }
 
     @Test void deepCarveCountsOnlySelectedRemovalsAndDoesNotBridgeGaps() {

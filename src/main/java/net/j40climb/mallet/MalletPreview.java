@@ -17,7 +17,7 @@ public record MalletPreview(String mode, String shape, Direction facing,
                             boolean creative, String message,
                             List<BlockPos> vertices, List<BlockPos> extension, boolean closing,
                             List<BlockPos> selected, List<BlockPos> candidate,
-                            Map<BlockPos,Direction> arrows, Roof roof, ChiselSettings chisel) {
+                            Map<BlockPos,Direction> arrows, Roof roof, ChiselSettings chisel, ExtrudeStop stop) {
     public MalletPreview(String mode, String shape, Direction facing,
                          int width, int height, int length, int rise, int moveX, int moveY, int moveZ,
                          List<BlockPos> footprint, List<BlockPos> removed, List<BlockPos> blocked,
@@ -29,10 +29,22 @@ public record MalletPreview(String mode, String shape, Direction facing,
                 placements,costs,stock,creative,message,vertices,extension,closing,selected,candidate,arrows,roof,null);
     }
 
-    // Fill has no depth or rise controls. Its preview carries the strip dimensions and
-    // orientation in those existing fields; the arrow still describes the direction of travel.
-    public int fillRows() { return mode.equals("fill") && rise > 0 ? length : 0; }
-    public int fillMaxRows() { return mode.equals("fill") ? rise : 0; }
+    public MalletPreview(String mode, String shape, Direction facing,
+                         int width, int height, int length, int rise, int moveX, int moveY, int moveZ,
+                         List<BlockPos> footprint, List<BlockPos> removed, List<BlockPos> blocked,
+                         Map<Point,String> placements, Map<String,Integer> costs, Map<String,Integer> stock,
+                         boolean creative, String message, List<BlockPos> vertices, List<BlockPos> extension,
+                         boolean closing, List<BlockPos> selected, List<BlockPos> candidate,
+                         Map<BlockPos,Direction> arrows, Roof roof, ChiselSettings chisel) {
+        this(mode,shape,facing,width,height,length,rise,moveX,moveY,moveZ,footprint,removed,blocked,
+                placements,costs,stock,creative,message,vertices,extension,closing,selected,candidate,arrows,roof,
+                chisel,ExtrudeStop.MANUAL);
+    }
+
+    // The strip uses length, rise and facing. Height keeps the signed manual distance even on
+    // automatic stops, and the arrow describes the direction of travel independently of the strip.
+    public int fillRows() { return Tool.usesSurface(mode) && rise > 0 ? length : 0; }
+    public int fillMaxRows() { return Tool.usesSurface(mode) ? rise : 0; }
     public Direction.Axis fillStripAxis() { return facing.getAxis(); }
 
     public List<BlockPos> moveReplacements() {
@@ -44,7 +56,7 @@ public record MalletPreview(String mode, String shape, Direction facing,
     public MalletPreview withoutCandidate() {
         return new MalletPreview(mode,shape,facing,width,height,length,rise,moveX,moveY,moveZ,
                 footprint,removed,blocked,placements,costs,stock,creative,message,vertices,extension,
-                closing,selected,List.of(),arrows,roof,chisel);
+                closing,selected,List.of(),arrows,roof,chisel,stop);
     }
 
     public MalletPreview {

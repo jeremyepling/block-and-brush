@@ -482,7 +482,7 @@ public final class MalletTests {
 
     private static void exerciseFill(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "mallet");
-        selectFixtureMode(player, "fill");
+        selectFixtureMode(player, "extrude");
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WHITE_WOOL.asItem(), 5));
         var reserve = new ItemStack(WHITE_WOOL.asItem(), 2);
         reserve.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved"));
@@ -500,21 +500,21 @@ public final class MalletTests {
         // Only the off-aim stop changes. Neither the clicked support nor any planned write has changed.
         helper.setBlock(stop, Blocks.AIR);
         var refusal = MalletService.click(player, hit, Direction.UP);
-        helper.assertTrue(refusal.startsWith("Fill boundary changed"), "Expected stale Fill boundary, got " + refusal);
+        helper.assertTrue(refusal.startsWith("Fill boundary changed"), "Expected stale obstacle, got " + refusal);
         checkFill(helper, player, reserve, false, Blocks.AIR);
         var journal = BuildService.journal(helper.getLevel());
-        helper.assertTrue(!journal.load().timelines().containsKey(player.getUUID()), "Refused Fill wrote history");
+        helper.assertTrue(!journal.load().timelines().containsKey(player.getUUID()), "Refused extrusion wrote history");
 
         helper.setBlock(stop, Blocks.STONE);
         selectFill(helper, player, hit, 3);
         var result = MalletService.click(player, hit, Direction.UP);
-        helper.assertTrue("OK".equals(result), "Fill retry failed: " + result);
+        helper.assertTrue("OK".equals(result), "Obstacle retry failed: " + result);
         checkFill(helper, player, reserve, true, Blocks.STONE);
         var timeline = journal.load().timelines().get(player.getUUID());
         helper.assertTrue(timeline != null && timeline.undo().size() == 1 && timeline.redo().isEmpty()
-                        && timeline.top(false).plan().operation().equals("fill")
+                        && timeline.top(false).plan().operation().equals("extrude")
                         && timeline.top(false).plan().changes().size() == 3,
-                "Expected one three-block Fill transaction, got " + timeline);
+                "Expected one three-block extrusion, got " + timeline);
         edit(helper, player, "undo", WALL);
         checkFill(helper, player, reserve, false, Blocks.STONE);
         edit(helper, player, "redo", WALL);
@@ -529,17 +529,18 @@ public final class MalletTests {
         var hover = MalletService.offer(player, id, hit, Direction.UP, List.of(), ray.getLocation());
         var sources = Set.of(hit.west(), hit, hit.east());
         helper.assertTrue(hover.selected().isEmpty() && Set.copyOf(hover.candidate()).equals(sources)
-                        && MalletService.accept(player, id), "Expected a fresh Fill selection: " + hover);
+                        && MalletService.accept(player, id), "Expected a fresh Extrude selection: " + hover);
         MalletService.packet(player, new BrushPackets.Seen(id, BrushPackets.Action.SELECT));
-        var preview = MalletService.preview(player, hit, Direction.UP, "hover", 0);
-        helper.assertTrue(preview.mode().equals("fill") && preview.message().isEmpty()
+        var preview = MalletService.preview(player, hit, Direction.UP, "stop", 2);
+        helper.assertTrue(preview.mode().equals("extrude") && preview.stop() == ExtrudeStop.OBSTACLE
+                        && preview.message().isEmpty()
                         && Set.copyOf(preview.selected()).equals(sources)
                         && preview.arrows().equals(Map.of(hit, Direction.UP))
                         && preview.extension().equals(List.of(hit.east()))
                         && Set.copyOf(preview.footprint()).equals(Set.of(hit.above(), hit.west().above(), hit.west().above(2)))
                         && preview.costs().equals(Map.of("minecraft:white_wool", 3))
                         && preview.stock().equals(Map.of("minecraft:white_wool", 5)),
-                "Expected one short gap, one long gap and an open column without scrolling: " + preview);
+                "Expected Obstacle to fill one short gap and one long gap and skip the open column: " + preview);
     }
 
     private static void checkFill(GameTestHelper helper, ServerPlayer player, ItemStack reserve,

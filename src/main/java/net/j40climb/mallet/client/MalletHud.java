@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import net.j40climb.mallet.MalletPreview;
-import net.j40climb.mallet.client.MalletHudState.FillSetting;
+import net.j40climb.mallet.client.MalletControls.ExtrudeSetting;
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.ToolTarget;
@@ -109,7 +109,7 @@ final class MalletHud {
         Roof roof = p.roof();
         boolean cone = roof != null && roof.style() == Roof.Style.CONE;
         boolean selected = surfaceMode && !p.selected().isEmpty();
-        boolean switchAxis = movingBox && adjusting || selected;
+        boolean switchAxis = movingBox && adjusting;
         int points = p.vertices().size();
         boolean drawing = line && points > 0;
         if (line) toggle = drawing ? "add_point" : "start_line";
@@ -131,25 +131,23 @@ final class MalletHud {
         var warning = warningLines(font, unchanged || impact.skipped() > 0 ? "" : p.message());
         boolean coneHint = placingRoof && cone && adjusting;
         var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
-                adjustable || roof != null, ready, offset);
+                adjustable || roof != null, ready, offset, p.stop());
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
         boolean canAttack = adjusting
                 ? breaking || WorkshopTarget.aimingAtBlock() && (!circle || previewReady)
                 : previewReady && WorkshopTarget.aimingAtBlock() && (!surfaceMode || !p.candidate().isEmpty())
                         && (!drawing || !p.closing() && p.length() > 1)
                         && (!movingBox || points == 0 || !p.arrows().isEmpty());
-        boolean filling = selected && p.mode().equals("fill") && WorkshopTarget.fillDirection() != null;
-        var fillSetting = WorkshopTarget.adjustingRows() ? FillSetting.ROWS : FillSetting.DIRECTION;
-        String cycle = filling && p.fillMaxRows() > 1 ? "cycle_fill"
-                : hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
+        var extrusion = selected ? WorkshopTarget.extrusion() : null;
+        String cycle = extrusion != null || hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
         var actions = Actions.of(mc, canAttack ? toggle : "", hud.enabled() ? hud.use() : "", cycle,
-                filling ? fillSetting.scroll(p.fillRows()) : hud.scroll());
-        var settings = filling ? fillSettings(p, fillSetting) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
+                extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? "" : hud.scroll());
+        var settings = extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
         var motion = WorkshopTarget.motionAxis();
         String stage = hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
-                : selected && !filling && motion != null ? label("selected_axis", motion.name()) : label(hud.stage());
+                : label(hud.stage());
         String title = roof != null && !hud.cycle() ? roofStyle(roof)
                 : line ? label(points == 1 ? "one_point" : "points", points)
                 : selected || hud.cornerBox() ? label("selected", breaking ? p.removed().size() : p.selected().size()) : "";
@@ -157,8 +155,7 @@ final class MalletHud {
                 : hud.cornerBox() ? p.width() + "×" + p.height() + "×" + p.length()
                 : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
-                : p.mode().equals("fill") ? (p.extension().isEmpty() ? "" : label("open_columns",p.extension().size()))
-                : surfaceMode ? label("distance") + " " + signed(p.height()) : "";
+                : surfaceMode && !p.extension().isEmpty() ? label("open_columns",p.extension().size()) : "";
         String active = modifiers ? WorkshopTarget.activeAxis(p.shape()) : "";
         if (adjustable && p.rise() > 0 && !active.equals("rise")) detail += "  " + label("rise") + " " + p.rise();
         boolean summary = !active.equals("preset") && (!title.isEmpty() || !detail.isEmpty());
@@ -614,10 +611,12 @@ final class MalletHud {
         for (int i = 0; i < 3; i++) g.fill(x + i, y + 1 + i, x + i + 1, y + 6 - i, WheelPalette.HONEY);
     }
 
-    private static Settings<FillSetting> fillSettings(MalletPreview p, FillSetting active) {
-        return new Settings<>(FillSetting.options(p.fillMaxRows()), active, key -> switch (key) {
+    private static Settings<ExtrudeSetting> extrusionSettings(MalletPreview p, MalletControls.ExtrudeCycle cycle) {
+        return new Settings<>(cycle.options(), cycle.active(), key -> switch (key) {
+            case DISTANCE -> new Setting(label("distance"), signed(p.height()));
+            case STOP -> new Setting(label("stop"), label("stop_" + cycle.stop().name().toLowerCase(Locale.ROOT)));
             case DIRECTION -> new Setting(label("fill_direction"),
-                    label("fill_" + WorkshopTarget.fillDirection().name().toLowerCase(Locale.ROOT)));
+                    label("fill_" + WorkshopTarget.extrusionFace().name().toLowerCase(Locale.ROOT)));
             case ROWS -> new Setting(label("fill_rows"), p.fillRows() == 0 ? label("fill_all")
                     : label("fill_strip", p.fillRows(), p.fillStripAxis().name()));
         });

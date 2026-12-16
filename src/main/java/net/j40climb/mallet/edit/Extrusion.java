@@ -208,6 +208,11 @@ public final class Extrusion {
 
     /** Only materialize a run after finding its stop. An unloaded edge is never a backing block. */
     public static Fill fill(Map<Point,Cell> selected, Point direction, Function<Point,Space> space) {
+        return fill(selected,direction,space,null);
+    }
+
+    /** The optional plane is the first prohibited coordinate, measured along the chosen world axis. */
+    public static Fill fill(Map<Point,Cell> selected, Point direction, Function<Point,Space> space, Integer plane) {
         checkSize(selected.size());
         if (Math.abs((long)direction.x()) + Math.abs((long)direction.y()) + Math.abs((long)direction.z()) != 1
                 || selected.containsValue(EMPTY)) throw new IllegalArgumentException("Choose a face to fill");
@@ -216,25 +221,32 @@ public final class Extrusion {
         var stops = new LinkedHashSet<Point>();
         var sources = new LinkedHashMap<Point,Point>();
         for (Point end : ends(selected,direction)) {
+            long limit = plane == null ? Long.MAX_VALUE : ((long)plane - end.x()) * direction.x()
+                    + ((long)plane - end.y()) * direction.y() + ((long)plane - end.z()) * direction.z();
+            if (limit <= 1) continue;
             for (int layer = 1; ; layer++) {
-                Point p = project(end,direction,layer);
-                Space state = p == null ? Space.OUTSIDE : selected.containsKey(p) ? Space.SOLID : space.apply(p);
-                if (state == Space.AIR) continue;
-                if (state == Space.OUTSIDE) open.add(end);
-                else if (layer > 1) {
-                    checkSize(sources.size() + layer - 1);
+                if (layer < limit) {
+                    Point p = project(end,direction,layer);
+                    Space state = p == null ? Space.OUTSIDE : selected.containsKey(p) ? Space.SOLID : space.apply(p);
+                    if (state == Space.AIR) continue;
+                    if (state == Space.OUTSIDE) {
+                        open.add(end);
+                        break;
+                    }
+                    // A flush column can open up while another column still has a buildable gap.
                     stops.add(p);
-                    for (int i = 1; i < layer; i++) sources.put(project(end,direction,i),end);
                 }
+                checkSize(sources.size() + layer - 1);
+                for (int i = 1; i < layer; i++) sources.put(project(end,direction,i),end);
                 break;
             }
         }
         if (sources.isEmpty()) {
             String reason = selected.isEmpty() ? "" : open.isEmpty() ? "No gap to fill" : "No stopping block in range";
-            return new Fill(new Preview("fill",size,Set.of(),Set.of(),Set.of(),Map.of(),Map.of(),null,reason),open,stops);
+            return new Fill(new Preview(MODE,size,Set.of(),Set.of(),Set.of(),Map.of(),Map.of(),null,reason),open,stops);
         }
         // The scan already checked every destination on this server tick.
-        return new Fill(extend("fill",selected,sources,size,p -> false,false),open,stops);
+        return new Fill(extend(MODE,selected,sources,size,p -> false,false),open,stops);
     }
 
     private static Point project(Point p, Point direction, int layer) {

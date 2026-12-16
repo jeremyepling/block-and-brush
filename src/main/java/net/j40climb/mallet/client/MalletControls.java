@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.j40climb.mallet.BrushPackets.Adjust;
 import net.j40climb.mallet.BrushPackets.Step;
+import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.edit.Roof;
 
 /** A wheel detent adjusts one axis. Fractional trackpad events accumulate on that axis only. */
@@ -32,12 +33,15 @@ final class MalletControls {
     }
 
     static boolean canUse(String mode, boolean anchored, int points, int selected, int height) {
+        return canUse(mode, anchored, points, selected, height, ExtrudeStop.MANUAL);
+    }
+
+    static boolean canUse(String mode, boolean anchored, int points, int selected, int height, ExtrudeStop stop) {
         return switch (mode) {
             case "line" -> points > 0;
             case "circle", "roof", "move" -> anchored;
             case "break" -> points == 0 || points == 1;
-            case "extrude" -> selected > 0 && height != 0;
-            case "fill" -> selected > 0;
+            case "extrude" -> selected > 0 && (stop != ExtrudeStop.MANUAL || height != 0);
             default -> true;
         };
     }
@@ -142,38 +146,84 @@ final class MalletControls {
         queue.addLast(net.j40climb.mallet.FaceMotion.choose(face));
     }
 
-    /** Belongs to the first selected face, even when another surface is added or the ray misses. */
-    static final class FillCycle {
-        private final Direction.Axis first;
-        private boolean available, rows;
+    enum ExtrudeSetting {
+        DISTANCE, STOP, DIRECTION, ROWS;
 
-        FillCycle(Direction face, int candidates) {
-            first = face.getAxis();
-            // Allow a quick cycle after SELECT. Only the server knows the exact hit within the face.
-            available = candidates > 1;
+        static List<ExtrudeSetting> options(ExtrudeStop stop, int maxRows) {
+            if (stop == ExtrudeStop.MANUAL)
+                return maxRows > 1 ? List.of(DISTANCE, STOP, DIRECTION, ROWS) : List.of(DISTANCE, STOP, DIRECTION);
+            return maxRows > 1 ? List.of(STOP, DIRECTION, ROWS) : List.of(STOP, DIRECTION);
         }
 
-        void confirm(int maxRows) {
-            available = maxRows > 1;
-            if (!available) rows = false;
-        }
-
-        boolean rows() { return rows; }
-
-        /** Rows follows the first axis. Advancing from Rows resumes the normal three-axis cycle. */
-        boolean enterRows(Direction current) {
-            rows = available && !rows && current.getAxis() == first;
-            return rows;
+        String scroll(int rows) {
+            return switch (this) {
+                case DISTANCE -> "scroll_extrude";
+                case STOP -> "scroll_stop";
+                case DIRECTION -> "scroll_direction";
+                case ROWS -> rows == 0 ? "scroll_start_strip" : rows == 1 ? "scroll_one_row" : "scroll_rows";
+            };
         }
     }
 
-    /** Wheel direction selects a side, so repeated notches never toggle or carve. */
-    Direction fillDirection(Direction current, double signed) {
-        int amount = steps("fill",signed);
-        if (amount >= 0) return current;
-        Direction next = current.getOpposite();
-        chooseFace(next);
-        return next;
+    /** Predict gestures while a batch is in flight. Only the server's rendered offer can authorize Use. */
+    static final class ExtrudeCycle {
+        private static final List<Direction> FACES = List.of(Direction.UP, Direction.DOWN, Direction.EAST,
+                Direction.WEST, Direction.SOUTH, Direction.NORTH);
+        private static final List<ExtrudeStop> STOPS = List.of(ExtrudeStop.MANUAL, ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER);
+        private ExtrudeStop stop;
+        private int maxRows;
+        private ExtrudeSetting active;
+        private Integer plane;
+
+        ExtrudeCycle(ExtrudeStop stop, int candidates) {
+            confirm(stop, candidates);
+        }
+
+        void confirm(ExtrudeStop confirmed, int rows) {
+            stop = confirmed;
+            maxRows = rows;
+            var options = options();
+            if (active == null || !options.contains(active)) active = options.getFirst();
+        }
+
+        List<ExtrudeSetting> options() { return ExtrudeSetting.options(stop, maxRows); }
+        ExtrudeSetting active() { return active; }
+        ExtrudeStop stop() { return stop; }
+
+        void cycle(MalletControls controls) {
+            var options = options();
+            active = options.get((options.indexOf(active) + 1) % options.size());
+            controls.reset();
+        }
+
+        Direction scroll(MalletControls controls, Direction current, double delta, double distance) {
+            switch (active) {
+                case DISTANCE -> controls.extrude(distance);
+                case ROWS -> controls.translate("rows", delta);
+                case STOP -> {
+                    int amount = controls.steps("stop", delta);
+                    int index = Math.floorMod(STOPS.indexOf(stop) + amount, STOPS.size());
+                    if (STOPS.get(index) != stop) {
+                        stop = STOPS.get(index);
+                        controls.queue.addLast(new Step("stop", index + 1));
+                    }
+                }
+                case DIRECTION -> {
+                    int amount = controls.steps("direction", delta);
+                    Direction next = FACES.get(Math.floorMod(FACES.indexOf(current) + amount, FACES.size()));
+                    if (next != current) controls.queue.addLast(net.j40climb.mallet.FaceMotion.choose(next));
+                    return next;
+                }
+            }
+            return current;
+        }
+
+        boolean planeChanged(Direction face, net.minecraft.world.phys.AABB bounds) {
+            Integer next = stop == ExtrudeStop.PLAYER ? ExtrudeStop.playerPlane(face, bounds) : null;
+            boolean changed = plane != null && next != null && !plane.equals(next);
+            plane = next;
+            return changed;
+        }
     }
 
     void extrude(double delta) {

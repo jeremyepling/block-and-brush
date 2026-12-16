@@ -70,7 +70,7 @@ public final class WorkshopTarget {
     private static Roof.Style roofStyle = Roof.Style.GABLE;
     private static ItemStack anchorStack;
     // Queue input immediately after SELECT. Only a fresh server reply can arm Use.
-    private record SurfacePin(long id, Aim aim, MalletControls.FillCycle fill) {}
+    private record SurfacePin(long id, Aim aim, MalletControls.ExtrudeCycle cycle) {}
     private record Selection(ItemStack stack, SurfacePin surface) {
         boolean capturesScroll() { return surface != null; }
     }
@@ -240,8 +240,6 @@ public final class WorkshopTarget {
         }
         selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(),
                 surfaceMode ? selection.surface : null) : null;
-        if (confirmed && surfaceMode && selection.surface.fill != null)
-            selection.surface.fill.confirm(value.fillMaxRows());
         if (anchor != null && value.roof() != null) {
             roofStyle = value.roof().style();
             if (roofAxis == MalletControls.RoofAxis.ROTATION && !MalletControls.RoofAxis.rotates(roofStyle)) {
@@ -263,6 +261,7 @@ public final class WorkshopTarget {
         }
         extrusionFace = confirmed && surfaceMode && !value.arrows().isEmpty()
                 ? value.arrows().values().iterator().next() : null;
+        if (confirmed && surfaceMode) selection.surface.cycle.confirm(value.stop(),value.fillMaxRows());
         if (!value.equals(preview)) {
             preview = visual = value;
             rendered = false;
@@ -388,9 +387,8 @@ public final class WorkshopTarget {
                 if (surfaceMode) {
                     if (aim.miss) return true;
                     if (preview.selected().isEmpty()) {
-                        var fill = preview.mode().equals("fill")
-                                ? new MalletControls.FillCycle(aim.side, preview.candidate().size()) : null;
-                        pin = new SurfacePin(displayed,new Aim(aim.pos,aim.side,aim.state,true),fill);
+                        var cycle = new MalletControls.ExtrudeCycle(preview.stop(), preview.candidate().size());
+                        pin = new SurfacePin(displayed,new Aim(aim.pos,aim.side,aim.state,true),cycle);
                         extrusionFace = aim.side;
                         pivot = MalletControls.Pivot.of(preview.candidate(),aim.pos);
                     } else pin = selection.surface;
@@ -449,11 +447,13 @@ public final class WorkshopTarget {
         return selection != null && selection.capturesScroll() && extrusionFace != null;
     }
 
+    static MalletControls.ExtrudeCycle extrusion() { return extruding() ? selection.surface.cycle : null; }
+
     static boolean adjustingRows() {
-        return extruding() && selection.surface.fill != null && selection.surface.fill.rows();
+        return extruding() && selection.surface.cycle.active() == MalletControls.ExtrudeSetting.ROWS;
     }
 
-    static Direction fillDirection() { return extrusionFace; }
+    static Direction extrusionFace() { return extrusionFace; }
 
     private static boolean sculpting() {
         return selection != null && owner != null && owner.item().tool == Tool.CHISEL;
@@ -465,15 +465,7 @@ public final class WorkshopTarget {
             return;
         }
         if (extruding()) {
-            if (selection.surface.fill != null && selection.surface.fill.enterRows(extrusionFace)) {
-                controls.reset();
-                return;
-            }
-            // Predict the next face immediately so wheel input in this tick uses the new axis.
-            var next = FaceMotion.next(extrusionFace);
-            extrusionFace = next == Direction.UP || movement(next,1) < 0 ? next : next.getOpposite();
-            controls.chooseFace(extrusionFace);
-            if (preview != null) withdraw();
+            selection.surface.cycle.cycle(controls);
             return;
         }
         if (anchor.mode().equals("move")) {
@@ -511,7 +503,7 @@ public final class WorkshopTarget {
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
         if (!previewReady() || !MalletControls.canUse(preview.mode(), anchored, preview.vertices().size(),
-                preview.selected().size(), preview.height())
+                preview.selected().size(), preview.height(), preview.stop())
                 || !preview.message().isBlank() && (preview.chisel() != null
                         || preview.mode().equals("move") || preview.mode().equals("line")
                         || preview.mode().equals("circle") || Tool.usesSurface(preview.mode())
@@ -600,10 +592,7 @@ public final class WorkshopTarget {
             }
             if (!extruding()) return true;
             consumeAxisInputs();
-            if (adjustingRows()) controls.translate("rows",delta);
-            else if (selection.surface.fill != null)
-                extrusionFace = controls.fillDirection(extrusionFace,movement(extrusionFace,delta));
-            else controls.extrude(movement(extrusionFace,delta));
+            extrusionFace = selection.surface.cycle.scroll(controls,extrusionFace,delta,movement(extrusionFace,delta));
             if (controls.adjusting() && preview != null) withdraw();
             return true;
         }
@@ -688,6 +677,9 @@ public final class WorkshopTarget {
             resetAim();
         }
         if (owner == null || level == null) return;
+        // Even with a stationary ray or a sky target, crossing a block boundary changes a Player stop.
+        if (extruding() && selection.surface.cycle.planeChanged(extrusionFace,mc.player.getBoundingBox()))
+            retarget();
         if (anchor != null) {
             if (adjusting() && ItemStack.matches(material,mc.player.getOffhandItem())
                     && level.hasChunkAt(aim.pos) && level.getBlockState(aim.pos) == aim.state) return;

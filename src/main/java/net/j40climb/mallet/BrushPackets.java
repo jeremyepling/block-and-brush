@@ -216,7 +216,7 @@ public final class BrushPackets {
     /** ID zero invalidates the displayed draft after a mode change, commit or replay. */
     public record Ghost(long id, MalletPreview preview) {
         static final CustomPacketPayload.Type<Scoped<Ghost>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v12"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_ghost_v13"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Ghost>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -264,6 +264,7 @@ public final class BrushPackets {
                     }
                     b.writeBoolean(v.chisel() != null);
                     if (v.chisel() != null) put(b,v.chisel());
+                    b.writeEnum(v.stop());
                 }, b -> {
                     long id = b.readVarLong();
                     return new Ghost(id, !b.readBoolean() ? null : new MalletPreview(
@@ -276,7 +277,7 @@ public final class BrushPackets {
                             b.readBoolean() ? Map.of(b.readBlockPos(),b.readEnum(Direction.class)) : Map.of(),
                             b.readBoolean() ? new Roof(b.readEnum(Roof.Style.class),b.readVarInt(),b.readVarInt(),
                                     b.readVarInt(),b.readVarInt()) : null,
-                            b.readBoolean() ? chisel(b) : null));
+                            b.readBoolean() ? chisel(b) : null,b.readEnum(ExtrudeStop.class)));
                 }));
     }
 

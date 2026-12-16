@@ -12,7 +12,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.world.phys.Vec3;
 
-/** The first click fixes the row directions, independently of the current Fill direction. */
+/** The first click fixes the row directions, independently of the current extrusion direction. */
 final class FillStrip {
     private final Axis along, across;
     private final int sign, origin;
@@ -26,7 +26,7 @@ final class FillStrip {
         this.origin = origin;
         lines = selected.keySet().stream().mapToInt(this::line).distinct().sorted().toArray();
         first = Arrays.binarySearch(lines, origin);
-        if (first < 0) throw new IllegalArgumentException("Missing first Fill row");
+        if (first < 0) throw new IllegalArgumentException("Missing first extrusion row");
     }
 
     static FillStrip start(BlockPos block, Direction face, Vec3 hit, Direction looking, Map<Point, Cell> selected) {
@@ -49,18 +49,22 @@ final class FillStrip {
     Axis along() { return along; }
     int maxRows() { return lines.length; }
 
-    record Adjustment(Direction face, int rows) {}
+    record Adjustment(FaceMotion motion, int rows, ExtrudeStop stop) {}
 
-    /** Validate a whole input batch before changing either selection setting. */
-    Adjustment adjust(Direction face, int rows, List<BrushPackets.Step> steps) {
+    /** Validate the whole ordered batch before publishing any changes to the selection. */
+    Adjustment adjust(FaceMotion motion, int rows, ExtrudeStop stop, List<BrushPackets.Step> steps, int limit) {
         for (var step : steps) {
             switch (step.axis()) {
                 case "rows" -> rows = lines.length == 1 ? 0 : Math.clamp(rows + step.steps(), 0, lines.length);
-                case "height" -> throw new IllegalArgumentException("Fill ends at the first obstacle");
-                default -> face = new FaceMotion(face, 0).adjust(List.of(step), 0).face();
+                case "stop" -> stop = ExtrudeStop.fromStep(step.steps());
+                default -> {
+                    if (step.axis().equals("height") && stop != ExtrudeStop.MANUAL)
+                        throw new IllegalArgumentException("Choose Manual to adjust distance");
+                    motion = motion.adjust(List.of(step), limit);
+                }
             }
         }
-        return new Adjustment(face, rows);
+        return new Adjustment(motion, rows, stop);
     }
 
     private int line(Point p) {

@@ -24,9 +24,43 @@ class FillTest {
             });
             assertEquals(Set.of(stop),fill.stops());
             assertEquals(Map.of(d,WOOL.block()),fill.preview().placements());
-            assertEquals("fill",fill.preview().requirePlan().operation());
+            assertEquals("extrude",fill.preview().requirePlan().operation());
             assertEquals(Map.of(WOOL.block(),1),fill.preview().costs());
         }
+    }
+
+    @Test void playerPlaneCapsAllSixDirectionsAndNeverExtendsAwayFromThePlayer() {
+        for (var d : List.of(UP,new Point(0,-1,0),new Point(1,0,0),new Point(-1,0,0),
+                new Point(0,0,1),new Point(0,0,-1))) {
+            int sign = d.x() + d.y() + d.z();
+            var second = d.offset(d.x(),d.y(),d.z());
+            var fill = Extrusion.fill(Map.of(ZERO,WOOL),d,p -> {
+                assertTrue(p.equals(d) || p.equals(second), "Read into the player plane");
+                return AIR;
+            },3*sign);
+            assertEquals(Map.of(d,WOOL.block(),second,WOOL.block()),fill.preview().placements());
+            assertTrue(fill.stops().isEmpty());
+            assertTrue(fill.open().isEmpty());
+            for (int plane : List.of(sign,0,-sign)) {
+                var wrongSide = Extrusion.fill(Map.of(ZERO,WOOL),d,p -> fail(),plane);
+                assertFalse(wrongSide.preview().valid());
+                assertTrue(wrongSide.preview().costs().isEmpty());
+            }
+        }
+    }
+
+    @Test void ceilingColumnsStopAboveThePlayerOrAtAnEarlierObstacleAndSkipUnloadedGaps() {
+        var ceiling = Map.of(new Point(-5,15,2),WOOL,new Point(6,15,2),STONE,new Point(7,15,2),WOOL);
+        var blocked = new Point(6,13,2);
+        var fill = Extrusion.fill(ceiling,new Point(0,-1,0),p -> {
+            if (p.x() == 7 && p.y() == 13) return OUTSIDE;
+            return p.equals(blocked) ? SOLID : AIR;
+        },11);
+        assertEquals(Set.of(blocked),fill.stops());
+        assertEquals(Set.of(new Point(7,15,2)),fill.open());
+        assertEquals(Map.of(new Point(-5,14,2),WOOL.block(),new Point(-5,13,2),WOOL.block(),
+                new Point(-5,12,2),WOOL.block(),new Point(6,14,2),STONE.block()),fill.preview().placements());
+        assertEquals(Map.of(WOOL.block(),3,STONE.block(),1),fill.preview().requirePlan().costs());
     }
 
     @Test void separateRunsCopyTheirOwnMaterialAndSkipOpenSpace() {
@@ -36,6 +70,7 @@ class FillTest {
             return p.x() == 2 || p.y() == 5 ? SOLID : AIR;
         });
         assertEquals(Set.of(open),fill.open());
+        assertEquals(Set.of(high,new Point(0,5,0),new Point(2,1,0)),fill.stops());
         var plan = fill.preview().requirePlan();
         assertEquals(Map.of(UP,WOOL.block(),new Point(0,2,0),WOOL.block(),
                 new Point(0,4,0),STONE.block()),fill.preview().placements());

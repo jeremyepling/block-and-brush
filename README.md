@@ -28,7 +28,7 @@ Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your off
 
 ## Controls
 
-Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Once you pin a Circle, select faces in Extrude or Fill, or lock a Roof or Move preview, you can look into open sky, scroll to adjust and right-click to apply. Aim at a block to add a face or change a corner. An unfinished Outline still needs an endpoint. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
+Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Once you pin a Circle, select faces in Extrude, or lock a Roof or Move preview, you can look into open sky, scroll to adjust and right-click to apply. Aim at a block to add a face or change a corner. An unfinished Outline still needs an endpoint. With a Paintbrush, aim at a piece or connected face to see its outer edges. Moving across the same surface keeps the outline steady. Single outlines just the block. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
 Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline**, Paintbrush **Paint** or Chisel **Branch**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
@@ -42,7 +42,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected groups along the first clicked face. **Fill** extends each column to its first obstruction. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected faces by a distance, or builds up to an obstacle or your position. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
 | Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
 | Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Cluster** grows tufts of leaves or solid blocks and **Trail** follows the ground. |
 
@@ -64,19 +64,19 @@ Choose **Extrude** from the Mallet wheel to work on an existing build. It never 
 After you select a surface, **Total height** shows the projected vertical size, including existing blocks. For example, raising a three-block wall by **Distance +2** gives **5 odd**. Carving one layer off the original wall gives **2 even**. If the columns differ, the HUD shows the shortest and tallest results. The mint guides keep following the blocks under your crosshair.
 
 1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. Each click selects exposed faces of matching blocks on that plane. Faces can touch along an edge or diagonally at a corner. Selection stops at covered faces and never wraps around a corner or climbs a step.
-2. Left-click more groups to add them. All groups share an axis and distance. Middle-click or tap Backtick to cycle the axis and keep the signed distance. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
-3. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward your side of the selection and up to push away. For example, scroll down to extend a wall toward you or extend a ceiling downward. The arrow indicates positive extrusion distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks. At deeper settings, a purple wireframe shows empty space on the final layer. Only red Xs mark removals.
+2. Left-click more groups to add them. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
+3. Start on **Distance** with **Stop** set to **Manual**. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward your side of the selection and up to push away. For example, scroll down to extend a wall toward you or extend a ceiling downward. The arrow indicates positive extrusion distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks. At deeper settings, a purple wireframe shows empty space on the final layer. Only red Xs mark removals.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
 
-### Fill
+### Extrude settings
 
-Choose **Fill** beside Extrude. Left-click a connected face and the preview fills each gap up to the first occupied block. Left-click more surfaces to include them. Each column copies its own starting material and leaves the stopping block untouched.
+Middle-click or tap Backtick to cycle through **Distance**, **Stop**, **Direction** and **Rows**. Scroll to change the highlighted setting.
 
-The first face sets **Direction**. Scroll up for up or away from you, down for down or toward you. Scrolling never carves.
-
-To fill a strip, aim near an edge of the first block’s face when you left-click. Middle-click or tap Backtick once to highlight **Rows**, then scroll up once. The strip runs through the clicked block, parallel to that edge. Scroll up again to widen it away from the edge. Scroll down to narrow it, then down from **1** to restore **All**. Adding another surface keeps the original row and width. Rows appears only when there’s more than one row to choose from.
-
-Keep middle-clicking or tapping Backtick to cycle through the other two axes and back to the first. Amber marks open columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty. Right-click to apply everything in one undo step, or press Esc to cancel. The next selection starts with all rows.
+- **Stop** starts on **Manual**. Scroll up once for **Obstacle** or twice for **Player**. Both build without carving. They hide Distance until you switch back to Manual, which restores your signed distance for the current selection. The next selection keeps your stop choice while you use the same Mallet in Extrude.
+- **Obstacle** fills each column up to the first occupied block, leaving that block intact. Amber marks columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty.
+- **Player** stops just before the nearest side of your character along the extrusion axis. You can stand off to one side. For example, when building east, walk east to extend the preview or west to shorten it. Earlier obstacles still stop their own columns. Wait for the updated preview before applying.
+- **Direction** starts on the face you clicked. Scroll through Up, Down, East, West, South and North. The arrow shows the direction you chose.
+- **Rows** starts on **All** and appears when you can narrow the selection. Aim near an edge of the first block’s face when selecting it. Scroll up once on Rows for a strip through that block parallel to the edge. Scroll up again to widen the strip away from the edge. Scroll down to narrow it, then down from **1** to restore **All**. Adding another surface keeps the original row and width.
 
 ### Move
 

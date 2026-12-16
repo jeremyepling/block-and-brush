@@ -141,7 +141,7 @@ public final class BuildService {
             // Mallet anchors are ray-checked when acquired. The resulting geometry and its
             // undo may extend across loaded chunks. validateCell still checks every position.
             if (Tool.CHISEL.modes.contains(plan.operation()) || Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
-                    || plan.operation().equals("edit") || plan.operation().equals("floor")
+                    || plan.operation().equals("edit") || plan.operation().equals("floor") || plan.operation().equals("fill")
                     || plan.operation().equals("single")) return; // Preserve replay of retired modes.
             // Brush sources are acquired by a server ray per stroke. The connected surface may
             // extend beyond the cursor reach. Still validate every changed cell and its chunk.

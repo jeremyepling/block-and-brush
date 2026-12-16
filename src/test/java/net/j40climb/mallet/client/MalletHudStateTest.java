@@ -2,6 +2,8 @@ package net.j40climb.mallet.client;
 
 import java.util.List;
 import java.util.Map;
+import net.j40climb.mallet.ExtrudeStop;
+import net.j40climb.mallet.client.MalletControls.ExtrudeSetting;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.edit.Plan.Point;
@@ -9,15 +11,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletHudStateTest {
-    @Test void fillOffersRowsOnlyWhenTheSelectionCanNarrow() {
-        var direction = MalletHudState.FillSetting.DIRECTION;
-        var rows = MalletHudState.FillSetting.ROWS;
-        assertEquals(List.of(direction), MalletHudState.FillSetting.options(1));
-        assertEquals(List.of(direction, rows), MalletHudState.FillSetting.options(3));
-        assertEquals("scroll_fill", direction.scroll(1));
-        assertEquals("scroll_start_strip", rows.scroll(0));
-        assertEquals("scroll_one_row", rows.scroll(1));
-        assertEquals("scroll_rows", rows.scroll(2));
+    @Test void automaticStopsHideManualDistanceAndNeverOfferCarving() {
+        for (var stop : List.of(ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER)) {
+            assertEquals(List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION), ExtrudeSetting.options(stop, 1));
+            assertEquals(List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION, ExtrudeSetting.ROWS),
+                    ExtrudeSetting.options(stop, 3));
+            var automatic = MalletHudState.of("extrude", false, 0, 3, -4, false, true, false, stop);
+            assertEquals("extend", automatic.use());
+            assertTrue(automatic.enabled());
+            assertTrue(MalletHudState.of("extrude", false, 0, 3, 0, false, true, false, stop).enabled());
+            assertFalse(MalletHudState.of("extrude", false, 0, 3, 0, false, false, false, stop).enabled());
+            assertFalse(MalletHudState.of("extrude", false, 0, 0, 0, false, true, false, stop).enabled());
+        }
+        assertEquals("scroll_stop", ExtrudeSetting.STOP.scroll(1));
+        assertEquals("scroll_direction", ExtrudeSetting.DIRECTION.scroll(1));
+        assertEquals("scroll_start_strip", ExtrudeSetting.ROWS.scroll(0));
+        assertEquals("scroll_one_row", ExtrudeSetting.ROWS.scroll(1));
+        assertEquals("scroll_rows", ExtrudeSetting.ROWS.scroll(2));
     }
 
     @Test void brushHoverCanPreviewButOnlyTheCurrentVisiblePlanCanApply() {
@@ -111,8 +121,6 @@ class MalletHudStateTest {
         assertFalse(selected.enabled());
         assertFalse(selected.cycle());
         assertEquals("scroll_extrude", selected.scroll());
-        assertTrue(MalletHudState.of("fill", false, 0, 0, 0, false, true, false).scroll().isEmpty());
-        assertEquals("scroll_fill", MalletHudState.of("fill", false, 0, 2, 0, false, true, false).scroll());
         var cut = MalletHudState.of("extrude", false, 0, 2, -1, false, true, false);
         assertEquals("carve", cut.use());
         assertTrue(cut.enabled());

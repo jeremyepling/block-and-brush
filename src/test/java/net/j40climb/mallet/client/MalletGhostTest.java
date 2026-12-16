@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.Map;
 import java.util.List;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.edit.Plan.*;
 import net.j40climb.mallet.edit.Roof;
 import net.j40climb.mallet.edit.RoofEdit;
@@ -17,14 +18,15 @@ class MalletGhostTest {
     @Test void lookingAwayDropsOnlyTheHoverBoundary() {
         var source = BlockPos.ZERO;
         var hover = source.east(5);
-        for (String mode : List.of("extrude","fill")) {
-            var aimed = new MalletPreview(mode,mode,Direction.NORTH,1,2,1,0,0,0,0,
+        for (var stop : ExtrudeStop.values()) {
+            var aimed = new MalletPreview("extrude","extrude",Direction.NORTH,1,2,1,0,0,0,0,
                     List.of(source.above(),source.above(2)),List.of(),List.of(),Map.of(),
                     Map.of("minecraft:white_wool",2),Map.of("minecraft:white_wool",4),false,"",
-                    List.of(),List.of(),false,List.of(source),List.of(hover),Map.of(source,Direction.UP),null);
+                    List.of(),List.of(),false,List.of(source),List.of(hover),Map.of(source,Direction.UP),null,null,stop);
             var mesh = new MalletGhost.Mesh();
             var before = MalletGhost.build(aimed,Direction.NORTH,mesh,false);
             var away = aimed.withoutCandidate();
+            assertEquals(stop, away.stop());
             assertTrue(away.candidate().isEmpty());
             assertEquals(List.of(source),away.selected());
             assertEquals(aimed.arrows(),away.arrows());

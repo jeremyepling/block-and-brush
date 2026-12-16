@@ -2,6 +2,9 @@ package net.j40climb.mallet.client;
 
 import java.util.List;
 import net.j40climb.mallet.FaceMotion;
+import net.j40climb.mallet.ExtrudeStop;
+import net.j40climb.mallet.client.MalletControls.ExtrudeSetting;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
 import static net.j40climb.mallet.client.MalletControls.Axis.*;
@@ -12,32 +15,36 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
-    @Test void fillCyclesThroughRowsImmediatelyAfterItsFirstAxisOnEveryFace() {
-        for (var first : Direction.values()) {
-            var cycle = new MalletControls.FillCycle(first, 12);
-            var next = FaceMotion.next(first);
-            var last = FaceMotion.next(next);
-            assertFalse(cycle.rows());
-            assertTrue(cycle.enterRows(first.getOpposite())); // Scrolling reversed the original face.
-            cycle.confirm(3);
-            assertTrue(cycle.rows());
-            assertFalse(cycle.enterRows(first.getOpposite()));
-            assertFalse(cycle.enterRows(next));
-            assertFalse(cycle.enterRows(last));
-            assertTrue(cycle.enterRows(FaceMotion.next(last)));
-            assertFalse(new MalletControls.FillCycle(first, 12).rows());
+    @Test void extrusionSettingsAlwaysMatchTheCurrentScrollCycle() {
+        var controls = new MalletControls();
+        for (var stop : ExtrudeStop.values()) {
+            var cycle = new MalletControls.ExtrudeCycle(stop, 4);
+            var expected = stop == ExtrudeStop.MANUAL
+                    ? List.of(ExtrudeSetting.DISTANCE, ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION, ExtrudeSetting.ROWS)
+                    : List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION, ExtrudeSetting.ROWS);
+            assertEquals(expected, cycle.options());
+            for (var setting : expected) {
+                assertSame(setting, cycle.active());
+                cycle.cycle(controls);
+            }
+            assertEquals(expected.getFirst(), cycle.active());
+            cycle.confirm(stop, 1);
+            assertFalse(cycle.options().contains(ExtrudeSetting.ROWS));
+            cycle.confirm(stop, 2);
+            assertTrue(cycle.options().contains(ExtrudeSetting.ROWS));
         }
     }
 
-    @Test void fillSkipsRowsForSingleRowSurfacesAndEnablesThemWhenAnotherIsAdded() {
-        var cycle = new MalletControls.FillCycle(Direction.UP, 5);
-        assertTrue(cycle.enterRows(Direction.UP));
-        cycle.confirm(1);
-        assertFalse(cycle.rows());
-        assertFalse(cycle.enterRows(Direction.UP));
-        cycle.confirm(2);
-        assertTrue(cycle.enterRows(Direction.UP));
-        assertFalse(new MalletControls.FillCycle(Direction.WEST, 1).enterRows(Direction.WEST));
+    @Test void onlyCrossingThePlayerPlaneInvalidatesAStationaryRay() {
+        var bounds = new AABB(1.2, 60, -3.5, 1.8, 61.8, -2.9);
+        var cycle = new MalletControls.ExtrudeCycle(ExtrudeStop.PLAYER, 3);
+        assertFalse(cycle.planeChanged(Direction.EAST, bounds));
+        assertFalse(cycle.planeChanged(Direction.EAST, bounds.move(.4, 2, 20)));
+        assertTrue(cycle.planeChanged(Direction.EAST, bounds.move(.81, 0, 0)));
+        assertFalse(cycle.planeChanged(Direction.EAST, bounds.move(.81, 0, 0)));
+        cycle.confirm(ExtrudeStop.OBSTACLE, 3);
+        assertFalse(cycle.planeChanged(Direction.EAST, bounds));
+        assertFalse(cycle.planeChanged(Direction.EAST, bounds.move(5, 0, 0)));
     }
 
     @Test void fillRowBurstsStayOrderedAcrossAnAimChangeAndExpireWithSelection() {
@@ -71,21 +78,28 @@ class MalletControlsTest {
         assertTrue(controls.begin(3).isEmpty());
     }
 
-    @Test void fillChoosesDirectionWithoutAccumulatingDistance() {
+    @Test void rapidStopAndDirectionChangesSendAbsoluteChoicesAndKeepSignedManualDistance() {
         var controls = new MalletControls();
-        var up = net.minecraft.core.Direction.UP;
-        assertEquals(up,controls.fillDirection(up,4));
-        assertEquals(up,controls.fillDirection(up,-.5));
-        assertFalse(controls.adjusting());
-        var down = controls.fillDirection(up,-.5);
-        assertEquals(up.getOpposite(),down);
-        assertEquals(down,controls.fillDirection(down,3));
-        assertEquals(java.util.List.of(net.j40climb.mallet.FaceMotion.choose(down)),controls.begin(1));
-        assertFalse(MalletControls.canUse("fill",false,0,0,0));
-        assertTrue(MalletControls.canUse("fill",false,0,3,0));
-        var hud = MalletHudState.of("fill",false,0,3,0,false,true,false);
-        assertEquals("fill",hud.use());
-        assertTrue(hud.enabled() && hud.cancel());
+        var cycle = new MalletControls.ExtrudeCycle(ExtrudeStop.MANUAL, 4);
+        cycle.scroll(controls, Direction.UP, 2, -2);
+        cycle.cycle(controls);
+        cycle.scroll(controls, Direction.UP, .75, -.75);
+        assertSame(ExtrudeStop.MANUAL, cycle.stop());
+        cycle.scroll(controls, Direction.UP, .25, -.25);
+        assertSame(ExtrudeStop.OBSTACLE, cycle.stop());
+        cycle.scroll(controls, Direction.UP, 1, -1);
+        assertSame(ExtrudeStop.PLAYER, cycle.stop());
+        cycle.cycle(controls);
+        var face = cycle.scroll(controls, Direction.UP, 1, -1);
+        assertEquals(Direction.DOWN, face);
+        cycle.cycle(controls);
+        assertEquals(ExtrudeSetting.ROWS, cycle.active());
+        cycle.scroll(controls, face, 1, -1);
+        cycle.cycle(controls);
+        cycle.scroll(controls, face, 1, -1);
+        assertEquals(ExtrudeStop.MANUAL, cycle.stop());
+        assertEquals(List.of(new Step("height", -2), new Step("stop", 2), new Step("stop", 3),
+                FaceMotion.choose(Direction.DOWN), new Step("rows", 1), new Step("stop", 1)), controls.begin(1));
     }
 
     @Test void moveAndExtrudeUseWorldUpAndThePlayersSideOfTheOriginalBox() {
