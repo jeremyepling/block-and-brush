@@ -170,7 +170,7 @@ public final class BrushPlaytest {
             require(binding.isDefault(), "Expected the default binding in the disposable game");
             binding.setKey(InputConstants.getKey("key.keyboard.g"));
             KeyMapping.resetMapping();
-            require(BrushClient.compareHint().getString().equals("Hold G to compare"), "Stale compare hint");
+            require(BrushClient.compareHint().getString().equals("Hold [G] to compare"), "Stale compare hint");
             return true;
         });
         worldCompare(GLFW.GLFW_KEY_G);

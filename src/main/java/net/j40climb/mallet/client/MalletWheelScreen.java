@@ -34,7 +34,7 @@ final class MalletWheelScreen extends Screen {
         palette = WheelPalette.forTier(context.camera() ? net.j40climb.mallet.Tool.Tier.BASIC : context.tool().item().tier);
         original = net.minecraft.client.Minecraft.getInstance().player.getMainHandItem();
         held = icon.copy();
-        hint = Component.translatable("wheel.builders_workshop.hint", binding.getTranslatedKeyMessage());
+        hint = Component.translatable("wheel.builders_workshop.hint", HudShortcut.label(binding));
     }
 
     @Override

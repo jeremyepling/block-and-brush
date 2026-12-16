@@ -329,8 +329,10 @@ final class BrushScreen extends Screen {
                 tip = label("select_" + action);
             }
         }
-        String attack = minecraft.options.keyAttack.getTranslatedKeyMessage().getString();
-        center(g, fit(label("extend", attack), WIDTH), EDGE + WIDTH / 2, 117, QUIET);
+        if (!minecraft.options.keyAttack.isUnbound()) {
+            String attack = HudShortcut.label(minecraft.options.keyAttack);
+            center(g, fit(label("extend", attack), WIDTH), EDGE + WIDTH / 2, 117, QUIET);
+        }
     }
 
     private void picker(int index, int override) {
@@ -534,7 +536,7 @@ final class BrushScreen extends Screen {
         tip = null;
         hits.clear();
         if (comparing) {
-            g.centeredText(font, label("before", BrushClient.compareKey().getTranslatedKeyMessage()), width / 2, 10, TEXT);
+            g.centeredText(font, label("before", HudShortcut.label(BrushClient.compareKey())), width / 2, 10, TEXT);
             return;
         }
         //? if >=26.1 {

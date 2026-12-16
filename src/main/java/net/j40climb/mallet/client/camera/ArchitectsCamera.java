@@ -74,6 +74,11 @@ public final class ArchitectsCamera {
     public static long revision() { return revision; }
     public static KeyMapping wheel() { return wheel; }
     public static boolean ready() { return book != null; }
+    public static boolean hasViews() { return book != null && !book.views().isEmpty(); }
+    public static boolean hasFreeSlot() { return book != null && book.firstFree() != 0; }
+    public static boolean canSwitchLens() {
+        return gray || owner != null && CameraItems.hasGrayscale(owner.player) && Optics.supported();
+    }
 
     public static void tick(Minecraft mc, KeyMapping binding, boolean wheelOpen, boolean otherScreen) {
         inWheel = wheelOpen;

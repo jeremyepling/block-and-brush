@@ -42,6 +42,10 @@ public final class WorkshopTarget {
 
     static int selectedCount() { return brushSelection.size(); }
     static String brushMode() { return brushMode; }
+    static boolean aimingAtBlock() {
+        // Anchors retain their original aim. The ruler already checks the live crosshair each tick.
+        return anchor != null ? ruler.hasHit() : aim != null && !aim.miss;
+    }
     private static long serial, pending;
     private static int age, delay;
     private static boolean requested;
@@ -270,7 +274,7 @@ public final class WorkshopTarget {
         axisKey = axis;
     }
 
-    static String axisKey() { return axisKey.getTranslatedKeyMessage().getString(); }
+    static KeyMapping axisKey() { return axisKey; }
 
     static String chiselAxis() { return chisel.axis(); }
 

@@ -172,11 +172,18 @@ public final class BrushClient {
 
     public static Component compareHint() {
         return compareKey == null || compareKey.isUnbound() ? Component.empty()
-                : Component.translatable("brush.builders_workshop.compare", compareKey.getTranslatedKeyMessage());
+                : Component.translatable("brush.builders_workshop.compare", HudShortcut.label(compareKey));
     }
 
     static boolean comparing() { return comparing; }
     static boolean choosing() { return choosing; }
+    static boolean canTarget() {
+        return cancelled == null && !comparing && !waiting && !controls.pending() && WorkshopTarget.aimingAtBlock();
+    }
+    static boolean canEdit() {
+        return editKey != null && !editKey.isUnbound() && !waiting && !controls.pending()
+                && (locked != null || WorkshopTarget.aimingAtBlock());
+    }
     static List<String> adjustments() {
         return locked == null || choosing ? List.of() : BrushControls.options(locked.settings());
     }

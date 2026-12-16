@@ -21,6 +21,7 @@ final class MalletRuler {
     private int aimAge, heightAge;
 
     MalletMeasure measure() { return measure; }
+    boolean hasHit() { return lastHit != null; }
 
     void clear() {
         measure = MalletMeasure.NONE;
