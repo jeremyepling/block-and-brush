@@ -70,13 +70,13 @@ After you select a surface, **Total height** shows the projected vertical size, 
 
 ### Extrude settings
 
-Middle-click or tap Backtick to cycle through **Distance**, **Stop**, **Direction** and **Rows**. Scroll to change the highlighted setting.
+Middle-click or tap Backtick to cycle through **Distance**, **Rows**, **Stop** and **Direction**. Scroll to change the highlighted setting. The cycle skips hidden settings. Every new Extrude selection starts on **Distance 0**, with **All** rows, **Manual** stop and the direction of the first face you clicked.
 
-- **Stop** starts on **Manual**. Scroll up once for **Obstacle** or twice for **Player**. Both build without carving. They hide Distance until you switch back to Manual, which restores your signed distance for the current selection. The next selection keeps your stop choice while you use the same Mallet in Extrude.
+- **Rows** starts on **All** and appears when you can narrow the selection. Aim near an edge of the first block’s face when selecting it. Scroll up once on Rows for a strip through that block parallel to the edge. Scroll up again to widen the strip away from the edge. Scroll down to narrow it, then down from **1** to restore **All**. Adding another surface keeps the original row and width.
+- **Stop** starts on **Manual**. Scroll up once for **Obstacle** or twice for **Player**. Both build without carving. They hide Distance until you switch back to Manual, which restores your signed distance for the current selection.
 - **Obstacle** fills each column up to the first occupied block, leaving that block intact. Amber marks columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty.
 - **Player** stops just before the nearest side of your character along the extrusion axis. You can stand off to one side. For example, when building east, walk east to extend the preview or west to shorten it. Earlier obstacles still stop their own columns. Wait for the updated preview before applying.
 - **Direction** starts on the face you clicked. Scroll through Up, Down, East, West, South and North. The arrow shows the direction you chose.
-- **Rows** starts on **All** and appears when you can narrow the selection. Aim near an edge of the first block’s face when selecting it. Scroll up once on Rows for a strip through that block parallel to the edge. Scroll up again to widen the strip away from the edge. Scroll down to narrow it, then down from **1** to restore **All**. Adding another surface keeps the original row and width.
 
 ### Move
 
@@ -102,7 +102,7 @@ Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses
 
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the start, aim at the end and right-click to break the previewed box. To inspect it first, left-click the end to lock it. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. From a locked preview, left-click again to change the end, right-click to remove the marked blocks together, or press Escape to cancel. After a cut, the box and its counts clear and the next target is a single block. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
-The HUD shows the active mode and status above the controls. Actions appear when you can use them. Each available setting occupies one row, with its name on the left and value on the right. The gold highlight moves down the list as you cycle. Scroll to adjust the highlighted setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
+The HUD shows the active mode and status above the controls. While you scroll, the controls describe the preview still on screen. Wait for the updated shape before clicking to apply it. At zero distance, **No changes** takes the place of Apply or Carve. Each available setting occupies one row, with its name on the left and value on the right. The gold highlight moves down the list as you cycle. Scroll to adjust the highlighted setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
 
 ## Paintbrush
 

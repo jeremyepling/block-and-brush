@@ -387,7 +387,8 @@ public final class WorkshopTarget {
                 if (surfaceMode) {
                     if (aim.miss) return true;
                     if (preview.selected().isEmpty()) {
-                        var cycle = new MalletControls.ExtrudeCycle(preview.stop(), preview.candidate().size());
+                        controls.reset();
+                        var cycle = new MalletControls.ExtrudeCycle(preview.candidate().size());
                         pin = new SurfacePin(displayed,new Aim(aim.pos,aim.side,aim.state,true),cycle);
                         extrusionFace = aim.side;
                         pivot = MalletControls.Pivot.of(preview.candidate(),aim.pos);

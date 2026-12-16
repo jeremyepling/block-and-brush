@@ -47,8 +47,6 @@ final class MalletService {
         Map<Point,Cell> effective = Map.of();
         FillStrip strip;
         int rows;
-        // Unlike the strip and signed distance, the stop survives finishing a selection on this tool.
-        ItemStack stopTool;
         ExtrudeStop stop = ExtrudeStop.MANUAL;
         List<BlockPos> selectedPositions = List.of();
         int height;
@@ -68,6 +66,7 @@ final class MalletService {
             selected = effective = Map.of();
             strip = null;
             rows = 0;
+            stop = ExtrudeStop.MANUAL;
             selectedPositions = List.of();
             height = 0;
             selectionTool = null;
@@ -454,10 +453,6 @@ final class MalletService {
         boolean surface = Tool.usesSurface(mode);
         Set<Point> stops = Set.of();
         Integer playerPlane = null;
-        if (session.stopTool != player.getMainHandItem()) {
-            session.stopTool = player.getMainHandItem();
-            session.stop = ExtrudeStop.MANUAL;
-        }
         if (!surface || session.selectionTool != player.getMainHandItem() || !mode.equals(session.selectionMode))
             session.clearSelection();
         if (surface) {

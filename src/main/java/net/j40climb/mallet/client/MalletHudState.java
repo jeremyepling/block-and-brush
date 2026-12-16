@@ -4,16 +4,25 @@ import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 
-/** Describes the current gesture without predicting the next adjustment. */
+/** Describes the displayed plan. Only the input handlers check whether it can be committed this tick. */
 record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean cornerBox) {
-    static MalletHudState brush(BrushPreview preview, boolean ready, boolean comparing, int settings) {
+    static MalletHudState brush(BrushPreview preview, boolean comparing, int settings) {
         if (preview == null)
             return new MalletHudState("aiming", "preview_surface", true, false, "", false, false);
-        boolean canApply = ready && !comparing && preview.message().isBlank() && !preview.blocks().isEmpty();
-        String stage = comparing ? "original" : canApply ? "ready"
-                : preview.message().isBlank() ? "updating" : "selection";
+        boolean canApply = !comparing && preview.message().isBlank() && !preview.blocks().isEmpty();
+        String stage = comparing ? "original" : canApply ? "ready" : "selection";
         return new MalletHudState(stage, "apply_edit", canApply, settings > 1,
                 settings > 0 ? "scroll_setting" : "", true, false);
+    }
+
+    static MalletHudState chisel(boolean pinned, boolean path, boolean valid) {
+        String stage = valid ? "ready" : pinned ? "adjusting" : "aiming";
+        return new MalletHudState(stage, path ? "build_line" : "apply_edit", valid, pinned,
+                pinned ? "scroll_setting" : "", pinned, false);
+    }
+
+    String useHint() {
+        return enabled || use.equals("no_change") ? use : "";
     }
 
     static String brushValue(BrushSettings settings, String key) {
@@ -33,12 +42,12 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
     }
 
     static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,
-                            boolean adjustable, boolean ready, boolean offset) {
-        return of(mode, anchored, points, selected, height, adjustable, ready, offset, ExtrudeStop.MANUAL);
+                            boolean adjustable, boolean valid, boolean offset) {
+        return of(mode, anchored, points, selected, height, adjustable, valid, offset, ExtrudeStop.MANUAL);
     }
 
     static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,
-                            boolean adjustable, boolean ready, boolean offset, ExtrudeStop stop) {
+                            boolean adjustable, boolean valid, boolean offset, ExtrudeStop stop) {
         boolean drawing = mode.equals("line") && points > 0;
         boolean extruding = net.j40climb.mallet.Tool.usesSurface(mode) && selected > 0;
         boolean moving = mode.equals("move");
@@ -58,7 +67,8 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
             case "edit" -> "apply_edit";
             default -> "build";
         };
-        boolean enabled = ready && (!moving || offset) && MalletControls.canUse(mode, anchored, points, selected, height, stop);
+        boolean enabled = valid && (!moving || offset) && MalletControls.canUse(mode, anchored, points, selected, height, stop);
+        if (valid && !enabled && (extruding || moving && anchored)) use = "no_change";
         return new MalletHudState(stage, use, enabled, cycle, scroll, anchored || drawing || extruding || corner,
                 (mode.equals("break") || moving) && corner);
     }

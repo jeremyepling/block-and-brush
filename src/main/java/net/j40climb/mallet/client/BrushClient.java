@@ -177,11 +177,12 @@ public final class BrushClient {
 
     static boolean comparing() { return comparing; }
     static boolean choosing() { return choosing; }
-    static boolean canTarget() {
-        return cancelled == null && !comparing && !waiting && !controls.pending() && WorkshopTarget.aimingAtBlock();
+    // The HUD describes the locked selection throughout a scroll burst. Input still waits for a fresh reply.
+    static boolean showTargetHint() {
+        return cancelled == null && !comparing && WorkshopTarget.aimingAtBlock();
     }
-    static boolean canEdit() {
-        return editKey != null && !editKey.isUnbound() && !waiting && !controls.pending()
+    static boolean showEditHint() {
+        return editKey != null && !editKey.isUnbound()
                 && (locked != null || WorkshopTarget.aimingAtBlock());
     }
     static List<String> adjustments() {

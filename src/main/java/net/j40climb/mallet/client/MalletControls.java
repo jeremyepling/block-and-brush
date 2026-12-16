@@ -147,12 +147,12 @@ final class MalletControls {
     }
 
     enum ExtrudeSetting {
-        DISTANCE, STOP, DIRECTION, ROWS;
+        DISTANCE, ROWS, STOP, DIRECTION;
 
         static List<ExtrudeSetting> options(ExtrudeStop stop, int maxRows) {
             if (stop == ExtrudeStop.MANUAL)
-                return maxRows > 1 ? List.of(DISTANCE, STOP, DIRECTION, ROWS) : List.of(DISTANCE, STOP, DIRECTION);
-            return maxRows > 1 ? List.of(STOP, DIRECTION, ROWS) : List.of(STOP, DIRECTION);
+                return maxRows > 1 ? List.of(DISTANCE, ROWS, STOP, DIRECTION) : List.of(DISTANCE, STOP, DIRECTION);
+            return maxRows > 1 ? List.of(ROWS, STOP, DIRECTION) : List.of(STOP, DIRECTION);
         }
 
         String scroll(int rows) {
@@ -170,20 +170,19 @@ final class MalletControls {
         private static final List<Direction> FACES = List.of(Direction.UP, Direction.DOWN, Direction.EAST,
                 Direction.WEST, Direction.SOUTH, Direction.NORTH);
         private static final List<ExtrudeStop> STOPS = List.of(ExtrudeStop.MANUAL, ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER);
-        private ExtrudeStop stop;
+        private ExtrudeStop stop = ExtrudeStop.MANUAL;
         private int maxRows;
-        private ExtrudeSetting active;
+        private ExtrudeSetting active = ExtrudeSetting.DISTANCE;
         private Integer plane;
 
-        ExtrudeCycle(ExtrudeStop stop, int candidates) {
-            confirm(stop, candidates);
+        ExtrudeCycle(int candidates) {
+            maxRows = candidates;
         }
 
         void confirm(ExtrudeStop confirmed, int rows) {
             stop = confirmed;
             maxRows = rows;
-            var options = options();
-            if (active == null || !options.contains(active)) active = options.getFirst();
+            if (!options().contains(active)) active = ExtrudeSetting.STOP;
         }
 
         List<ExtrudeSetting> options() { return ExtrudeSetting.options(stop, maxRows); }

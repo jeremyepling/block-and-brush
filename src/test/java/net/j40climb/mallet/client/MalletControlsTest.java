@@ -18,16 +18,18 @@ class MalletControlsTest {
     @Test void extrusionSettingsAlwaysMatchTheCurrentScrollCycle() {
         var controls = new MalletControls();
         for (var stop : ExtrudeStop.values()) {
-            var cycle = new MalletControls.ExtrudeCycle(stop, 4);
+            var cycle = new MalletControls.ExtrudeCycle(4);
+            cycle.confirm(stop, 4);
             var expected = stop == ExtrudeStop.MANUAL
-                    ? List.of(ExtrudeSetting.DISTANCE, ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION, ExtrudeSetting.ROWS)
-                    : List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION, ExtrudeSetting.ROWS);
+                    ? List.of(ExtrudeSetting.DISTANCE, ExtrudeSetting.ROWS, ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION)
+                    : List.of(ExtrudeSetting.ROWS, ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION);
             assertEquals(expected, cycle.options());
-            for (var setting : expected) {
-                assertSame(setting, cycle.active());
+            var first = stop == ExtrudeStop.MANUAL ? ExtrudeSetting.DISTANCE : ExtrudeSetting.STOP;
+            for (int i = 0; i < expected.size(); i++) {
+                assertSame(expected.get((expected.indexOf(first) + i) % expected.size()), cycle.active());
                 cycle.cycle(controls);
             }
-            assertEquals(expected.getFirst(), cycle.active());
+            assertSame(first, cycle.active());
             cycle.confirm(stop, 1);
             assertFalse(cycle.options().contains(ExtrudeSetting.ROWS));
             cycle.confirm(stop, 2);
@@ -35,9 +37,43 @@ class MalletControlsTest {
         }
     }
 
+    @Test void hiddenRowsOrDistanceFallBackToStopThenDirection() {
+        var controls = new MalletControls();
+        var cycle = new MalletControls.ExtrudeCycle(5);
+        cycle.cycle(controls);
+        assertEquals(ExtrudeSetting.ROWS, cycle.active());
+        cycle.confirm(ExtrudeStop.MANUAL, 1);
+        assertEquals(ExtrudeSetting.STOP, cycle.active());
+        cycle.cycle(controls);
+        assertEquals(ExtrudeSetting.DIRECTION, cycle.active());
+        cycle.cycle(controls);
+        assertEquals(ExtrudeSetting.DISTANCE, cycle.active());
+        cycle.confirm(ExtrudeStop.PLAYER, 5);
+        assertEquals(ExtrudeSetting.STOP, cycle.active());
+        cycle.cycle(controls);
+        assertEquals(ExtrudeSetting.DIRECTION, cycle.active());
+    }
+
+    @Test void freshSelectionStartsWithManualDistanceOnTheNewFace() {
+        var controls = new MalletControls();
+        var first = new MalletControls.ExtrudeCycle(4);
+        first.cycle(controls);
+        first.scroll(controls, Direction.NORTH, 1, 1);
+        first.cycle(controls);
+        first.scroll(controls, Direction.NORTH, 2, 2);
+        assertEquals(ExtrudeStop.PLAYER, first.stop());
+        controls.clear();
+        var second = new MalletControls.ExtrudeCycle(1);
+        assertSame(ExtrudeStop.MANUAL, second.stop());
+        assertSame(ExtrudeSetting.DISTANCE, second.active());
+        assertEquals(Direction.DOWN, second.scroll(controls, Direction.DOWN, 1, -1));
+        assertEquals(List.of(new Step("height", -1)), controls.begin(1));
+    }
+
     @Test void onlyCrossingThePlayerPlaneInvalidatesAStationaryRay() {
         var bounds = new AABB(1.2, 60, -3.5, 1.8, 61.8, -2.9);
-        var cycle = new MalletControls.ExtrudeCycle(ExtrudeStop.PLAYER, 3);
+        var cycle = new MalletControls.ExtrudeCycle(3);
+        cycle.confirm(ExtrudeStop.PLAYER, 3);
         assertFalse(cycle.planeChanged(Direction.EAST, bounds));
         assertFalse(cycle.planeChanged(Direction.EAST, bounds.move(.4, 2, 20)));
         assertTrue(cycle.planeChanged(Direction.EAST, bounds.move(.81, 0, 0)));
@@ -80,8 +116,10 @@ class MalletControlsTest {
 
     @Test void rapidStopAndDirectionChangesSendAbsoluteChoicesAndKeepSignedManualDistance() {
         var controls = new MalletControls();
-        var cycle = new MalletControls.ExtrudeCycle(ExtrudeStop.MANUAL, 4);
+        var cycle = new MalletControls.ExtrudeCycle(4);
         cycle.scroll(controls, Direction.UP, 2, -2);
+        cycle.cycle(controls);
+        assertSame(ExtrudeSetting.ROWS, cycle.active());
         cycle.cycle(controls);
         cycle.scroll(controls, Direction.UP, .75, -.75);
         assertSame(ExtrudeStop.MANUAL, cycle.stop());

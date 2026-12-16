@@ -123,24 +123,26 @@ final class MalletHud {
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
         boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
-        boolean previewReady = WorkshopTarget.previewReady();
-        boolean ready = previewReady && p.message().isBlank();
+        boolean aimed = WorkshopTarget.aimingAtBlock();
+        boolean valid = (adjusting || selected || aimed) && p.message().isBlank();
+        boolean showOffset = offset || movingBox && adjusting;
         boolean unchanged = (edit || movingBox) && p.message().equals("Nothing to change");
         var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
                 p.removed().size(), p.blocked().size(), p.message());
         var warning = warningLines(font, unchanged || impact.skipped() > 0 ? "" : p.message());
         boolean coneHint = placingRoof && cone && adjusting;
         var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
-                adjustable || roof != null, ready, offset, p.stop());
+                adjustable || roof != null, valid, offset, p.stop());
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
         boolean canAttack = adjusting
-                ? breaking || WorkshopTarget.aimingAtBlock() && (!circle || previewReady)
-                : previewReady && WorkshopTarget.aimingAtBlock() && (!surfaceMode || !p.candidate().isEmpty())
+                ? breaking || aimed
+                : aimed && (!surfaceMode || !p.candidate().isEmpty())
                         && (!drawing || !p.closing() && p.length() > 1)
                         && (!movingBox || points == 0 || !p.arrows().isEmpty());
         var extrusion = selected ? WorkshopTarget.extrusion() : null;
         String cycle = extrusion != null || hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
-        var actions = Actions.of(mc, canAttack ? toggle : "", hud.enabled() ? hud.use() : "", cycle,
+        String useHint = unchanged && adjusting ? "no_change" : hud.useHint();
+        var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
                 extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? "" : hud.scroll());
         var settings = extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
@@ -160,13 +162,17 @@ final class MalletHud {
         if (adjustable && p.rise() > 0 && !active.equals("rise")) detail += "  " + label("rise") + " " + p.rise();
         boolean summary = !active.equals("preset") && (!title.isEmpty() || !detail.isEmpty());
         int stateHeight = (summary ? 12 : 0) + settings.height() + (roof != null && !hud.cycle() ? 12 : 0)
-                + (offset ? 12 : 0) + warning.size() * 12;
+                + (showOffset ? 12 : 0) + warning.size() * 12;
         int height = controlHeight + (stateHeight > 0 ? DIVIDER + stateHeight : 0);
         boolean showResources = (!(breaking || movingBox) || hud.cornerBox()) && impact.visible(p.creative());
         int replaced = p.moveReplacements().size();
         int bottom = 6 + 18 + height;
         if (!measure.equals(MalletMeasure.NONE)) bottom += 21 + measureHeight(measure);
-        if (showResources) bottom += 21 + resourceHeight(impact, replaced, p.creative(), p.costs(), p.stock());
+        // At zero distance, fit the same resource header and first material as on either side of zero.
+        if (showResources || useHint.equals("no_change")) {
+            int rows = resourceHeight(impact, replaced, p.creative(), p.costs(), p.stock());
+            bottom += 21 + (useHint.equals("no_change") && !p.creative() ? Math.max(18, rows) : rows);
+        }
         boolean scaled = scalePanel(g, bottom);
         String modeName = mode(edit && roof != null ? "roof" : p.mode());
         int y = section(g, font, 6, modeName, status(stage, hud.cancel()), height);
@@ -209,7 +215,7 @@ final class MalletHud {
             text(g, font, amounts, LEFT, y, RIGHT - LEFT, QUIET);
             y += 12;
         }
-        if (offset) {
+        if (showOffset) {
             String xyz = movingBox ? "X " + signed(p.moveX()) + "  Y " + signed(p.moveY()) + "  Z " + signed(p.moveZ())
                     : "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
@@ -219,7 +225,7 @@ final class MalletHud {
 
         if (!measure.equals(MalletMeasure.NONE)) y = measuring(g, font, y + 4, measure);
         if (showResources) {
-            String status = unchanged || !ready ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
+            String status = useHint.equals("no_change") ? "no_cost" : !valid ? "no_change" : !hud.enabled() ? "pending_cost" : "no_cost";
             resources(g, font, y, changes(impact), impact, replaced, p.creative(), p.costs(), p.stock(), status);
         }
         if (scaled) RadialButton.pop(g);
@@ -252,7 +258,8 @@ final class MalletHud {
                 y += CONTROL_ROW;
             }
             if (!use.isEmpty()) {
-                control(g, font, mc.options.keyUse, use, y, TEXT);
+                if (use.equals("no_change")) text(g, font, label(use), LEFT, y, RIGHT - LEFT, QUIET);
+                else control(g, font, mc.options.keyUse, use, y, TEXT);
                 y += CONTROL_ROW;
             }
             if (!cycle.isEmpty()) {
@@ -387,19 +394,16 @@ final class MalletHud {
         var settings = p.chisel();
         int points = p.vertices().size();
         boolean pinned = points > 0;
-        boolean previewReady = WorkshopTarget.previewReady();
-        boolean ready = previewReady && p.message().isBlank();
         boolean path = settings.mode() == ChiselSettings.Mode.BRANCH || settings.mode() == ChiselSettings.Mode.TRAIL;
+        var hud = MalletHudState.chisel(pinned, path, p.message().isBlank());
         String click = settings.mode() == ChiselSettings.Mode.FORM ? (pinned ? "move_center" : "set_center")
                 : path && !pinned ? "pick_start" : "add_point";
-        boolean canPin = previewReady && !p.candidate().isEmpty() && points < ChiselSettings.MAX_POINTS
+        boolean canPin = !p.candidate().isEmpty() && points < ChiselSettings.MAX_POINTS
                 && (!pinned || !p.candidate().getFirst().equals(p.vertices().getLast()));
-        var actions = Actions.of(mc, canPin ? click : "", ready ? (path ? "build_line" : "apply_edit") : "",
-                pinned ? "cycle" : "", pinned ? "scroll_setting" : "");
+        var actions = Actions.of(mc, canPin ? click : "", hud.useHint(), hud.cycle() ? "cycle" : "", hud.scroll());
         var options = pinned ? new Settings<>(settings.axes(), WorkshopTarget.chiselAxis(),
                 axis -> chiselOption(settings, axis)) : Settings.NONE;
         var warning = warningLines(font, p.message());
-        String stage = !previewReady ? "updating" : ready ? "ready" : pinned ? "adjusting" : "aiming";
         int height = actions.height() + DIVIDER + 12 + options.height() + warning.size() * 12;
         var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
                 p.removed().size(), p.blocked().size(), p.message());
@@ -407,7 +411,7 @@ final class MalletHud {
         int bottom = 6 + 18 + height;
         if (showResources) bottom += 21 + resourceHeight(impact, 0, p.creative(), p.costs(), p.stock());
         boolean scaled = scalePanel(g, bottom);
-        int y = section(g, font, 6, mode(p.mode()), status(label(stage), pinned), height);
+        int y = section(g, font, 6, mode(p.mode()), status(label(hud.stage()), hud.cancel()), height);
         y = divider(g, actions.draw(g, mc, y));
         text(g, font, label(points == 1 ? "one_point" : "points", points), LEFT, y, RIGHT - LEFT, TEXT);
         y = options.draw(g, font, y + 12, null);
@@ -430,17 +434,17 @@ final class MalletHud {
         if (preview == null && WorkshopTarget.lines().isEmpty()) return;
         var font = mc.font;
         List<String> options = selected && !BrushClient.comparing() ? BrushClient.adjustments() : List.of();
-        var hud = MalletHudState.brush(selected ? preview : null, BrushClient.ready(), BrushClient.comparing(), options.size());
+        var hud = MalletHudState.brush(selected ? preview : null, BrushClient.comparing(), options.size());
         String wheel = preview == null ? WorkshopTarget.brushMode() : preview.settings().wheelMode();
         var warning = warningLines(font, selected ? preview.message() : "");
         var adjustments = new Settings<>(options, BrushClient.adjustment(), key -> new Setting(
                 Component.translatable("brush.builders_workshop." + key).getString(),
                 MalletHudState.brushValue(preview.settings(), key)));
-        boolean canTarget = BrushClient.canTarget();
+        boolean canTarget = BrushClient.showTargetHint();
         var actions = Actions.of(mc, canTarget ? (selected ? "toggle_surface" : "select_surface") : "",
-                hud.enabled() && (selected || canTarget) ? hud.use() : "", hud.cycle() ? "cycle" : "", hud.scroll());
+                selected || canTarget ? hud.useHint() : "", hud.cycle() ? "cycle" : "", hud.scroll());
         String hint = selected ? BrushClient.compareHint().getString() : "";
-        boolean edit = BrushClient.canEdit();
+        boolean edit = BrushClient.showEditHint();
         int controls = actions.height() + (edit || !hint.isEmpty() ? CONTROL_ROW : 0);
         int height = controls + DIVIDER + (selected ? 24 + adjustments.height() + warning.size() * 12 : 18);
         int count = WorkshopTarget.selectedCount();

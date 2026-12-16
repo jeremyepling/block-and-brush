@@ -14,7 +14,7 @@ class MalletHudStateTest {
     @Test void automaticStopsHideManualDistanceAndNeverOfferCarving() {
         for (var stop : List.of(ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER)) {
             assertEquals(List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION), ExtrudeSetting.options(stop, 1));
-            assertEquals(List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION, ExtrudeSetting.ROWS),
+            assertEquals(List.of(ExtrudeSetting.ROWS, ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION),
                     ExtrudeSetting.options(stop, 3));
             var automatic = MalletHudState.of("extrude", false, 0, 3, -4, false, true, false, stop);
             assertEquals("extend", automatic.use());
@@ -30,8 +30,8 @@ class MalletHudStateTest {
         assertEquals("scroll_rows", ExtrudeSetting.ROWS.scroll(2));
     }
 
-    @Test void brushHoverCanPreviewButOnlyTheCurrentVisiblePlanCanApply() {
-        var hover = MalletHudState.brush(null, false, false, 0);
+    @Test void brushHintsDescribeTheDisplayedPlanWhileEditsArePending() {
+        var hover = MalletHudState.brush(null, false, 0);
         assertEquals("preview_surface", hover.use());
         assertTrue(hover.enabled());
         assertFalse(hover.cancel());
@@ -40,20 +40,50 @@ class MalletHudStateTest {
         var mix = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
         var blocks = Map.of(new Point(0, 0, 0), "minecraft:stone");
         var preview = new BrushPreview(1, "Wall", mix, blocks, Map.of(), Map.of(), true, "", false);
-        var ready = MalletHudState.brush(preview, true, false, 2);
-        assertEquals("apply_edit", ready.use());
+        var ready = MalletHudState.brush(preview, false, 2);
+        assertEquals("apply_edit", ready.useHint());
+        assertEquals("ready", ready.stage());
         assertTrue(ready.enabled());
         assertTrue(ready.cycle());
         assertTrue(ready.cancel());
         assertEquals("scroll_setting", ready.scroll());
-        assertFalse(MalletHudState.brush(preview, false, false, 2).enabled());
-        var original = MalletHudState.brush(preview, true, true, 2);
+        var controls = new BrushControls();
+        controls.scroll(mix, 1);
+        assertNotNull(controls.poll());
+        assertTrue(controls.pending());
+        assertEquals(ready, MalletHudState.brush(preview, false, 2));
+        var original = MalletHudState.brush(preview, true, 0);
         assertEquals("original", original.stage());
         assertFalse(original.enabled());
         var invalid = new BrushPreview(2, "Wall", mix, blocks, Map.of(), Map.of(), false, "Shortage", false);
-        assertFalse(MalletHudState.brush(invalid, true, false, 2).enabled());
+        assertEquals("", MalletHudState.brush(invalid, false, 2).useHint());
         var empty = new BrushPreview(3, "Wall", mix, Map.of(), Map.of(), Map.of(), true, "", false);
-        assertFalse(MalletHudState.brush(empty, true, false, 2).enabled());
+        assertEquals("", MalletHudState.brush(empty, false, 2).useHint());
+    }
+
+    @Test void chiselKeepsTheDisplayedActionUntilThePlanChanges() {
+        var form = MalletHudState.chisel(true, false, true);
+        assertEquals("apply_edit", form.useHint());
+        assertEquals("ready", form.stage());
+        assertEquals("build_line", MalletHudState.chisel(true, true, true).useHint());
+        var invalid = MalletHudState.chisel(true, true, false);
+        assertEquals("", invalid.useHint());
+        assertEquals("adjusting", invalid.stage());
+        assertTrue(invalid.cycle());
+        assertEquals("scroll_setting", invalid.scroll());
+    }
+
+    @Test void extrusionKeepsOneUseRowThroughZeroWithoutOfferingAnInvalidClick() {
+        var positive = MalletHudState.of("extrude", false, 0, 3, 1, false, true, false);
+        var neutral = MalletHudState.of("extrude", false, 0, 3, 0, false, true, false);
+        var negative = MalletHudState.of("extrude", false, 0, 3, -1, false, true, false);
+        assertEquals(List.of("extend", "no_change", "carve"),
+                List.of(positive.useHint(), neutral.useHint(), negative.useHint()));
+        assertFalse(neutral.enabled());
+        assertEquals(positive.stage(), neutral.stage());
+        assertEquals(positive.scroll(), negative.scroll());
+        assertEquals("", MalletHudState.of("extrude", false, 0, 0, 0, false, true, false).useHint());
+        assertEquals("", MalletHudState.of("extrude", false, 0, 3, 1, false, false, false).useHint());
     }
 
     @Test void brushSettingsKeepCoverageAndDistanceUnitsDistinct() {
@@ -139,7 +169,7 @@ class MalletHudStateTest {
         var locked = MalletHudState.of("move", true, 2, 9, 3, false, true, false);
         assertEquals("moving", locked.stage());
         assertEquals("scroll_move", locked.scroll());
-        assertEquals("move_blocks", locked.use());
+        assertEquals("no_change", locked.useHint());
         assertFalse(locked.enabled());
         assertTrue(MalletHudState.of("move", true, 2, 9, 3, false, true, true).enabled());
         assertFalse(MalletHudState.of("move", true, 2, 9, 3, false, false, true).enabled());

@@ -102,7 +102,7 @@ Manual accepts a signed distance. Obstacle copies each run’s exact source stat
 
 The server stores physical stop positions and the projected player coordinate with the offer. It checks that those blocks remain occupied and the player plane still matches before submitting the plan for source, destination and inventory validation. The client requests a new preview when the player crosses a plane.
 
-Absolute direction and stop changes share an ordered queue with signed row and distance deltas. Automatic stops hide distance and reject distance input while retaining the last manual value. The stop choice survives a new selection with the same tool in the same level. Switching to another Mallet or leaving the level resets it to Manual. Committing or cancelling clears the selection, rows and distance.
+Absolute direction and stop changes share an ordered queue with signed row and distance deltas. Automatic stops hide distance and reject distance input while retaining the last manual value within the selection. Adding faces preserves the strip, stop, distance and direction. Applying, cancelling, changing tools or leaving the level clears them together. Each independent selection starts with Manual, zero distance, all rows and the first face normal.
 
 ## Preview ownership
 
