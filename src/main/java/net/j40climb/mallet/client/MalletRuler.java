@@ -12,12 +12,14 @@ import net.minecraft.world.phys.Vec3;
 
 /** The live crosshair and the selected surface can move independently. Neither grants build permission. */
 final class MalletRuler {
-    static final int CENTER = 0xff56ffc2;
-    private static final int GUIDE = (CENTER & 0x00ffffff) | 0x82000000;
+    static final int PALE_MINT = 0xada4ffdc;
+    static final int DARK_TEAL = 0xad03322f;
     private static final Direction[] FACES = Direction.values();
     private MalletMeasure measure = MalletMeasure.NONE;
     private List<Line> centers = List.of(), base, combined;
     private BlockPos lastHit;
+    private Direction lastSide;
+    private int guideColor = PALE_MINT;
     private int aimAge, heightAge;
 
     MalletMeasure measure() { return measure; }
@@ -28,14 +30,21 @@ final class MalletRuler {
         centers = List.of();
         base = combined = null;
         lastHit = null;
+        lastSide = null;
+        guideColor = PALE_MINT;
         aimAge = heightAge = 0;
     }
 
-    void tick(ClientLevel level, BlockPos hit, MalletPreview visual) {
+    void tick(ClientLevel level, BlockPos hit, Direction side, MalletPreview visual) {
         // Always follow a new hit immediately. Recheck a stationary target for nearby world edits.
-        if (!Objects.equals(lastHit, hit) || hit != null && ++aimAge >= 5) {
-            aim(MalletMeasure.runs(level, hit));
+        if (!Objects.equals(lastHit, hit) || lastSide != side || hit != null && ++aimAge >= 5) {
+            var runs = MalletMeasure.runs(level, hit);
+            // Sample the light just outside the face. An opaque block's interior can be completely dark.
+            int color = runs.isEmpty() ? PALE_MINT : guideColor(level.getBlockState(hit).getMapColor(level, hit).col,
+                    level.getRawBrightness(hit.relative(side), level.getSkyDarken()));
+            aim(runs, color);
             lastHit = hit;
+            lastSide = side;
             aimAge = 0;
         }
         // Blocks beneath the selected surface may change without changing the offered plan.
@@ -48,8 +57,15 @@ final class MalletRuler {
         measure = new MalletMeasure(measure.runs(), MalletMeasure.height(level, visual));
     }
 
-    void aim(List<MalletMeasure.Run> runs) {
-        if (measure.runs().equals(runs)) return;
+    static int guideColor(int rgb, int light) {
+        // Estimate perceived brightness, retaining a quarter of the map brightness at minimum light.
+        int luma = (21 * (rgb >> 16 & 255) + 72 * (rgb >> 8 & 255) + 7 * (rgb & 255)) / 100;
+        return luma * (light + 5) >= 128 * 20 ? DARK_TEAL : PALE_MINT;
+    }
+
+    void aim(List<MalletMeasure.Run> runs, int color) {
+        if (guideColor == color && measure.runs().equals(runs)) return;
+        guideColor = color;
         measure = new MalletMeasure(runs, measure.height());
         var guides = new ArrayList<Line>(runs.size() * 4);
         for (var run : runs) {
@@ -70,7 +86,7 @@ final class MalletRuler {
                     break;
                 }
                 guides.add(new Line(center.x - half.x, center.y - half.y, center.z - half.z,
-                        center.x + half.x, center.y + half.y, center.z + half.z, GUIDE));
+                        center.x + half.x, center.y + half.y, center.z + half.z, color));
             }
         }
         centers = List.copyOf(guides);

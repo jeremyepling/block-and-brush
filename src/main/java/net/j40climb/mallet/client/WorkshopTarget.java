@@ -693,7 +693,7 @@ public final class WorkshopTarget {
                     retarget();
                     aim = selection.surface.aim;
                     material = mc.player.getOffhandItem().copy();
-                    ruler.tick(level,null,visual);
+                    ruler.tick(level,null,null,visual);
                     if (visual != null && !visual.candidate().isEmpty()) {
                         visual = visual.withoutCandidate();
                         refreshGhost(visual);
@@ -781,11 +781,13 @@ public final class WorkshopTarget {
         if (owner != null && owner.item().tool == Tool.MALLET && level != null && MalletWheelInput.screen(mc) == null) {
             // A pinned edit keeps its original aim. The ruler still follows the crosshair.
             var pos = aim == null || aim.miss ? null : aim.pos;
+            var side = pos == null ? null : aim.side;
             if (anchor != null) {
                 var hit = ToolTarget.pick(mc.player);
                 pos = hit == null ? null : hit.getBlockPos();
+                side = hit == null ? null : hit.getDirection();
             }
-            ruler.tick(level, pos, visual);
+            ruler.tick(level, pos, side, visual);
         }
         if (aim == null) return;
         if (delay > 0) delay--;
