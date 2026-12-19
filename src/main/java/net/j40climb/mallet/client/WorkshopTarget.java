@@ -708,10 +708,10 @@ public final class WorkshopTarget {
                 acknowledge(); // Preserve the last rendered ground endpoint before withdrawing it.
             }
         }
-        if (hit == null && visual != null && !MalletGhost.leftRoof(visual,null)
+        if (hit == null && selection != null && visual != null && !MalletGhost.leftRoof(visual,null)
                 && owner.item().tool == Tool.MALLET
                 && MalletWheelInput.screen(mc) == null && ItemStack.matches(material, mc.player.getOffhandItem())) {
-            // Keep the rendered snapshot, never its build permission. Reacquiring even
+            // Only a deliberate selection can survive a miss. Reacquiring even
             // the same block must request and render a fresh server offer.
             if (aim != null) {
                 retarget();
