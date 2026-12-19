@@ -50,5 +50,8 @@ final class BrushTransport {
         *///?}
     }
     static void grant(ServerPlayer player, CameraGrant grant) { PacketDistributor.sendToPlayer(player,grant); }
-    static void reply(ServerPlayer player, Scoped<?> packet) { PacketDistributor.sendToPlayer(player,packet); }
+    static void reply(ServerPlayer player, Scoped<?> packet) {
+        // Server-driven edits also run for simulated players without a negotiated client channel.
+        if (player.connection.hasChannel(packet)) PacketDistributor.sendToPlayer(player,packet);
+    }
 }
