@@ -83,6 +83,10 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
+        if (Files.exists(game.resolve("box-only"))) {
+            new BoxPlaytest(this).steps();
+            return;
+        }
         if (Files.exists(game.resolve("material-preview-only"))) {
             new ReachPlaytest(this).materialPreviewOnly(Files.exists(game.resolve("config/iris.properties")),
                     Files.exists(game.resolve("material-preview-4k")) ? 3 : 1);
@@ -209,6 +213,7 @@ public final class BrushPlaytest {
         mixedPreview();
         new ReachPlaytest(this).steps();
         new DimensionPlaytest(this).steps();
+        new BoxPlaytest(this).steps();
     }
 
     private void worldCompare(int key) {

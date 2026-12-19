@@ -31,6 +31,12 @@ public final class DimensionProbe {
         return settings != null && settings.seed() == seed;
     }
 
+    /** Configure actual brush locks before the player selects any cells. */
+    public static void lockPalette(net.minecraft.world.item.ItemStack brush,
+                                   net.j40climb.mallet.brush.BrushSettings settings) {
+        BrushMemory.lock(brush, settings, true);
+    }
+
     public static void delayedNetherUndo(ServerPlayer player) {
         BrushNetwork.receive(player, new BrushPackets.Scoped<>(BrushPackets.Request.TYPE,
                 Identifier.parse("minecraft:the_nether"), new BrushPackets.Request("undo", 0, null, null, null)));

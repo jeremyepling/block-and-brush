@@ -18,7 +18,12 @@ final class PlaytestFrame {
     }
 
     static void resize(Minecraft mc, int width, int height) {
-        mc.getWindow().setWindowed(width, height);
+        //? if >=26.3 {
+        /*mc.getWindow().setWindowed(width, height);
+        *///?} else {
+        // setWindowed uses a monitor switch, which the hidden-window guard blocks.
+        org.lwjgl.glfw.GLFW.glfwSetWindowSize(PlaytestInput.handle(mc), width, height);
+        //?}
         //? if >=26.1 {
         mc.resizeGui();
         //?} else {

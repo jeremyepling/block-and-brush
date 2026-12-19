@@ -230,9 +230,15 @@ final class ToolComparisonPlaytest {
         }
         test.server("retain exactly the four dropped tools", p -> {
             var nearby = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(10));
-            require(nearby.size() == 4 && nearby.stream().allMatch(entity -> drops.contains(entity.getUUID())
-                    && entity.getItem().getCount() == 1 && p.getInventory().countItem(entity.getItem().getItem()) == 0),
-                    "Unexpected pickup, loss or duplication on the platform");
+            require(nearby.size() == 4 && drops.size() == 4, "Expected four original drops on the platform");
+            for (int i = 0; i < COMPARISON.size(); i++) {
+                var expected = BuiltInRegistries.ITEM.getOptional(hotbar.get(COMPARISON.get(i))).orElseThrow();
+                var drop = drops.get(i);
+                require(p.getInventory().countItem(expected) == 0 && nearby.stream().anyMatch(entity ->
+                                drop.equals(new Drop(entity.getId(), entity.getUUID()))
+                                        && ItemStack.matches(entity.getItem(), new ItemStack(expected))),
+                        "Missing or changed original drop " + drop + " for " + expected);
+            }
             return true;
         });
     }

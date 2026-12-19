@@ -7,6 +7,7 @@ param(
     [switch]$Ecosystem,
     [switch]$TravelOnly,
     [switch]$ControlsOnly,
+    [switch]$BoxOnly,
     [Alias('WashOnly')][switch]$MaterialPreviewOnly,
     [Alias('Wash4K')][switch]$MaterialPreview4K,
     [switch]$Shaders,
@@ -19,8 +20,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($env:MINECRAFT_PLAYTEST_INPUT -ne 'hidden' -or $env:JAVA_TOOL_OPTIONS -notmatch 'mouse\.jar=hidden') {
     throw 'Run through workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient with the hidden mouse guard.'
 }
-if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$Ecosystem.IsPresent + [int]$MaterialPreviewOnly.IsPresent -gt 1) {
-    throw 'Choose only one of -TravelOnly, -ControlsOnly, -MaterialPreviewOnly or -Ecosystem.'
+if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$BoxOnly.IsPresent + [int]$Ecosystem.IsPresent + [int]$MaterialPreviewOnly.IsPresent -gt 1) {
+    throw 'Choose only one of -TravelOnly, -ControlsOnly, -BoxOnly, -MaterialPreviewOnly or -Ecosystem.'
 }
 if ($Shaders -and (!$MaterialPreviewOnly -or $SodiumJar)) { throw '-Shaders requires -MaterialPreviewOnly and supplies its own Sodium jar.' }
 if ($MaterialPreview4K -and !$MaterialPreviewOnly) { throw '-MaterialPreview4K requires -MaterialPreviewOnly.' }
@@ -35,6 +36,7 @@ $result = Join-Path $game 'brush-studio.result'
 Write-Host "Disposable save, screenshots and log in $game"
 New-Item -ItemType Directory -Path $game | Out-Null
 if ($ControlsOnly) { New-Item -ItemType File -Path (Join-Path $game 'controls-only') | Out-Null }
+if ($BoxOnly) { New-Item -ItemType File -Path (Join-Path $game 'box-only') | Out-Null }
 if ($MaterialPreviewOnly) { New-Item -ItemType File -Path (Join-Path $game 'material-preview-only') | Out-Null }
 if ($MaterialPreview4K) { New-Item -ItemType File -Path (Join-Path $game 'material-preview-4k') | Out-Null }
 if ($SodiumJar -or $Ecosystem -or $Shaders) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
@@ -134,13 +136,17 @@ try {
     if ($Shaders -and !(Select-String -LiteralPath $log -SimpleMatch "Using shaderpack: $pack" -Quiet)) {
         throw "Iris did not report loading $pack in $log"
     }
-    if (!$MaterialPreviewOnly -and !$Ecosystem -and !$TravelOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop controls complete' -Quiet)) {
+    $full = !$MaterialPreviewOnly -and !$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !$BoxOnly
+    if (($full -or $BoxOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop Box complete' -Quiet)) {
+        throw "Missing Workshop Box assertions in $log"
+    }
+    if (($full -or $ControlsOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop controls complete' -Quiet)) {
         throw "Missing Workshop controls assertions in $log"
     }
-    if (!$MaterialPreviewOnly -and !$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
+    if ($full -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
         throw "Missing Workshop reach assertions in $log"
     }
-    if (!$MaterialPreviewOnly -and !$Ecosystem -and !$ControlsOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
+    if (($full -or $TravelOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
         throw "Missing dimension transfer and refund assertions in $log"
     }
     if ($SodiumJar) {
@@ -150,6 +156,6 @@ try {
         Write-Host "Loaded $($loaded.Line.Trim()) from $($jar.Name)"
     }
     $cases = @(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ')
-    $scenario = if ($MaterialPreviewOnly) { 'material preview' } elseif ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
+    $scenario = if ($MaterialPreviewOnly) { 'material preview' } elseif ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($BoxOnly) { 'box' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
     Write-Host "Brush Studio passed $scenario ($Target $Loader, $($cases.Count) checkpoints). See $log"
 } finally { Pop-Location }
