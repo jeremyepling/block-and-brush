@@ -4,29 +4,31 @@ import java.util.function.LongConsumer;
 
 /** Receiving geometry never authorizes a click. Only the outline pass calls rendered(). */
 final class RenderedRevision {
-    private long revision, displayed;
-    private boolean rendered;
+    private long offered, rendered, displayed;
 
-    void offer(long id) {
-        revision = id;
-        rendered = false;
+    void offer(long id) { offer(id, false); }
+
+    void offer(long id, boolean unchanged) {
+        offered = id;
+        // Keep the already acknowledged plan usable between a periodic refresh
+        // and the next frame. Never acknowledge the replacement before drawing it.
+        if (!unchanged || rendered != displayed) rendered = 0;
     }
 
     void rendered(Runnable discardEarlyUse) {
-        if (revision == 0 || rendered) return;
-        // KeyMapping can queue Use before the server replies and dispatch it after this draw.
-        // A periodic refresh keeps the previous acknowledgement until a real withdrawal.
-        if (displayed == 0) discardEarlyUse.run();
-        rendered = true;
+        if (offered == 0 || rendered == offered) return;
+        // A key press can be queued before a reply but dispatched after this draw.
+        if (rendered == 0) discardEarlyUse.run();
+        rendered = offered;
     }
 
-    boolean ready() { return rendered; }
+    boolean ready() { return rendered != 0; }
 
     /** Called from the tick or the click, whichever first follows the draw. */
     long acknowledge(LongConsumer send) {
-        if (!rendered) return 0;
-        if (displayed != revision) {
-            displayed = revision;
+        if (rendered == 0) return 0;
+        if (displayed != rendered) {
+            displayed = rendered;
             send.accept(displayed);
         }
         return displayed;
@@ -42,8 +44,7 @@ final class RenderedRevision {
     /** Return whether an earlier acknowledgement must be revoked on the server. */
     boolean clear() {
         boolean withdraw = displayed != 0;
-        revision = displayed = 0;
-        rendered = false;
+        offered = rendered = displayed = 0;
         return withdraw;
     }
 }

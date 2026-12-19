@@ -82,14 +82,38 @@ class PreviewRequestsTest {
         queued.add("after draw");
         revision.rendered(queued::clear);
         assertEquals(1, revision.acknowledge(id -> {}));
-        revision.offer(2);
+        revision.offer(2, true);
+        assertTrue(revision.ready());
+        assertEquals(1, revision.acknowledge(id -> fail("Refreshed offer was not drawn")));
         revision.rendered(queued::clear);
+        assertEquals(2, revision.acknowledge(id -> assertEquals(2, id)));
         assertEquals(List.of("after draw"), queued);
         revision.clear();
         revision.offer(3);
         revision.rendered(queued::clear);
         assertTrue(queued.isEmpty());
         assertEquals(3, revision.consume(id -> {}));
+    }
+
+    @Test void anIdenticalRefreshCannotLoseAClickOrAuthorizeAnUnrenderedPlan() {
+        var revision = new RenderedRevision();
+        var sent = new ArrayList<Long>();
+        revision.offer(1);
+        revision.rendered(() -> {});
+        revision.acknowledge(sent::add);
+        revision.offer(2,true);
+        assertEquals(1,revision.consume(sent::add));
+        revision.rendered(() -> fail("A consumed refresh came back"));
+        assertEquals(0,revision.consume(sent::add));
+        assertEquals(List.of(1L),sent);
+
+        revision.offer(3);
+        revision.rendered(() -> {});
+        revision.acknowledge(sent::add);
+        revision.offer(4,false);
+        assertFalse(revision.ready());
+        assertEquals(0,revision.consume(sent::add));
+        assertEquals(List.of(1L,3L),sent);
     }
 
     @Test void tickAndClickSendOnlyOneAcknowledgementAfterRendering() {

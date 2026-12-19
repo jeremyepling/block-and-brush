@@ -8,8 +8,10 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import net.j40climb.mallet.DimensionProbe;
+import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -214,7 +216,17 @@ final class ReachPlaytest {
         wallPreview();
         aim(29.5);
         outline("14-creative-mallet-29", ReachPlaytest::white);
-        click("build a wall 29.5 blocks away with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
+        confirmMallet("build a wall 29.5 blocks away with the Mallet", (mc, ghost) -> {
+            if (WorkshopTarget.adjusting() || !aimed(mc.player, AIM, 29.5) || !ghost.creative()
+                    || !ghost.mode().equals("wall") || ghost.width() != 5 || ghost.height() != 4
+                    || !ghost.blocked().isEmpty() || ghost.placements().size() != 20) return false;
+            for (var pos : BrushPlaytest.positions()) {
+                var cell = pos.north().above();
+                var point = new Point(cell.getX(), cell.getY(), cell.getZ());
+                if (!"minecraft:red_wool".equals(ghost.placements().get(point))) return false;
+            }
+            return true;
+        });
         test.server("place the 5 by 4 red wall without spending Creative stock", p -> {
             if (!p.level().getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
             for (var pos : BrushPlaytest.positions()) {
@@ -363,7 +375,9 @@ final class ReachPlaytest {
 
     private void buildAndUndoPartialWall(BlockPos obstacle, int offsetZ) {
         var center = AIM.north(1 - offsetZ);
-        click("place the red wool wall around the stone", InputConstants.MOUSE_BUTTON_RIGHT);
+        confirmMallet("place the red wool wall around the stone", (mc, ghost) -> ghost.mode().equals("wall")
+                && ghost.moveZ() == offsetZ && ghost.placements().size() == 19
+                && ghost.blocked().size() == 1 && ghost.blocked().contains(obstacle));
         test.server("place exactly the nineteen previewed blocks", p -> {
             if (!p.level().getBlockState(center).is(Blocks.RED_WOOL)) return false;
             checkPartialWall(p, obstacle, offsetZ, Blocks.RED_WOOL);
@@ -553,7 +567,9 @@ final class ReachPlaytest {
             return true;
         });
         lookAway();
-        click("confirm the anchored three-column wall on a miss", InputConstants.MOUSE_BUTTON_RIGHT);
+        confirmMallet("confirm the anchored three-column wall on a miss", (mc, ghost) -> WorkshopTarget.adjusting()
+                && ghost.width() == 3 && ghost.placements().size() == 12
+                && mc.player.pick(30, 1, false).getType() == HitResult.Type.MISS);
         test.server("only build the twelve anchored blocks", p -> {
             if (p.level().isEmptyBlock(AIM.north())) return false;
             for (int x = -2; x <= 3; x++) for (int y = 0; y < 4; y++) {
@@ -651,7 +667,8 @@ final class ReachPlaytest {
             require(checkWall(p, 4, 0), "Height preview changed the wall");
             return p.level().setBlockAndUpdate(support, Blocks.OAK_PLANKS.defaultBlockState());
         });
-        click("commit the shorter wall with Use", InputConstants.MOUSE_BUTTON_RIGHT);
+        confirmMallet("commit the shorter wall with Use", (mc, ghost) -> WorkshopTarget.adjusting()
+                && ghost.mode().equals("edit") && ghost.height() == 3 && ghost.removed().size() == 5);
         test.server("remove one row without touching the backdrop", p -> checkWall(p, 3, 0));
         undoWall("height change", AIM.north().above(3));
 
@@ -695,8 +712,9 @@ final class ReachPlaytest {
         // Turning west must not change the original south-facing scroll direction.
         moveWall(true, 0);
         moveWall(true, -1);
-        test.client("wait for the moved ghost to render after flight", mc -> WorkshopTarget.previewReady());
-        click("commit the move with Use on a miss", InputConstants.MOUSE_BUTTON_RIGHT);
+        confirmMallet("commit the move with Use on a miss", (mc, ghost) -> WorkshopTarget.adjusting()
+                && ghost.mode().equals("edit") && ghost.moveZ() == -1 && ghost.removed().size() == 20
+                && mc.player.pick(30, 1, false).getType() == HitResult.Type.MISS);
         test.server("move the red wall and preserve the white wall", p -> checkWall(p, 4, -1));
         undoWall("move", AIM.north());
     }
@@ -805,7 +823,9 @@ final class ReachPlaytest {
         test.client("preview all five rows", mc -> WorkshopTarget.previewReady()
                 && WorkshopTarget.preview().footprint().size() == 25
                 && WorkshopTarget.preview().footprint().contains(farRidge));
-        click("right-click the support with the Mallet", InputConstants.MOUSE_BUTTON_RIGHT);
+        confirmMallet("right-click the support with the Mallet", (mc, ghost) -> WorkshopTarget.adjusting()
+                && aimed(mc.player, support, 30) && ghost.mode().equals("roof")
+                && ghost.footprint().size() == 25 && ghost.footprint().contains(farRidge));
         test.server("build all five roof rows including the far edge", p -> {
             if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
             checkRoof(p, support, true);
@@ -848,6 +868,18 @@ final class ReachPlaytest {
         return player.pick(31, 1, false) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                 && hit.getBlockPos().equals(target)
                 && Math.abs(player.getEyePosition().distanceTo(hit.getLocation()) - distance) < .01;
+    }
+
+    // A captured outline can outlive its offer. Check the rendered revision on the same tick as Use.
+    private void confirmMallet(String name, BiPredicate<Minecraft, MalletPreview> expected) {
+        test.client(name, mc -> {
+            require(mc.screen == null, "Unexpected screen " + mc.screen);
+            if (!WorkshopTarget.previewReady()) return false;
+            var ghost = WorkshopTarget.preview();
+            if (!ghost.message().isBlank() || !expected.test(mc, ghost)) return false;
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT));
+            return true;
+        });
     }
 
     private void click(String name, int button) {

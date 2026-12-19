@@ -54,14 +54,15 @@ final class WorkshopSelection {
             }
             return;
         }
-        if (!value.equals(preview)) {
+        boolean unchanged = value.equals(preview);
+        if (!unchanged) {
             preview = view.visual = value;
             view.refreshGhost();
         } else if (MalletGhost.airGuide(value)) {
             // Air is local context, so it can change without changing the server's cut plan.
             view.refreshGhost();
         }
-        revision.offer(id);
+        revision.offer(id, unchanged);
     }
 
     void resetAim() {
