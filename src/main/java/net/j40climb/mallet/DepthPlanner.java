@@ -81,7 +81,7 @@ public final class DepthPlanner {
             if (before.equals(color)) return;
             BlockState state = WorkshopStates.decode(before);
             Block block;
-            if (Pigments.shape(before) == Pigments.shape(color)) {
+            if (!settings.preserveShape() || Pigments.shape(before) == Pigments.shape(color)) {
                 block = WorkshopStates.block(item(color));
             } else {
                 int kind = WorkshopStates.kind(state.getBlock());
@@ -97,7 +97,7 @@ public final class DepthPlanner {
         var candidates = new ArrayList<Candidate>();
         for (Point p : cells.keySet()) {
             Shape shape = Pigments.shape(cells.get(p).block());
-            if (shape == Shape.FENCE || shape == Shape.LEAVES) continue;
+            if (shape != Shape.FULL && shape != Shape.STAIRS && shape != Shape.WALL && shape != Shape.SLAB) continue;
             Point normal = normals.get(p);
             if (normal == null || cells.containsKey(step(p, normal, 1))) continue;
             int kind = WorkshopStates.kind(WorkshopStates.decode(cells.get(p).block()).getBlock());

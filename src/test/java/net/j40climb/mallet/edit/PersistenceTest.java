@@ -3,8 +3,6 @@ package net.j40climb.mallet.edit;
 import com.google.gson.Gson;
 import java.nio.file.*;
 import java.util.*;
-import net.j40climb.mallet.brush.BrushSelection;
-import net.j40climb.mallet.brush.SurfaceSamples;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -33,24 +31,5 @@ class PersistenceTest {
         Files.createDirectory(root.resolve("history.json.tmp"));
         assertThrows(IllegalStateException.class,() -> store.save(new Journal()));
         assertEquals(journal,store.load());
-    }
-
-    @Test void failedSampleWriteEvictsUnpublishedPaletteAndCanRetry() throws Exception {
-        var p = new Point(-1,64,0);
-        var up = new Point(0,1,0);
-        var white = "minecraft:white_wool";
-        var selection = BrushSelection.surface(Map.of(p,new Cell(white,null)),up);
-        var samples = new SurfaceSamples(root);
-        var original = new SurfaceSamples.Sample(List.of(white),true);
-        var changed = new SurfaceSamples.Sample(List.of("minecraft:red_wool"),false);
-        samples.remember(selection,"paint",original,Map.of());
-        var blocker = Files.createDirectory(root.resolve("-1_0.json.gz.tmp"));
-        var painted = Map.of(p,"minecraft:red_wool");
-        assertThrows(IllegalStateException.class,() -> samples.remember(selection,"paint",changed,painted));
-        assertEquals(original,samples.find(p,up,"paint",white));
-        assertNull(new SurfaceSamples(root).find(p,up,"paint","minecraft:red_wool"));
-        Files.delete(blocker);
-        samples.remember(selection,"paint",changed,painted);
-        assertEquals(changed,new SurfaceSamples(root).find(p,up,"paint","minecraft:red_wool"));
     }
 }

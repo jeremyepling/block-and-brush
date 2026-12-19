@@ -24,7 +24,7 @@ public final class Extrusion {
 
     private static boolean fresh(int age) { return age >= 0 && age < 10; }
 
-    /** Item identity connects different orientations and pieces. Keep their exact source cells for commit. */
+    /** Exposed neighbors connect regardless of material. Keep their exact source cells for commit. */
     public static Map<Point,Cell> surface(Point start, Point normal, Function<Point,Cell> read,
                                           Predicate<Point> exposedSpace) {
         return survey(start,normal,read,exposedSpace).cells();
@@ -43,6 +43,8 @@ public final class Extrusion {
         public boolean reusable(Point hit, int age) {
             return fresh(age) && (oversized == null ? found.containsKey(hit) : oversized.contains(hit));
         }
+
+        public boolean oversized() { return oversized != null; }
 
         public Map<Point,Cell> cells() {
             if (oversized != null)
@@ -101,7 +103,6 @@ public final class Extrusion {
         };
         Cell first = exposed.apply(start);
         if (first.equals(EMPTY)) throw new IllegalStateException("Choose an exposed, supported block");
-        String material = item(first.block());
         var cells = new LinkedHashMap<Point,Cell>();
         var seen = new PlaneMask(start,normal);
         seen.mark(seen.u(start),seen.v(start));
@@ -118,7 +119,7 @@ public final class Extrusion {
                 Point next = project(p,step,1);
                 if (next == null) continue;
                 Cell cell = exposed.apply(next);
-                if (!item(cell.block()).equals(material)) continue;
+                if (cell.equals(EMPTY)) continue;
                 cells.put(next,cell);
                 if (cells.size() > MAX_CELLS) {
                     // Retain only proven members. The visited mask also includes holes and covered faces.

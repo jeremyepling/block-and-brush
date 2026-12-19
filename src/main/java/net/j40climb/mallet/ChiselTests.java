@@ -376,13 +376,12 @@ final class ChiselTests {
         var stock = new ItemStack(replacement, amount);
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected an empty offhand before supplying " + to);
         player.setItemInHand(InteractionHand.OFF_HAND, stock);
-        // The two matching logs are separated by the wall. Each exposed material needs its own click.
-        long id = 0;
-        for (var member : selection.keySet()) {
-            id = BrushService.dispatch(player, new Request("toggle", 0, null, helper.absolutePos(member), Direction.SOUTH)).id();
-        }
-        helper.assertTrue(BrushService.outline(player).size() == selection.size(), "Incomplete mixed brush selection");
-        var settings = BrushSettings.defaults("paint", List.of(to), 29).withShape(shape);
+        // One face spans the leaf, both logs, the intervening wall and the fence.
+        long id = BrushService.dispatch(player, new Request("toggle", 0, null, helper.absolutePos(CENTER), Direction.SOUTH)).id();
+        helper.assertTrue(java.util.Set.copyOf(BrushService.outline(player)).equals(
+                selection.keySet().stream().map(helper::absolutePos).collect(java.util.stream.Collectors.toSet())),
+                "Incomplete mixed brush selection");
+        var settings = BrushSettings.defaults("paint", List.of(to), 29).withShape(shape).withPreserveShape(true);
         // With the same palette, excluding the fence must hide its otherwise compatible swatch.
         if (shape == Shape.FENCE) {
             var excluded = BrushService.dispatch(player, new Request("update", id, settings.withShape(Shape.WALL), null, null));

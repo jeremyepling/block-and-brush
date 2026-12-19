@@ -139,7 +139,7 @@ public final class ChiselService {
         var cursor = matched && !trailMiss && accessible(level,player,center)
                 ? new Pin(hit,ray.getDirection(),level.getBlockState(hit),
                         new Point(center.getX(),center.getY(),center.getZ())) : null;
-        var world = BuildService.World.chisel(level,player);
+        var world = new BuildService.World(level,player);
         var placing = new LinkedHashMap<Point,String>();
         var removed = new ArrayList<BlockPos>();
         var blocked = new ArrayList<BlockPos>();
@@ -158,7 +158,7 @@ public final class ChiselService {
                 if (change.after().equals(EMPTY)) removed.add(pos(change.point()));
                 else placing.put(change.point(),change.after().block());
                 try {
-                    world.validateCell(change, ChiselConnections.applies(session.mode));
+                    world.validateCell(change, true);
                 } catch (IllegalStateException invalid) {
                     blocked.add(pos(change.point()));
                     if (error.isEmpty()) error = reason(invalid);
@@ -206,7 +206,7 @@ public final class ChiselService {
                         return;
                     }
                     if (shown.proposal() == null) throw new IllegalStateException(shown.preview().message());
-                    var world = BuildService.World.chisel(level,player);
+                    var world = new BuildService.World(level,player);
                     // Re-evaluate skipped cells and the terrain supporting a raised trail as well as the edits.
                     if (!shown.proposal().equals(plan(world,session,ToolItem.held(player).tier,cursor,settings)))
                         throw new IllegalStateException("Shape changed. Preview again");
@@ -261,7 +261,7 @@ public final class ChiselService {
             changes.add(new Change(p,before,remove ? EMPTY : new Cell(block,null)));
             tier.check(changes.size());
         }
-        var resolved = ChiselConnections.applies(session.mode) ? ChiselConnections.resolve(world, changes) : changes;
+        var resolved = BlockConnections.resolve(world, changes);
         tier.check(resolved.size());
         return new Proposal(new Plan(session.mode,resolved), Map.copyOf(supports));
     }

@@ -306,15 +306,21 @@ final class BrushScreen extends Screen {
         }
         boolean advanced = !pattern.equals("flat");
         boolean target = preview.shapes().size() > 1;
-        if (!advanced && !target) return y;
         if (target) {
             String filter = label("shape_filter") + " " + label("shape_" + draft.shape.name().toLowerCase(Locale.ROOT)) + " >";
-            if (button(g, EDGE, 151, advanced ? 96 : WIDTH, 15, filter, false,
+            if (button(g, EDGE, y, advanced ? 96 : WIDTH, 15, filter, false,
                     () -> { draft.cycleShape(preview.shapes()); update(); })) tip = label("shape_filter_hint");
         }
-        if (advanced) button(g, target ? EDGE + 98 : EDGE, 151, target ? 68 : WIDTH, 15,
+        if (advanced) button(g, target ? EDGE + 98 : EDGE, y, target ? 68 : WIDTH, 15,
                 label("advanced"), false, () -> open("advanced"));
-        return 166;
+        if (target || advanced) y += 17;
+        if (draft.preserveShape || preview.shapes().stream().anyMatch(shape -> shape != BrushSettings.Shape.FULL)
+                || draft.mix.stream().anyMatch(id -> Pigments.shape(id) != BrushSettings.Shape.FULL)) {
+            if (checkbox(g, EDGE, y, WIDTH, 16, label("preserve_shape"), draft.preserveShape,
+                    () -> { draft.preserveShape = !draft.preserveShape; update(); })) tip = label("preserve_shape_hint");
+            y += 17;
+        }
+        return y;
     }
 
     private String style() {

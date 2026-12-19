@@ -402,7 +402,7 @@ final class MalletService {
                     || !level.hasChunkAt(hit) || (session.anchor == null && !ToolTarget.nearby(player,hit)) || !level.mayInteract(player,hit)
                     || level.getBlockState(hit) != shown.support()) return WAIT;
             var engine = BuildService.engine(level);
-            var world = context.piece() == null ? new BuildService.World(level,player) : BuildService.World.edit(level,player);
+            var world = new BuildService.World(level,player);
             if (context.piece() != null) {
                 // Engine checks changed cells. Also check surviving members and holes used to infer the edit.
                 if (!draft.original().equals(engine.memberCells(world,context.piece())))
@@ -463,8 +463,7 @@ final class MalletService {
         boolean cutting = mode.equals("break");
         boolean moving = mode.equals("move");
         boolean roofing = mode.equals("roof");
-        var world = mode.equals("edit") || roofing && session.corner == null
-                ? BuildService.World.edit(level,player) : new BuildService.World(level,player);
+        var world = new BuildService.World(level,player);
         var moveRoofs = new HashMap<Piece,Set<Point>>();
         if (!Tool.usesCorners(mode)) session.corner = null;
         if (session.corner != null && !validAnchor(player,session.corner))
@@ -512,7 +511,7 @@ final class MalletService {
             try {
                 material = BuildService.material(block.getBlock());
             } catch (IllegalStateException invalid) {
-                error = "Choose a supported full block";
+                error = reason(invalid);
             }
         }
         MalletPlanner.Preview geometry;
@@ -635,15 +634,25 @@ final class MalletService {
         if (error.isEmpty()) error = geometry.error();
         var blocked = new LinkedHashSet<>(geometry.blocked());
         Plan plan = geometry.plan();
+        Map<Point,String> placements = geometry.placements();
         // A selection hint has neither a plan nor any item counts to display.
         var materials = plan == null && geometry.costs().isEmpty() ? null : PlayerMaterials.resolve(player);
         if (plan != null) {
             // Only the historical wall, floor and edit fixtures still create legacy shape records.
             if (Tool.MALLET.modes.contains(mode)) plan = plan.roofsOnly();
+            var resolved = world.resolveConnections(plan);
+            if (resolved != plan) {
+                // Neighbor links affect the ghost and history, but never the item quote.
+                placements = new LinkedHashMap<>(placements);
+                for (var change : resolved.changes()) {
+                    if (!change.after().equals(EMPTY)) placements.put(change.point(),change.after().block());
+                }
+                plan = resolved;
+            }
             checkSize(plan.changes().size());
             for (var change : plan.changes()) {
                 try {
-                    world.validateCell(change);
+                    world.validateCell(change,true);
                 } catch (IllegalStateException invalid) {
                     blocked.add(change.point());
                     if (error.isEmpty()) error = reason(invalid);
@@ -681,7 +690,7 @@ final class MalletService {
         var view = new MalletPreview(edit ? "edit" : mode,geometry.shape(),facing,s.width(),
                 surface ? session.height : s.height(),length,rise,
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
-                positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
+                positions(blocked),placements,geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
                 guide,closing,selection,hover,arrows,roof,null,surface ? session.stop : ExtrudeStop.MANUAL);
         return new Evaluation(view,plan,next,candidate,stops,playerPlane,Map.copyOf(moveRoofs));

@@ -19,8 +19,6 @@ import static net.j40climb.mallet.edit.Plan.*;
 final class BrushService {
     private static final Map<ServerPlayer,Session> SESSIONS = new WeakHashMap<>();
     private static final Map<ServerPlayer,Integer> LAST_AIM = new WeakHashMap<>();
-    private static final Map<ServerLevel,Map<UUID,SurfaceSamples>> SAMPLES = new WeakHashMap<>();
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BrushService.class);
     private static long sequence;
     private static final Map<ServerPlayer,SurfaceFinder> HOVERS = new WeakHashMap<>();
     // Unsaved tweaks live only with this physical stack. Save Mix also persists across reloads.
@@ -82,16 +80,6 @@ final class BrushService {
         ToolItem.rememberMode(player,settings.wheelMode());
     }
 
-    private SurfaceSamples samples() {
-        return SAMPLES.computeIfAbsent(level,k -> new WeakHashMap<>()).computeIfAbsent(player.getUUID(),
-                id -> SurfaceSamples.forPlayer(BuildService.journal(level).path(),id));
-    }
-
-    static void forgetSamplesForTest(ServerPlayer player) {
-        var history = SAMPLES.get(player.level());
-        if (history != null) history.remove(player.getUUID());
-    }
-
     private BrushSettings pinned(String mode) {
         return usable(BrushMemory.locked(session.brush,mode));
     }
@@ -109,26 +97,8 @@ final class BrushService {
         var source = cells.get(anchor);
         var lock = pinned(mode);
         var fallback = forMode(mode,source,lock,sampleSurface);
-        setDraft(session.palettes.resolve(fallback,lock,() -> {
-            try {
-                return samples().find(anchor,session.selection.normals().get(anchor),mode,source.block());
-            } catch (RuntimeException error) {
-                LOG.warn("Skipping unreadable Paintbrush history",error);
-                return null;
-            }
-        },sampleSurface ? source.block() : null,cells.size(),player.isCreative()));
-    }
-
-    private void saveSample(Map<Point,String> painted) {
-        var settings = session.settings;
-        String mode = settings.wheelMode();
-        if (pinned(mode) != null) return;
-        try {
-            samples().remember(session.selection.filtered(settings.shape()),mode,new SurfaceSamples.Sample(settings.mix(),session.automaticMix),painted);
-        } catch (RuntimeException error) {
-            // A failed history write must never turn a committed edit into a failed request.
-            LOG.warn("Could not save Paintbrush history",error);
-        }
+        setDraft(session.palettes.resolve(fallback,lock,sampleSurface ? source.block() : null,
+                cells.values(),player.isCreative()));
     }
 
     private Draft forMode(String mode, Cell source, BrushSettings lock, boolean sampleSurface) {
@@ -309,7 +279,7 @@ final class BrushService {
         this.level = level;
         this.tool = tool;
         this.session = session;
-        world = BuildService.World.brush(level,player);
+        world = new BuildService.World(level,player);
         engine = BuildService.engine(level);
     }
 
@@ -351,7 +321,7 @@ final class BrushService {
             }
             case "edit" -> { return preview(true); }
             case "load" -> {
-                // Bypass the last-used mix, automatic sample and surface history on explicit recall.
+                // Bypass the last-used mix, automatic sample on explicit recall.
                 String mode = session.settings.wheelMode();
                 var saved = usable(BrushMemory.read(session.brush,mode));
                 if (request.id() != session.revision || saved == null) return preview(false);
@@ -413,7 +383,6 @@ final class BrushService {
 
     private void validate(BrushSettings s) {
         for (String id : s.mix()) {
-            if (!Pigments.paintable(id, player.isCreative())) throw new IllegalStateException("Unsupported material " + id);
             if (!WorkshopStates.validSwatch(id))
                 throw new IllegalStateException("Unavailable material " + id);
         }
@@ -429,12 +398,11 @@ final class BrushService {
 
     private Cell first() { return session.selection.cells().values().iterator().next(); }
 
-    // A Creative preset can travel with the brush or piece into Survival. Leave it
+    // A preset may reference a material from an unavailable mod. Leave it
     // stored, but never open an uneditable preview with unavailable materials.
     private BrushSettings usable(BrushSettings stored) {
         if (stored == null) return null;
-        return stored.mix().stream().allMatch(id -> Pigments.paintable(id,player.isCreative())
-                && WorkshopStates.validSwatch(id)) ? stored : null;
+        return stored.mix().stream().allMatch(WorkshopStates::validSwatch) ? stored : null;
     }
 
     private BrushSettings recall(Cell c) {
@@ -454,7 +422,7 @@ final class BrushService {
         var offhand = player.getOffhandItem().getItem();
         if (!sample && offhand instanceof BlockItem block) {
             String id = BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString();
-            if (Pigments.paintable(id, player.isCreative())) base = sampleId(mode,id);
+            if (WorkshopStates.validSwatch(id)) base = sampleId(mode,id);
         }
         var settings = BrushSettings.defaults(mode,List.of(base),level.getGameTime());
         return settings.wheelMode().equals("texture")
@@ -540,9 +508,10 @@ final class BrushService {
         selection.check(this::read);
         selection = selection.filtered(settings.shape());
         var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,
-                this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)));
+                this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)),
+                (before,color) -> Pigments.variant(before,color,WorkshopStates::validSwatch));
         var proposed = DepthPlanner.apply(selection.cells(),selection.normals(),colors,settings,level);
-        return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).orElse(null);
+        return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).map(world::resolveConnections).orElse(null);
     }
 
     private String label() {
@@ -564,10 +533,9 @@ final class BrushService {
                 for (var c : session.plan.changes()) blocks.put(c.point(),c.after().block());
                 if (!player.isCreative()) tool.tier.check(blocks.size());
                 world.validateReach(session.plan);
-                if (BuildService.World.changesFenceFamily(session.plan)) world.validateConnections(session.plan);
                 for (var change : session.plan.changes()) {
                     try {
-                        world.validateCell(change);
+                        world.validateCell(change,true);
                     } catch (IllegalStateException error) {
                         blocked.add(change.point());
                         if (message.isEmpty()) message = Objects.toString(error.getMessage(),"Blocked");
@@ -590,7 +558,7 @@ final class BrushService {
                 .filter(e -> Pigments.matches(e.getValue().block(), session.settings.shape()))
                 .findFirst().orElseGet(() -> selection.cells().entrySet().iterator().next());
         return new BrushPreview(session.revision,label(),session.settings,blocks,costs,
-                BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.shapes(7)),
+                BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),message,open,blocked,pinned(session.settings.wheelMode()) != null,
                 session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null,
                 DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
@@ -607,12 +575,10 @@ final class BrushService {
         Map<UUID,BrushSettings> treatments = new HashMap<>();
         for (var change : confirmed.changes()) {
             var piece = change.after().piece();
-            if (piece != null && piece.role() == Role.ROOF) treatments.put(piece.id(),session.settings);
+            if (piece != null && piece.role() == Role.ROOF && session.selection.cells().containsKey(change.point()))
+                treatments.put(piece.id(),session.settings);
         }
         engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),confirmed,treatments);
-        var painted = new HashMap<Point,String>();
-        for (var change : confirmed.changes()) painted.put(change.point(),change.after().block());
-        saveSample(painted);
         remember();
         SESSIONS.remove(player);
         return null;

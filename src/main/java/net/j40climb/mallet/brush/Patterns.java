@@ -17,6 +17,13 @@ public final class Patterns {
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid,
                                           Predicate<Point> terrain, Predicate<Point> openSky) {
+        return paint(cells,normals,settings,solid,terrain,openSky,Pigments::replacement);
+    }
+
+    public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
+                                          BrushSettings settings, Predicate<Point> solid,
+                                          Predicate<Point> terrain, Predicate<Point> openSky,
+                                          java.util.function.BiFunction<String,String,String> variant) {
         String pattern = switch (settings.mode()) {
             case "single", "paint" -> "flat";
             case "gradient" -> settings.pattern().equals("horizontal") ? "horizontal" : "vertical";
@@ -57,7 +64,7 @@ public final class Patterns {
             long seed = settings.seed();
             double amount = settings.intensity() / 100.0;
             String source = Pigments.swatch(original);
-            var alternatives = source.equals(Pigments.replacement(original, mix.getFirst())) ? variations : shades;
+            var alternatives = source.equals(settings.preserveShape() ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
             String color;
             if (gradient) {
                 if (random(p, seed) >= amount) continue;
@@ -101,7 +108,7 @@ public final class Patterns {
                     color = tone(alternatives, value);
                 }
             }
-            String replacement = Pigments.replacement(original, color);
+            String replacement = settings.preserveShape() ? variant.apply(original,color) : color;
             if (replacement != null) {
                 if (!source.equals(replacement)) result.put(p, replacement);
             } else if (settings.similar() && Pigments.shape(color) == BrushSettings.Shape.FULL) {

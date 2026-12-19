@@ -15,7 +15,14 @@ import static net.j40climb.mallet.edit.Plan.*;
 /** One hover snapshot per player's tool session. A click always scans the live world. */
 final class SurfaceFinder {
     private record Hover(ResourceKey<Level> dimension, ItemStack tool, Point face, BlockState state,
-                         int tick, Extrusion.Surface surface) {}
+                         int tick, Extrusion.Surface surface) {
+        boolean matches(Point hit, BlockState current, int age) {
+            if (!surface.reusable(hit,age)) return false;
+            // Check the cell under the cursor when crossing a seam in a mixed surface.
+            return surface.oversized() ? current == state : WorkshopStates.supported(current)
+                    && surface.cells().get(hit).block().equals(WorkshopStates.encode(current));
+        }
+    }
     private Hover last;
     private List<BlockPos> positions;
     private Map<Point,Cell> excluded;
@@ -47,22 +54,20 @@ final class SurfaceFinder {
         var tool = world.player().getMainHandItem();
         var state = world.level().getBlockState(pos(hit));
         if (last == null || dimension != last.dimension() || tool != last.tool()
-                || !face.equals(last.face()) || state != last.state()
-                || !last.surface().reusable(hit,tick - last.tick())) {
+                || !face.equals(last.face()) || !last.matches(hit,state,tick - last.tick())) {
             clear();
-            last = new Hover(dimension,tool,face,state,tick,survey(world,hit,face,state));
+            last = new Hover(dimension,tool,face,state,tick,survey(world,hit,face));
         }
         // Check the size after caching. Even an oversized group can reject repeated hovers for ten ticks.
         return last.surface().cells();
     }
 
     static Map<Point,Cell> scan(BuildService.World world, Point hit, Point face) {
-        return survey(world,hit,face,world.level().getBlockState(pos(hit))).cells();
+        return survey(world,hit,face).cells();
     }
 
-    private static Extrusion.Surface survey(BuildService.World world, Point hit, Point face, BlockState state) {
+    private static Extrusion.Surface survey(BuildService.World world, Point hit, Point face) {
         var level = world.level();
-        var source = state.getBlock();
         var engine = BuildService.engine(level);
         // Material eligibility is stable within this synchronous scan. Membership still varies per position.
         var materials = new IdentityHashMap<BlockState,String>();
@@ -70,8 +75,10 @@ final class SurfaceFinder {
             var at = pos(p);
             if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return EMPTY;
             var observed = level.getBlockState(at);
-            if (!observed.is(source)) return EMPTY;
-            return engine.withMembership(p,materials.computeIfAbsent(observed,world::checkedMaterial));
+            if (observed.isAir()) return EMPTY;
+            var id = materials.computeIfAbsent(observed,
+                    s -> WorkshopStates.supported(s) ? world.checkedMaterial(s) : AIR);
+            return id.equals(AIR) ? EMPTY : engine.withMembership(p,id);
         },outside -> {
             var at = pos(outside);
             return level.isInWorldBounds(at) && level.hasChunkAt(at) && level.getBlockState(at).isAir();

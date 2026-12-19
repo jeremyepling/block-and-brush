@@ -55,10 +55,9 @@ class BrushSelectionTest {
         var end = START.offset(2,2,0);
         var expected = Map.of(START,new Cell("minecraft:oak_log[axis=x]",Piece.create(Role.WALL)),
                 diagonal,new Cell("minecraft:oak_log[axis=z]",Piece.create(Role.LINE),2),
-                end,new Cell("minecraft:oak_log",null));
+                end,new Cell("minecraft:oak_log",null),START.offset(1,0,0),WOOL);
         var world = new HashMap<>(expected);
         world.put(START.offset(0,0,1),expected.get(START));
-        world.put(START.offset(1,0,0),WOOL);
         world.put(end.offset(1,0,0),expected.get(end));
         world.put(end.offset(1,0,-1),WOOL);
         world.put(end.offset(2,0,0),expected.get(end));
@@ -86,9 +85,7 @@ class BrushSelectionTest {
 
         var surface = BrushSelection.surface(Extrusion.surface(START,NORTH,
                 p -> world.getOrDefault(p,EMPTY),p -> true),NORTH);
-        var expected = new HashMap<>(wall);
-        expected.put(START.offset(3,0,0),world.get(START.offset(3,0,0)));
-        assertEquals(expected,surface.cells());
+        assertEquals(world,surface.cells());
         assertDoesNotThrow(() -> surface.check(world::get));
     }
 
@@ -108,12 +105,14 @@ class BrushSelectionTest {
         assertTrue(remaining.deselect(top).isEmpty());
     }
 
-    @Test void separateClicksCanBridgeAGapWithoutSelectingInterveningMaterials() {
+    @Test void materialChangesJoinOneSurfaceAndAirGapsRequireAnotherClick() {
         var end = START.offset(2,0,0);
         var middle = START.offset(1,0,0);
-        var world = Map.of(START,WOOL,middle,new Cell("minecraft:bricks",null),end,WOOL);
+        var world = new HashMap<>(Map.of(START,WOOL,middle,new Cell("minecraft:bricks",null),end,WOOL));
         java.util.function.Function<Point,BrushSelection> click = hit -> BrushSelection.surface(
                 Extrusion.surface(hit,NORTH,p -> world.getOrDefault(p,EMPTY),p -> true),NORTH);
+        assertEquals(world,click.apply(START).cells());
+        world.remove(middle);
         var first = click.apply(START);
         assertEquals(Set.of(START),first.cells().keySet());
         var both = first.plus(click.apply(end));

@@ -50,7 +50,7 @@ public final class PlayerMaterials {
                 if (!stack.isEmpty() && stack.getItem() instanceof BlockItem item
                         && ItemStack.isSameItemSameComponents(stack,new ItemStack(item))) {
                     String id = BuiltInRegistries.ITEM.getKey(item).toString();
-                    if (id.startsWith("minecraft:") && id.length() <= 80)
+                    if (id.length() <= 80)
                         result.merge(id,stack.getCount(),Integer::sum);
                 }
             }

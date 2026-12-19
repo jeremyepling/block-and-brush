@@ -4,23 +4,19 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** Compute the same connections for the preview, transaction and history replay. */
-final class ChiselConnections {
+final class BlockConnections {
     private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST,
             Direction.SOUTH, Direction.WEST, Direction.UP);
 
-    static boolean applies(String operation) {
-        return operation.equals("branch") || operation.equals("foliage");
-    }
-
     static boolean connector(BlockState state) {
-        return state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock;
+        return state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock
+                || state.getBlock() instanceof IronBarsBlock || state.getBlock() instanceof FenceGateBlock;
     }
 
     static boolean touchesConnector(ServerLevel level, BlockPos p, BlockState after) {
@@ -44,7 +40,28 @@ final class ChiselConnections {
                 .thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
         for (var change : changes) edits.put(BuildService.World.pos(change.point()),change);
         for (var p : edits.keySet()) {
-            if (connector(read(level,edits,p))) pending.add(p);
+            var state = read(level,edits,p);
+            if (connector(state)) pending.add(p);
+            if (state.is(Blocks.DIRT_PATH)
+                    && !read(level,edits,p.above()).isAir())
+                throw new IllegalStateException("Leave space above the path at " + p);
+            // Check the complete post-edit column. A stack can move together, but the lowest
+            // falling block (including an unchanged one above a cut) must keep its support.
+            if (state.getBlock() instanceof FallingBlock && FallingBlock.isFree(read(level,edits,p.below())))
+                throw new IllegalStateException("Support the falling block at " + p);
+            if (FallingBlock.isFree(state) && read(level,edits,p.above()).getBlock() instanceof FallingBlock)
+                throw new IllegalStateException("Removing support would drop the block above " + p);
+            if (state.getBlock() instanceof ConcretePowderBlock) {
+                for (var side : Direction.values())
+                    if (!read(level,edits,p.relative(side)).getFluidState().isEmpty())
+                        throw new IllegalStateException("Keep concrete powder dry at " + p);
+            }
+            if (!state.isAir() && !WorkshopStates.buildingMaterial(state)
+                    && !(state.getBlock() instanceof FallingBlock)) {
+                var support = WorkshopStates.supportDirection(state);
+                if (!state.canSurvive(level,p) || support != null && edits.containsKey(p.relative(support)))
+                    throw new IllegalStateException("Keep the attachment supported at " + p);
+            }
             for (var side : SIDES) {
                 var q = p.relative(side.getOpposite());
                 if (connector(read(level,edits,q))) pending.add(q);
@@ -54,7 +71,7 @@ final class ChiselConnections {
         while (!pending.isEmpty()) {
             var p = pending.pollFirst();
             var original = read(level,edits,p);
-            if (!original.getFluidState().isEmpty()) throw new IllegalStateException("Waterlogged branch");
+            if (!original.getFluidState().isEmpty()) throw new IllegalStateException("Waterlogged connection at " + p);
             var state = original;
             for (var side : SIDES) {
                 var q = p.relative(side);

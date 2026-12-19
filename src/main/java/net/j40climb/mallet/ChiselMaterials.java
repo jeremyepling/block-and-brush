@@ -9,7 +9,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.WallBlock;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import static net.j40climb.mallet.edit.ChiselSettings.*;
@@ -35,28 +34,17 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
                 case TRAIL -> throw new IllegalStateException("Hold a path material in your offhand");
             };
         } else if (held.getItem() instanceof BlockItem item) {
-            var block = item.getBlock();
-            if (mode == Mode.FOLIAGE) {
-                // Cluster takes the exact offhand material. Only the reversible catalog
-                // can enter history. Leaves also need the player-placed persistence flag.
-                var state = block.defaultBlockState();
-                if (block instanceof LeavesBlock) state = state.setValue(LeavesBlock.PERSISTENT, true);
-                if (block == Blocks.DIRT_PATH || block == Blocks.GRASS_BLOCK)
-                    throw new IllegalStateException("Use Trail for this ground material");
-                id = WorkshopStates.encode(state);
-            } else if (mode == Mode.BRANCH && (block instanceof FenceBlock || block instanceof WallBlock)) {
-                id = WorkshopStates.encode(block.defaultBlockState());
-            } else {
-                id = block == Blocks.COARSE_DIRT ? "minecraft:coarse_dirt" : BuildService.material(block);
-            }
+            id = BuildService.material(item.getBlock());
         } else throw new IllegalStateException("Hold a block in your offhand");
         if (settings.profile() == Profile.SOLID) return new ChiselMaterials(settings, id);
         // The offhand can override one component of a tapered branch. Use real catalog states
         // so connections, the material quote and undo all refer to the same blocks.
-        String wall = Plan.item(id).endsWith("_wall") ? id : WorkshopStates.encode(Blocks.MUD_BRICK_WALL.defaultBlockState());
-        var fence = WorkshopStates.block(fenceItem(id));
-        if (!(fence instanceof FenceBlock)) throw new IllegalStateException("Unsupported branch fence");
-        return new ChiselMaterials(settings,wood(id) ? id : "minecraft:oak_log",wall,
+        var block = WorkshopStates.block(Plan.item(id));
+        String wall = block instanceof WallBlock ? id : WorkshopStates.encode(Blocks.MUD_BRICK_WALL.defaultBlockState());
+        var fence = block instanceof FenceBlock ? block : WorkshopStates.block(fenceItem(id));
+        if (!(fence instanceof FenceBlock)) fence = Blocks.OAK_FENCE;
+        return new ChiselMaterials(settings,block instanceof WallBlock || block instanceof FenceBlock
+                ? "minecraft:oak_log" : id,wall,
                 WorkshopStates.encode(fence.defaultBlockState()));
     }
 
@@ -72,17 +60,10 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
         return id.endsWith("_log") || id.endsWith("_wood") || id.endsWith("_stem") || id.endsWith("_hyphae");
     }
 
-    static boolean exclusive(String id) {
-        return Plan.item(id).endsWith("_fence") || id.endsWith("_leaves") || id.equals("minecraft:grass_block")
-                || id.equals("minecraft:coarse_dirt") || id.equals("minecraft:dirt_path");
-    }
-
     static boolean terrain(BlockState state) {
-        return state.is(Blocks.GRASS_BLOCK) && state == Blocks.GRASS_BLOCK.defaultBlockState()
-                || state.is(Blocks.DIRT) || state.is(Blocks.COARSE_DIRT) || state.is(Blocks.DIRT_PATH)
-                || state.is(Blocks.MOSS_BLOCK) || state.is(Blocks.STONE) || state.is(Blocks.COBBLESTONE)
-                || state.is(Blocks.ANDESITE) || state.is(Blocks.DIORITE) || state.is(Blocks.GRANITE)
-                || state.is(Blocks.TUFF) || state.is(Blocks.SANDSTONE) || state.is(Blocks.RED_SANDSTONE);
+        return WorkshopStates.supported(state) && WorkshopStates.buildingMaterial(state)
+                && WorkshopStates.kind(state.getBlock()) == 0
+                && !BlockConnections.connector(state);
     }
 
     String block(ChiselPlanner.Voxel voxel) {

@@ -315,7 +315,7 @@ class MalletPlannerTest {
         assertEquals(a,b);
         assertEquals(Map.of(RED,1),a.costs());
         world.replaceAll((point,cell) -> cell.painted(stair));
-        assertFalse(edit(grow).valid());
+        assertEquals(Map.of(ORIGIN.offset(2,0,0),stair),edit(grow).placements());
         assertTrue(edit(new Settings(0,0,0,0,0,1,0)).requirePlan().costs().isEmpty());
     }
 

@@ -290,14 +290,14 @@ public final class MalletPlanner {
         return finish(original.isEmpty() ? shape : "edit",shape,size,footprint,original,target,scan);
     }
 
-    /** Only full blocks (plain IDs or pillars with an axis) can seed an extension.
-     * Ties follow the state name so changing the aimed member can't change costs. */
+    /** Prefer full blocks for extensions. A roof made entirely of shapes can use its most common state. */
     static String dominant(Collection<Cell> cells) {
         var counts = new TreeMap<String,Integer>();
         for (Cell cell : cells) {
             String id = cell.block();
             if (!id.contains("[") || id.contains("[axis=")) counts.merge(id,1,Integer::sum);
         }
+        if (counts.isEmpty()) for (Cell cell : cells) counts.merge(cell.block(),1,Integer::sum);
         String best = null;
         int most = 0;
         for (var entry : counts.entrySet()) {

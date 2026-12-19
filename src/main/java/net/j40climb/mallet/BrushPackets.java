@@ -38,7 +38,7 @@ public final class BrushPackets {
 
     public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face) {
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v7"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v8"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
@@ -70,7 +70,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v11"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v12"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -98,7 +98,7 @@ public final class BrushPackets {
                     b.writeUtf(v.source(),256);
                     int shapes = 0;
                     for (var shape : v.shapes()) shapes |= 1 << shape.ordinal();
-                    b.writeByte(shapes);
+                    b.writeVarInt(shapes);
                     // Index the existing outline. A full blocked selection costs at most 4 KiB.
                     var bits = new BitSet();
                     if (!v.blocked().isEmpty()) for (int i=0; i<r.outline.size(); i++) {
@@ -125,7 +125,7 @@ public final class BrushPackets {
                     boolean canLoad = b.readBoolean();
                     Direction face = b.readEnum(Direction.class);
                     String source = b.readUtf(256);
-                    int mask = b.readUnsignedByte();
+                    int mask = b.readVarInt();
                     var shapes = EnumSet.noneOf(BrushSettings.Shape.class);
                     for (var shape : BrushSettings.Shape.values())
                         if ((mask & (1 << shape.ordinal())) != 0) shapes.add(shape);
@@ -370,7 +370,7 @@ public final class BrushPackets {
         b.writeUtf(s.mode(),16);
         b.writeUtf(s.pattern(),16);
         b.writeVarInt(s.mix().size());
-        for (String id : s.mix()) b.writeUtf(id,80);
+        for (String id : s.mix()) b.writeUtf(id,256);
         b.writeByte(s.tuning().weight());
         b.writeByte(s.tuning().range());
         b.writeByte(s.tuning().variation());
@@ -383,6 +383,7 @@ public final class BrushPackets {
         // The low three bits remain the Depth mask. Old presets decode as All.
         b.writeVarInt(s.mask() | (s.shape().ordinal() << 3));
         b.writeBoolean(s.similar());
+        b.writeBoolean(s.preserveShape());
         b.writeUtf(s.stairs(),80);
         b.writeUtf(s.walls(),80);
         b.writeUtf(s.slabs(),80);
@@ -391,13 +392,14 @@ public final class BrushPackets {
     private static BrushSettings get(RegistryFriendlyByteBuf b) {
         String mode = b.readUtf(16), pattern = b.readUtf(16);
         List<String> mix = new ArrayList<>();
-        for (int i=count(b,5); i>0; i--) mix.add(b.readUtf(80));
+        for (int i=count(b,5); i>0; i--) mix.add(b.readUtf(256));
         var tuning = new BrushSettings.Tuning(b.readByte(),b.readByte(),b.readByte(),b.readBoolean());
         int intensity = b.readVarInt(), size = b.readVarInt(), reach = b.readVarInt();
         long seed = b.readLong();
         int depth = b.readVarInt(), mask = b.readVarInt(), shape = mask >>> 3;
         if (shape >= BrushSettings.Shape.values().length) throw new IllegalArgumentException("Invalid shape");
-        return new BrushSettings(mode,pattern,mix,false,intensity,size,reach,seed,depth,mask & 7,b.readBoolean(),
-                b.readUtf(80),b.readUtf(80),b.readUtf(80),BrushSettings.Shape.values()[shape],tuning);
+        boolean similar = b.readBoolean(), preserveShape = b.readBoolean();
+        return new BrushSettings(mode,pattern,mix,false,intensity,size,reach,seed,depth,mask & 7,similar,
+                b.readUtf(80),b.readUtf(80),b.readUtf(80),BrushSettings.Shape.values()[shape],tuning,preserveShape);
     }
 }

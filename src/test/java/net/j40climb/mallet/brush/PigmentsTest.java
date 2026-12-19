@@ -8,6 +8,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PigmentsTest {
+    @Test void preservationFindsRegistryVariantsOutsideTheColorReferenceTable() {
+        var items = Set.of("minecraft:red_stained_glass_pane","minecraft:cut_copper_stairs",
+                "minecraft:oak_trapdoor","mod:tile_slab");
+        assertEquals("minecraft:red_stained_glass_pane",Pigments.variant("minecraft:glass_pane",
+                "minecraft:red_stained_glass",items::contains));
+        assertEquals("minecraft:cut_copper_stairs",Pigments.variant("minecraft:stone_stairs",
+                "minecraft:cut_copper",items::contains));
+        assertEquals("minecraft:oak_trapdoor",Pigments.variant("minecraft:iron_trapdoor",
+                "minecraft:oak_planks",items::contains));
+        assertEquals("mod:tile_slab",Pigments.variant("minecraft:oak_slab","mod:tile",items::contains));
+        assertNull(Pigments.variant("minecraft:stone_stairs","minecraft:diamond_ore",items::contains));
+    }
+
+    @Test void livePickerAcceptsShortRegistryIdsWithoutAServerColorEntry() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, Shape filter) { return List.of("mod:tile"); }
+            @Override public Pigments.Tone tone(String choice) { return Pigments.Tone.of(0x757575); }
+        };
+        assertEquals(List.of("mod:tile"),Pigments.suggestions("minecraft:stone",Set.of(),Shape.ALL,
+                false,Group.ALL,faces));
+    }
+
     @Test void eachVisibleFaceIsRankedByItsOwnColorAndUsesTheSameInventoryItem() {
         String pillar = "minecraft:quartz_pillar", end = pillar + "[axis=z]", edge = pillar + "[axis=x]";
         var faces = new Pigments.Faces() {
@@ -27,10 +49,9 @@ class PigmentsTest {
                 Pigments.suggestions(end, Set.of("minecraft:stone"), Shape.ALL, true, Group.ALL, faces));
     }
 
-    @Test void smithingTablesAreAnExplicitBrushChoiceOnly() {
+    @Test void smithingTablesAreNotAddedToAutomaticMixes() {
         String table = "minecraft:smithing_table";
         assertTrue(Pigments.paintable(table, false));
-        assertTrue(Pigments.brushOnly(table));
         assertFalse(Pigments.supports(table, true));
         assertEquals(List.of(table), Pigments.suggestions("minecraft:stone", Set.of(table), Shape.ALL, false, Group.ALL));
         assertEquals(List.of("minecraft:stone"), Pigments.mix("minecraft:stone", Set.of(table), 20, false));
@@ -110,11 +131,8 @@ class PigmentsTest {
                 Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.SIMILAR));
     }
 
-    @Test void newCreativeSolidsDoNotExpandSurvivalOrAllowGravityAndTechnicalBlocks() {
-        assertTrue(Pigments.creativeOnly("minecraft:oak_log[axis=z]"));
-        assertFalse(Pigments.creativeOnly("minecraft:stone_brick_stairs[facing=east]"));
+    @Test void curatedColorReferencesKeepTheirExistingSwatchOrder() {
         for (String id : List.of("minecraft:amethyst_block", "minecraft:purpur_block", "minecraft:tuff_bricks")) {
-            assertTrue(Pigments.creativeOnly(id));
             assertTrue(Pigments.catalog(true).contains(id));
             assertFalse(Pigments.catalog(false).contains(id));
             assertFalse(Pigments.supports(id));
@@ -125,7 +143,7 @@ class PigmentsTest {
                 Pigments.mix("minecraft:stone_brick_stairs[facing=east]", Set.of(), 144, true));
     }
 
-    @Test void brushCatalogUsesExactSurvivalItemsWithoutExpandingConstruction() {
+    @Test void curatedShapeReferencesUseExactItems() {
         var all = Pigments.catalog(false, Shape.ALL);
         for (String path : List.of("oak_log", "stripped_birch_wood", "crimson_stem", "warped_hyphae",
                 "mangrove_leaves", "flowering_azalea_leaves", "oak_fence", "stone_brick_wall",
@@ -136,9 +154,6 @@ class PigmentsTest {
             assertFalse(Pigments.supports(id));
             assertTrue(Pigments.catalog(false, Pigments.shape(id)).contains(id));
         }
-        assertTrue(Pigments.brushOnly("minecraft:oak_fence[north=true]"));
-        assertTrue(Pigments.brushOnly("minecraft:oak_leaves"));
-        assertFalse(Pigments.brushOnly("minecraft:oak_log[axis=x]"));
         assertFalse(Pigments.paintable("minecraft:diamond_block", false));
         for (String path : List.of("oak_fence_gate", "fake_leaves", "oak_slab[type=double]", "oak_wall",
                 "stone_fence", "cracked_stone_brick_wall", "gold_block_stairs")) {

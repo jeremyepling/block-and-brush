@@ -18,15 +18,18 @@ final class FabricChiselTests {
         //? if >=26.1.2 {
         var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_chisel");
         Registry.register(BuiltInRegistries.TEST_FUNCTION, id, ChiselTests::run);
+        var materials = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_material_freedom");
+        Registry.register(BuiltInRegistries.TEST_FUNCTION, materials, MaterialFreedomTests::run);
         DynamicRegistrySetupCallback.EVENT.register(registries ->
                 registries.getOptional(Registries.TEST_INSTANCE).ifPresent(instances -> {
                     Holder<TestEnvironmentDefinition<?>> environment = Registry.registerForHolder(
                             registries.getOptional(Registries.TEST_ENVIRONMENT).orElseThrow(), id,
                             (TestEnvironmentDefinition<?>) new TestEnvironmentDefinition.AllOf());
                     var plot = Identifier.fromNamespaceAndPath("fabric-gametest-api-v1", "empty");
-                    Registry.register(instances, id, new FunctionGameTestInstance(
-                            ResourceKey.create(Registries.TEST_FUNCTION, id),
-                            new TestData<>(environment, plot, 100, 0, true)));
+                    for (var test : java.util.List.of(id, materials))
+                        Registry.register(instances, test, new FunctionGameTestInstance(
+                                ResourceKey.create(Registries.TEST_FUNCTION, test),
+                                new TestData<>(environment, plot, 100, 0, true)));
                 }));
         //?} else {
         /*net.minecraft.gametest.framework.GameTestRegistry.register(ChiselTests.Generator.class);

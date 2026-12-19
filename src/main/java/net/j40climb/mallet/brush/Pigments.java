@@ -172,7 +172,7 @@ public final class Pigments {
     private static final List<String> CREATIVE = List.copyOf(TONES.keySet());
     private static final List<String> CATALOG = CREATIVE.subList(0, SURVIVAL.size());
 
-    // Keep construction's catalog fixed. The brush can exchange additional exact items.
+    // Color references for automatic mixes. The live picker uses the block registry.
     private static final Map<String, String> FAMILIES = new LinkedHashMap<>();
     private static final Map<Shape, Map<String,String>> VARIANTS = new EnumMap<>(Shape.class);
     private static final Set<String> WOOD = new HashSet<>();
@@ -285,10 +285,6 @@ public final class Pigments {
     public static List<String> catalog(boolean creative) { return creative ? CREATIVE : CATALOG; }
     public static boolean supports(String id) { return SURVIVAL.contains(id); }
     public static boolean supports(String id, boolean creative) { return creative ? CREATIVE.contains(id) : supports(id); }
-    public static boolean creativeOnly(String state) {
-        String id = Plan.item(state);
-        return supports(id, true) && !supports(id);
-    }
     public static String swatch(String encoded) { return Plan.item(encoded); }
 
     /** Logs and all-bark blocks intentionally have a single swatch each. */
@@ -303,6 +299,9 @@ public final class Pigments {
 
     public static Shape shape(String encoded) {
         String id = swatch(encoded);
+        if (id.endsWith("_trapdoor")) return Shape.TRAPDOOR;
+        if (id.endsWith("_fence_gate")) return Shape.GATE;
+        if (id.endsWith("_pane") || id.endsWith("_bars")) return Shape.PANE;
         if (id.endsWith("_leaves")) return Shape.LEAVES;
         if (id.endsWith("_fence")) return Shape.FENCE;
         if (id.endsWith("_wall")) return Shape.WALL;
@@ -322,11 +321,38 @@ public final class Pigments {
         return VARIANTS.getOrDefault(target, Map.of()).get(swatch(color));
     }
 
+    /** Newer families and other namespaces may not have a precomputed color reference.
+     * Resolve conventional variant names only when the live registry confirms the item. */
+    public static String variant(String before, String color, java.util.function.Predicate<String> available) {
+        String mapped = replacement(before,color);
+        if (mapped != null && available.test(mapped)) return mapped;
+        if (shape(color) != Shape.FULL) return null;
+        String family = swatch(color);
+        if (family.endsWith("_planks")) family = family.substring(0,family.length() - 7);
+        String suffix = switch (shape(before)) {
+            case STAIRS -> "_stairs";
+            case SLAB -> "_slab";
+            case WALL -> "_wall";
+            case FENCE -> "_fence";
+            case TRAPDOOR -> "_trapdoor";
+            case GATE -> "_fence_gate";
+            case PANE -> "_pane";
+            default -> null;
+        };
+        if (suffix == null) return null;
+        if (available.test(family + suffix)) return family + suffix;
+        if (family.endsWith("s")) {
+            String singular = family.substring(0,family.length() - 1) + suffix;
+            if (available.test(singular)) return singular;
+        }
+        return null;
+    }
+
     private static final java.util.regex.Pattern ORIENTED = java.util.regex.Pattern.compile(
-            "minecraft:[a-z_]+\\[(?:axis=[xyz]|facing=north|facing=south|facing=east|facing=west|facing=up|facing=down)\\]");
+            "[a-z0-9_.-]+:[a-z0-9_./-]+\\[(?:axis=[xyz]|facing=north|facing=south|facing=east|facing=west|facing=up|facing=down)\\]");
 
     static boolean oriented(String id) {
-        return id.length() <= 80 && ORIENTED.matcher(id).matches();
+        return id.length() <= 256 && ORIENTED.matcher(id).matches();
     }
 
     public static boolean paintable(String id, boolean creative) {
@@ -337,12 +363,6 @@ public final class Pigments {
         if (FAMILIES.containsKey(id)) return true;
         return TONES.containsKey(id) && (creative || supports(id) || WOOD.contains(id)
                 || id.equals("minecraft:smithing_table") || shape(id) == Shape.LEAVES);
-    }
-
-    public static boolean brushOnly(String encoded) {
-        String id = swatch(encoded);
-        return shape(id) == Shape.FENCE || shape(id) == Shape.LEAVES
-                || paintable(id, true) && !supports(base(id), true);
     }
 
     public static List<String> catalog(boolean creative, Shape filter) {
@@ -384,7 +404,9 @@ public final class Pigments {
     // Measured on 26.3 vanilla side sprites. Mean adjacent-pixel luma difference over 20/255
     // (including tile seams and a quarter-weight alpha edge). Resource packs can differ.
     private static boolean busy(String id) {
-        return switch (base(id).substring("minecraft:".length())) {
+        String family = base(id);
+        if (!family.startsWith("minecraft:")) return false;
+        return switch (family.substring("minecraft:".length())) {
             case "acacia_leaves", "amethyst_block", "azalea_leaves", "birch_leaves", "birch_log", "birch_wood",
                     "cherry_leaves", "chiseled_resin_bricks", "cobblestone", "dark_oak_leaves", "dead_horn_coral_block",
                     "dead_tube_coral_block", "diorite", "dirt", "emerald_block", "flowering_azalea_leaves", "granite",
@@ -420,6 +442,7 @@ public final class Pigments {
 
     /** The client can project a single eligible item into several visible, selectable faces. */
     public interface Faces {
+        default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
         default List<String> variants(String item, String sample) { return List.of(item); }
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
@@ -431,7 +454,7 @@ public final class Pigments {
         Tone source = faces.tone(sample);
         if (source == null) return List.of();
         var choices = new ArrayList<Choice>();
-        for (String id : catalog(creative, filter)) {
+        for (String id : faces.materials(creative,filter)) {
             if (!available.isEmpty() && !available.contains(id)) continue;
             for (String choice : faces.variants(id, sample)) {
                 Tone other = faces.tone(choice);
@@ -475,7 +498,9 @@ public final class Pigments {
     public static List<String> mix(String sample, Set<String> available, int cells, boolean creative,
                                    Tuning tuning, boolean gradient) {
         String reference = swatch(sample);
-        if (!paintable(reference, creative)) return List.of();
+        if (reference.equals(Plan.AIR)) return List.of();
+        // Manual choices come from the registry. A color without a measured tone stays a single swatch.
+        if (!paintable(reference, creative)) return List.of(oriented(sample) ? sample : reference);
         int size = cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
         var options = choices(reference, available, shape(reference), creative, CATALOG_FACES);
         options.removeIf(c -> c.id.equals("minecraft:smithing_table"));

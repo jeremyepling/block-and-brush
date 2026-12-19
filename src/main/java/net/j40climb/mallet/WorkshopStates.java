@@ -1,18 +1,20 @@
 package net.j40climb.mallet;
 
 import java.util.*;
-import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.GameMasterBlockItem;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
-/** Closed, one-item catalog shared by preview, execution and history. No arbitrary state parsing. */
+/** Registry-backed, one-item catalog shared by construction, painting, sculpting and history. */
 public final class WorkshopStates {
     private WorkshopStates() {}
 
@@ -20,18 +22,24 @@ public final class WorkshopStates {
     private static final Map<BlockState, String> NAMES = new IdentityHashMap<>();
     private static final Map<String, BlockState> STATES = new HashMap<>();
     private static final Map<String, Map<String, BlockState>> ROTATIONS = new HashMap<>();
+    private static final List<String> MATERIALS;
 
     static {
         register(Blocks.AIR.defaultBlockState(), Plan.AIR);
         for (Block block : BuiltInRegistries.BLOCK) {
             String id = BuiltInRegistries.BLOCK.getKey(block).toString();
-            if (!id.startsWith("minecraft:") || block instanceof FallingBlock
+            var base = block.defaultBlockState();
+            // Item IDs and exact states must fit the same bounded packets as the preview.
+            if (id.length() > 80 || base.hasBlockEntity() || !base.getFluidState().isEmpty()
+                    || base.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) < 0
+                    || base.isSignalSource() || block == Blocks.STRUCTURE_VOID || block instanceof GameMasterBlock
                     || !(block.asItem() instanceof BlockItem item) || item.getBlock() != block
+                    || item instanceof GameMasterBlockItem
                     || !BuiltInRegistries.ITEM.getKey(item).toString().equals(id)) continue;
-            // The Chisel trades one ordinary item per block. Leaf distance follows
-            // nearby logs and changes on scheduled ticks, even on persistent leaves.
+            // Leaf distance follows nearby logs even on player-placed leaves.
             if (block instanceof LeavesBlock) {
-                BlockState persistent = block.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+                if (!base.getProperties().equals(Blocks.OAK_LEAVES.defaultBlockState().getProperties())) continue;
+                BlockState persistent = base.setValue(LeavesBlock.PERSISTENT, true);
                 register(persistent, id);
                 BLOCKS.put(id, block);
                 for (BlockState state : block.getStateDefinition().getPossibleStates())
@@ -39,35 +47,86 @@ public final class WorkshopStates {
                         NAMES.put(state, id);
                 continue;
             }
-            if (block == Blocks.GRASS_BLOCK || block == Blocks.COARSE_DIRT || block == Blocks.DIRT_PATH) {
-                register(block.defaultBlockState(), id);
-                continue;
-            }
-            var propertiesOfBlock = block.defaultBlockState().getProperties();
-            boolean flat = propertiesOfBlock.isEmpty() || propertiesOfBlock.size() == 1
-                    && propertiesOfBlock.contains(BlockStateProperties.AXIS);
-            boolean rotatable = propertiesOfBlock.size() == 1 && (propertiesOfBlock.contains(BlockStateProperties.AXIS)
-                    || propertiesOfBlock.contains(BlockStateProperties.HORIZONTAL_AXIS)
-                    || propertiesOfBlock.contains(BlockStateProperties.FACING)
-                    || propertiesOfBlock.contains(BlockStateProperties.HORIZONTAL_FACING));
+            boolean shaped = shaped(block);
+            var keys = base.getProperties();
+            boolean rotatable = keys.size() == 1 && (keys.contains(BlockStateProperties.AXIS)
+                    || keys.contains(BlockStateProperties.HORIZONTAL_AXIS)
+                    || keys.contains(BlockStateProperties.FACING)
+                    || keys.contains(BlockStateProperties.HORIZONTAL_FACING));
+            if (!shaped && !ordinary(base)) continue;
             var rotations = new LinkedHashMap<String, BlockState>();
-            if (!(block instanceof FenceBlock) && !Pigments.paintable(id,true)
-                    && (flat || kind(block) == 0 || !Pigments.supports(DepthPlanner.full(id)))) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
                 if (state.hasBlockEntity() || !state.getFluidState().isEmpty()
-                        || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE) continue;
+                        || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE
+                        || block instanceof CandleBlock && state.getValue(CandleBlock.CANDLES) != 1
+                        || block instanceof SnowLayerBlock && state.getValue(SnowLayerBlock.LAYERS) != 1) continue;
                 var properties = new StringJoiner(",", "[", "]").setEmptyValue("");
                 state.getProperties().stream().sorted(Comparator.comparing(Property::getName))
                         .forEach(key -> properties.add(property(state, key)));
-                // A pigment names the default upright pillar. Rotated variants keep their
-                // exact axis for preview, stale-world checks, undo and redo.
-                register(state, flat && state == block.defaultBlockState() ? id : id + properties);
+                String exact = id + properties;
+                if (exact.length() > 256) continue;
+                // Preserve bare default IDs and the original fully qualified shaped states.
+                register(state, !shaped && state == base ? id : exact);
+                if (state == base) STATES.put(exact,state);
                 BLOCKS.put(id, block);
-                if (rotatable && !Pigments.timber(id))
-                    rotations.put(id + properties, state);
+                if (rotatable && !ChiselMaterials.wood(id))
+                    rotations.put(exact, state);
             }
             if (!rotations.isEmpty()) ROTATIONS.put(id, Collections.unmodifiableMap(rotations));
         }
+        // Manual choices and existing world cells are independent of the suggested palette.
+        MATERIALS = BLOCKS.entrySet().stream().filter(entry -> buildingMaterial(entry.getValue().defaultBlockState()))
+                .map(Map.Entry::getKey).toList();
+    }
+
+    private static boolean shaped(Block block) {
+        return kind(block) != 0 || block instanceof FenceBlock || block instanceof IronBarsBlock
+                || block instanceof TrapDoorBlock || block instanceof FenceGateBlock;
+    }
+
+    static boolean buildingMaterial(BlockState state) {
+        Block block = state.getBlock();
+        return shaped(block) || block instanceof LeavesBlock || block == Blocks.DIRT_PATH
+                || block == Blocks.MUD || block == Blocks.SOUL_SAND
+                || state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+    }
+
+    /** Direction from a small decoration to its backing. Rods and chains can float. */
+    static Direction supportDirection(BlockState state) {
+        var block = state.getBlock();
+        if (block instanceof ChainBlock || block instanceof EndRodBlock) return null;
+        if (block instanceof HangingRootsBlock
+                || state.hasProperty(BlockStateProperties.HANGING) && state.getValue(BlockStateProperties.HANGING))
+            return Direction.UP;
+        if (block instanceof LadderBlock) return state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
+        if (block instanceof AmethystClusterBlock) return state.getValue(BlockStateProperties.FACING).getOpposite();
+        return Direction.DOWN;
+    }
+
+    private static boolean ordinary(BlockState state) {
+        Block block = state.getBlock();
+        // These blocks consume neighbors, spawn entities, store a disguised block or turn into fluid.
+        if (block instanceof SpongeBlock || block instanceof WetSpongeBlock || block instanceof InfestedBlock
+                || block instanceof CarvedPumpkinBlock || block instanceof TntBlock || block instanceof CoralBlock
+                || block == Blocks.ICE || block == Blocks.BUDDING_AMETHYST) return false;
+        // A partial collision box need not contain extra items or data. Include decorations
+        // and their orientations, checking support at the destination before committing.
+        return block instanceof RedStoneOreBlock || block instanceof CandleBlock || block instanceof SnowLayerBlock
+                || block == Blocks.GRASS_BLOCK || block == Blocks.PODZOL || block == Blocks.MYCELIUM
+                || state.getProperties().stream().allMatch(key -> key == BlockStateProperties.WATERLOGGED
+                        || key == BlockStateProperties.HANGING || key == BlockStateProperties.FACING
+                        || key == BlockStateProperties.HORIZONTAL_FACING || key == BlockStateProperties.AXIS
+                        || key == BlockStateProperties.HORIZONTAL_AXIS);
+    }
+
+    public static List<String> materials() { return MATERIALS; }
+
+    public static boolean supported(BlockState state) { return state.isAir() || NAMES.containsKey(state); }
+
+    static String material(Block block) {
+        var base = block.defaultBlockState();
+        if (block instanceof LeavesBlock) base = base.setValue(LeavesBlock.PERSISTENT, true);
+        return encode(base);
     }
 
     private static void register(BlockState state, String name) {
@@ -110,6 +169,7 @@ public final class WorkshopStates {
             return rotated;
         }
         var painted = block.withPropertiesOf(source);
+        if (block instanceof LeavesBlock) return painted.setValue(LeavesBlock.PERSISTENT, true);
         if (isLog(painted) && !isLog(source)) {
             return painted.setValue(BlockStateProperties.AXIS, face.getAxis());
         }
@@ -135,7 +195,7 @@ public final class WorkshopStates {
         // An in-bounds cave is empty space just like the open sky.
         if (state.isAir()) return Plan.AIR;
         String name = NAMES.get(state);
-        if (name == null) throw new IllegalStateException("Unsupported block state " + state);
+        if (name == null) throw new IllegalStateException("Cannot safely edit " + BuiltInRegistries.BLOCK.getKey(state.getBlock()));
         return name;
     }
 

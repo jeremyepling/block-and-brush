@@ -35,10 +35,10 @@ class PreviewBenchmark {
             }
             var added = placements.keySet().stream().map(p -> new BlockPos(p.x(), p.y(), p.z())).toList();
             sample("raise " + wall.size(), new MalletMeasure.Height(size + 1, size + 1), () ->
-                    MalletMeasure.height(p -> p.getY() == 64 ? WOOL : null, id -> id,
+                    MalletMeasure.height(p -> p.getY() == 64 ? WOOL : null,
                             preview(row, added, List.of(), placements, size)));
             sample("carve " + wall.size(), new MalletMeasure.Height(0, 0), () ->
-                    MalletMeasure.height(p -> p.getY() > 64 && p.getY() <= 64 + size ? WOOL : null, id -> id,
+                    MalletMeasure.height(p -> p.getY() > 64 && p.getY() <= 64 + size ? WOOL : null,
                             preview(wall, wall, wall, Map.of(), -size)));
             var cells = new HashSet<>(wall);
             cells.remove(new BlockPos(size / 2, 65 + size / 2, 0));

@@ -6,7 +6,7 @@ import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
-    static final int WIDTH = 178, MIN_HEIGHT = 240, FOOTER = 74, PAGER = FOOTER + 20;
+    static final int WIDTH = 178, MIN_HEIGHT = 260, FOOTER = 74, PAGER = FOOTER + 20;
 
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 

@@ -117,9 +117,9 @@ class BrushPacketsTest {
         for (int stride : List.of(8,1)) {
             for (int i = 0; i < MAX_CELLS; i += stride)
                 blocks.put(new Point(i,64,0),palette.get(i % palette.size()));
-            var view = new BrushPreview(1,"Surface",settings,blocks,counts,counts,true,"",false,
+            var view = new BrushPreview(1,"Surface",settings.withPreserveShape(true),blocks,counts,counts,true,"",false,
                     Set.of(new Point(0,64,0),new Point(MAX_CELLS-stride,64,0)),true,
-                    Set.of(BrushSettings.Shape.WALL, BrushSettings.Shape.FENCE, BrushSettings.Shape.SLAB),true,
+                    Set.of(BrushSettings.Shape.WALL, BrushSettings.Shape.FENCE, BrushSettings.Shape.SLAB, BrushSettings.Shape.TRAPDOOR),true,
                     Direction.DOWN, "minecraft:oak_log[axis=z]");
             var packet = new BrushPackets.Scoped<>(Result.TYPE,dimension,new Result(view,0,outline));
             var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);

@@ -143,11 +143,13 @@ class PatternsTest {
         String low = "minecraft:birch_fence", high = "minecraft:spruce_fence";
         var cells = wall(1, 9);
         cells.replaceAll((p,c) -> new Cell(p.y() == 4 ? BASE : before, c.piece()));
-        var gradient = paint(cells, settings("vertical", List.of(low, high), 100, false, 42));
+        var gradient = paint(cells, settings("vertical", List.of(low, high), 100, false, 42).withPreserveShape(true));
         assertEquals(low, gradient.get(new Point(0,0,0)));
         assertEquals(high, gradient.get(new Point(0,8,0)));
         assertEquals(BASE, gradient.get(new Point(0,4,0)));
-        var matching = paint(cells, BrushSettings.defaults("paint", List.of("minecraft:oak_planks"), 5));
+        var paint = BrushSettings.defaults("paint", List.of("minecraft:oak_planks"), 5);
+        assertEquals(Set.of("minecraft:oak_planks"),new HashSet<>(paint(cells,paint).values()));
+        var matching = paint(cells,paint.withPreserveShape(true));
         assertEquals(before, matching.get(new Point(0,0,0)));
     }
 
@@ -162,7 +164,7 @@ class PatternsTest {
             assertEquals(Set.of(alternate), new HashSet<>(patches.values()), id);
             if (!Pigments.base(id).equals(id)) {
                 var legacy = settings("patches", List.of(Pigments.base(id), Pigments.base(alternate)), 100, false, 11);
-                assertEquals(patches, paint(cells, legacy));
+                assertEquals(patches, paint(cells, legacy.withPreserveShape(true)));
             }
         }
     }

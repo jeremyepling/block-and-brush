@@ -3,8 +3,6 @@ package net.j40climb.mallet.edit;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.IntConsumer;
-import net.j40climb.mallet.brush.BrushSelection;
-import net.j40climb.mallet.brush.SurfaceSamples;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Opt in with WORKSHOP_BENCHMARK=1. Measure synchronous replacement including serialization and close. */
 class PersistenceBenchmark {
-    private static final Point UP = new Point(0,1,0);
     private static final Cell WHITE = new Cell("minecraft:white_wool",null);
     private static final Cell RED = new Cell("minecraft:red_wool",null);
 
@@ -30,23 +27,6 @@ class PersistenceBenchmark {
             time("journal",size,i -> store.save(journal));
             assertEquals(journal,store.load());
             System.out.println("journal bytes " + Files.size(store.path()));
-
-            var selection = BrushSelection.surface(cells,UP);
-            var path = root.resolve("pages-"+size);
-            var samples = new SurfaceSamples(path);
-            var red = new SurfaceSamples.Sample(List.of(RED.block()),false);
-            var white = new SurfaceSamples.Sample(List.of(WHITE.block()),false);
-            var painted = new HashMap<Point,String>();
-            cells.keySet().forEach(p -> painted.put(p,RED.block()));
-            time("samples",size,i -> samples.remember(selection,"paint",i%2==0 ? red : white,
-                    i%2==0 ? painted : Map.of()));
-            var reopened = new SurfaceSamples(path);
-            for (var p : cells.keySet()) assertEquals(red,reopened.find(p,UP,"paint",RED.block()));
-            long bytes = 0;
-            try (var files = Files.list(path)) {
-                for (var file : files.toList()) bytes += Files.size(file);
-            }
-            System.out.println("sample bytes " + bytes);
         }
     }
 

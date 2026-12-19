@@ -10,7 +10,6 @@ import net.j40climb.mallet.Tool.Tier;
 import net.j40climb.mallet.client.MalletMeasure.Height;
 import net.j40climb.mallet.client.MalletMeasure.Run;
 import net.j40climb.mallet.edit.Extrusion;
-import net.j40climb.mallet.edit.Plan;
 import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
@@ -27,7 +26,6 @@ class MalletMeasureTest {
     @Test void endpointsCountAndCentersUpdateAfterBreakingOrReplacingABlock() {
         for (int i = 0; i < 7; i++) world.put(START.east(i), BLUE);
         world.put(START.west().north(), BLUE);
-        world.put(START.east(7), RED);
         var seven = new Run(Axis.X, START, START.east(6));
         assertEquals(List.of(seven), MalletMeasure.runs(world::get, START.east(6)));
         assertEquals(7, seven.length());
@@ -36,8 +34,9 @@ class MalletMeasureTest {
         assertEquals(List.of(START.east(), START.east(2)),
                 MalletMeasure.runs(world::get, START.east()).getFirst().centers());
         world.put(START.east(4), RED);
-        assertEquals(List.of(new Run(Axis.X, START.east(5), START.east(6))),
-                MalletMeasure.runs(world::get, START.east(5)));
+        assertEquals(List.of(seven), MalletMeasure.runs(world::get, START.east(5)));
+        world.put(START.east(7), RED);
+        assertEquals(List.of(new Run(Axis.X, START, START.east(7))), MalletMeasure.runs(world::get, START.east(7)));
         assertTrue(MalletMeasure.runs(world::get, START.west().north()).isEmpty());
         assertTrue(MalletMeasure.runs(world::get, null).isEmpty());
     }
@@ -75,7 +74,7 @@ class MalletMeasureTest {
 
     @Test void readsOnlyTheThreeAxesThroughTheTarget() {
         for (var axis : Axis.values())
-            for (int i = -3; i <= 3; i++) world.put(START.relative(axis, i), BLUE);
+            for (int i = -3; i <= 3; i++) world.put(START.relative(axis, i), i % 2 == 0 ? BLUE : RED);
         var runs = MalletMeasure.runs(pos -> {
             int changed = (pos.getX() == START.getX() ? 0 : 1) + (pos.getY() == START.getY() ? 0 : 1)
                     + (pos.getZ() == START.getZ() ? 0 : 1);
@@ -127,9 +126,18 @@ class MalletMeasureTest {
         assertEquals(new Height(100, 100), MalletMeasure.height(p -> {
             reads.merge(p, 1, Integer::sum);
             return world.get(p);
-        }, Plan::item, view));
+        }, view));
         assertEquals(102, reads.size());
         assertTrue(reads.values().stream().allMatch(n -> n == 1));
+    }
+
+    @Test void mixedWallStopsAtBuriedGround() {
+        for (var side : Direction.values()) world.put(START.relative(side), BLUE);
+        world.put(START, RED);
+        world.put(START.above(2), RED);
+        world.put(START.above(3), BLUE);
+        assertEquals(List.of(new Run(Axis.Y, START.above(), START.above(3))),
+                MalletMeasure.runs(p -> MalletMeasure.exposed(world::get,p), START.above(2)));
     }
 
     @Test void extrudeMeasuresActualProjectedColumnsNotDistanceOrCandidate() {
@@ -142,7 +150,7 @@ class MalletMeasureTest {
         assertEquals(new Height(3, 3), height(Direction.NORTH, 2, top));
         assertEquals(new Height(3, 5), height(Direction.UP, 2, top, top.east()));
         world.put(top.above(), RED);
-        assertEquals(new Height(3, 3), height(Direction.UP, 2, top));
+        assertEquals(new Height(5, 5), height(Direction.UP, 2, top));
     }
 
     @Test void automaticStopsMeasureProjectedBlocksEvenWithANegativeStoredDistance() {
@@ -154,7 +162,7 @@ class MalletMeasureTest {
                     0, 0, 0, List.of(START.above()), List.of(), List.of(), Map.of(added, BLUE),
                     Map.of(), Map.of(), true, "", List.of(), List.of(), false,
                     List.of(START, START.east()), List.of(), Map.of(START, Direction.UP), null, null, stop);
-            assertEquals(new Height(1, 2), MalletMeasure.height(world::get, Plan::item, preview));
+            assertEquals(new Height(1, 2), MalletMeasure.height(world::get, preview));
             assertFalse(MalletGhost.airGuide(preview));
         }
     }
@@ -182,7 +190,7 @@ class MalletMeasureTest {
                 0, 0, 0, positions(plan.footprint()), positions(plan.removed()), positions(plan.blocked()),
                 plan.placements(), plan.costs(), Map.of(), true, plan.error(), List.of(), List.of(), false,
                 List.of(selection), List.of(START.west()), Map.of(selection[0], face), null);
-        return MalletMeasure.height(world::get, Plan::item, view);
+        return MalletMeasure.height(world::get, view);
     }
 
     private static List<BlockPos> positions(Set<Point> points) {

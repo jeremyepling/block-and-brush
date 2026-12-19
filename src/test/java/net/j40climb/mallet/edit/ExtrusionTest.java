@@ -66,10 +66,9 @@ class ExtrusionTest {
         Point raised = corner.offset(0,1,0);
         var logX = new Cell("minecraft:oak_log[axis=x]",Piece.create(Role.LINE));
         var logZ = new Cell("minecraft:oak_log[axis=z]",Piece.create(Role.CIRCLE),1);
-        var expected = Map.of(START,logX,corner,logZ);
+        var expected = Map.of(START,logX,corner,logZ,START.offset(1,0,0),WHITE);
         var world = new HashMap<>(expected);
         world.put(START.offset(-1,1,0),logX);
-        world.put(START.offset(1,0,0),WHITE);
         world.put(raised.offset(1,0,0),logZ);
         var reads = new HashSet<Point>();
         var result = surface(START,new Point(0,1,0),p -> {
@@ -79,6 +78,29 @@ class ExtrusionTest {
         assertEquals(expected,result);
         assertThrows(UnsupportedOperationException.class,result::clear);
         assertThrows(IllegalStateException.class,() -> surface(START,new Point(0,1,0),p -> EMPTY,p -> true));
+    }
+
+    @Test void surfaceCrossesMaterialsAndKeepsExactStatesButNeverBridgesHolesOrCoveredCells() {
+        var up = new Point(0,1,0);
+        var log = new Cell("minecraft:oak_log[axis=x]",null);
+        var other = new Cell("minecraft:oak_log[axis=z]",null);
+        var side = START.offset(1,0,0);
+        var corner = START.offset(2,0,1);
+        var end = START.offset(3,0,1);
+        var covered = START.offset(4,0,1);
+        var world = Map.of(START,log,side,other,corner,RED,end,WHITE,covered,RED,
+                covered.offset(0,1,0),WHITE,covered.offset(1,0,0),WHITE,START.offset(-2,0,0),WHITE);
+        var scanned = new HashSet<Point>();
+        var result = survey(START,up,p -> {
+            assertTrue(scanned.add(p));
+            return world.getOrDefault(p,EMPTY);
+        },p -> !world.containsKey(p));
+        assertFalse(result.oversized());
+        assertEquals(Map.of(START,log,side,other,corner,RED,end,WHITE),result.cells());
+        var build = placement(result.cells(),up,1,p -> false);
+        assertEquals(log.block(),build.placements().get(START.offset(0,1,0)));
+        assertEquals(other.block(),build.placements().get(side.offset(0,1,0)));
+        assertEquals(Map.of("minecraft:oak_log",2,RED.block(),1,WHITE.block(),1),build.costs());
     }
 
     @Test void eachFaceIncludesDiagonalsButCannotWrapOrCrossACoveredBridge() {
@@ -146,9 +168,10 @@ class ExtrusionTest {
         var scanned = new HashSet<Point>();
         var result = survey(START,up,p -> {
             assertTrue(scanned.add(p));
-            return p.equals(hole) ? RED : WHITE;
+            return p.equals(hole) ? EMPTY : (p.x() & 1) == 0 ? WHITE : RED;
         },p -> true);
         assertEquals(MAX_CELLS + 2,scanned.size());
+        assertTrue(result.oversized());
         assertThrows(IllegalStateException.class,result::cells);
         assertFalse(result.reusable(hole,1));
         assertFalse(result.reusable(START.offset(0,1,0),1));

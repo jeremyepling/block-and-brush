@@ -2,7 +2,8 @@ package net.j40climb.mallet.brush;
 
 import java.util.List;
 import net.j40climb.mallet.brush.StrokePalettes.Draft;
-import net.j40climb.mallet.brush.SurfaceSamples.Sample;
+import net.j40climb.mallet.edit.Plan.Cell;
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,25 +23,33 @@ class StrokePalettesTest {
 
     private static final String WHITE = "minecraft:white_wool", RED = "minecraft:red_wool", BLUE = "minecraft:blue_wool";
 
-    @Test void newStrokeUsesLockThenHistoryThenClickedBlockOrEditorDefault() {
+    private static List<Cell> wall(int n) { return Collections.nCopies(n,new Cell(WHITE,null)); }
+
+    @Test void newStrokeUsesLockThenLiveWallOrEditorDefault() {
         var stroke = new StrokePalettes();
         for (String mode : List.of("paint","depth","texture")) {
             var control = BrushSettings.defaults(mode,List.of(RED),29);
             var fallback = new Draft(control,false);
-            var previous = new Sample(List.of(BLUE),false);
-            var fresh = stroke.resolve(fallback,null,() -> null,WHITE,65,true);
+            var fresh = stroke.resolve(fallback,null,WHITE,wall(65),true);
             assertEquals(WHITE,fresh.settings().mix().getFirst());
             assertEquals(mode.equals("texture") ? 4 : 1,fresh.settings().mix().size());
             assertEquals(mode.equals("texture"),fresh.automatic());
             assertEquals(29,fresh.settings().seed());
-            assertEquals(fallback,stroke.resolve(fallback,null,() -> null,null,65,true));
-            for (String clicked : new String[] {WHITE,null}) {
-                var recovered = stroke.resolve(fallback,null,() -> previous,clicked,144,true);
-                assertEquals(List.of(BLUE),recovered.settings().mix());
-                assertFalse(recovered.automatic());
-                assertEquals(fallback,stroke.resolve(fallback,control,() -> fail("Lock read history"),clicked,144,true));
-            }
+            assertEquals(fallback,stroke.resolve(fallback,null,null,wall(65),true));
+            assertEquals(fallback,stroke.resolve(fallback,control,WHITE,wall(144),true));
         }
+    }
+
+    @Test void mixedSurfaceUsesLiveFrequencyAndBreaksTiesByClickedBlockThenName() {
+        var wall = List.of(WHITE,RED,RED,BLUE,"minecraft:oak_log[axis=x]","minecraft:oak_log[axis=y]",
+                "minecraft:stone","minecraft:dirt").stream().map(id -> new Cell(id,null)).toList();
+        var colors = List.of("minecraft:oak_log",RED,WHITE,BLUE,"minecraft:dirt");
+        assertEquals(colors,StrokePalettes.palette(wall,WHITE));
+        assertEquals(colors,StrokePalettes.palette(wall.reversed(),WHITE));
+        var fresh = new Draft(BrushSettings.defaults("texture",List.of(RED),31),true);
+        var result = new StrokePalettes().resolve(fresh,null,WHITE,wall,false);
+        assertEquals(colors,result.settings().mix());
+        assertFalse(result.automatic());
     }
 
     @Test void resetAndManualSampleSurviveModeChangesOnlyDuringThisStroke() {
@@ -52,17 +61,16 @@ class StrokePalettesTest {
         stroke.put(texture,true);
         var freshPaint = new Draft(BrushSettings.defaults("paint",List.of(WHITE),41),false);
         var freshTexture = new Draft(BrushSettings.defaults("texture",List.of(WHITE),43),false);
-        assertEquals(new Draft(paint,false),stroke.resolve(freshPaint,null,() -> fail("Lost Reset"),WHITE,20,true));
-        var restored = stroke.resolve(freshTexture,null,() -> fail("Lost Sample"),WHITE,144,true);
+        assertEquals(new Draft(paint,false),stroke.resolve(freshPaint,null,WHITE,wall(20),true));
+        var restored = stroke.resolve(freshTexture,null,WHITE,wall(144),true);
         assertEquals(new Draft(texture,true),restored);
         var gradient = restored.settings().withStyle(BrushSettings.defaults("gradient",List.of(RED),1));
         assertEquals("vertical",gradient.pattern());
         assertEquals(4,gradient.size());
         assertEquals(texture.mix(),gradient.mix());
         stroke.clear();
-        var original = new Sample(List.of(BLUE),false);
-        assertEquals(List.of(BLUE),stroke.resolve(freshPaint,null,() -> original,WHITE,20,true).settings().mix());
-        assertEquals(WHITE,stroke.resolve(freshTexture,null,() -> null,WHITE,20,true).settings().mix().getFirst());
+        assertEquals(WHITE,stroke.resolve(freshPaint,null,WHITE,wall(20),true).settings().mix().getFirst());
+        assertEquals(WHITE,stroke.resolve(freshTexture,null,WHITE,wall(20),true).settings().mix().getFirst());
     }
 
     @Test void sidebarAndWheelUseLockedDepthOverridesEvenWhenOnlyTheShapeChanged() {
@@ -72,7 +80,7 @@ class StrokePalettesTest {
                 35,7,false,"minecraft:oak_stairs","minecraft:cobblestone_wall","minecraft:stone_slab");
         assertFalse(before.samePalette(shaped));
         stroke.put(before,false);
-        var wheel = stroke.resolve(new Draft(before,false),shaped,() -> fail("Read history"),BLUE,20,true);
+        var wheel = stroke.resolve(new Draft(before,false),shaped,BLUE,wall(20),true);
         assertTrue(shaped.samePalette(wheel.settings()));
         assertEquals(23,wheel.settings().seed());
         var sidebar = wheel.settings().withStyle(BrushSettings.defaults("depth",List.of(RED),7));
@@ -95,14 +103,9 @@ class StrokePalettesTest {
         }
     }
 
-    @Test void survivalDiscardsCreativeOnlyDraftAndHistoryBeforeSampling() {
-        var stroke = new StrokePalettes();
-        var creative = List.of("minecraft:amethyst_block");
-        stroke.put(BrushSettings.defaults("texture",creative,11),true);
-        var fallback = new Draft(BrushSettings.defaults("texture",List.of(RED),13),false);
-        var result = stroke.resolve(fallback,null,() -> new Sample(creative,true),WHITE,20,false);
-        assertEquals(WHITE,result.settings().mix().getFirst());
-        assertTrue(result.automatic());
-        assertTrue(result.settings().mix().stream().allMatch(id -> Pigments.paintable(id,false)));
+    @Test void unmeasuredMaterialRemainsAUsableSwatch() {
+        var ore = "minecraft:diamond_ore";
+        var result = BrushSettings.defaults("texture",List.of(ore),11).resample(25,false);
+        assertEquals(List.of(ore),result.mix());
     }
 }

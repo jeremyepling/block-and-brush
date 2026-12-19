@@ -65,6 +65,10 @@ final class SwatchFace implements Pigments.Faces {
         *///?}
     }
 
+    @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
+        return WorkshopStates.materials().stream().filter(id -> Pigments.matches(id,filter)).toList();
+    }
+
     @Override public List<String> variants(String item, String sample) {
         var rotations = WorkshopStates.rotations(item);
         if (rotations.isEmpty()) return List.of(item);
@@ -78,7 +82,8 @@ final class SwatchFace implements Pigments.Faces {
 
     @Override public Pigments.Tone tone(String id) {
         // Foliage is biome tinted. Shaped items use the color of their base material.
-        if (Pigments.shape(id) != BrushSettings.Shape.FULL) return Pigments.Faces.super.tone(id);
+        var known = Pigments.Faces.super.tone(id);
+        if (known != null && Pigments.shape(id) != BrushSettings.Shape.FULL) return known;
         return colors.computeIfAbsent(texture(id), SwatchFace::average);
     }
 

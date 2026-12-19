@@ -11,11 +11,13 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-/** Live block identity and face adjacency suffice, even for builds made without a Mallet. */
+/** Straight runs of exposed blocks, even across seams in builds made without a Mallet. */
 public record MalletMeasure(List<Run> runs, Height height) {
     static final MalletMeasure NONE = new MalletMeasure(List.of(), null);
     static final int MAX_RUN = 256;
     static final Object UNLOADED = new Object();
+    private static final Object UNSUPPORTED = new Object();
+    private static final Direction[] FACES = Direction.values();
     private static final List<Direction> POSITIVE = List.of(Direction.EAST, Direction.UP, Direction.SOUTH);
 
     public record Run(Direction.Axis axis, BlockPos start, BlockPos end) {
@@ -34,11 +36,30 @@ public record MalletMeasure(List<Run> runs, Height height) {
         if (!level.isInWorldBounds(pos)) return null;
         if (!level.hasChunkAt(pos)) return UNLOADED;
         var state = level.getBlockState(pos);
-        return state.isAir() ? null : state.getBlock();
+        return state.isAir() ? null : WorkshopStates.supported(state) ? state.getBlock() : UNSUPPORTED;
+    }
+
+    /** A wall's height ends where it meets buried ground. Unknown edges cannot prove an endpoint. */
+    static Object exposed(Function<BlockPos, ?> world, BlockPos pos) {
+        var block = world.apply(pos);
+        if (block == null || block == UNSUPPORTED) return null;
+        if (block == UNLOADED) return UNLOADED;
+        boolean unknown = false;
+        for (var face : FACES) {
+            var neighbor = world.apply(pos.relative(face));
+            if (neighbor == null) return block;
+            if (neighbor == UNLOADED) unknown = true;
+        }
+        return unknown ? UNLOADED : null;
+    }
+
+    private static Function<BlockPos, ?> surface(ClientLevel level) {
+        Function<BlockPos, ?> world = pos -> block(level, pos);
+        return pos -> exposed(world, pos);
     }
 
     static List<Run> runs(ClientLevel level, BlockPos hit) {
-        return runs(pos -> block(level, pos), hit);
+        return runs(surface(level), hit);
     }
 
     static List<Run> runs(Function<BlockPos, ?> world, BlockPos hit) {
@@ -46,9 +67,9 @@ public record MalletMeasure(List<Run> runs, Height height) {
         if (material == null || material == UNLOADED) return List.of();
         var runs = new ArrayList<Run>(3);
         for (var direction : POSITIVE) {
-            var start = end(world, material, hit, direction.getOpposite(), MAX_RUN);
+            var start = end(world, hit, direction.getOpposite(), MAX_RUN);
             if (start == null) continue;
-            var end = end(world, material, hit, direction, MAX_RUN - start.distManhattan(hit));
+            var end = end(world, hit, direction, MAX_RUN - start.distManhattan(hit));
             if (end == null || start.equals(end)) continue;
             runs.add(new Run(direction.getAxis(), start, end));
         }
@@ -56,25 +77,25 @@ public record MalletMeasure(List<Run> runs, Height height) {
     }
 
     // An unloaded edge or an exhausted budget cannot establish a midpoint.
-    private static BlockPos end(Function<BlockPos, ?> world, Object material, BlockPos hit,
+    private static BlockPos end(Function<BlockPos, ?> world, BlockPos hit,
                                 Direction along, int limit) {
         var current = hit;
         for (int i = 0; i < limit; i++) {
             var next = current.relative(along);
             var block = world.apply(next);
             if (block == UNLOADED) return null;
-            if (!material.equals(block)) return current;
+            if (block == null) return current;
             current = next;
         }
         return null;
     }
 
     static Height height(ClientLevel level, MalletPreview preview) {
-        return height(pos -> block(level, pos), id -> WorkshopStates.decode(id).getBlock(), preview);
+        return height(surface(level), preview);
     }
 
     /** Scan each selected vertical span once, including only actual preview changes in the total. */
-    static Height height(Function<BlockPos, ?> world, Function<String, ?> decode, MalletPreview preview) {
+    static Height height(Function<BlockPos, ?> world, MalletPreview preview) {
         if (preview == null || !preview.mode().equals("extrude") || preview.selected().isEmpty()) return null;
         var pending = new HashSet<>(preview.selected());
         var removed = OutlineEdges.snapshot(preview.removed());
@@ -82,7 +103,7 @@ public record MalletMeasure(List<Run> runs, Height height) {
         Function<BlockPos, Object> projected = pos -> {
             if (!preview.placements().isEmpty() && !blocked.contains(pos)) {
                 var id = preview.placements().get(new Plan.Point(pos.getX(), pos.getY(), pos.getZ()));
-                if (id != null) return decode.apply(id);
+                if (id != null) return id;
             }
             return world.apply(pos);
         };
@@ -93,15 +114,23 @@ public record MalletMeasure(List<Run> runs, Height height) {
             var material = world.apply(source);
             if (material == null || material == UNLOADED) return null;
             var bottom = source;
-            for (var below = source.below(); material.equals(projected.apply(below)); below = below.below()) {
+            for (var below = source.below(); ; below = below.below()) {
+                var block = projected.apply(below);
+                if (block == UNLOADED) return null;
+                if (block == null) break;
                 if (source.getY() - below.getY() > Plan.MAX_HEIGHT) return null;
                 bottom = below;
             }
             int length = 0;
             boolean survives = false;
-            // Every cell through the source already matched on the way down. Cuts split
+            // Every cell through the source was counted on the way down. Cuts split
             // that span into separate runs, but do not require a second world lookup.
-            for (var pos = bottom; pos.getY() <= source.getY() || material.equals(projected.apply(pos)); pos = pos.above()) {
+            for (var pos = bottom; ; pos = pos.above()) {
+                if (pos.getY() > source.getY()) {
+                    var block = projected.apply(pos);
+                    if (block == UNLOADED) return null;
+                    if (block == null) break;
+                }
                 if (--budget < 0) return null;
                 pending.remove(pos);
                 if (removed.contains(pos) && !blocked.contains(pos)) {

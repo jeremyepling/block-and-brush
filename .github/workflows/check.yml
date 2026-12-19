@@ -60,6 +60,7 @@ jobs:
               "builders_workshop:survival_mallet_move",
               "builders_workshop:survival_mallet_multiplayer",
               "builders_workshop:survival_mallet_neighbors",
+              "builders_workshop:survival_material_freedom",
               "builders_workshop:survival_structure_history",
           ]
           names = sorted(case.get("name", "") for case in cases)

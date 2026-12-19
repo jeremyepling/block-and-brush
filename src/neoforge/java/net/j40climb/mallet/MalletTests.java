@@ -86,6 +86,9 @@ public final class MalletTests {
         event.registerTest(id("survival_chisel"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-chisel", ChiselTests::run));
+        event.registerTest(id("survival_material_freedom"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "workshop-mixed", MaterialFreedomTests::run));
         event.registerTest(id("survival_structure_history"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-builder", MalletTests::exerciseHistory));
@@ -844,28 +847,19 @@ public final class MalletTests {
                         && other.settings().equals(removed.settings()), "Removing the original surface resampled");
         test.change("cancel", removed, null);
 
-        // A fresh red anchor includes the painted endpoint in its connected surface.
+        // A manual replacement changes the mix even with the same painted red anchor and brush.
         var endpoint = BREAK.above();
-        var adjacent = endpoint.east();
-        helper.setBlock(adjacent, RED_WOOL);
-        var draft = test.aim("toggle", adjacent, Direction.SOUTH);
-        helper.assertTrue(draft.settings().mix().getFirst().equals(RED) && Set.copyOf(BrushService.outline(player))
-                        .equals(Set.of(helper.absolutePos(endpoint), helper.absolutePos(adjacent))),
-                "Expected a red-first draft spanning both red blocks: " + draft);
-        test.change("cancel", draft, null);
-
-        // The first toggle must resolve from persisted face history alone.
-        BrushService.forgetSamplesForTest(player);
-        equip(helper, player, "paintbrush");
+        helper.setBlock(BREAK, block(blue));
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected the gradient to consume the only red wool");
         var recovered = test.aim("toggle", endpoint, Direction.SOUTH);
         helper.assertTrue(!recovered.paletteLocked() && recovered.settings().wheelMode().equals("texture")
-                        && recovered.settings().mix().equals(List.of(white, RED)),
-                "Cancelled red draft overwrote the white-first gradient after reload: " + recovered);
+                        && recovered.settings().mix().equals(List.of(RED, blue))
+                        && Set.copyOf(BrushService.outline(player)).equals(Set.of(helper.absolutePos(endpoint), helper.absolutePos(BREAK))),
+                "Expected the live red and blue face after replacing white: " + recovered);
         var locked = test.change("lock", recovered, null);
         test.change("cancel", locked, null);
         var pinned = test.aim("toggle", column, Direction.SOUTH);
-        helper.assertTrue(pinned.paletteLocked() && pinned.settings().mix().equals(gradient.mix()),
+        helper.assertTrue(pinned.paletteLocked() && pinned.settings().mix().equals(recovered.settings().mix()),
                 "Locked palette did not override the blue surface: " + pinned);
         var unlocked = test.change("unlock", pinned, null);
         test.change("cancel", unlocked, null);
@@ -881,8 +875,8 @@ public final class MalletTests {
             equip(plot, guest, "paintbrush");
             var visitor = new BrushCase(plot, guest, ItemStack.EMPTY);
             var shared = visitor.aim("toggle", endpoint, Direction.SOUTH);
-            plot.assertTrue(shared.settings().wheelMode().equals("texture") && shared.settings().mix().getFirst().equals(RED),
-                    "Gradient leaked to another player: " + shared);
+            plot.assertTrue(shared.settings().wheelMode().equals("texture") && shared.settings().mix().equals(List.of(RED, blue)),
+                    "Guest did not see the same live palette: " + shared);
             visitor.change("cancel", shared, null);
         });
 
@@ -1180,20 +1174,15 @@ public final class MalletTests {
 
     private record BrushCase(GameTestHelper helper, ServerPlayer player, ItemStack reserved) {
         BrushPreview checkCatalog(BrushPreview roof) {
-            // The Brush can exchange exact wood items even when the Mallet cannot build with them.
-            var survival = Pigments.catalog(false, BrushSettings.Shape.FULL);
+            var survival = WorkshopStates.materials();
             for (var path : List.of("bamboo_block", "stripped_bamboo_block", "oak_log", "stripped_birch_wood",
-                    "crimson_stem", "warped_hyphae")) {
+                    "crimson_stem", "warped_hyphae", "diamond_block", "diamond_ore", "amethyst_block", "quartz_pillar")) {
                 var id = "minecraft:" + path;
-                helper.assertTrue(survival.contains(id) && !Pigments.supports(id), "Expected Survival paint for " + id);
+                helper.assertTrue(survival.contains(id) && WorkshopStates.validSwatch(id), "Expected Survival paint for " + id);
                 roof = change("update", roof, BrushSettings.defaults("paint", List.of(id), 16));
                 helper.assertTrue(roof.blocks().size() == 25 && roof.costs().equals(Map.of(id, 25, COBBLE, -25))
                                 && roof.message().equals("Missing 25 " + id),
                         "Expected a legal but unfunded Survival paint preview for " + id + ": " + roof);
-            }
-            for (var id : List.of("minecraft:diamond_block", "minecraft:amethyst_block", "minecraft:quartz_pillar")) {
-                helper.assertTrue(Pigments.catalog(true).contains(id) && !survival.contains(id),
-                        "Expected Creative-only paint for " + id);
             }
             for (String id : Pigments.catalog(true)) {
                 var material = block(id);
@@ -1205,15 +1194,6 @@ public final class MalletTests {
                     helper.assertTrue(WorkshopStates.decode(WorkshopStates.encode(state)) == state,
                             "Lost orientation for " + state);
                 }
-                if (survival.contains(id)) continue;
-                try {
-                    change("update", roof, BrushSettings.defaults("paint", List.of(id), 16));
-                } catch (IllegalStateException expected) {
-                    helper.assertTrue(("Unsupported material " + id).equals(expected.getMessage()),
-                            "Unexpected Survival refusal for " + id + ": " + expected);
-                    continue;
-                }
-                helper.fail("Survival accepted Creative-only paint " + id);
             }
             return roof;
         }

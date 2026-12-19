@@ -13,7 +13,7 @@ final class BrushDraft {
     String mode, pattern;
     BrushSettings.Shape shape;
     final List<String> mix;
-    boolean similar;
+    boolean similar, preserveShape;
     int intensity, size, reach, depth, mask;
     long seed;
     final String[] overrides;
@@ -32,6 +32,7 @@ final class BrushDraft {
         seed = value.seed();
         mask = value.mask();
         similar = value.similar();
+        preserveShape = value.preserveShape();
         overrides = new String[] { value.stairs(), value.walls(), value.slabs() };
         var tuning = value.tuning();
         weight = tuning.weight();
@@ -43,7 +44,7 @@ final class BrushDraft {
     BrushSettings settings() {
         return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed, depth, mask,
                 similar, overrides[0], overrides[1], overrides[2], shape,
-                new BrushSettings.Tuning(weight, range, variation, reversed));
+                new BrushSettings.Tuning(weight, range, variation, reversed), preserveShape);
     }
 
     void cycleShape(Set<BrushSettings.Shape> present) {
