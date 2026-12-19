@@ -48,7 +48,7 @@ final class BrushService {
 
     static void tick(ServerPlayer player) {
         var session = SESSIONS.get(player);
-        if (session != null && session.binding != null && !session.binding.valid(player,session.revision))
+        if (session != null && session.binding != null && !session.binding.stillHeld(player))
             leaveLevel(player);
     }
 

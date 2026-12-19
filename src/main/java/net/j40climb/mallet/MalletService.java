@@ -103,7 +103,7 @@ final class MalletService {
 
     static void tick(ServerPlayer player) {
         var session = SESSIONS.get(player);
-        if (session != null && session.owner != null && !session.owner.valid(player,session.owner.revision()))
+        if (session != null && session.owner != null && !session.owner.stillHeld(player))
             leaveLevel(player);
     }
 

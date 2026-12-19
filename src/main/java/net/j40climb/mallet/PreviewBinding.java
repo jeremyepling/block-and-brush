@@ -15,6 +15,11 @@ record PreviewBinding<T>(long revision, UUID owner, String dimension, int slot, 
                 slot,player.getMainHandItem(),player.isCreative());
     }
 
+    /** A draft may span many preview revisions, but only while the same tool stays equipped. */
+    boolean stillHeld(ServerPlayer player) {
+        return valid(player,revision);
+    }
+
     boolean valid(ServerPlayer player, long id) {
         return matches(capture(player,id),player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild);
     }

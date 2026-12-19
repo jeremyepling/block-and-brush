@@ -110,6 +110,12 @@ Absolute direction and stop changes share an ordered queue with signed row and d
 
 ## Preview ownership
 
+Both loaders run the same server tick for all three tools. A tool change retires the previous draft silently, since a late clear packet could erase the next tool’s preview. Dimension changes and disconnects also discard transient sessions. Changing the offhand material while holding the Chisel clears its displayed shape.
+
+Check read-only dependencies alongside changed cells. A raised Trail remembers the supporting block states. Move records the membership of every roof it checks for whole-piece movement, including members outside the selected box. A changed dependency requires another preview.
+
+BuildService.World separates new construction, sculpting, painting, piece edits and replay. A saved roof can contain a legal Survival paint material that the Mallet cannot build with directly. Preserve that material through adjustment and history. Revalidate permissions, state and inventory for each operation.
+
 All three tools bind the quoted revision to player, dimension, hotbar slot, exact stack and Creative status through PreviewBinding. Recheck ownership and build permission before committing. Each tool retains its own selection and geometry checks. The engine checks the live world and inventory again before committing. Roof discovery compares loaded block states with remembered states before decoding editable members. Unrelated replacements stay outside the roof and unloaded members still block an edit.
 
 JournalAccess backs off for 200 game ticks after a failed load. Hover can then return an empty outline while the journal remains untouched. See [persistence measurements](docs/persistence-performance.md) for write costs and remaining limits.

@@ -62,11 +62,6 @@ public final class ChiselService {
             this.mode = mode;
         }
 
-        boolean valid(ServerPlayer player) {
-            return owner.valid(player,owner.revision()) && material == player.getOffhandItem().getItem()
-                    && mode.equals(ToolItem.held(player).mode(player));
-        }
-
         void pin(Pin cursor, Mode mode) {
             if (mode == Mode.FORM) pins.clear();
             if (!pins.isEmpty() && pins.getLast().point().equals(cursor.point())) return;
@@ -99,7 +94,10 @@ public final class ChiselService {
 
     public static void tick(ServerPlayer player) {
         var session = SESSIONS.get(player);
-        if (session != null && !session.valid(player)) leaveLevel(player);
+        if (session == null) return;
+        if (!session.owner.stillHeld(player)) leaveLevel(player);
+        else if (session.material != player.getOffhandItem().getItem()
+                || !session.mode.equals(ToolItem.held(player).mode(player))) reset(player);
     }
 
     private static boolean accessible(ServerLevel level, ServerPlayer player, BlockPos pos) {
