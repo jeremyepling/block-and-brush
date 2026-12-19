@@ -30,7 +30,9 @@ import org.lwjgl.glfw.GLFW;
 
 /** In-game events on the original Survival wall, before any selection or history exists. */
 final class ControlsPlaytest {
-    private static final List<BlockPos> STROKES = List.of(AIM.west(), AIM, AIM.east(), AIM.east(2));
+    // Four disconnected front faces let the automatic selector produce four independent undo entries.
+    private static final List<BlockPos> STROKES = List.of(AIM.north().west(), AIM.north().east(),
+            AIM.north().west().above(2), AIM.north().east().above(2));
     private final BrushPlaytest test;
     private long shortRevision;
 
@@ -143,6 +145,8 @@ final class ControlsPlaytest {
         test.feedback("undo · Nothing to undo");
         test.select(0);
         test.server("return the temporary Mallet and restore the original hotbar", p -> {
+            require(ledger(p, 0), "Undo did not restore the four wool samples");
+            for (var pos : STROKES) p.level().removeBlock(pos, false);
             p.getInventory().setItem(8, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
             return true;
@@ -224,7 +228,11 @@ final class ControlsPlaytest {
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
-        unchanged("neither early Use nor an unpaid preview applied the earlier stroke", 0);
+        int[] waiting = {0};
+        test.server("neither early Use nor an unpaid preview applied the earlier stroke", p -> {
+            require(BrushPlaytest.state(p, false), "Unexpected paint or stock change");
+            return ++waiting[0] >= 4;
+        });
         test.client("an unpaid Use retained the exact draft", mc -> {
             require(mc.screen == null && BrushClient.selection() != null && BrushClient.selection().id() == shortRevision
                     && !BrushClient.ready(), "Use replaced or discarded the unpaid draft");
@@ -280,7 +288,7 @@ final class ControlsPlaytest {
         selected(20);
         toggle(AIM, 0);
         test.server("selection and sampling left both surfaces and stock intact", p -> {
-            require(ledger(p, 0), "Changed the wall or its cost before confirmation");
+            require(BrushPlaytest.state(p, false), "Changed the wall or its cost before confirmation");
             for (var pos : List.of(blue, blue.above())) {
                 require(p.level().getBlockState(pos).is(Blocks.BLUE_WOOL), "Changed the sample at " + pos);
                 p.level().removeBlock(pos, false);
@@ -323,21 +331,6 @@ final class ControlsPlaytest {
         });
     }
 
-    private void single(boolean resetBlue) {
-        test.openEditor();
-        if (resetBlue) {
-            test.client("remember blue Paint after Undo despite the red offhand", mc ->
-                    BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
-            test.click("reset Paint to the red offhand", 36, -36);
-            test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
-            paletteLock(true);
-        }
-        test.click("open Select", 145, 32);
-        test.click("choose Single", 120, 78);
-        test.client("wait for the next Single target", mc -> mc.screen == null && BrushClient.selection() != null
-                && BrushTerrain.current() == null && !BrushClient.ready());
-    }
-
     private void paletteLock(boolean lock) {
         test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 87, -36);
         test.client("receive palette lock " + lock, mc -> mc.screen instanceof BrushScreen editor
@@ -346,17 +339,20 @@ final class ControlsPlaytest {
     }
 
     private void confirmPair() {
-        test.server("stock three blue wool to distinguish the new finish from the red offhand", p -> {
+        test.server("prepare four isolated white faces and stock three blue wool", p -> {
+            for (var pos : STROKES) {
+                require(p.level().isEmptyBlock(pos), "Expected space in front of the wall at " + pos);
+                p.level().setBlockAndUpdate(pos, Blocks.WHITE_WOOL.defaultBlockState());
+            }
             require(p.getInventory().getItem(9).isEmpty(), "Expected an empty inventory slot");
             p.getInventory().setItem(9, new ItemStack(Blocks.BLUE_WOOL, 3));
             p.inventoryMenu.broadcastChanges();
             return true;
         });
-        aim(AIM.west());
-        single(false);
-        toggle(AIM.west(), 1);
-        aim(AIM);
-        toggle(AIM, 2);
+        for (int i = 0; i < 2; i++) {
+            aim(STROKES.get(i));
+            toggle(STROKES.get(i), i + 1);
+        }
         test.openEditor();
         test.client("start with two red blocks", mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().blocks().size() == 2
@@ -367,10 +363,11 @@ final class ControlsPlaytest {
         test.client("receive a payable blue pair", mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().costs().equals(Map.of("minecraft:blue_wool", 2, "minecraft:white_wool", -2)));
         test.minimize();
-        aim(AIM.east());
+        var third = STROKES.get(2);
+        aim(third);
         // No reselection, editor refresh or restocking until the post-Undo ledger has passed.
         test.server("turn the server camera to an unselected third block", p ->
-                p.pick(4.5, 1, false) instanceof BlockHitResult hit && hit.getBlockPos().equals(AIM.east()));
+                p.pick(4.5, 1, false) instanceof BlockHitResult hit && hit.getBlockPos().equals(third));
         int[] ticks = {0};
         test.server("Escape alone keeps both blue cells pending and the original stock intact", p -> {
             require(pairLedger(p, false), "Escape committed paint or spent stock before Use");
@@ -378,8 +375,8 @@ final class ControlsPlaytest {
         });
         test.client("confirm the original pair while aiming at a third block", mc -> {
             var terrain = BrushTerrain.current();
-            require(aimed(mc, AIM.east()) && BrushClient.ready() && terrain != null && terrain.size() == 2
-                    && terrain.containsKey(AIM.asLong()) && terrain.containsKey(AIM.west().asLong())
+            require(aimed(mc, third) && BrushClient.ready() && terrain != null && terrain.size() == 2
+                    && terrain.containsKey(STROKES.get(0).asLong()) && terrain.containsKey(STROKES.get(1).asLong())
                     && terrain.values().stream().allMatch(state -> state.is(Blocks.BLUE_WOOL)), "Lost the blue pair");
             mc.options.keyUse.setDown(true);
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
@@ -406,8 +403,9 @@ final class ControlsPlaytest {
     }
 
     private static boolean pairLedger(ServerPlayer player, boolean applied) {
-        for (var pos : BrushPlaytest.positions()) {
-            boolean blue = applied && (pos.equals(AIM) || pos.equals(AIM.west()));
+        for (var pos : BrushPlaytest.positions()) if (!player.level().getBlockState(pos).is(Blocks.WHITE_WOOL)) return false;
+        for (var pos : STROKES) {
+            boolean blue = applied && STROKES.subList(0, 2).contains(pos);
             if (!player.level().getBlockState(pos).is(blue ? Blocks.BLUE_WOOL : Blocks.WHITE_WOOL)) return false;
         }
         var stock = player.getInventory();
@@ -419,8 +417,17 @@ final class ControlsPlaytest {
     private void paint(int index) {
         var target = STROKES.get(index);
         aim(target);
-        single(index == 0);
-        test.client("use the brush on " + target, mc -> {
+        if (index == 0) {
+            test.client("aim at the restored first surface", mc -> aimed(mc, target)
+                    && mc.level.getBlockState(target).is(Blocks.WHITE_WOOL));
+            test.openEditor();
+            test.client("remember blue Paint after Undo despite the red offhand", mc ->
+                    BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
+            test.click("reset Paint to the red offhand", 36, -36);
+            test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
+            paletteLock(true);
+            test.minimize();
+        } else test.client("use the brush on " + target, mc -> {
             if (!aimed(mc, target) || !(mc.hitResult instanceof BlockHitResult hit)
                     || !hit.getBlockPos().equals(target)) return false;
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
@@ -469,7 +476,8 @@ final class ControlsPlaytest {
     }
 
     private static boolean ledger(ServerPlayer p, int count) {
-        for (var pos : BrushPlaytest.positions()) {
+        for (var pos : BrushPlaytest.positions()) if (!p.level().getBlockState(pos).is(Blocks.WHITE_WOOL)) return false;
+        for (var pos : STROKES) {
             boolean red = STROKES.subList(0, count).contains(pos);
             if (!p.level().getBlockState(pos).is(red ? Blocks.RED_WOOL : Blocks.WHITE_WOOL)) return false;
         }
@@ -524,8 +532,17 @@ final class ControlsPlaytest {
 
     private void aim(BlockPos target) {
         test.client("aim at " + target, mc -> {
+            if (STROKES.contains(target)) {
+                if (mc.level.isEmptyBlock(target)) return false;
+                var eye = mc.player.getEyePosition();
+                double x = target.getX() + .5 - eye.x, z = target.getZ() - eye.z;
+                mc.player.setYRot((float) -Math.toDegrees(Math.atan2(x, z)));
+                mc.player.setXRot((float) Math.toDegrees(Math.atan2(eye.y - target.getY() - .5, Math.hypot(x, z))));
+                return true;
+            }
             // Aim slightly inside the neighboring column so both edges fit at 70 degrees FOV.
             double dx = target.getX() - AIM.getX();
+            mc.player.setXRot(0);
             mc.player.setYRot((float) -Math.toDegrees(Math.atan2(.85 * dx, 3.5)));
             return true;
         });

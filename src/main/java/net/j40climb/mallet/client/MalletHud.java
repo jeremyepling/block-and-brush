@@ -430,7 +430,7 @@ final class MalletHud {
 
     private static void brush(GuiGraphicsExtractor g, Minecraft mc) {
         var preview = BrushClient.selection();
-        boolean selected = preview != null && !BrushClient.choosing();
+        boolean selected = preview != null;
         if (preview == null && WorkshopTarget.lines().isEmpty()) return;
         var font = mc.font;
         List<String> options = selected && !BrushClient.comparing() ? BrushClient.adjustments() : List.of();

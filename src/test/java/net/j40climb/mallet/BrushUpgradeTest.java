@@ -112,9 +112,26 @@ class BrushUpgradeTest {
         assertEquals(depth, BrushMemory.read(tag, "depth"));
     }
 
+    @Test void savedDarkerMixKeepsItsPaletteAndModeWithoutRestoringTheBias() {
+        var tag = new CompoundTag();
+        var preset = BrushSettings.defaults("weather", List.of("minecraft:white_wool", "minecraft:blue_wool"), 137)
+                .withShape(BrushSettings.Shape.FULL);
+        var legacy = new Gson().toJsonTree(preset).getAsJsonObject();
+        legacy.addProperty("darker", true);
+        tag.putString("builders_workshop:brush", "texture");
+        tag.putString("builders_workshop:brush_texture", legacy.toString());
+        tag.putString("builders_workshop:brush_lock_texture", legacy.toString());
+        var loaded = BrushMemory.read(tag, null);
+        assertEquals(preset, loaded);
+        assertFalse(loaded.darker());
+        assertEquals(preset, BrushMemory.locked(tag, "texture"));
+        assertEquals("texture", Tool.BRUSH.mode(null, loaded.mode()));
+        assertEquals("paint", Tool.BRUSH.mode("paint", loaded.mode()));
+    }
+
     @Test void readsOnlyValidPresetsIncludingTheOriginalSeedAndDepthOverride() {
         var preset = new BrushSettings("texture", "patches", List.of("minecraft:red_wool", "minecraft:stone"),
-                true, 48, 5, 6, Long.MIN_VALUE, 15, 1, false, "minecraft:stone_stairs", "", "");
+                false, 48, 5, 6, Long.MIN_VALUE, 15, 1, false, "minecraft:stone_stairs", "", "");
         String saved = new Gson().toJson(preset);
         assertEquals(preset, BrushMemory.decode(saved));
         assertNull(BrushMemory.decode("{}"));

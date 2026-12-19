@@ -666,7 +666,9 @@ class EngineTest {
     }
 
     private Plan stroke(String mode,List<Point> points,long seed) {
-        var selection = BrushSelection.of(points,new Point(0,0,1),read,"Wall");
+        var cells = new LinkedHashMap<Point,Cell>();
+        for (var p : points) cells.put(p,read.apply(p));
+        var selection = BrushSelection.surface(cells,new Point(0,0,1));
         var colors = Patterns.paint(selection.cells(),selection.normals(),
                 BrushSettings.defaults(mode,List.of(RED),seed),p -> false);
         return Planner.paint(mode,selection.cells(),colors).orElseThrow();

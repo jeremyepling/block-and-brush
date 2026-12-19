@@ -5,9 +5,7 @@ import java.util.function.*;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** Locked surface snapshot. Unsupported cells are holes, never implicit replacements. */
-public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, String label,
-                             Map<Point,Group> groups) {
-    public record Group(Point anchor, String label) {}
+public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, Map<Point,Point> groups) {
     public BrushSelection {
         limit(cells.size());
         cells = Collections.unmodifiableMap(new LinkedHashMap<>(cells));
@@ -15,6 +13,11 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         groups = Collections.unmodifiableMap(new HashMap<>(groups));
         if (cells.isEmpty() || !cells.keySet().equals(normals.keySet()) || !cells.keySet().equals(groups.keySet()))
             throw new IllegalStateException("No paintable blocks on that face");
+    }
+
+    public String label() {
+        var first = groups.values().iterator().next();
+        return groups.values().stream().allMatch(first::equals) ? "Surface" : "Multiple surfaces";
     }
 
     private static void limit(long n) {
@@ -33,7 +36,7 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         var membership = new HashMap<>(groups);
         faces.keySet().retainAll(selected.keySet());
         membership.keySet().retainAll(selected.keySet());
-        return new BrushSelection(selected,faces,label,membership);
+        return new BrushSelection(selected,faces,membership);
     }
 
     public BrushSelection plus(BrushSelection other) {
@@ -43,12 +46,12 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         other.cells.forEach(combined::putIfAbsent);
         other.normals.forEach(faces::putIfAbsent);
         other.groups.forEach(membership::putIfAbsent);
-        return new BrushSelection(combined,faces,"Multiple surfaces",membership);
+        return new BrushSelection(combined,faces,membership);
     }
 
-    /** Remove the original stroke, even for a rectangle or a single block inside a larger face. */
+    /** A click on any selected block removes the surface that first added it. */
     public Optional<BrushSelection> deselect(Point hit) {
-        Group removed = Objects.requireNonNull(groups.get(hit));
+        Point removed = Objects.requireNonNull(groups.get(hit));
         var remaining = new LinkedHashMap<>(cells);
         var faces = new HashMap<>(normals);
         var membership = new HashMap<>(groups);
@@ -56,9 +59,7 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
         if (membership.isEmpty()) return Optional.empty();
         remaining.keySet().retainAll(membership.keySet());
         faces.keySet().retainAll(membership.keySet());
-        String name = new HashSet<>(membership.values()).size() == 1
-                ? membership.values().iterator().next().label() : "Multiple surfaces";
-        return Optional.of(new BrushSelection(remaining,faces,name,membership));
+        return Optional.of(new BrushSelection(remaining,faces,membership));
     }
 
     /** A distant edge is fine, but moving away from a whole stroke loses its authorization. */
@@ -76,62 +77,17 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, St
             throw new IllegalStateException("Surface changed. Select it again");
     }
 
-    /** A wall clicked on its cap still weathers on its exterior. Roof pitch is derived separately. */
-    public static Point pieceNormal(Role role, Collection<Point> members, Point hit, Point viewer) {
-        if (role == Role.ROOF || role == Role.FLOOR)
-            return new Point(0,hit.y() < 0 && role == Role.FLOOR ? -1 : 1,0);
-        if (role != Role.WALL) return hit;
-        Point start = members.iterator().next();
-        if (members.stream().allMatch(p -> p.x() == start.x()))
-            return new Point(hit.x() != 0 ? hit.x() : viewer.x() < 0 ? -1 : 1,0,0);
-        if (members.stream().allMatch(p -> p.z() == start.z()))
-            return new Point(0,0,hit.z() != 0 ? hit.z() : viewer.z() < 0 ? -1 : 1);
-        return hit;
-    }
-
-    public static BrushSelection of(Collection<Point> members, Point face, Function<Point,Cell> read,
-                                    String label) {
-        limit(members.size());
-        var cells = new LinkedHashMap<Point,Cell>();
-        for (var p : members) cells.put(p,read.apply(p));
-        return stroke(cells,face,label);
-    }
-
     /** Lock the same ordered source snapshot that Extrude discovered, without reading the world again. */
     public static BrushSelection surface(Map<Point,Cell> cells, Point face) {
-        return stroke(cells,face,"Surface");
-    }
-
-    private static BrushSelection stroke(Map<Point,Cell> cells, Point face, String label) {
         limit(cells.size());
         var normals = new HashMap<Point,Point>();
-        var groups = new HashMap<Point,Group>();
-        Group group = cells.isEmpty() ? null : new Group(cells.keySet().iterator().next(),label);
+        var groups = new HashMap<Point,Point>();
+        // The ordered scan starts with the clicked block. Clicking an existing member removes its group.
+        Point group = cells.isEmpty() ? null : cells.keySet().iterator().next();
         for (var p : cells.keySet()) {
             normals.put(p,face);
             groups.put(p,group);
         }
-        return new BrushSelection(cells,normals,label,groups);
-    }
-
-    private static int dot(Point p, Point n) { return p.x()*n.x()+p.y()*n.y()+p.z()*n.z(); }
-
-    public static BrushSelection rectangle(Point a, Point b, Point face, Function<Point,Cell> read,
-                                           Predicate<Point> exposed) {
-        if (dot(a,face) != dot(b,face)) throw new IllegalStateException("Pick two corners on the same plane");
-        limit((1L+Math.abs(a.x()-b.x()))*(1L+Math.abs(a.y()-b.y()))*(1L+Math.abs(a.z()-b.z())));
-        Cell first = read.apply(a);
-        if (first == null || first.equals(EMPTY))
-            throw new IllegalStateException("First corner changed. Mark the rectangle again");
-        var members = new ArrayList<Point>();
-        for (int x=Math.min(a.x(),b.x()); x<=Math.max(a.x(),b.x()); x++)
-            for (int y=Math.min(a.y(),b.y()); y<=Math.max(a.y(),b.y()); y++)
-                for (int z=Math.min(a.z(),b.z()); z<=Math.max(a.z(),b.z()); z++) {
-                    var p = new Point(x,y,z);
-                    var c = read.apply(p);
-                    if (c != null && exposed.test(p) && (first.roofsOnly().piece() == null
-                            ? item(first.block()).equals(item(c.block())) : first.piece().equals(c.piece()))) members.add(p);
-                }
-        return of(members,face,read,"Rectangle");
+        return new BrushSelection(cells,normals,groups);
     }
 }

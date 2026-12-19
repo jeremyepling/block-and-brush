@@ -66,17 +66,17 @@ public final class Patterns {
                 double t = width == 0 ? .5 : (coordinate(p, axis) - span.getMin()) / width;
                 // Break up the bands, keeping the first and last rows exact.
                 t += t * (1 - t) * (field(p, seed + 1, settings.size()) - .5);
-                color = tone(mix, t, false);
+                color = tone(mix, t);
             } else if (pattern.equals("flat") || pattern.equals("random")) {
                 if (random(p, seed) >= amount) continue;
-                color = pattern.equals("flat") ? mix.getFirst() : tone(mix, random(p, seed + 1), false);
+                color = pattern.equals("flat") ? mix.getFirst() : tone(mix, random(p, seed + 1));
             } else {
                 double value = field(p, seed + 1, settings.size());
                 if (pattern.equals("blend")) {
                     if (random(p, seed) >= amount) continue;
                     // Dither only near neighboring shade boundaries.
                     value += (random(p, seed + 2) - .5) * .42 / shades.size();
-                    color = tone(shades, value, settings.darker());
+                    color = tone(shades, value);
                 } else {
                     if (alternatives.isEmpty()) continue;
                     double mask = field(p, seed, settings.size());
@@ -87,7 +87,7 @@ public final class Patterns {
                         if (influence <= 0 || .7 * (1 - influence) + .3 * mask >= amount) continue;
                         value = .55 * value + .45 * (1 - influence);
                     }
-                    color = tone(alternatives, value, settings.darker());
+                    color = tone(alternatives, value);
                 }
             }
             String replacement = Pigments.replacement(original, color);
@@ -101,9 +101,9 @@ public final class Patterns {
         return result;
     }
 
-    private static String tone(List<String> tones, double t, boolean darker) {
+    private static String tone(List<String> tones, double t) {
         t = Math.clamp(t, 0, Math.nextDown(1.0));
-        return tones.get((int) ((darker ? t * t : t) * tones.size()));
+        return tones.get((int) (t * tones.size()));
     }
 
     private static Point normal(Map<Point,Point> normals, Point p) {

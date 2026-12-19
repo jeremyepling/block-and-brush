@@ -344,7 +344,7 @@ final class ChiselTests {
         var stock = new ItemStack(replacement, amount);
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected an empty offhand before supplying " + to);
         player.setItemInHand(InteractionHand.OFF_HAND, stock);
-        BrushService.dispatch(player, new Request("single", 0, null, null, null));
+        // The two matching logs are separated by the wall. Each exposed material needs its own click.
         long id = 0;
         for (var member : selection.keySet()) {
             id = BrushService.dispatch(player, new Request("toggle", 0, null, helper.absolutePos(member), Direction.SOUTH)).id();

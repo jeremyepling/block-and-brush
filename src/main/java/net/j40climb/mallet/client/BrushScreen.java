@@ -26,7 +26,7 @@ final class BrushScreen extends Screen {
     private static final int EDGE = 6, WIDTH = BrushLayout.WIDTH - EDGE * 2, RIGHT = EDGE + WIDTH;
     private static final int PANEL = 0xff202020, LINE = 0xff474747, FACE = 0xff393939, HOVER = 0xff525252;
     private static final int TEXT = 0xfff5f5f5, QUIET = 0xffbcbcbc, RED = 0xffff9898;
-    private static final List<String> TABS = List.of("paint", "depth", "select");
+    private static final List<String> TABS = List.of("paint", "depth");
     private static final List<String> STYLES = List.of("flat","patches","random","blend","vertical",
             "horizontal","ground","shadow","runoff","depth_only");
     private static final String[] SHAPES = { "stairs", "walls", "slabs" };
@@ -62,7 +62,7 @@ final class BrushScreen extends Screen {
         swatches = new SwatchFace(hit == null ? Direction.NORTH : hit.getDirection());
         refresh(preview);
         inventory = !preview.creative();
-        tab = draft.mode.equals("depth") ? "depth" : "paint";
+        tab = BrushLayout.initialTab(draft.mode);
     }
 
     void refresh(BrushPreview next) {
@@ -90,9 +90,8 @@ final class BrushScreen extends Screen {
     }
 
     private void command(String action) {
-        boolean refresh = action.equals("reset") || action.equals("recall");
-        if (refresh) open("paint");
-        refresh |= action.equals("lock") || action.equals("unlock");
+        if (action.equals("reset")) open(BrushLayout.initialTab(draft.mode));
+        boolean refresh = action.equals("reset") || action.equals("lock") || action.equals("unlock");
         if (refresh) awaiting++;
         BrushClient.editorRequest(minecraft);
         BrushNetwork.send(action, preview.id(), null);
@@ -257,14 +256,9 @@ final class BrushScreen extends Screen {
             counter(g, y, "reach", draft.reach, 1, 12, 1, n -> draft.reach = n);
             y += 18;
         }
-        boolean tone = sized && !draft.mode.equals("gradient");
         String filter = label("shape_filter") + " " + label("shape_" + draft.shape.name().toLowerCase(Locale.ROOT)) + " >";
-        if (button(g, EDGE, y, tone ? 80 : WIDTH, 15, filter, draft.shape != BrushSettings.Shape.ALL,
+        if (button(g, EDGE, y, WIDTH, 15, filter, draft.shape != BrushSettings.Shape.ALL,
                 () -> { draft.cycleShape(); update(); })) tip = label("shape_filter_hint");
-        if (tone) {
-            button(g, EDGE + 82, y, 44, 15, label("original"), !draft.darker, () -> { draft.darker = false; update(); });
-            button(g, EDGE + 128, y, 38, 15, label("darker"), draft.darker, () -> { draft.darker = true; update(); });
-        }
         return y + 15;
     }
 
@@ -318,21 +312,6 @@ final class BrushScreen extends Screen {
         }
         button(g, EDGE, 148, WIDTH, 17, label("similar"), draft.similar,
                 () -> { draft.similar = !draft.similar; update(); });
-    }
-
-    private void select(GuiGraphicsExtractor g) {
-        var actions = List.of("piece", "surface", "rectangle", "single", "sample", "recall");
-        for (int i = 0; i < actions.size(); i++) {
-            String action = actions.get(i);
-            if (button(g, EDGE + i % 2 * 84, 47 + i / 2 * 22, 82,
-                    19, label(action), false, awaiting > 0 ? null : () -> command(action))) {
-                tip = label("select_" + action);
-            }
-        }
-        if (!minecraft.options.keyAttack.isUnbound()) {
-            String attack = HudShortcut.label(minecraft.options.keyAttack);
-            center(g, fit(label("extend", attack), WIDTH), EDGE + WIDTH / 2, 117, QUIET);
-        }
     }
 
     private void picker(int index, int override) {
@@ -551,14 +530,15 @@ final class BrushScreen extends Screen {
         if (region(EDGE, 4, WIDTH - 20, 16, null)) tip = preview.label() + "\n" + label("scroll");
         if (link(g, RIGHT - 17, 4, 17, "×", this::minimize)) tip = label("close");
         g.fill(EDGE, 41, RIGHT, 43, LINE);
+        int tabWidth = (WIDTH - 2) / TABS.size();
         for (int i = 0; i < TABS.size(); i++) {
             String key = TABS.get(i);
-            int left = EDGE + 56 * i;
+            int left = EDGE + (tabWidth + 2) * i;
             boolean active = currentTab().equals(key);
-            boolean hover = region(left, 23, 54, 20, () -> open(key));
-            if (hover) g.fill(left, 23, left + 54, 41, FACE);
-            center(g, label(key), left + 27, 28, active || hover ? TEXT : QUIET);
-            if (active) g.fill(left, 41, left + 54, 43, TEXT);
+            boolean hover = region(left, 23, tabWidth, 20, () -> open(key));
+            if (hover) g.fill(left, 23, left + tabWidth, 41, FACE);
+            center(g, label(key), left + tabWidth / 2, 28, active || hover ? TEXT : QUIET);
+            if (active) g.fill(left, 41, left + tabWidth, 43, TEXT);
         }
         if (supplies) costs(g, 0);
         else switch (tab) {
@@ -567,10 +547,6 @@ final class BrushScreen extends Screen {
             case "depth" -> {
                 depth(g);
                 costs(g, 165);
-            }
-            case "select" -> {
-                select(g);
-                costs(g, 132);
             }
             case "picker" -> picker(g);
         }

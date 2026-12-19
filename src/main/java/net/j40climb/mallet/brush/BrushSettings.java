@@ -24,6 +24,8 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
             "ground","shadow","runoff","blend");
 
     public BrushSettings {
+        // Preserve the old preset and packet field without restoring a hidden shade preference.
+        darker = false;
         mix = List.copyOf(mix);
         // Saved presets from before shape filters have no shape field.
         if (shape == null || mode.equals("depth")) shape = Shape.ALL;

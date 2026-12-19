@@ -62,7 +62,7 @@ public final class BrushPlaytest {
     private static BrushPlaytest active;
 
     private enum Tab {
-        PAINT(33), DEPTH(89), SELECT(145);
+        PAINT(47), DEPTH(131);
 
         final int x;
         Tab(int x) { this.x = x; }
@@ -194,10 +194,8 @@ public final class BrushPlaytest {
         frame("02-depth", image -> sidebar(image, Tab.DEPTH));
         click("restore flat depth", 15, 76);
         client("restore the flat preview", mc -> editor(mc).preview().settings().depth() == 0 && preview(mc));
-        click("open Select", Tab.SELECT.x, 32);
-        frame("02-select", image -> sidebar(image, Tab.SELECT));
         click("inspect the material list", 35, -65);
-        frame("03-materials", image -> details(image, Tab.SELECT) && wallRendered(image, true, 40, 60));
+        frame("03-materials", image -> details(image, Tab.DEPTH) && wallRendered(image, true, 40, 60));
         server("preview left the world and inventory untouched", p -> {
             require(state(p, false), "World changed or materials spent before Apply");
             return true;
@@ -438,12 +436,10 @@ public final class BrushPlaytest {
         });
         click("open Depth at narrow width", Tab.DEPTH.x, 32);
         frame("09-narrow-depth", image -> sidebar(image, Tab.DEPTH));
-        click("open Select at narrow width", Tab.SELECT.x, 32);
-        frame("10-narrow-select", image -> sidebar(image, Tab.SELECT));
-        click("inspect supplies from Select", 35, -65);
-        frame("11-narrow-supplies", image -> details(image, Tab.SELECT));
+        click("inspect supplies from Depth", 35, -65);
+        frame("11-narrow-supplies", image -> details(image, Tab.DEPTH));
         client("press Escape in supplies", mc -> editor(mc).keyPressed(ESCAPE));
-        frame("12-narrow-select-restored", image -> sidebar(image, Tab.SELECT) && buttonFace(image, 168, 51));
+        frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 51));
     }
 
     static Iterable<BlockPos> positions() {
@@ -469,7 +465,7 @@ public final class BrushPlaytest {
         return true;
     }
 
-    private static boolean state(ServerPlayer player, boolean applied) {
+    static boolean state(ServerPlayer player, boolean applied) {
         var inventory = player.getInventory();
         return !player.isCreative() && wall(player.level(), applied ? Blocks.RED_WOOL : Blocks.WHITE_WOOL)
                 && inventory.countItem(Blocks.RED_WOOL.asItem()) == (applied ? 0 : 20)
@@ -577,12 +573,14 @@ public final class BrushPlaytest {
         }));
     }
 
-    // Sample the panel gutter and all three tab indicators, outside the font and hover targets.
+    // Both ends of each underline must reach across its half of the sidebar.
     private static boolean sidebar(NativeImage image, Tab selected) {
         for (int y = 24; y < 230; y += 30)
             if (!gray(image, 3, y, 0x20)) return false;
-        for (var tab : Tab.values())
-            if (!gray(image, tab.x, 42, tab == selected ? 0xf5 : 0x47)) return false;
+        for (var tab : Tab.values()) {
+            int shade = tab == selected ? 0xf5 : 0x47;
+            if (!gray(image, tab.x - 32, 42, shade) || !gray(image, tab.x + 32, 42, shade)) return false;
+        }
         return true;
     }
 

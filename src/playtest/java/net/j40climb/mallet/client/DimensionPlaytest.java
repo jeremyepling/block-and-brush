@@ -164,18 +164,18 @@ final class DimensionPlaytest {
     }
 
     private void interruptedSelections() {
-        firstCorner();
-        test.server("leave a half-selected rectangle in the Overworld", p -> {
+        pendingStroke();
+        test.server("leave a locked surface in the Overworld", p -> {
             teleport(p, Level.NETHER);
             return true;
         });
         arrive(Level.NETHER, "paintbrush", TARGET);
-        test.server("return before selecting an opposite corner", p -> {
+        test.server("return without using the brush", p -> {
             teleport(p, Level.OVERWORLD);
             return true;
         });
         arrive(Level.OVERWORLD, "paintbrush", TARGET);
-        firstCorner();
+        pendingStroke();
         test.server("replace the brush with another of the same tier in slot zero", p -> {
             var next = tool("paintbrush");
             DimensionProbe.preset(next, PRESET);
@@ -185,8 +185,8 @@ final class DimensionPlaytest {
         });
         test.client("receive the replacement stack with a distinctive saved seed", mc ->
                 DimensionProbe.saved(mc.player.getMainHandItem(), PRESET));
-        firstCorner();
-        test.client("save and quit between rectangle corners", mc -> {
+        pendingStroke();
+        test.client("save and quit with a pending surface", mc -> {
             mc.disconnectFromWorld(Component.literal("Workshop reconnect"));
             return true;
         });
@@ -206,19 +206,19 @@ final class DimensionPlaytest {
         });
     }
 
-    private void firstCorner() {
+    private void pendingStroke() {
         openBrush();
         test.client("remember the earlier server preview", mc -> {
             old = ((BrushScreen) mc.screen).preview();
             return true;
         });
-        test.click("open selection controls", 145, 32);
-        test.click("request Rectangle", 35, 78);
-        test.feedback("Mark the first corner");
-        test.client("close the editor before marking the first corner", mc -> mc.screen == null);
-        use("mark one corner and stop");
-        test.feedback("Mark the opposite corner on this face");
-        test.client("confirm the first corner left no preview", mc -> mc.screen == null && BrushTerrain.current() == null);
+        test.minimize();
+        test.client("render the locked surface before interruption", mc -> BrushClient.ready()
+                && BrushClient.selection().id() == old.id() && BrushTerrain.current() != null);
+        test.server("the pending stroke owns the target without spending wool", p -> {
+            DimensionProbe.brushLocked(p, TARGET);
+            return walls(p, 0, 0);
+        });
     }
 
     private void replaceWhileHoldingWheel() {

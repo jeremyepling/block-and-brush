@@ -30,19 +30,17 @@ class PatternsTest {
         return Patterns.paint(cells, Map.of(), s, p -> false);
     }
 
-    @Test void patchesGrowMonotonicallyAndDarkerOnlyChangesTones() {
+    @Test void patchesGrowMonotonicallyAndIgnoreTheRetiredDarkerFlag() {
         var cells = wall(24, 24);
         var low = paint(cells, settings("patches", MIX, 35, false, 17));
         var high = paint(cells.reversed(), settings("patches", MIX, 70, false, 17));
-        var dark = paint(cells, settings("patches", MIX, 35, true, 17));
+        var legacy = paint(cells, settings("patches", MIX, 35, true, 17));
         assertEquals(Set.copyOf(MIX), new HashSet<>(low.values()));
-        assertNotEquals(low, dark);
+        assertEquals(low, legacy);
         assertEquals(low, paint(cells.reversed(), settings("patches", List.of(BASE, DARK, LIGHT), 35, false, 17)));
         assertNotEquals(low, paint(cells, settings("patches", MIX, 35, false, 18)));
         for (Point p : cells.keySet()) {
             if (!low.get(p).equals(BASE)) assertEquals(low.get(p), high.get(p));
-            assertEquals(low.get(p).equals(BASE), dark.get(p).equals(BASE));
-            assertTrue(Pigments.lightness(dark.get(p)) <= Pigments.lightness(low.get(p)));
         }
         assertFalse(paint(cells, settings("patches", MIX, 100, false, 17)).containsValue(BASE));
         assertEquals(Set.of(BASE), new HashSet<>(paint(cells, settings("patches", MIX, 0, false, 17)).values()));

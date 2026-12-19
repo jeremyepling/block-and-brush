@@ -28,7 +28,6 @@ public final class BrushClient {
     private static KeyMapping compareKey;
     private static final BrushControls controls = new BrushControls();
     private static boolean waiting;
-    private static boolean choosing;
     private static MalletWheelInput.Context cancelled;
     private static MalletWheelInput.Context requested;
     private static net.minecraft.world.item.ItemStack requestStack, boundStack;
@@ -97,7 +96,6 @@ public final class BrushClient {
             boundStack = null;
             locked = null;
             controls.reset();
-            choosing = false;
             level = null;
             owner = null;
             comparing = false;
@@ -176,7 +174,6 @@ public final class BrushClient {
     }
 
     static boolean comparing() { return comparing; }
-    static boolean choosing() { return choosing; }
     // The HUD describes the locked selection throughout a scroll burst. Input still waits for a fresh reply.
     static boolean showTargetHint() {
         return cancelled == null && !comparing && WorkshopTarget.aimingAtBlock();
@@ -186,20 +183,16 @@ public final class BrushClient {
                 && (locked != null || WorkshopTarget.aimingAtBlock());
     }
     static List<String> adjustments() {
-        return locked == null || choosing ? List.of() : BrushControls.options(locked.settings());
+        return locked == null ? List.of() : BrushControls.options(locked.settings());
     }
-    static String adjustment() { return locked == null || choosing ? "" : controls.field(locked.settings()); }
+    static String adjustment() { return locked == null ? "" : controls.field(locked.settings()); }
 
     static boolean ready() {
         return locked != null && !comparing && !waiting && !controls.pending() && finished == locked.id();
     }
 
-    static void outline(boolean empty) {
-        choosing = locked != null && empty;
-    }
-
     static void rendered() {
-        if (locked != null && !choosing && !waiting && !controls.pending() && !comparing
+        if (locked != null && !waiting && !controls.pending() && !comparing
                 && !locked.blocks().isEmpty() && locked.message().isBlank()) finished = locked.id();
     }
 
@@ -220,7 +213,7 @@ public final class BrushClient {
 
     public static boolean scroll(Minecraft client, double delta) {
         if (waiting && locked == null && inWorld(client)) return true;
-        if (locked == null || choosing || delta == 0 || !inWorld(client)
+        if (locked == null || delta == 0 || !inWorld(client)
                 || !owner.equals(MalletWheelInput.Context.capture(client.player))) return false;
         syncWorldCompare(client);
         if (!comparing && (!waiting || controls.pending())) {
@@ -237,7 +230,7 @@ public final class BrushClient {
     }
 
     private static void syncWorldCompare(Minecraft client) {
-        compare(locked != null && !choosing && compareKey.isDown() && inWorld(client));
+        compare(locked != null && compareKey.isDown() && inWorld(client));
     }
 
     public static boolean attack(Minecraft client) {
@@ -255,14 +248,14 @@ public final class BrushClient {
             long id = finished;
             beginRequest(client);
             BrushNetwork.send("confirm", id, null);
-        } else if (cancelled == null && !waiting && (locked == null || choosing)) target(client, "toggle");
+        } else if (cancelled == null && !waiting && locked == null) target(client, "toggle");
         return true;
     }
 
     public static boolean pick(Minecraft client) {
         if (!inWorld(client)) return false;
         syncWorldCompare(client);
-        if (locked != null && !choosing && !comparing) controls.cycle(locked.settings());
+        if (locked != null && !comparing) controls.cycle(locked.settings());
         return true;
     }
 

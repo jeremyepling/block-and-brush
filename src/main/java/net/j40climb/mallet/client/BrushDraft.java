@@ -11,7 +11,7 @@ final class BrushDraft {
     String mode, pattern;
     BrushSettings.Shape shape;
     final List<String> mix;
-    boolean darker, similar;
+    boolean similar;
     int intensity, size, reach, depth, mask;
     long seed;
     final String[] overrides;
@@ -21,7 +21,6 @@ final class BrushDraft {
         pattern = value.pattern();
         shape = value.shape();
         mix = new ArrayList<>(value.mix());
-        darker = value.darker();
         intensity = value.intensity();
         size = value.size();
         reach = value.reach();
@@ -33,7 +32,7 @@ final class BrushDraft {
     }
 
     BrushSettings settings() {
-        return new BrushSettings(mode, pattern, mix, darker, intensity, size, reach, seed, depth, mask,
+        return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed, depth, mask,
                 similar, overrides[0], overrides[1], overrides[2], shape);
     }
 

@@ -642,7 +642,6 @@ public final class WorkshopTarget {
             OutlineEdges.trace(lines,blocked,MalletGhost.BLOCKED);
         }
         locked = List.copyOf(lines);
-        BrushClient.outline(blocks.isEmpty());
     }
 
     public static void receive(long id, List<BlockPos> blocks, String mode) {

@@ -8,6 +8,10 @@ final class BrushLayout {
 
     private BrushLayout() {}
 
+    static String initialTab(String mode) {
+        return mode.equals("depth") ? "depth" : "paint";
+    }
+
     static boolean acceptsClick(int button, boolean comparing) {
         return !comparing && button == InputConstants.MOUSE_BUTTON_LEFT;
     }

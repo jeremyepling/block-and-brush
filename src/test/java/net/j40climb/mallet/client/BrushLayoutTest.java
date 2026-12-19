@@ -12,6 +12,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
     @Test
+    void sidebarOpensOnTheControlsForTheCurrentBrushMode() {
+        for (var mode : BrushSettings.MODES)
+            assertEquals(mode.equals("depth") ? "depth" : "paint", BrushLayout.initialTab(mode));
+    }
+
+    @Test
     void sidebarAcceptsOnlyMinecraftLeftClickOutsideComparison() {
         assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, false));
         assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT, false));
@@ -45,13 +51,13 @@ class BrushLayoutTest {
         for (int height = 240; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
-            assertTrue(footer >= 166); // Longest Paint view includes weather reach and tone controls.
+            assertTrue(footer >= 166); // Longest Paint view includes weather reach and the shape filter.
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
             assertTrue(shades >= 1 && 76 + shades * 23 <= pager);
             int supplies = BrushLayout.costRows(height, 0, true);
             assertTrue(supplies >= 1 && 80 + supplies * 18 <= pager);
-            for (int end : new int[] {113, 131, 132, 135, 148, 165, 166}) {
+            for (int end : new int[] {113, 131, 135, 148, 165, 166}) {
                 int rows = BrushLayout.costRows(height, end, false);
                 assertTrue(rows >= 0);
                 if (rows > 0) assertTrue(footer - 14 - rows * 18 - 5 > end);

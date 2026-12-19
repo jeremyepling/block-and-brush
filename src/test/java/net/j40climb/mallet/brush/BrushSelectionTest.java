@@ -88,51 +88,37 @@ class BrushSelectionTest {
         assertDoesNotThrow(() -> surface.check(world::get));
     }
 
-    @Test void rectanglePicksAcrossAHoleAndAddDoesNotDoubleBill() {
-        var world = new HashMap<Point,Cell>();
-        var end = new Point(2,2,0);
-        world.put(START,WOOL);
-        world.put(end,WOOL);
-        world.put(new Point(2,1,0),new Cell("minecraft:bricks",null));
-        var rectangle = BrushSelection.rectangle(START,end,NORTH,world::get,p -> true);
-        assertEquals(Set.of(START,end),rectangle.cells().keySet());
-        var all = rectangle.plus(BrushSelection.of(List.of(end),new Point(0,0,1),world::get,"Other"));
-        assertEquals(2,all.cells().size());
-        assertEquals(NORTH,all.normals().get(end));
-        world.put(START,new Cell(WOOL.block(),Piece.create(Role.WALL)));
-        assertThrows(IllegalStateException.class,() -> all.check(world::get));
-        assertThrows(IllegalStateException.class,
-                () -> BrushSelection.rectangle(START,end.offset(0,0,1),NORTH,world::get,p -> true));
-    }
-
-    @Test void deselectUsesTheOriginalStrokeAndPreservesOtherNormalsAndSnapshots() {
-        var end = START.offset(1,1,0);
-        var rectangle = BrushSelection.rectangle(START,end,NORTH,p -> WOOL,p -> true);
-        var cap = end.offset(0,1,0);
+    @Test void addingAnotherFaceKeepsEachBlockInItsFirstGroupAndNeverBillsTwice() {
+        var edge = START.offset(1,1,0);
+        var top = edge.offset(0,0,1);
         var up = new Point(0,1,0);
-        var single = BrushSelection.of(List.of(cap),up,p -> WOOL,"Single");
-        var both = rectangle.plus(single);
-        assertEquals(single,both.deselect(end).orElseThrow());
-        assertEquals(rectangle,both.deselect(cap).orElseThrow());
-        assertTrue(single.deselect(cap).isEmpty());
-        assertEquals(5,both.cells().size());
+        var world = Map.of(START,WOOL,edge,WOOL,top,WOOL);
+        var wall = BrushSelection.surface(Extrusion.surface(START,NORTH,p -> world.getOrDefault(p,EMPTY),p -> true),NORTH);
+        var both = wall.plus(BrushSelection.surface(Extrusion.surface(top,up,p -> world.getOrDefault(p,EMPTY),p -> true),up));
+        assertEquals(Set.of(START,edge,top),both.cells().keySet());
+        assertEquals(NORTH,both.normals().get(edge));
+        assertEquals(wall,both.deselect(top).orElseThrow());
+        var remaining = both.deselect(edge).orElseThrow();
+        assertEquals(Map.of(top,WOOL),remaining.cells());
+        assertEquals(Map.of(top,up),remaining.normals());
+        assertTrue(remaining.deselect(top).isEmpty());
     }
 
-    @Test void capOfWallUsesViewerSideAndRoofUsesTopEvenWhenClickedFromSide() {
-        var up = new Point(0,1,0);
-        var row = List.of(START,START.offset(1,0,0));
-        assertEquals(NORTH,BrushSelection.pieceNormal(Role.WALL,row,up,NORTH));
-        assertEquals(up,BrushSelection.pieceNormal(Role.ROOF,row,NORTH,NORTH));
+    @Test void separateClicksCanBridgeAGapWithoutSelectingInterveningMaterials() {
+        var end = START.offset(2,0,0);
+        var middle = START.offset(1,0,0);
+        var world = Map.of(START,WOOL,middle,new Cell("minecraft:bricks",null),end,WOOL);
+        java.util.function.Function<Point,BrushSelection> click = hit -> BrushSelection.surface(
+                Extrusion.surface(hit,NORTH,p -> world.getOrDefault(p,EMPTY),p -> true),NORTH);
+        var first = click.apply(START);
+        assertEquals(Set.of(START),first.cells().keySet());
+        var both = first.plus(click.apply(end));
+        assertEquals(Set.of(START,end),both.cells().keySet());
+        assertEquals(first,both.deselect(end).orElseThrow());
+        assertThrows(IllegalStateException.class,() -> both.check(p -> p.equals(START) ? EMPTY : WOOL));
     }
 
-    @Test void aRemovedOrUnsupportedFirstCornerCannotBecomeAnAirSelection() {
-        for (Cell changed : Arrays.asList(null,net.j40climb.mallet.edit.Plan.EMPTY)) {
-            assertThrows(IllegalStateException.class, () -> BrushSelection.rectangle(
-                    START,START.offset(0,1,0),NORTH,p -> changed,p -> true));
-        }
-    }
-
-    @Test void surfaceAndRectangleAgreeAtTierBoundariesWithoutScanningOtherWalls() {
+    @Test void connectedSelectionRespectsTierBoundariesWithoutScanningOtherWalls() {
         var stock = Set.of("minecraft:red_wool", "minecraft:red_terracotta", "minecraft:orange_wool");
         for (var tier : Tool.Tier.values()) for (int count : List.of(tier.limit, tier.limit + 1)) {
             var world = new HashMap<Point,Cell>();
@@ -146,20 +132,14 @@ class BrushSelectionTest {
                 reads.incrementAndGet();
                 return world.getOrDefault(point,EMPTY);
             };
-            var end = new Point(count - 1, 0, 0);
             var surface = BrushSelection.surface(Extrusion.surface(START,NORTH,read,p -> true),NORTH);
             // The row and its eight-neighbor perimeter, each read once.
             assertEquals(3 * (count + 2),reads.get());
-            reads.set(0);
-            var rectangle = BrushSelection.rectangle(end, START, NORTH, read, p -> true);
-            assertTrue(reads.get() <= 2 * count + 1);
             assertEquals(row, surface.cells());
-            assertEquals(row, rectangle.cells());
             var mix = Pigments.mix("minecraft:red_wool", stock, count);
             assertTrue(stock.containsAll(mix) && mix.size() >= 2);
             var style = BrushSettings.defaults("texture", mix, 4183L);
             var stroke = Patterns.paint(surface.cells(), surface.normals(), style, p -> false);
-            assertEquals(stroke, Patterns.paint(rectangle.cells(), rectangle.normals(), style, p -> false));
             assertEquals(row.keySet(), stroke.keySet());
             var painted = new HashSet<>(stroke.values());
             assertTrue(painted.remove(WOOL.block()), "The sparse mask must retain untouched cells");
@@ -175,17 +155,15 @@ class BrushSelectionTest {
         }
     }
 
-    @Test void fullSurfaceCanBeLockedButAnOversizedUnionOrRectangleIsRefused() {
+    @Test void fullSurfaceCanBeLockedButAnOversizedUnionIsRefused() {
         var found = Extrusion.surface(START,NORTH,
                 p -> p.y() == 0 && p.x() >= 0 && p.x() < MAX_CELLS ? WOOL : EMPTY,p -> true);
         var full = BrushSelection.surface(found,NORTH);
         assertEquals(MAX_CELLS,full.cells().size());
         var end = START.offset(MAX_CELLS,0,0);
-        var extra = BrushSelection.of(List.of(end),NORTH,p -> WOOL,"Single");
+        var extra = BrushSelection.surface(Map.of(end,WOOL),NORTH);
         assertThrows(IllegalStateException.class,() -> full.plus(extra));
         assertEquals(found,full.cells());
-        assertThrows(IllegalStateException.class,() -> BrushSelection.rectangle(START,end,NORTH,
-                p -> fail("Oversized rectangle must fail before reading terrain"),p -> true));
     }
 
     @Test void brushLimitsAreCheckedBeforePlanning() {

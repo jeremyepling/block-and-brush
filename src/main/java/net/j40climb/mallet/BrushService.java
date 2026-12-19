@@ -1,7 +1,6 @@
 package net.j40climb.mallet;
 
 import java.util.*;
-import java.util.function.Predicate;
 import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.brush.*;
 import net.j40climb.mallet.brush.StrokePalettes.Draft;
@@ -32,9 +31,7 @@ final class BrushService {
         final ItemStack brush;
         final long start = ++sequence;
         long revision, seen;
-        String next = "", kind = "surface";
-        Point corner, face, anchor;
-        Cell cornerCell;
+        Point anchor;
         BrushSelection selection;
         BrushSettings settings;
         final StrokePalettes palettes = new StrokePalettes();
@@ -68,8 +65,6 @@ final class BrushService {
         }
         ServerLevel level = player.level();
         var service = new BrushService(player,level,ToolItem.held(player),s);
-        s.next = "";
-        s.corner = null;
         service.resolveMode(mode,true);
         BrushNetwork.preview(player,service.preview(false));
     }
@@ -149,7 +144,7 @@ final class BrushService {
 
     static List<BlockPos> outline(ServerPlayer player) {
         Session s = SESSIONS.get(player);
-        if (s == null || s.selection == null || !s.next.isEmpty()) return List.of();
+        if (s == null || s.selection == null) return List.of();
         return positions(s.selection.cells().keySet());
     }
 
@@ -174,23 +169,13 @@ final class BrushService {
             var brush = new BrushService(player,level,item,current);
             var p = new Point(request.target().getX(),request.target().getY(),request.target().getZ());
             Direction face = request.face();
-            String kind = current == null ? "surface" : current.next.isEmpty() ? current.kind : current.next;
-            if (current != null && current.selection != null && current.next.isEmpty() && current.selection.cells().containsKey(p))
-                return;
+            if (current != null && current.selection != null && current.selection.cells().containsKey(p)) return;
             mode = current != null && current.settings != null ? current.settings.wheelMode() : item.mode(player,brush.preset());
-            if (kind.equals("rectangle") && current.corner == null) {
-                BrushNetwork.reply(player,new BrushPackets.Result(null,request.id(),List.of(request.target()),mode));
-                return;
-            }
             var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
-            var selected = brush.explicitSelection(p,normal,brush.read(p),kind);
-            if (selected.isPresent()) cells = positions(selected.get().cells().keySet());
-            else {
-                // A connected hover needs only the outline. Defer stroke groups and normals to the click.
-                var finder = HOVERS.computeIfAbsent(player,key -> new SurfaceFinder());
-                finder.hover(brush.world,p,normal,now);
-                cells = finder.positions();
-            }
+            // Defer stroke groups and normals to the click. Hover needs only the outline.
+            var finder = HOVERS.computeIfAbsent(player,key -> new SurfaceFinder());
+            finder.hover(brush.world,p,normal,now);
+            cells = finder.positions();
         } catch (JournalAccess.Unavailable error) {
             if (error.firstAttempt) ToolItem.feedback(player,error.getMessage());
             cells = List.of();
@@ -211,7 +196,7 @@ final class BrushService {
         }
         ServerLevel level = player.level();
         var service = new BrushService(player,level,ToolItem.held(player),s);
-        BrushNetwork.preview(player,s.next.isEmpty() ? service.preview(false) : service.selectionOnly());
+        BrushNetwork.preview(player,service.preview(false));
     }
 
     static void packet(ServerPlayer player, Request request) {
@@ -224,7 +209,7 @@ final class BrushService {
             return;
         }
         // An existing selection owns the editor even if the crosshair has moved to another face or air.
-        if (request.action().equals("open") && active != null && active.selection != null && active.next.isEmpty()
+        if (request.action().equals("open") && active != null && active.selection != null
                 && active.brush == player.getMainHandItem()) {
             handle(player,new Request("edit",request.id(),null,null,null));
             return;
@@ -259,7 +244,7 @@ final class BrushService {
     /** A picker trial only renders. It never replaces the acknowledged plan or changes a preset. */
     private static void swatch(ServerPlayer player, Request request) {
         Session s = SESSIONS.get(player);
-        if (s == null || s.revision != request.id() || s.selection == null || !s.next.isEmpty()
+        if (s == null || s.revision != request.id() || s.selection == null
                 || request.settings() == null || request.target() != null || !player.isAlive() || player.isSpectator()
                 || !player.getAbilities().mayBuild || s.brush != player.getMainHandItem()
                 || !(s.brush.getItem() instanceof ToolItem item) || item.tool != Tool.BRUSH) return;
@@ -346,22 +331,9 @@ final class BrushService {
         if (request.target() != null) {
             if (!Set.of("sample","click","toggle","open").contains(action))
                 throw new IllegalStateException("Invalid aim");
-            if ((action.equals("click") || action.equals("open")) && session.selection != null && session.next.isEmpty())
+            if ((action.equals("click") || action.equals("open")) && session.selection != null)
                 return preview(true);
             return select(request);
-        }
-        switch (action) {
-            case "rectangle", "piece", "surface", "single", "sample" -> {
-                session.next = action;
-                session.corner = null;
-                String prompt = switch (action) {
-                    case "rectangle" -> "Mark the first corner";
-                    case "piece" -> "Left-click a roof";
-                    default -> "Left-click to select · " + action;
-                };
-                ToolItem.feedback(player, prompt);
-                return session.selection == null ? null : selectionOnly();
-            }
         }
         if (session.selection == null) throw new IllegalStateException("Select a surface first");
         switch (action) {
@@ -370,11 +342,7 @@ final class BrushService {
                 if (session.seen != request.id()) throw new IllegalStateException("Inspect the latest preview before painting");
                 return apply(request.id());
             }
-            case "edit" -> {
-                session.next = "";
-                session.corner = null;
-                return preview(true);
-            }
+            case "edit" -> { return preview(true); }
             case "lock", "unlock" -> {
                 if (request.id() != session.revision) throw new IllegalStateException("Refresh the palette first");
                 BrushMemory.lock(session.brush,session.settings,action.equals("lock"));
@@ -419,15 +387,6 @@ final class BrushService {
                 var recent = MIXES.get(session.brush);
                 if (recent != null) recent.remove(mode);
                 setDraft(defaults(first(),mode,false));
-            }
-            case "recall" -> {
-                var previous = recall(first());
-                if (previous == null) {
-                    ToolItem.feedback(player, "No saved treatment for this roof");
-                } else {
-                    setDraft(new Draft(previous,false));
-                    ToolItem.rememberMode(player,previous.wheelMode());
-                }
             }
             default -> throw new IllegalStateException("Unknown Paintbrush action");
         }
@@ -495,21 +454,9 @@ final class BrushService {
         Cell c = engine.read(world,p);
         if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
         boolean toggle = request.action().equals("toggle");
-        String kind = switch (request.action()) {
-            case "click", "open", "toggle" -> session.next;
-            default -> request.action();
-        };
         String mode = tool.mode(player,preset());
-        boolean sample = kind.equals("sample");
-        boolean extending = session.selection != null && toggle && kind.isEmpty();
-        if (kind.equals("rectangle") && session.corner == null) {
-            session.corner = p;
-            session.cornerCell = c;
-            session.face = face;
-            session.plan = null;
-            ToolItem.feedback(player, "Mark the opposite corner on this face");
-            return session.selection == null ? null : selectionOnly();
-        }
+        boolean sample = request.action().equals("sample");
+        boolean extending = session.selection != null && toggle;
         if (extending && session.selection.cells().containsKey(p)) {
             session.selection = session.selection.deselect(p).orElse(null);
             if (session.selection == null) {
@@ -525,57 +472,21 @@ final class BrushService {
                 return null;
             }
         } else if (!sample || session.selection == null) {
-            String scope = kind.isEmpty() || sample ? session.kind : kind;
-            BrushSelection selected = explicitSelection(p,face,c,scope)
-                    .orElseGet(() -> BrushSelection.surface(SurfaceFinder.scan(world,p,face),face));
-            if (!scope.equals("rectangle")) session.kind = scope;
+            var selected = BrushSelection.surface(SurfaceFinder.scan(world,p,face),face);
             session.selection = extending ? session.selection.plus(selected) : selected;
         }
-        Point start = session.corner == null ? p : session.corner;
-        session.next = "";
-        session.corner = null;
         if (sample) {
             // Sampling another face changes the treatment, never the selected wall's anchor.
-            if (session.anchor == null) session.anchor = start;
+            if (session.anchor == null) session.anchor = p;
             var remembered = recall(c);
             setDraft(remembered != null ? new Draft(remembered,false) : defaults(c,"texture",true));
             ToolItem.rememberMode(player,session.settings.wheelMode());
         } else if (!extending) {
-            session.anchor = start;
+            session.anchor = p;
             session.palettes.clear();
             resolveMode(mode,toggle);
         }
         return preview(request.action().equals("open") || request.action().equals("click"));
-    }
-
-    /** Hover and use both fall back to a connected face when no explicit selection applies. */
-    private Optional<BrushSelection> explicitSelection(Point p, Point face, Cell c, String kind) {
-        if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
-        Predicate<Point> visible = q -> !solid(q.offset(face.x(),face.y(),face.z()));
-        BrushSelection selected;
-        if (kind.equals("rectangle")) {
-            if (!face.equals(session.face)) throw new IllegalStateException("Choose the same face");
-            if (!session.cornerCell.equals(candidate(session.corner)))
-                throw new IllegalStateException("First corner changed. Mark the rectangle again");
-            selected = BrushSelection.rectangle(session.corner,p,face,this::candidate,visible);
-        } else if (kind.equals("single")) {
-            selected = BrushSelection.of(List.of(p),face,this::read,"Single");
-        } else if (c.piece() != null && c.piece().role() == Role.ROOF && kind.equals("piece")) {
-            String name = c.piece().role().name().toLowerCase(Locale.ROOT);
-            var members = engine.members(world,p);
-            Point normal = BrushSelection.pieceNormal(c.piece().role(),members,face,
-                    new Point(Integer.compare(player.blockPosition().getX(),p.x()),0,
-                            Integer.compare(player.blockPosition().getZ(),p.z())));
-            selected = BrushSelection.of(members,normal,this::read,
-                    Character.toUpperCase(name.charAt(0))+name.substring(1));
-        } else return Optional.empty();
-        return Optional.of(selected);
-    }
-
-    private Cell candidate(Point p) {
-        if (!ToolTarget.nearby(player,pos(p))) return null;
-        try { return read(p); }
-        catch (IllegalStateException unsupported) { return null; }
     }
 
     private Cell read(Point p) { return engine.read(world,p); }
@@ -623,21 +534,6 @@ final class BrushService {
         return session.selection.label()+" · "+session.selection.cells().size()+" blocks";
     }
 
-    /** A selection has an outline but no rendered replacement, charge or confirmable plan. */
-    private BrushPreview selectionOnly() {
-        session.plan = null;
-        session.revision = ++sequence;
-        String prompt = switch (session.next) {
-            case "rectangle" -> session.corner == null ? "Pick start" : "Pick end";
-            case "piece" -> "Pick roof";
-            case "sample" -> "Sample block";
-            case "single" -> "Pick block";
-            default -> "Pick surface";
-        };
-        return new BrushPreview(session.revision,prompt,session.settings,Map.of(),Map.of(),Map.of(),
-                player.isCreative(),"",false);
-    }
-
     private BrushPreview preview(boolean open) {
         var materials = PlayerMaterials.resolve(player);
         Map<Point,String> blocks = new LinkedHashMap<>();
@@ -680,7 +576,7 @@ final class BrushService {
     }
 
     private BrushPreview apply(long id) {
-        if (session.plan == null || id == 0 || session.revision != id || !session.next.isEmpty())
+        if (session.plan == null || id == 0 || session.revision != id)
             throw new IllegalStateException("Inspect the latest preview before painting");
         if (session.binding == null || !session.binding.valid(player,id))
             throw new IllegalStateException("Tool or game mode changed. Preview again");
