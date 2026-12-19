@@ -217,7 +217,7 @@
   "brush.builders_workshop.empty": "No matches in inventory",
   "brush.builders_workshop.no_choices": "No matching shades",
   "brush.builders_workshop.picker_similar": "Similar",
-  "brush.builders_workshop.picker_similar_hint": "Closest colors first",
+  "brush.builders_workshop.picker_similar_hint": "Closest colors within 8 lightness points",
   "brush.builders_workshop.picker_shades": "Shades",
   "brush.builders_workshop.picker_shades_hint": "Related hues from dark to light",
   "brush.builders_workshop.picker_value": "Value",

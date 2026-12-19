@@ -43,25 +43,30 @@ public final class BuildService {
     static final class World implements Engine.World {
         private final ServerLevel level;
         private final ServerPlayer player;
-        private final boolean sculpting;
-        private final boolean painting;
+        private enum Purpose { BUILD, SCULPT, PAINT, EDIT, REPLAY }
+        private final Purpose purpose;
         private boolean projected;
 
-        World(ServerLevel level, ServerPlayer player, boolean sculpting) {
-            this(level,player,sculpting,false);
-        }
-        private World(ServerLevel level, ServerPlayer player, boolean sculpting, boolean painting) {
-            this.painting = painting;
+        private World(ServerLevel level, ServerPlayer player, Purpose purpose) {
             this.level = level;
             this.player = player;
-            this.sculpting = sculpting;
+            this.purpose = purpose;
         }
+
         static World brush(ServerLevel level, ServerPlayer player) {
-            return new World(level,player,false,true);
+            return new World(level,player,Purpose.PAINT);
+        }
+
+        static World chisel(ServerLevel level, ServerPlayer player) {
+            return new World(level,player,Purpose.SCULPT);
+        }
+
+        static World edit(ServerLevel level, ServerPlayer player) {
+            return new World(level,player,Purpose.EDIT);
         }
         ServerLevel level() { return level; }
         ServerPlayer player() { return player; }
-        World(ServerLevel level, ServerPlayer player) { this(level, player, false); }
+        World(ServerLevel level, ServerPlayer player) { this(level, player, Purpose.BUILD); }
         static BlockPos pos(Point p) { return new BlockPos(p.x(),p.y(),p.z()); }
         static List<BlockPos> positions(Collection<Point> points) {
             if (points.isEmpty()) return List.of();
@@ -71,12 +76,16 @@ public final class BuildService {
             return List.of(result);
         }
         private void checkMaterial(String id) {
-            if (sculpting && ChiselMaterials.wood(id)) return;
-            if (painting && !id.equals(AIR)) {
-                if (!Pigments.paintable(Plan.item(id),player.isCreative()))
+            if (id.equals(AIR)) return;
+            // Stored pieces and history may include a legal Brush exchange such as bamboo.
+            // New construction must still satisfy the Mallet's narrower material rules.
+            if (purpose == Purpose.PAINT || purpose == Purpose.EDIT || purpose == Purpose.REPLAY) {
+                if (Pigments.paintable(Plan.item(id),player.isCreative())) return;
+                if (purpose == Purpose.PAINT)
                     throw new IllegalStateException("Unsupported paint material " + Plan.item(id));
-                return;
             }
+            boolean sculpting = purpose == Purpose.SCULPT || purpose == Purpose.REPLAY;
+            if (sculpting && ChiselMaterials.wood(id)) return;
             if (!sculpting && (ChiselMaterials.exclusive(id) || Pigments.brushOnly(id)))
                 throw new IllegalStateException("Use the Sculptor's Chisel");
             if (!player.isCreative() && Pigments.creativeOnly(id))
@@ -281,7 +290,7 @@ public final class BuildService {
             if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild)
                 throw new IllegalStateException("Building unavailable");
             ToolItem.held(player);
-            engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player,true),
+            engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player,World.Purpose.REPLAY),
                     PlayerMaterials.resolve(player),redo);
             MalletService.reset(player);
             return "OK";

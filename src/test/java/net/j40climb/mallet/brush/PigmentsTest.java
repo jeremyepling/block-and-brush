@@ -62,15 +62,28 @@ class PigmentsTest {
         String clay = "minecraft:red_terracotta", concrete = "minecraft:red_concrete";
         var stock = Set.of(red, oak, blue, clay, concrete, "minecraft:oak_stairs", "minecraft:diamond_block");
         var similar = Pigments.suggestions(red, stock, Shape.ALL, false, Group.SIMILAR);
-        assertEquals(Set.of(clay, concrete, red, oak), Set.copyOf(similar));
+        assertEquals(Set.of(clay, concrete, red), Set.copyOf(similar));
         assertEquals(red, similar.getFirst());
         var all = Pigments.suggestions(red, stock, Shape.ALL, true, Group.ALL);
         assertEquals(stock, Set.copyOf(all));
         assertFalse(Pigments.suggestions(red, stock, Shape.ALL, false, Group.ALL).contains("minecraft:diamond_block"));
         assertEquals(List.of("minecraft:oak_stairs"),
-                Pigments.suggestions(red, stock, Shape.STAIRS, true, Group.SIMILAR));
+                Pigments.suggestions(oak, stock, Shape.STAIRS, true, Group.SIMILAR));
         assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), 144, true),
                 Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), 144, true));
+    }
+
+    @Test void similarUsesEightLightnessPointsOnBothSidesOfTheSample() {
+        var values = Map.of("stone", .5, "granite", .58, "andesite", .42, "dirt", .419, "sandstone", .581);
+        var faces = new Pigments.Faces() {
+            @Override public Pigments.Tone tone(String id) {
+                return new Pigments.Tone(0, values.get(id.substring("minecraft:".length())), 0, 0);
+            }
+        };
+        var stock = new HashSet<String>();
+        values.keySet().forEach(id -> stock.add("minecraft:" + id));
+        var visible = Pigments.suggestions("minecraft:stone", stock, Shape.ALL, true, Group.SIMILAR, faces);
+        assertEquals(Set.of("minecraft:stone", "minecraft:granite", "minecraft:andesite"), Set.copyOf(visible));
     }
 
     @Test void redConcreteShadesCrossTheHueBoundaryAndValueReachesOtherColors() {

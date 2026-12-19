@@ -90,13 +90,19 @@ public final class PlayerMaterials {
         public long extract(String itemId, long count) {
             ItemStack sample = samples.computeIfAbsent(itemId, InventoryDraft::defaultBlockItem);
             long remaining = count;
-            for (int index = 0; index < draft.length && remaining > 0; index++) {
+            // Spend the smallest matching stacks first so an exchange can reuse freed slots.
+            var matches = new ArrayList<Integer>();
+            for (int index = 0; index < draft.length; index++) {
                 ItemStack current = draft[index];
-                if (!current.isEmpty() && ItemStack.isSameItemSameComponents(current, sample)) {
-                    int taken = (int) Math.min(remaining, current.getCount());
-                    draft[index] = current.copyWithCount(current.getCount() - taken);
-                    remaining -= taken;
-                }
+                if (!current.isEmpty() && ItemStack.isSameItemSameComponents(current, sample)) matches.add(index);
+            }
+            matches.sort(java.util.Comparator.comparingInt(index -> draft[index].getCount()));
+            for (int index : matches) {
+                if (remaining == 0) break;
+                ItemStack current = draft[index];
+                int taken = (int) Math.min(remaining, current.getCount());
+                draft[index] = current.copyWithCount(current.getCount() - taken);
+                remaining -= taken;
             }
             return count - remaining;
         }

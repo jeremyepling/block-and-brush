@@ -24,16 +24,16 @@ public final class FabricTools implements ModInitializer {
         BrushTransport.init();
         if (System.getProperty("fabric-api.gametest") != null) FabricChiselTests.register();
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
-                server.getPlayerList().getPlayers().forEach(ChiselService::tick));
+                server.getPlayerList().getPlayers().forEach(ToolItem::tick));
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
-                (handler, server) -> ChiselService.leaveLevel(handler.player));
+                (handler, server) -> ToolItem.leaveLevel(handler.player));
         // A return trip can restore the same dimension and held stack before another brush request.
         //? if >=26.1 {
         net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL
         //?} else {
         /*net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD
         *///?}
-                .register((player, from, to) -> ToolItem.changedDimension(player));
+                .register((player, from, to) -> ToolItem.leaveLevel(player));
         Registry.register(BuiltInRegistries.RECIPE_SERIALIZER,
                 Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, BrushUpgradeRecipe.ID), BrushUpgradeRecipe.SERIALIZER);
         var items = new ArrayList<Item>();

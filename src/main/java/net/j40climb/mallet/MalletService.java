@@ -26,7 +26,7 @@ final class MalletService {
 
     private static Point point(BlockPos pos) { return new Point(pos.getX(),pos.getY(),pos.getZ()); }
     private record Evaluation(MalletPreview view, Plan plan, Draft draft, Map<Point,Cell> candidate,
-                              Set<Point> stops, Integer playerPlane) {}
+                              Set<Point> stops, Integer playerPlane, Map<Piece,Set<Point>> moveRoofs) {}
     private record Offer(long id, BlockPos hit, Direction face, BlockState support, Direction looking,
                          Item material, PreviewBinding<ItemStack> binding, Vec3 point, Evaluation result, boolean selectedOnly) {
         ItemStack tool() { return binding.stack(); }
@@ -38,6 +38,7 @@ final class MalletService {
     /** A periodic stock refresh may be in flight while the player clicks the displayed plan. */
     private static final class Session {
         Offer offered, displayed, anchor;
+        PreviewBinding<ItemStack> owner;
         LineDraft line = LineDraft.EMPTY;
         Offer corner;
         Roof reposition;
@@ -100,6 +101,12 @@ final class MalletService {
         SESSIONS.remove(player);
     }
 
+    static void tick(ServerPlayer player) {
+        var session = SESSIONS.get(player);
+        if (session != null && session.owner != null && !session.owner.valid(player,session.owner.revision()))
+            leaveLevel(player);
+    }
+
     static void reset(ServerPlayer player) {
         DRAFTS.remove(player);
         invalidate(player);
@@ -117,6 +124,7 @@ final class MalletService {
     }
 
     static void packet(ServerPlayer player, BrushPackets.Adjust request) {
+        tick(player);
         var session = SESSIONS.computeIfAbsent(player,p -> new Session());
         if (request.id() <= session.last) return;
         session.networked = true;
@@ -327,10 +335,11 @@ final class MalletService {
                     session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
                     List.of(),false,session.selectedPositions,List.of(),
                     strip == null ? Map.of() : Map.of(session.firstSurface.hit(),session.axis),null,null,session.stop);
-            result = new Evaluation(view,null,null,Map.of(),Set.of(),null);
+            result = new Evaluation(view,null,null,Map.of(),Set.of(),null,Map.of());
         }
         session.offered = new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
                 looking,player.getOffhandItem().getItem(),PreviewBinding.capture(player,id),point,result,selectedOnly);
+        session.owner = session.offered.binding();
         return result.view();
     }
 
@@ -390,11 +399,17 @@ final class MalletService {
                     || !level.hasChunkAt(hit) || (session.anchor == null && !ToolTarget.nearby(player,hit)) || !level.mayInteract(player,hit)
                     || level.getBlockState(hit) != shown.support()) return WAIT;
             var engine = BuildService.engine(level);
-            var world = new BuildService.World(level,player);
+            var world = context.piece() == null ? new BuildService.World(level,player) : BuildService.World.edit(level,player);
             if (context.piece() != null) {
                 // Engine checks changed cells. Also check surviving members and holes used to infer the edit.
                 if (!draft.original().equals(engine.memberCells(world,context.piece())))
                     throw new IllegalStateException("Piece changed. Adjust again");
+            }
+            // Whole roofs keep their identity when moved. A restored hole outside the box
+            // can turn a whole roof into a fragment without changing any selected cell.
+            for (var roof : result.moveRoofs().entrySet()) {
+                if (!roof.getValue().equals(engine.memberCells(world,roof.getKey()).keySet()))
+                    throw new IllegalStateException("Roof changed. Select again");
             }
             var sources = Tool.usesSurface(context.mode()) || context.mode().equals("move")
                     ? draft.original() : Map.<Point,Cell>of();
@@ -438,7 +453,6 @@ final class MalletService {
                 || !player.getAbilities().mayBuild || !level.hasChunkAt(hit)
                 || (session.anchor == null && !ToolTarget.nearby(player,hit)) || !level.mayInteract(player,hit))
             throw new IllegalStateException("Building unavailable");
-        var world = new BuildService.World(level,player);
         var engine = BuildService.engine(level);
         String mode = item.mode(player);
         boolean line = mode.equals("line");
@@ -446,6 +460,9 @@ final class MalletService {
         boolean cutting = mode.equals("break");
         boolean moving = mode.equals("move");
         boolean roofing = mode.equals("roof");
+        var world = mode.equals("edit") || roofing && session.corner == null
+                ? BuildService.World.edit(level,player) : new BuildService.World(level,player);
+        var moveRoofs = new HashMap<Piece,Set<Point>>();
         if (!Tool.usesCorners(mode)) session.corner = null;
         if (session.corner != null && !validAnchor(player,session.corner))
             throw new IllegalStateException("First corner changed. Press Escape to cancel");
@@ -535,7 +552,8 @@ final class MalletService {
                 }
                 var offset = new Point(size.moveX(),size.moveY(),size.moveZ());
                 var box = MalletPlanner.moveBox(point(first.hit()),anchor,offset,
-                        p -> engine.read(world,p),pieceKey -> engine.memberCells(world,pieceKey).keySet());
+                        p -> engine.read(world,p),pieceKey -> moveRoofs.computeIfAbsent(pieceKey,
+                                key -> engine.memberCells(world,key).keySet()));
                 original = box.sources();
                 guide = positions(box.replacements());
                 geometry = box.preview();
@@ -663,7 +681,7 @@ final class MalletService {
                 positions(blocked),geometry.placements(),geometry.costs(),stock,player.isCreative(),error,
                 session.corner == null ? positions(session.line.vertices()) : List.of(session.corner.hit()),
                 guide,closing,selection,hover,arrows,roof,null,surface ? session.stop : ExtrudeStop.MANUAL);
-        return new Evaluation(view,plan,next,candidate,stops,playerPlane);
+        return new Evaluation(view,plan,next,candidate,stops,playerPlane,Map.copyOf(moveRoofs));
     }
 
     private static Point normal(Direction face) {

@@ -159,6 +159,12 @@ class MalletMeasureTest {
         }
     }
 
+    @Test void mixedCarveIncludesTheColumnThatDisappears() {
+        for (int y = 0; y < 3; y++) world.put(START.below(y), BLUE);
+        world.put(START.east(), BLUE);
+        assertEquals(new Height(0, 2), height(Direction.UP, -1, START, START.east()));
+    }
+
     @Test void deepCarveCountsOnlySelectedRemovalsAndDoesNotBridgeGaps() {
         for (int y = 0; y < 4; y++) world.put(START.above(y), BLUE);
         assertEquals(new Height(3, 3), height(Direction.UP, -8, START.above(3)));

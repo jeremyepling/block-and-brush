@@ -35,6 +35,8 @@ public final class BrushNetwork {
             case Adjust adjust -> MalletService.packet(player,adjust);
             case Sculpt sculpt -> ChiselService.packet(player,sculpt);
             case Seen seen -> {
+                // A cancel may arrive after the player has switched tools, before the next tick.
+                ToolItem.tick(player);
                 if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool == Tool.CHISEL)
                     ChiselService.packet(player,seen);
                 else MalletService.packet(player,seen);

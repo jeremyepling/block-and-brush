@@ -42,7 +42,9 @@ public final class ChiselService {
         }
     }
 
-    private record Offer(Pin cursor, MalletPreview preview, Plan plan) {}
+    /** Raised trails depend on unedited blocks as well as the air being filled. */
+    private record Proposal(Plan plan, Map<Point,BlockState> supports) {}
+    private record Offer(Pin cursor, MalletPreview preview, Proposal proposal) {}
 
     private static final class Session {
         final PreviewBinding<ItemStack> owner;
@@ -97,7 +99,7 @@ public final class ChiselService {
 
     public static void tick(ServerPlayer player) {
         var session = SESSIONS.get(player);
-        if (session != null && !session.valid(player)) reset(player);
+        if (session != null && !session.valid(player)) leaveLevel(player);
     }
 
     private static boolean accessible(ServerLevel level, ServerPlayer player, BlockPos pos) {
@@ -139,20 +141,21 @@ public final class ChiselService {
         var cursor = matched && !trailMiss && accessible(level,player,center)
                 ? new Pin(hit,ray.getDirection(),level.getBlockState(hit),
                         new Point(center.getX(),center.getY(),center.getZ())) : null;
-        var world = new BuildService.World(level,player,true);
+        var world = BuildService.World.chisel(level,player);
         var placing = new LinkedHashMap<Point,String>();
         var removed = new ArrayList<BlockPos>();
         var blocked = new ArrayList<BlockPos>();
         Map<String,Integer> costs = Map.of();
         var stock = new HashMap<String,Integer>();
-        Plan plan = null;
+        Proposal proposal = null;
         String error = "";
         try {
             var endpoint = cursor;
             if (trailMiss) {
                 if (session.trailEnd != null && session.trailEnd.valid(level,player)) endpoint = session.trailEnd;
             } else if (!fixed && cursor == null) throw new IllegalStateException("Point outside the build area");
-            plan = plan(world,session,tier,endpoint,settings);
+            proposal = plan(world,session,tier,endpoint,settings);
+            var plan = proposal.plan();
             for (var change : plan.changes()) {
                 if (change.after().equals(EMPTY)) removed.add(pos(change.point()));
                 else placing.put(change.point(),change.after().block());
@@ -177,7 +180,7 @@ public final class ChiselService {
                 removed,blocked,placing,costs,stock,player.isCreative(),error,
                 session.pins.stream().map(pin -> pos(pin.point())).toList(),List.of(),false,List.of(),
                 cursor == null ? List.of() : List.of(center),Map.of(),null,settings);
-        return new Offer(cursor,view,error.isBlank() ? plan : null);
+        return new Offer(cursor,view,error.isBlank() ? proposal : null);
     }
 
     static void packet(ServerPlayer player, BrushPackets.Seen request) {
@@ -204,13 +207,13 @@ public final class ChiselService {
                         session.pin(cursor,settings.mode());
                         return;
                     }
-                    if (shown.plan() == null) throw new IllegalStateException(shown.preview().message());
-                    var world = new BuildService.World(level,player,true);
+                    if (shown.proposal() == null) throw new IllegalStateException(shown.preview().message());
+                    var world = BuildService.World.chisel(level,player);
                     // Re-evaluate skipped cells and the terrain supporting a raised trail as well as the edits.
-                    if (!shown.plan().equals(plan(world,session,ToolItem.held(player).tier,cursor,settings)))
+                    if (!shown.proposal().equals(plan(world,session,ToolItem.held(player).tier,cursor,settings)))
                         throw new IllegalStateException("Shape changed. Preview again");
                     BuildService.engine(level).apply(player.getUUID(),player.isCreative(),world,
-                            PlayerMaterials.resolve(player),shown.plan());
+                            PlayerMaterials.resolve(player),shown.proposal().plan());
                     reset(player);
                 } catch (IllegalStateException | IllegalArgumentException invalid) {
                     ToolItem.feedback(player,reason(invalid));
@@ -221,7 +224,7 @@ public final class ChiselService {
         }
     }
 
-    private static Plan plan(BuildService.World world, Session session, Tool.Tier tier,
+    private static Proposal plan(BuildService.World world, Session session, Tool.Tier tier,
                              Pin cursor, ChiselSettings settings) {
         var level = world.level();
         var player = world.player();
@@ -236,6 +239,7 @@ public final class ChiselService {
         var materials = ChiselMaterials.of(player,settings);
         var engine = BuildService.engine(level);
         var changes = new ArrayList<Change>();
+        var supports = new HashMap<Point, BlockState>();
         boolean remove = settings.subtract() || mode == Mode.TRAIL && settings.trail() == Trail.CARVE;
         for (var voxel : ChiselPlanner.plan(settings,points)) {
             Point p = voxel.point();
@@ -254,12 +258,14 @@ public final class ChiselService {
             var before = engine.read(world,p);
             String block = remove ? AIR : materials.block(voxel);
             if (!remove && block.equals(AIR) || before.block().equals(block)) continue;
+            if (mode == Mode.TRAIL && settings.trail() == Trail.ABOVE)
+                supports.put(p, level.getBlockState(pos(p).below()));
             changes.add(new Change(p,before,remove ? EMPTY : new Cell(block,null)));
             tier.check(changes.size());
         }
         var resolved = ChiselConnections.applies(session.mode) ? ChiselConnections.resolve(world, changes) : changes;
         tier.check(resolved.size());
-        return new Plan(session.mode,resolved);
+        return new Proposal(new Plan(session.mode,resolved), Map.copyOf(supports));
     }
 
     /** Walk from the interpolated height to the first exposed surface. Never tunnel past a roof or plant. */

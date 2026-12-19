@@ -24,6 +24,15 @@ class BrushUpgradeTest {
             assertThrows(IllegalArgumentException.class, () -> BrushSettings.defaults("paint", List.of(invalid), 23));
     }
 
+    @Test void orientedPaintCarriesItsAxisOnlyToFullBlocks() {
+        String end = "minecraft:quartz_pillar[axis=z]";
+        var paint = new BrushSettings("paint","patches",List.of(end),false,100,3,4,23,0,7,true,"","","");
+        var cube = new Point(0,0,0);
+        var step = new Point(1,0,0);
+        var cells = Map.of(cube,new Cell("minecraft:stone",null),step,new Cell("minecraft:stone_stairs",null));
+        assertEquals(Map.of(cube,end,step,"minecraft:quartz_pillar"),Patterns.paint(cells,Map.of(),paint,p -> false));
+    }
+
     @Test void locksAreIndependentOfPresetsAndResetPerMode() {
         var data = new CompoundTag();
         var paint = BrushSettings.defaults("paint",List.of("minecraft:red_wool"),1);

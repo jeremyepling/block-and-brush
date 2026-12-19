@@ -170,6 +170,38 @@ final class ChiselTests {
         count(Items.DIRT, 3);
         count(Items.STONE, 0);
         count(Items.DIRT_PATH, 0);
+
+        // The ground can change without changing any placement, pin, endpoint or payment.
+        var above = settings.adjust("trail", 1);
+        display(18, START, above);
+        act(18, Action.POINT);
+        var raised = display(19, END, above);
+        var strip = List.of(START.above(), START.east().above(), END.above());
+        helper.assertTrue(raised.footprint().equals(strip.stream().map(helper::absolutePos).toList())
+                        && raised.costs().equals(Map.of("minecraft:dirt", 3)),
+                "Expected a three-block raised trail, got " + raised);
+        var journal = BuildService.journal(helper.getLevel());
+        var before = journal.load();
+        helper.setBlock(START.east(), Blocks.DIRT);
+        var ray = ChiselService.pick(player);
+        helper.assertTrue(ray.getBlockPos().equals(helper.absolutePos(END)) && ray.getDirection() == Direction.SOUTH,
+                "Changing the middle support moved the endpoint");
+        act(19, Action.BUILD);
+        for (var pos : strip) helper.assertBlockPresent(Blocks.AIR, pos);
+        count(Items.DIRT, 3);
+        helper.assertTrue(before.equals(journal.load()), "Stale raised trail wrote history");
+        var retry = display(20, END, above);
+        helper.assertTrue(retry.placements().equals(raised.placements()) && retry.costs().equals(raised.costs()),
+                "The new support should permit the same raised trail");
+        act(20, Action.BUILD);
+        act(20, Action.BUILD);
+        for (var pos : strip) helper.assertBlockPresent(Blocks.DIRT_PATH, pos);
+        count(Items.DIRT, 0);
+        undo();
+        count(Items.DIRT, 3);
+        for (var pos : strip) helper.assertBlockPresent(Blocks.AIR, pos);
+        helper.assertBlockPresent(Blocks.DIRT, START.east());
+        helper.setBlock(START.east(), Blocks.STONE);
     }
 
     private void form() {

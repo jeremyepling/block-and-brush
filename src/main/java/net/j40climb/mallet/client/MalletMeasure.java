@@ -98,6 +98,7 @@ public record MalletMeasure(List<Run> runs, Height height) {
                 bottom = below;
             }
             int length = 0;
+            boolean survives = false;
             // Every cell through the source already matched on the way down. Cuts split
             // that span into separate runs, but do not require a second world lookup.
             for (var pos = bottom; pos.getY() <= source.getY() || material.equals(projected.apply(pos)); pos = pos.above()) {
@@ -107,10 +108,12 @@ public record MalletMeasure(List<Run> runs, Height height) {
                     if (length > 0) min = Math.min(min, length);
                     length = 0;
                 } else {
+                    survives = true;
                     max = Math.max(max, ++length);
                 }
             }
-            if (length > 0) min = Math.min(min, length);
+            if (!survives) min = 0;
+            else if (length > 0) min = Math.min(min, length);
         }
         return new Height(max == 0 ? 0 : min, max);
     }

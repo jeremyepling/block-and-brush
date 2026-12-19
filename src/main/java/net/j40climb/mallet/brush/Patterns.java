@@ -105,8 +105,8 @@ public final class Patterns {
             if (replacement != null) {
                 if (!source.equals(replacement)) result.put(p, replacement);
             } else if (settings.similar() && Pigments.shape(color) == BrushSettings.Shape.FULL) {
-                // DepthPlanner can find a similar stair, slab or wall in the live registry.
-                result.put(p, color);
+                // A matching stair, slab or wall inherits its own geometry, never the cube's axis.
+                result.put(p, Pigments.swatch(color));
             }
         }
         return result;

@@ -46,6 +46,12 @@ final class BrushService {
         }
     }
 
+    static void tick(ServerPlayer player) {
+        var session = SESSIONS.get(player);
+        if (session != null && session.binding != null && !session.binding.valid(player,session.revision))
+            leaveLevel(player);
+    }
+
     static boolean leaveLevel(ServerPlayer player) {
         LAST_AIM.remove(player);
         HOVERS.remove(player);

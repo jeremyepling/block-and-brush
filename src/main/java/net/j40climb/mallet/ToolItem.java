@@ -64,7 +64,13 @@ public final class ToolItem extends Item {
         if (tool == Tool.CHISEL) ChiselService.reset(player);
     }
 
-    static void changedDimension(ServerPlayer player) {
+    static void tick(ServerPlayer player) {
+        BrushService.tick(player);
+        MalletService.tick(player);
+        ChiselService.tick(player);
+    }
+
+    static void leaveLevel(ServerPlayer player) {
         // The client invalidates previews when its level changes. Do not send
         // old-world packets during transfer or assume a player has a modded client.
         BrushService.leaveLevel(player);

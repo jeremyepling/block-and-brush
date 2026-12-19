@@ -11,6 +11,7 @@ import net.j40climb.mallet.edit.Journal;
 import net.j40climb.mallet.edit.Plan.Piece;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.j40climb.mallet.edit.Plan.Role;
+import net.j40climb.mallet.edit.Roof;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -335,6 +336,72 @@ public final class MalletTests {
         var restored = file.load().timelines();
         wall.history(restored.get(alice.getUUID()), List.of("wall"), List.of("break"), "Alice");
         wall.history(restored.get(bob.getUUID()), List.of(), List.of("edit"), "Bob");
+        wall.undo(alice, 1);
+        exerciseRoofRace(helper, alice, bob);
+    }
+
+    private static void exerciseRoofRace(GameTestHelper helper, ServerPlayer alice, ServerPlayer bob) {
+        var level = helper.getLevel();
+        var engine = BuildService.engine(level);
+        var world = new BuildService.World(level, alice);
+        var hit = helper.absolutePos(BREAK);
+        var center = new Point(hit.getX(), hit.getY(), hit.getZ());
+        var first = center.offset(-1, -1, 0);
+        var last = center.offset(1, -1, 0);
+        var flat = new Roof(Roof.Style.FLAT, 0, 0, 0, 0);
+        var plan = flat.preview(first, last, "minecraft:white_wool", Tool.Tier.BASIC, world::occupied).requirePlan();
+        engine.apply(alice.getUUID(), alice.isCreative(), world,
+                net.j40climb.mallet.storage.PlayerMaterials.resolve(alice), plan);
+        var roof = engine.roofAt(world, center);
+        helper.assertTrue(roof != null && engine.members(world, roof).size() == 3, "Expected a three-block flat roof");
+        malletClick(helper, alice, "break", BREAK.east(), Direction.SOUTH, "hover", 0);
+        helper.assertBlockPresent(Blocks.AIR, BREAK.east());
+
+        selectFixtureMode(bob, "move");
+        lockRoofMove(helper, bob, hit.west(), hit, 10);
+        // Alice restores the third member outside Bob's box. Neither corner nor destination changes.
+        edit(helper, alice, "undo", BREAK);
+        helper.assertTrue(roof.equals(engine.roofAt(world, center.offset(1, 0, 0))), "Undo lost the original roof tag");
+        var journal = BuildService.journal(level);
+        var restored = journal.load();
+        seen(bob, 12, BrushPackets.Action.BUILD);
+        helper.assertTrue(restored.equals(journal.load()), "Stale Move split the restored roof");
+        for (var pos : List.of(BREAK.west(), BREAK, BREAK.east())) {
+            helper.assertBlockPresent(WHITE_WOOL, pos);
+            helper.assertBlockPresent(Blocks.AIR, pos.above());
+        }
+
+        lockRoofMove(helper, bob, hit.west(), hit.east(), 13);
+        seen(bob, 15, BrushPackets.Action.BUILD);
+        for (var pos : List.of(BREAK.west(), BREAK, BREAK.east())) {
+            helper.assertBlockPresent(Blocks.AIR, pos);
+            helper.assertBlockPresent(WHITE_WOOL, pos.above());
+        }
+        var moved = engine.roofAt(world, center.offset(0, 1, 0));
+        helper.assertTrue(moved != null && moved.id().equals(roof.id()) && engine.members(world, moved).size() == 3
+                        && moved.roof().first().equals(first.offset(0, 1, 0))
+                        && moved.roof().second().equals(last.offset(0, 1, 0)),
+                "Retry must move the restored roof and both saved corners together");
+        helper.assertTrue(alice.getInventory().countItem(WHITE_WOOL.asItem()) == 17
+                        && bob.getInventory().countItem(WHITE_WOOL.asItem()) == 0, "Move changed either player's wool");
+    }
+
+    private static void lockRoofMove(GameTestHelper helper, ServerPlayer player, BlockPos first, BlockPos last, long id) {
+        for (var corner : List.of(first, last)) {
+            player.lookAt(Anchor.EYES, Vec3.atCenterOf(corner).relative(Direction.SOUTH, .5));
+            var ray = ToolTarget.pick(player);
+            helper.assertTrue(ray != null && ray.getBlockPos().equals(corner) && ray.getDirection() == Direction.SOUTH,
+                    "Expected a clear ray to roof corner " + corner);
+            MalletService.offer(player, id, corner, Direction.SOUTH, List.of(), ray.getLocation());
+            helper.assertTrue(MalletService.accept(player, id), "Missing Move corner " + corner);
+            seen(player, id, corner.equals(first) ? BrushPackets.Action.POINT : BrushPackets.Action.ANCHOR);
+            id++;
+        }
+        var preview = MalletService.offer(player, id, last, Direction.SOUTH, List.of(new BrushPackets.Step("moveY", 1)),
+                Vec3.atCenterOf(last).relative(Direction.SOUTH, .5));
+        helper.assertTrue(preview.message().isEmpty() && preview.selected().size() == last.getX() - first.getX() + 1
+                        && preview.footprint().contains(last.above()) && preview.costs().isEmpty()
+                        && MalletService.accept(player, id), "Invalid upward Move: " + preview);
     }
 
     private static void malletClick(GameTestHelper helper, ServerPlayer player, String mode, BlockPos target,
@@ -642,6 +709,40 @@ public final class MalletTests {
             helper.assertBlockPresent(Math.abs(x) <= 1 ? WHITE_WOOL : Blocks.AIR, WALL.offset(x, y, -3));
         }
         helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 28, "Charged for the wrong wall");
+
+        // The mock connection needs only the server's preview payload for real Adjust routing.
+        net.neoforged.neoforge.network.registration.NetworkRegistry.onMinecraftRegister(
+                player.connection.getConnection(), Set.of(BrushPackets.Ghost.TYPE.id()));
+        selectFixtureMode(player, "circle");
+        var mallet = player.getMainHandItem();
+        lockSmallCircle(helper, player, a, 8);
+        equip(helper, player, "sculptors_chisel");
+        MalletService.tick(player);
+        player.setItemInHand(InteractionHand.MAIN_HAND, mallet);
+        // No release, mode change or reset. An old anchor silently swallows the next unanchored Adjust.
+        helper.setBlock(WALL.east(2).below(), Blocks.STONE);
+        lockSmallCircle(helper, player, a.east(2), 10);
+        seen(player, 11, BrushPackets.Action.BUILD);
+        for (var pos : List.of(WALL.east(), WALL.east(3), WALL.east(2).north(), WALL.east(2).south()))
+            helper.assertBlockPresent(WHITE_WOOL, pos);
+        helper.assertBlockPresent(Blocks.AIR, WALL.west());
+        helper.assertTrue(player.getInventory().countItem(WHITE_WOOL.asItem()) == 24,
+                "Expected only the new four-block circle to charge");
+    }
+
+    private static void seen(ServerPlayer player, long id, BrushPackets.Action action) {
+        BrushNetwork.receive(player, BrushPackets.in(player.level(), BrushPackets.Seen.TYPE, new BrushPackets.Seen(id, action)));
+    }
+
+    private static void lockSmallCircle(GameTestHelper helper, ServerPlayer player, BlockPos hit, long id) {
+        player.lookAt(Anchor.EYES, Vec3.atCenterOf(hit).relative(Direction.UP, .5));
+        BrushNetwork.receive(player, BrushPackets.in(player.level(), BrushPackets.Adjust.TYPE,
+                new BrushPackets.Adjust(id, hit, Direction.UP, List.of())));
+        helper.assertTrue(MalletService.accept(player, id), "Missing fresh Circle offer at " + hit);
+        seen(player, id, BrushPackets.Action.ANCHOR);
+        BrushNetwork.receive(player, BrushPackets.in(player.level(), BrushPackets.Adjust.TYPE,
+                new BrushPackets.Adjust(id + 1, hit, Direction.UP, List.of(new BrushPackets.Step("radius", -1)), id)));
+        helper.assertTrue(MalletService.accept(player, id + 1), "Expected a locked Circle at " + hit);
     }
 
     private static final String COBBLE = "minecraft:cobblestone";
@@ -769,14 +870,16 @@ public final class MalletTests {
 
     private static void exerciseRefund(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "paintbrush");
-        helper.setBlock(BREAK, block(COBBLE));
         var inventory = player.getInventory();
-        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
         var reserved = new ItemStack(block(COBBLE).asItem(), 5);
         reserved.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved for the path"));
         inventory.setItem(1, reserved.copy());
-        for (int slot = 2; slot < 36; slot++) inventory.setItem(slot, new ItemStack(Items.STICK, 64));
         var test = new BrushCase(helper, player, reserved);
+        test.bambooReplay();
+
+        helper.setBlock(BREAK, block(COBBLE));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 2));
+        for (int slot = 2; slot < 36; slot++) inventory.setItem(slot, new ItemStack(Items.STICK, 64));
         var surface = test.aim("click", BREAK, Direction.SOUTH);
         var settings = BrushSettings.defaults("paint", List.of(RED), 709);
         var preview = test.change("update", surface, settings);
@@ -799,6 +902,24 @@ public final class MalletTests {
                         && ItemStack.matches(reserved, inventory.getItem(1))
                         && ItemStack.matches(new ItemStack(block(COBBLE).asItem()), inventory.getItem(9)),
                 "Retry must refund one plain cobblestone and consume one wool");
+        edit(helper, player, "undo", BREAK);
+        helper.assertBlockPresent(block(COBBLE), BREAK);
+        // The singleton is the only way to make room. Debiting the earlier stack would strand the refund.
+        inventory.setItem(2, new ItemStack(WHITE_WOOL.asItem(), 64));
+        inventory.setItem(9, new ItemStack(WHITE_WOOL.asItem()));
+        var white = "minecraft:white_wool";
+        var quote = test.change("update", test.aim("click", BREAK, Direction.SOUTH),
+                BrushSettings.defaults("paint", List.of(white), 710));
+        helper.assertTrue(quote.message().isEmpty() && quote.costs().equals(Map.of(white, 1, COBBLE, -1)),
+                "Missed the refund slot freed by the single wool: " + quote);
+        helper.assertTrue(test.change("apply", quote, null) == null, "Single-wool payment did not apply");
+        helper.assertBlockPresent(WHITE_WOOL, BREAK);
+        helper.assertTrue(ItemStack.matches(reserved, inventory.getItem(1))
+                        && ItemStack.matches(new ItemStack(WHITE_WOOL.asItem(), 64), inventory.getItem(2))
+                        && ItemStack.matches(new ItemStack(block(COBBLE).asItem()), inventory.getItem(9))
+                        && ItemStack.matches(new ItemStack(RED_WOOL.asItem(), 2), player.getOffhandItem())
+                        && inventory.countItem(WHITE_WOOL.asItem()) == 64 && inventory.countItem(block(COBBLE).asItem()) == 6,
+                "Expected one plain cobblestone in the freed slot and both reserves intact");
         helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
     }
 
@@ -1033,6 +1154,36 @@ public final class MalletTests {
                 }
                 helper.fail("Survival accepted Creative-only paint " + id);
             }
+        }
+
+        void bambooReplay() {
+            var bamboo = "minecraft:bamboo_block";
+            helper.setBlock(BREAK, Blocks.STONE);
+            player.getInventory().setItem(2, new ItemStack(block(bamboo).asItem()));
+            player.lookAt(Anchor.EYES, Vec3.atCenterOf(helper.absolutePos(BREAK)).relative(Direction.SOUTH, .5));
+            var quote = change("update", aim("click", BREAK, Direction.SOUTH),
+                    BrushSettings.defaults("paint", List.of(bamboo), 708));
+            helper.assertTrue(quote.message().isEmpty() && quote.costs().equals(Map.of(bamboo, 1, "minecraft:stone", -1)),
+                    "Expected Survival stone to bamboo: " + quote);
+            helper.assertTrue(change("apply", quote, null) == null, "Bamboo paint did not apply");
+            var painted = helper.getBlockState(BREAK);
+            helper.assertBlockPresent(block(bamboo), BREAK);
+            checkBambooStock(0, 1);
+            edit(helper, player, "undo", BREAK);
+            helper.assertBlockPresent(Blocks.STONE, BREAK);
+            checkBambooStock(1, 0);
+            edit(helper, player, "redo", BREAK);
+            helper.assertTrue(helper.getBlockState(BREAK) == painted, "Redo lost the painted bamboo state");
+            checkBambooStock(0, 1);
+        }
+
+        void checkBambooStock(int bamboo, int stone) {
+            var inventory = player.getInventory();
+            helper.assertTrue(!player.isCreative() && ItemStack.matches(reserved, inventory.getItem(1))
+                            && inventory.countItem(block("minecraft:bamboo_block").asItem()) == bamboo
+                            && inventory.countItem(Blocks.STONE.asItem()) == stone,
+                    "Expected " + bamboo + " bamboo and " + stone + " stone in Survival");
+            helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
         }
 
         BrushPreview toggleRoofRows(int z) {

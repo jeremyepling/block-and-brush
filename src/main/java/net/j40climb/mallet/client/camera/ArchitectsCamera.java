@@ -202,7 +202,7 @@ public final class ArchitectsCamera {
     }
 
     public static boolean escape() {
-        if (pose == null && selected == 0) return false;
+        if (pose == null && (selected == 0 || !holdingCamera(Minecraft.getInstance()))) return false;
         leave();
         return true;
     }

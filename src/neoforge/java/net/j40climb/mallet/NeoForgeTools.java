@@ -29,7 +29,7 @@ public final class NeoForgeTools {
         serializers.register(BrushUpgradeRecipe.ID, () -> BrushUpgradeRecipe.SERIALIZER);
         serializers.register(bus);
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
-            if (event.getEntity() instanceof ServerPlayer player) ToolItem.changedDimension(player);
+            if (event.getEntity() instanceof ServerPlayer player) ToolItem.leaveLevel(player);
         });
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
@@ -38,13 +38,13 @@ public final class NeoForgeTools {
         });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> ToolItem.commands(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) -> {
-            if (event.getEntity() instanceof ServerPlayer player) ChiselService.tick(player);
+            if (event.getEntity() instanceof ServerPlayer player) ToolItem.tick(player);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) CameraGrant.join(player);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
-            if (event.getEntity() instanceof ServerPlayer player) ChiselService.leaveLevel(player);
+            if (event.getEntity() instanceof ServerPlayer player) ToolItem.leaveLevel(player);
         });
         BrushTransport.init(bus);
         MalletTests.register(bus);

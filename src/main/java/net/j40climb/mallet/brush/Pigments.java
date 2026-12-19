@@ -398,7 +398,8 @@ public final class Pigments {
 
     private record Choice(String id, Tone tone, double delta, double tint, boolean busy) {
         boolean similar() {
-            return Math.abs(delta) <= .18 && tint <= .13;
+            // Include the exact boundary even when subtracting two rounded lightness values.
+            return Math.abs(delta) <= .08 + 1e-12 && tint <= .13;
         }
 
         boolean sameValue() {
@@ -505,7 +506,8 @@ public final class Pigments {
                 } else {
                     score = c.score(target, tint);
                     // Favor close matches, allowing a change of hue at the same value.
-                    if (!c.similar()) score += c.sameValue() ? .01 : .035;
+                    // Remixes have their own range control, independent of the picker window.
+                    if (Math.abs(c.delta) > .18 || c.tint > .13) score += c.sameValue() ? .01 : .035;
                     // Avoid spending several slots on near-identical tints.
                     for (var used : result)
                         score += Math.max(0, .035 - distance(c.id, used));
