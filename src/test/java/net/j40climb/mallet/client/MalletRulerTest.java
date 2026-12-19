@@ -9,15 +9,44 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletRulerTest {
+    @Test void guideContrastUsesMaterialAndLightAtTheExposedFace() {
+        assertEquals(0xad03322f, MalletRuler.guideColor(0xffffff, 15));
+        assertEquals(0xad03322f, MalletRuler.guideColor(0x56ffc2, 15));
+        assertEquals(0xada4ffdc, MalletRuler.guideColor(0x191919, 15));
+        assertEquals(0xada4ffdc, MalletRuler.guideColor(0x167e86, 15));
+        assertEquals(0xada4ffdc, MalletRuler.guideColor(0xffffff, 4));
+    }
+
+    @Test void aStationaryRunRecolorsOnlyTheGuidesWhenItsBrightnessChanges() {
+        var ruler = new MalletRuler();
+        var row = List.of(new Run(Axis.X, BlockPos.ZERO, BlockPos.ZERO.east(5)));
+        var cut = List.of(new Line(0, 0, 0, 1, 1, 0, MalletGhost.CUT));
+        ruler.aim(row, MalletRuler.guideColor(0xffffff, 15));
+        var day = ruler.overlay(cut);
+        ruler.aim(row, MalletRuler.guideColor(0xffffff, 4));
+        var night = ruler.overlay(cut);
+        assertSame(cut.getFirst(), day.getFirst());
+        assertSame(cut.getFirst(), night.getFirst());
+        assertEquals(5, day.size());
+        assertEquals(day.size(), night.size());
+        for (int i = 1; i < day.size(); i++) {
+            var line = day.get(i);
+            assertEquals(MalletRuler.DARK_TEAL, line.color());
+            assertEquals(new Line(line.x1(), line.y1(), line.z1(), line.x2(), line.y2(), line.z2(),
+                    MalletRuler.PALE_MINT), night.get(i));
+        }
+        ruler.aim(row, MalletRuler.guideColor(0xffffff, 3));
+        assertSame(night, ruler.overlay(cut));
+    }
+
     @Test void anEvenRunHasOneTickOnTheSeamOfEachSideIndependentOfTheOffer() {
         var ruler = new MalletRuler();
         var start = new BlockPos(10, 64, -3);
         var row = List.of(new Run(Axis.X, start, start.east(5)));
-        ruler.aim(row);
+        ruler.aim(row, MalletRuler.PALE_MINT);
         var alone = ruler.overlay(List.of());
         assertEquals(4, alone.size());
-        assertEquals(0xff56ffc2, MalletRuler.CENTER);
-        assertTrue(alone.stream().allMatch(line -> line.color() == 0x8256ffc2));
+        assertTrue(alone.stream().allMatch(line -> line.color() == MalletRuler.PALE_MINT));
         assertTrue(alone.stream().allMatch(line -> line.x1() == 13 && line.x2() == 13));
         for (var tick : alone) {
             assertEquals(1, Math.abs(tick.y2() - tick.y1()) + Math.abs(tick.z2() - tick.z1()), 1e-9);
@@ -34,9 +63,9 @@ class MalletRulerTest {
         var combined = ruler.overlay(cut);
         assertEquals(cut.getFirst(), combined.getFirst());
         assertEquals(alone, combined.subList(1, combined.size()));
-        ruler.aim(row);
+        ruler.aim(row, MalletRuler.PALE_MINT);
         assertSame(combined, ruler.overlay(cut));
-        ruler.aim(List.of());
+        ruler.aim(List.of(), MalletRuler.PALE_MINT);
         assertSame(cut, ruler.overlay(cut));
         assertEquals(MalletMeasure.NONE, ruler.measure());
     }
@@ -45,7 +74,7 @@ class MalletRulerTest {
         var ruler = new MalletRuler();
         var pos = BlockPos.ZERO;
         ruler.aim(List.of(new Run(Axis.X, pos, pos.east(10)), new Run(Axis.Y, pos, pos.above(5)),
-                new Run(Axis.Z, pos, pos.south(6))));
+                new Run(Axis.Z, pos, pos.south(6))), MalletRuler.DARK_TEAL);
         assertEquals(3, ruler.measure().runs().size());
         var guides = ruler.overlay(List.of());
         assertEquals(12, guides.size());
@@ -63,8 +92,8 @@ class MalletRulerTest {
     }
 
     private static void assertGuide(List<Line> guides, double x, double y, double z, double u, double v, double w) {
-        var expected = new Line(x, y, z, u, v, w, 0x8256ffc2);
-        var reverse = new Line(u, v, w, x, y, z, 0x8256ffc2);
+        var expected = new Line(x, y, z, u, v, w, MalletRuler.DARK_TEAL);
+        var reverse = new Line(u, v, w, x, y, z, MalletRuler.DARK_TEAL);
         assertTrue(guides.contains(expected) || guides.contains(reverse), expected::toString);
     }
 }
