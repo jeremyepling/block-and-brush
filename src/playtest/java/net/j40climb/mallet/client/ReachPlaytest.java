@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import net.j40climb.mallet.DimensionProbe;
@@ -415,16 +416,24 @@ final class ReachPlaytest {
         pickAxis(Axis.MOVE);
         moveWall(false, -1);
         var obstacle = AIM.north(2).east(2).above(2);
-        test.client("render the moved wall before obstructing it", mc -> WorkshopTarget.previewReady());
-        test.server("block the moved plane without touching its support", p ->
-                p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
-        test.client("confirm the old Move preview as soon as the obstruction appears", mc -> {
-            require(WorkshopTarget.adjusting(), "Obstruction released the anchor before Use");
-            if (!mc.level.getBlockState(obstacle).is(Blocks.STONE)) return false;
+        test.client("obstruct the moved plane and Use the rendered twenty-cell offer before a refresh", mc -> {
+            if (!WorkshopTarget.previewReady()) return false;
             var ghost = WorkshopTarget.preview();
-            require(WorkshopTarget.previewReady() && ghost.moveZ() == -1 && ghost.placements().size() == 20
-                    && ghost.blocked().isEmpty(), "A refreshed preview could mask stale Move refusal: " + ghost);
-            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT));
+            require(WorkshopTarget.adjusting() && ghost.moveZ() == -1 && ghost.placements().size() == 20
+                    && ghost.blocked().isEmpty() && ghost.message().isBlank()
+                    && ghost.placements().containsKey(new Point(obstacle.getX(), obstacle.getY(), obstacle.getZ())),
+                    "Expected the unobstructed Move offer: " + ghost);
+            // Waiting for a client block update can also deliver a newer, valid 19-cell offer.
+            // Complete just the server write, then invoke the normal Use hook in this same client tick.
+            var server = mc.getSingleplayerServer();
+            var id = mc.player.getUUID();
+            require(server.submit(() -> {
+                var level = server.getPlayerList().getPlayer(id).level();
+                return level.isEmptyBlock(obstacle) && level.setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState());
+            }).orTimeout(5, TimeUnit.SECONDS).join(), "Could not obstruct the displayed Move");
+            require(WorkshopTarget.previewReady() && WorkshopTarget.preview() == ghost && WorkshopTarget.adjusting(),
+                    "A refreshed preview could mask stale Move refusal");
+            require(WorkshopClicks.use(mc), "The anchored Move did not consume Use");
             return true;
         });
         // No slot, mode, aim or world changes before the first ordinary hover. Any could hide a stale offset.
@@ -910,15 +919,19 @@ final class ReachPlaytest {
     }
 
     private static boolean skyEdge(NativeImage image, int center, int y, int inward) {
-        int width = 0;
+        int width = 0, skyRed = -1;
         for (int dx = -6; dx <= 6; dx++) {
             int pixel = PlaytestFrame.pixel(image, center + dx * inward, y);
             int red = pixel >> 16 & 255, blue = pixel & 255;
-            // The same stroke blends pale blue over sky and pink over the red ghost.
+            // Legacy sky can be as bright as the stroke threshold. Measure the half-white
+            // blend against the adjacent sky before counting the pink pixels over wool.
+            if (width == 0 && blue - red >= 75) {
+                skyRed = red;
+                continue;
+            }
+            if (width == 0 && (skyRed < 0 || Math.abs(2 * red - skyRed - 255) > 12)) return false;
             if (red >= 175 && minimumChannel(pixel) >= 135) width++;
-            else if (width == 0) {
-                if (blue - red < 75) return false;
-            } else return width >= 2 && width <= 3 && red - blue >= 40;
+            else return width >= 2 && width <= 3 && red - blue >= 40;
         }
         return false;
     }
