@@ -151,19 +151,19 @@ final class BoxPlaytest {
 
     private void run(Scene scene) {
         var mode = scene.mode;
-        String tool = scene.brush ? "paintbrush" : "mallet";
+        String toolName = scene.brush ? "paintbrush" : "mallet";
         if (mode.equals("paint")) test.select(1);
         test.server("prepare " + mode + " Box and adjacent sentinel", p -> {
             for (var pos : volume())
                 p.level().setBlockAndUpdate(pos, scene.before.getOrDefault(pos, Blocks.AIR).defaultBlockState());
             return balanced(p, Map.of());
         });
-        test.client("choose " + mode + " on the held " + tool, mc -> {
-            if (!scene.matches(mc.level, false) || !mc.player.getMainHandItem().is(tool(tool).getItem())) return false;
-            mc.getConnection().sendCommand("mallet mode " + mode);
+        test.client("choose " + mode + " on the held " + toolName, mc -> {
+            if (!scene.matches(mc.level, false) || !mc.player.getMainHandItem().is(tool(toolName).getItem())) return false;
+            MalletWheelInput.send(mc, "mallet mode " + mode);
             return true;
         });
-        test.feedback(tool + " · " + mode);
+        test.feedback(toolName + " · " + mode);
         test.client(mode + " middle-click from default selection", mc -> {
             if (!WorkshopTarget.canSwitchSelection()) return false;
             require(!WorkshopTarget.boxSelection(), mode + " already in Box");
@@ -200,7 +200,7 @@ final class BoxPlaytest {
         test.client(mode + " Box released the selection and synced the edit before Undo", mc -> {
             if (!scene.matches(mc.level, true) || !WorkshopTarget.canSwitchSelection() || BrushTerrain.current() != null)
                 return false;
-            mc.getConnection().sendCommand("mallet undo");
+            MalletWheelInput.send(mc, "mallet undo");
             return true;
         });
         test.feedback("undo · OK");
