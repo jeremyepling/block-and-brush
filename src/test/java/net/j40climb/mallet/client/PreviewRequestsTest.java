@@ -73,24 +73,43 @@ class PreviewRequestsTest {
         assertFalse(controls.pending());
     }
 
+    @Test void queuedUseCannotCrossAWithdrawnPreviewEvenIfTheNextFrameBeatsTheInputTick() {
+        var revision = new RenderedRevision();
+        var queued = new ArrayList<>(List.of("early", "also early"));
+        revision.offer(1);
+        revision.rendered(queued::clear);
+        assertTrue(queued.isEmpty());
+        queued.add("after draw");
+        revision.rendered(queued::clear);
+        assertEquals(1, revision.acknowledge(id -> {}));
+        revision.offer(2);
+        revision.rendered(queued::clear);
+        assertEquals(List.of("after draw"), queued);
+        revision.clear();
+        revision.offer(3);
+        revision.rendered(queued::clear);
+        assertTrue(queued.isEmpty());
+        assertEquals(3, revision.consume(id -> {}));
+    }
+
     @Test void tickAndClickSendOnlyOneAcknowledgementAfterRendering() {
         var revision = new RenderedRevision();
         var sent = new ArrayList<Long>();
         revision.offer(1);
         assertEquals(0,revision.acknowledge(sent::add));
         assertTrue(sent.isEmpty());
-        revision.rendered();
+        revision.rendered(() -> {});
         assertEquals(1,revision.acknowledge(sent::add));
         assertEquals(1,revision.acknowledge(sent::add));
         revision.offer(2);
         assertFalse(revision.ready());
         assertTrue(revision.clear());
-        revision.rendered();
+        revision.rendered(() -> {});
         assertFalse(revision.clear());
         assertEquals(0,revision.acknowledge(sent::add));
 
         revision.offer(3);
-        revision.rendered();
+        revision.rendered(() -> {});
         assertEquals(3,revision.consume(sent::add));
         assertEquals(0,revision.consume(sent::add));
         assertFalse(revision.ready());

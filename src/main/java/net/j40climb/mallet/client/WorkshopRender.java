@@ -79,7 +79,7 @@ final class WorkshopRender {
                 return hit.getBlockPos().equals(state.aim.pos()) && !measure().runs().isEmpty() ? ruler.overlay(point) : point;
             }
         }
-        if (state.preview != null && !result.isEmpty()) state.revision.rendered();
+        if (state.preview != null && !result.isEmpty()) state.revision.rendered(WorkshopClicks::discardEarlyUse);
         // Add centers only after checking the real outline. A measurement alone cannot acknowledge an offer.
         return measure().runs().isEmpty() ? result : ruler.overlay(result);
     }

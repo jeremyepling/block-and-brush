@@ -24,6 +24,15 @@ public final class WorkshopClicks {
         return true;
     }
 
+    /** Drain presses made while the tool had no visible, confirmable revision. */
+    static void discardEarlyUse() {
+        var mc = Minecraft.getInstance();
+        if (MalletWheelInput.screen(mc) != null || ArchitectsCamera.active()) return;
+        while (mc.options.keyUse.consumeClick()) {
+            // Leave the physical binding alone. The held-key mixin suppresses repeats.
+        }
+    }
+
     public static boolean use(Minecraft mc) {
         return ArchitectsCamera.use(mc) || BrushClient.use(mc) || WorkshopTarget.waitingForPreview();
     }

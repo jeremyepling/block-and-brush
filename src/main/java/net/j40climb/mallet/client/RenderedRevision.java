@@ -12,7 +12,14 @@ final class RenderedRevision {
         rendered = false;
     }
 
-    void rendered() { rendered = revision != 0; }
+    void rendered(Runnable discardEarlyUse) {
+        if (revision == 0 || rendered) return;
+        // KeyMapping can queue Use before the server replies and dispatch it after this draw.
+        // A periodic refresh keeps the previous acknowledgement until a real withdrawal.
+        if (displayed == 0) discardEarlyUse.run();
+        rendered = true;
+    }
+
     boolean ready() { return rendered; }
 
     /** Called from the tick or the click, whichever first follows the draw. */

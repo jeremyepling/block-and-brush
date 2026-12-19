@@ -190,7 +190,7 @@ public final class BrushClient {
 
     static void rendered() {
         if (locked != null && !waiting() && !controls.pending() && !comparing
-                && !locked.blocks().isEmpty() && locked.message().isBlank()) revision.rendered();
+                && !locked.blocks().isEmpty() && locked.message().isBlank()) revision.rendered(WorkshopClicks::discardEarlyUse);
     }
 
     private static void seen(long id) {
