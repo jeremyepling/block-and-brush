@@ -12,6 +12,24 @@ MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, l
 
 ExtrusionTest checks that oversized hovers reject only known members for fewer than ten ticks and that the optimized Extrude plan preserves costs, refunds and exact block states. With the Paintbrush or Mallet, move across a connected face to check that its outline stays steady. The server reuses the ordered positions for hover. Change a neighboring block before selecting and verify that the click scans the live surface. A stale Mallet candidate must be rejected. The Paintbrush builds its stroke from the new surface.
 
+### Survival Box and camera scenarios
+
+The full Brush Studio client exercises Box and the Architect’s Camera after the editor, reach, and dimension checks. For a focused rerun, start in the installed workspace with JDK 25 and point the guard at the checkout being tested.
+
+```powershell
+./Invoke-MinecraftCheck.ps1 -Kind ScriptedClient -Checkout ../builders-workshop/main -Run {
+    ./scripts/test_brush.ps1 -Target 26.3 -Loader Fabric -BoxOnly
+}
+```
+
+Substitute `-CameraOnly` for the camera case or omit the switch for the full suite. Choose the same target and loader as the failure. Each invocation makes a disposable save. Require the hidden-window guard, the expected completion markers and a passing exit status.
+
+- Box uses the wheel command handler to set the tool mode, then dispatches the bound middle-click, Attack and Use actions in the client. The test checks the server ray at both corners and the client preview before spending any stock. It checks a twenty-block open frame, a nine-column stepped extrusion, all 27 cells of a solid cube for Paint and Texture, and exposed stair replacements for Depth. One supply of materials covers all five edits. Each Undo must restore the fixture and stock before the next edit. Locked palettes make the results reproducible.
+- After Escape on a locked Paintbrush selection, a single immediate Use has to start a new preview before the cancellation reply arrives. The old reply must leave the new preview and its palette intact. The test drives Minecraft’s Use handler during the same callback as Escape to force the ordering.
+- A same-slot brush replacement must discard the pending corner before further input. The headless `survival_material_freedom` case separately exercises stale server tickets.
+- Camera saves two different views through flight controls. With a Mallet equipped, three cycle presses must visit the two views and return to the player without moving them or mining the glass target.
+- The stale Move case deliberately invokes the client Use handler immediately after the integrated server places an obstruction. This keeps a periodic refresh from replacing the offer being tested. Other ordinary placement checks dispatch the bound Use action.
+
 ### Architect’s Camera
 
 Run `:26.3-fabric:test --tests '*Camera*Test' --tests '*FlightTest' -PskipPlaytestSync`. CameraBookTest checks save, reopen, cycling, scope isolation and failed writes. CameraWorldTest covers world identity and multiplayer opt-in. CameraResourcesTest checks recipes, artwork and control hints. FlightTest checks movement, thin walls and loaded chunk boundaries.
