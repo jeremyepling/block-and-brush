@@ -110,7 +110,7 @@ Absolute direction and stop changes share an ordered queue with signed row and d
 
 ## Preview ownership
 
-Both loaders run the same server tick for all three tools. A tool change retires the previous draft silently, since a late clear packet could erase the next tool’s preview. Dimension changes and disconnects also discard transient sessions. Changing the offhand material while holding the Chisel clears its displayed shape.
+Both loaders run the same server tick for all three tools. A tool change retires the previous selection silently, since a late clear packet could erase the next tool’s preview. The Mallet retains reusable dimensions across hotbar changes and drops offsets, world snapshots and build permission. Dimension changes and disconnects also discard transient sessions. Changing the offhand material while holding the Chisel clears its displayed shape.
 
 Check read-only dependencies alongside changed cells. A raised Trail remembers the supporting block states. Move records the membership of every roof it checks for whole-piece movement, including members outside the selected box. A changed dependency requires another preview.
 

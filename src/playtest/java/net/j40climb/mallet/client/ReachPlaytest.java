@@ -932,13 +932,14 @@ final class ReachPlaytest {
 
     private static boolean warning(NativeImage image, boolean removal) {
         // At 9.5 blocks, the obstacle sits left of center and the removed row above it.
+        // Removal crosses are bright red (#ff3030), distinct from the shaded wool below them.
+        int channel = removal ? 0x30 : 0x44;
         int matches = 0;
         for (int x = 480; x < (removal ? 800 : 590); x++)
             for (int y = removal ? 150 : 215; y < (removal ? 255 : 310); y++) {
                 int pixel = image.getPixel(x, y);
                 int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-                if (removal ? r > 190 && b < 125 && g > 105 && g < 185
-                        : r >= 240 && Math.abs(g - 0x44) <= 18 && Math.abs(b - 0x44) <= 18) matches++;
+                if (r >= 240 && Math.abs(g - channel) <= 18 && Math.abs(b - channel) <= 18) matches++;
             }
         return matches >= 10;
     }

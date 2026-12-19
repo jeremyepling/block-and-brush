@@ -103,8 +103,11 @@ final class MalletService {
 
     static void tick(ServerPlayer player) {
         var session = SESSIONS.get(player);
-        if (session != null && session.owner != null && !session.owner.stillHeld(player))
-            leaveLevel(player);
+        if (session == null || session.owner == null || session.owner.stillHeld(player)) return;
+        // A hotbar switch releases the selection. Keep only reusable dimensions, just like Release.
+        SESSIONS.remove(player);
+        var draft = DRAFTS.get(player);
+        if (draft != null) finishDraft(player,draft);
     }
 
     static void reset(ServerPlayer player) {
@@ -441,7 +444,7 @@ final class MalletService {
     private static void finishDraft(ServerPlayer player, Draft draft) {
         if (draft.context().piece() != null || draft.context().mode().equals("move") || draft.context().mode().equals("line")
                 || draft.context().mode().equals("roof") || Tool.usesSurface(draft.context().mode())) DRAFTS.remove(player);
-        else rememberDraft(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),draft.original(),null));
+        else rememberDraft(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),Map.of(),null));
     }
 
     private static Evaluation evaluate(ServerPlayer player, BlockPos hit, Direction face,
