@@ -1,5 +1,7 @@
 # Verifying Builder’s Workshop
 
+Run `./scripts/new_field_day_world.ps1 -Target 26.3 -Loader fabric -Destination <new-folder-in-client-saves>` to prepare a fresh manual playtest save. Add `-AllFirstParty` for a client with all four first-party mods. `-SourceArchive` selects a specific matching baseline. Open the new save and use the Builders practice station for the Mallet and Paintbrush. The existing Brush Studio scripts still create their own controlled fixtures. [Build missing Field Day baselines with the workspace recipe.](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/test-worlds.md)
+
 Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
 
 ### Automated checks without launching the game

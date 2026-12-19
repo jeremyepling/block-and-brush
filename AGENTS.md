@@ -1,5 +1,7 @@
 Read the Minecraft workspace guide and use its feature, check and publishing workflow.
 
+Use a fresh matching Field Day save for save-based playtests. See [testing instructions](docs/testing.md) for `scripts/new_field_day_world.ps1` and rebuild missing baselines with the workspace recipe. Keep generated saves out of Git.
+
 Use **26.3 Fabric** for fast local iteration. Run the smallest relevant check on this one target and use `:26.3-fabric:assemble -PskipPlaytestSync` for disposable packaging. If a fixture requires a different version or loader, report the coverage gap and keep the local pass on 26.3 Fabric unless Jeremy asks for broader coverage. The Stonecutter editing target is independent of the test target.
 
 CI runs in the background. Never wait for CI or the automatic patch workflow to merge, package or finish a task. Follow the workspace publishing rules after focused local checks. Report CI failures with the affected commit and run link, then defer repairs until requested.
