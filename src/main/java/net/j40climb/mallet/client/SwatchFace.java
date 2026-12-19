@@ -1,17 +1,21 @@
 package net.j40climb.mallet.client;
 
-import java.util.EnumMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.j40climb.mallet.brush.Pigments;
+import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.client.mixin.SpriteContentsAccessor;
+import net.j40climb.mallet.WorkshopStates;
+import net.j40climb.mallet.brush.BrushPreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 //? if >=26.1 {
 import java.util.ArrayList;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -23,96 +27,120 @@ import net.minecraft.client.renderer.RenderPipelines;
 *///?}
 //?} else {
 /*import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.world.level.block.state.BlockState;
 *///?}
 
 /** One editor's swatches. A resource reload supplies new model identities and fresh sprites. */
-final class SwatchFace {
-    private final Direction face;
+final class SwatchFace implements Pigments.Faces {
+    private static final double[] LINEAR = java.util.stream.IntStream.range(0, 256)
+            .mapToDouble(Pigments.Tone::linear).toArray();
+    private final Direction target;
     //? if >=26.1 {
-    private final Map<BlockStateModel, List<TextureAtlasSprite>> sprites = new IdentityHashMap<>();
+    private final Map<BlockStateModel, TextureAtlasSprite> sprites = new IdentityHashMap<>();
     //?} else {
-    /*private final Map<BakedModel, List<TextureAtlasSprite>> sprites = new IdentityHashMap<>();
+    /*private final Map<BakedModel, TextureAtlasSprite> sprites = new IdentityHashMap<>();
     *///?}
 
-    SwatchFace(Direction face) {
-        this.face = face;
+    private final String source;
+    private final Map<String, BlockState> states = new HashMap<>();
+    private final Map<TextureAtlasSprite, Pigments.Tone> colors = new IdentityHashMap<>();
+
+    SwatchFace(BrushPreview preview) {
+        target = preview.face();
+        source = preview.source();
     }
 
-    void draw(GuiGraphicsExtractor g, ItemStack item, int x, int y) {
-        draw(g, item, x, y, false);
+    boolean matches(BrushPreview preview) {
+        return target == preview.face() && source.equals(preview.source());
     }
 
-    void draw(GuiGraphicsExtractor g, ItemStack item, int x, int y, boolean showEnds) {
-        if (!(item.getItem() instanceof BlockItem block)) return;
-        var state = block.getBlock().defaultBlockState();
+    private TextureAtlasSprite texture(String id) {
+        BlockState state = states.computeIfAbsent(id, key -> WorkshopStates.swatchState(source, key, target));
         var minecraft = Minecraft.getInstance();
         //? if >=26.1 {
         var model = minecraft.getModelManager().getBlockStateModelSet().get(state);
-        var faces = sprites.computeIfAbsent(model, this::textures);
+        return sprites.computeIfAbsent(model, key -> sprite(key, target));
         //?} else {
         /*var model = minecraft.getBlockRenderer().getBlockModel(state);
-        var faces = sprites.computeIfAbsent(model, key -> textures(key, state));
+        return sprites.computeIfAbsent(model, key -> sprite(key, state, target));
         *///?}
-        drawSprite(g, faces.getFirst(), x, y, 20);
-        if (!showEnds || faces.size() == 1) return;
-        // Inset alternate faces at their original aspect ratio. Keep one hit target per item.
-        int size = faces.size() <= 3 ? 8 : 5;
-        for (int i = 1; i < faces.size(); i++) {
-            int left = x + 20 - ((i - 1) % 3 + 1) * (size + 1);
-            int top = y + 20 - ((i - 1) / 3 + 1) * (size + 1);
-            g.fill(left - 1, top - 1, left + size + 1, top + size + 1, 0xff202020);
-            drawSprite(g, faces.get(i), left, top, size);
-        }
     }
 
-    private static void drawSprite(GuiGraphicsExtractor g, TextureAtlasSprite sprite, int x, int y, int size) {
+    @Override public List<String> variants(String item, String sample) {
+        var rotations = WorkshopStates.rotations(item);
+        if (rotations.isEmpty()) return List.of(item);
+        // The same sprite can be visible in several orientations. Prefer the current choice.
+        var unique = new LinkedHashMap<TextureAtlasSprite, String>();
+        if (rotations.containsKey(sample)) unique.put(texture(sample), sample);
+        unique.putIfAbsent(texture(item), item);
+        for (String key : rotations.keySet()) unique.putIfAbsent(texture(key), key);
+        return List.copyOf(unique.values());
+    }
+
+    @Override public Pigments.Tone tone(String id) {
+        // Foliage is biome tinted. Shaped items use the color of their base material.
+        if (Pigments.shape(id) != BrushSettings.Shape.FULL) return Pigments.Faces.super.tone(id);
+        return colors.computeIfAbsent(texture(id), SwatchFace::average);
+    }
+
+    // Sample up to 32x32 texels per sprite on first use, even with a high-resolution pack.
+    private static Pigments.Tone average(TextureAtlasSprite sprite) {
+        var contents = sprite.contents();
+        var image = ((SpriteContentsAccessor) (Object) contents).workshop$originalImage();
+        int w = Math.min(32, contents.width()), h = Math.min(32, contents.height());
+        double red = 0, green = 0, blue = 0, weight = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int u = (2 * x + 1) * contents.width() / (2 * w);
+            int v = (2 * y + 1) * contents.height() / (2 * h);
+            //? if >=26.1 {
+            int pixel = image.getPixel(u, v);
+            //?} else {
+            /*int abgr = image.getPixelRGBA(u, v);
+            int pixel = (abgr & 0xff00ff00) | (abgr & 255) << 16 | (abgr >>> 16 & 255);
+            *///?}
+            int alpha = pixel >>> 24;
+            red += LINEAR[pixel >> 16 & 255] * alpha;
+            green += LINEAR[pixel >> 8 & 255] * alpha;
+            blue += LINEAR[pixel & 255] * alpha;
+            weight += alpha;
+        }
+        if (weight == 0) return Pigments.Tone.of(0x808080);
+        return Pigments.Tone.of(BrushLayout.channel(red / weight) << 16
+                | BrushLayout.channel(green / weight) << 8 | BrushLayout.channel(blue / weight));
+    }
+
+    void draw(GuiGraphicsExtractor g, String id, int x, int y) {
+        var sprite = texture(id);
         //? if >=26.4 {
-        /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, size, size);
+        /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, 20, 20);
         *///?} else if >=26.1 {
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, size, size);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, 20, 20);
         //?} else {
-        /*g.blit(x, y, 0, size, size, sprite);
+        /*g.blit(x, y, 0, 20, 20, sprite);
         *///?}
     }
 
     //? if >=26.1 {
-    private List<TextureAtlasSprite> textures(BlockStateModel model) {
+    private TextureAtlasSprite sprite(BlockStateModel model, Direction face) {
         var parts = new ArrayList<BlockStateModelPart>();
         model.collectParts(RandomSource.create(42L), parts);
-        var sides = new EnumMap<Direction, TextureAtlasSprite>(Direction.class);
-        for (var direction : Direction.values()) {
-            for (var part : parts) {
-                var quads = part.getQuads(direction);
-                if (!quads.isEmpty()) {
-                    sides.put(direction, quads.getFirst().materialInfo().sprite());
-                    break;
-                }
-            }
+        for (var part : parts) {
+            var quads = part.getQuads(face);
+            if (!quads.isEmpty()) return quads.getFirst().materialInfo().sprite();
         }
+        // Partial blocks can have exposed faces that aren't culled against a neighbor.
         for (var part : parts) {
             for (var quad : part.getQuads(null))
-                sides.putIfAbsent(quad.direction(), quad.materialInfo().sprite());
+                if (quad.direction() == face) return quad.materialInfo().sprite();
         }
-        return distinct(sides, model.particleMaterial().sprite());
+        return model.particleMaterial().sprite();
     }
     //?} else {
-    /*private List<TextureAtlasSprite> textures(BakedModel model, BlockState state) {
-        var sides = new EnumMap<Direction, TextureAtlasSprite>(Direction.class);
-        for (var direction : Direction.values()) {
-            var quads = model.getQuads(state, direction, RandomSource.create(42L));
-            if (!quads.isEmpty()) sides.put(direction, quads.getFirst().getSprite());
-        }
+    /*private TextureAtlasSprite sprite(BakedModel model, BlockState state, Direction face) {
+        var quads = model.getQuads(state, face, RandomSource.create(42L));
+        if (!quads.isEmpty()) return quads.getFirst().getSprite();
         for (var quad : model.getQuads(state, null, RandomSource.create(42L)))
-            sides.putIfAbsent(quad.getDirection(), quad.getSprite());
-        return distinct(sides, model.getParticleIcon());
+            if (quad.getDirection() == face) return quad.getSprite();
+        return model.getParticleIcon();
     }
     *///?}
-
-    <T> List<T> distinct(Map<Direction, T> sides, T fallback) {
-        var unique = new LinkedHashSet<T>();
-        if (sides.containsKey(face)) unique.add(sides.get(face));
-        unique.addAll(sides.values());
-        return unique.isEmpty() ? List.of(fallback) : List.copyOf(unique);
-    }
 }

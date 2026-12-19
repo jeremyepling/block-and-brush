@@ -13,6 +13,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushUpgradeTest {
+    @Test void chosenFaceSurvivesSavingLoadingAndRemixing() {
+        var data = new CompoundTag();
+        String end = "minecraft:quartz_pillar[axis=z]";
+        var paint = BrushSettings.defaults("paint", List.of(end), 23);
+        BrushMemory.save(data, paint);
+        assertEquals(paint, BrushMemory.read(data, "paint"));
+        assertEquals(end, paint.resample(35, true).mix().getFirst());
+        for (String invalid : List.of("minecraft:quartz_pillar[axis=w]", "minecraft:oak_leaves[persistent=true]"))
+            assertThrows(IllegalArgumentException.class, () -> BrushSettings.defaults("paint", List.of(invalid), 23));
+    }
+
     @Test void locksAreIndependentOfPresetsAndResetPerMode() {
         var data = new CompoundTag();
         var paint = BrushSettings.defaults("paint",List.of("minecraft:red_wool"),1);

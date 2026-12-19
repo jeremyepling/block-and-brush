@@ -59,7 +59,7 @@ public final class BrushPlaytest {
     private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
     private static final KeyEvent COMPARE = new KeyEvent(InputConstants.KEY_V, 0, 0);
     private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
-    static final int FIRST_SHADE_Y = BrushLayout.PICKER_TOP + 11;
+    static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
     private enum Tab {

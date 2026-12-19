@@ -1,12 +1,14 @@
 package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.List;
+import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 240, FOOTER = 74, PAGER = FOOTER + 20;
 
-    static final int PICKER_TOP = 88;
+    static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
 
@@ -23,14 +25,29 @@ final class BrushLayout {
     }
 
     static int pickerRows(int height) {
-        return (height - PAGER - PICKER_TOP) / 23;
+        return pickerRows(height, PICKER_TOP);
+    }
+
+    static int pickerRows(int height, int top) {
+        return (height - PAGER - top) / 23;
+    }
+
+    static List<String> visibleBlocks(List<String> matches, boolean showShapes) {
+        if (showShapes) return matches;
+        return matches.stream().filter(id -> switch (Pigments.shape(id)) {
+            case FULL, LEAVES -> true;
+            default -> false;
+        }).toList();
     }
 
     /** Convert a neutral OKLab lightness to a display gray, independent of the world shader. */
     static int gray(double lightness) {
-        double linear = lightness * lightness * lightness;
+        return 0xff000000 | channel(lightness * lightness * lightness) * 0x010101;
+    }
+
+    static int channel(double linear) {
         double srgb = linear <= .0031308 ? linear * 12.92 : 1.055 * Math.pow(linear, 1 / 2.4) - .055;
-        return 0xff000000 | (int) Math.round(srgb * 255) * 0x010101;
+        return (int) Math.round(srgb * 255);
     }
 
     static int costRows(int height, int contentEnd, boolean paged) {

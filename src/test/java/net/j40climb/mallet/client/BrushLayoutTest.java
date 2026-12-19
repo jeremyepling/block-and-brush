@@ -1,10 +1,8 @@
 package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import java.util.EnumMap;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
-import net.minecraft.core.Direction;
 //? if >=26.1 {
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -14,18 +12,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
     @Test
-    void oneTileShowsOnlyDistinctTexturesWithTheTargetedFaceFirst() {
-        var side = new SwatchFace(Direction.NORTH);
-        var textures = new EnumMap<Direction, String>(Direction.class);
-        assertEquals(List.of("fallback"), side.distinct(textures, "fallback"));
-        for (var face : Direction.values()) textures.put(face, "bark");
-        assertEquals(List.of("bark"), side.distinct(textures, "fallback"));
-        textures.put(Direction.UP, "end");
-        textures.put(Direction.DOWN, "end");
-        assertEquals(List.of("bark", "end"), side.distinct(textures, "fallback"));
-        assertEquals(List.of("end", "bark"), new SwatchFace(Direction.UP).distinct(textures, "fallback"));
-        textures.put(Direction.DOWN, "bottom");
-        assertEquals(List.of("bark", "bottom", "end"), side.distinct(textures, "fallback"));
+    void hidingShapesKeepsFullBlocksAndLeavesInTheirOriginalOrder() {
+        var matches = List.of("minecraft:oak_stairs", "minecraft:oak_leaves", "minecraft:oak_slab",
+                "minecraft:stone_brick_wall", "minecraft:oak_fence", "minecraft:oak_planks");
+        assertEquals(List.of("minecraft:oak_leaves", "minecraft:oak_planks"),
+                BrushLayout.visibleBlocks(matches, false));
+        assertEquals(matches, BrushLayout.visibleBlocks(matches, true));
+        assertTrue(BrushLayout.visibleBlocks(List.of("minecraft:stone_slab"), false).isEmpty());
+    }
+
+    @Test
+    void differentMaterialsKeepSeparateChoicesWhenTheyShareASideTexture() {
+        var bark = List.of("minecraft:birch_log", "minecraft:birch_wood");
+        assertEquals(bark, BrushLayout.visibleBlocks(bark, false));
     }
 
     @Test
@@ -79,6 +78,8 @@ class BrushLayoutTest {
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
             assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager);
+            int all = BrushLayout.pickerRows(height, BrushLayout.ALL_TOP);
+            assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager);
             int supplies = BrushLayout.costRows(height, 0, true);
             assertTrue(supplies >= 1 && 80 + supplies * 18 <= pager);
             for (int end : new int[] {113, 131, 135, 148, 165, 166}) {

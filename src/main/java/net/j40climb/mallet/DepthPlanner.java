@@ -82,14 +82,14 @@ public final class DepthPlanner {
             BlockState state = WorkshopStates.decode(before);
             Block block;
             if (Pigments.shape(before) == Pigments.shape(color)) {
-                block = WorkshopStates.block(color);
+                block = WorkshopStates.block(item(color));
             } else {
                 int kind = WorkshopStates.kind(state.getBlock());
                 if (kind == 0 || Pigments.shape(color) != Shape.FULL) return;
                 block = resolve(color, kind, false, settings, matches);
             }
             if (block == null) return;
-            String after = WorkshopStates.encode(block.withPropertiesOf(state));
+            String after = WorkshopStates.encode(WorkshopStates.paintedState(state, block, direction(normals.get(point)), color));
             if (!before.equals(after)) changes.put(point, after);
         });
         if (settings.depth() == 0 || settings.mask() == 0) return changes;
@@ -205,7 +205,7 @@ public final class DepthPlanner {
         return p.offset(amount*d.x(), amount*d.y(), amount*d.z());
     }
 
-    private static Direction direction(Point normal) {
+    static Direction direction(Point normal) {
         for (Direction d : Direction.values()) {
             if (normal.x() == d.getStepX() && normal.y() == d.getStepY() && normal.z() == d.getStepZ()) return d;
         }

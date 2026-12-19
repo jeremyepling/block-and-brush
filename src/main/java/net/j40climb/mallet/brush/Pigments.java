@@ -185,6 +185,8 @@ public final class Pigments {
         add("red_poplar_leaves", 0xa12e28);
         add("yellow_poplar_leaves", 0xda8d29);
         *///?}
+        // One-item workstation with no stored inventory. Keep it out of construction and automatic mixes.
+        add("smithing_table", 0x3f292c);
         // Representative foliage colors. Actual tints depend on biome and resource pack.
         add("oak_leaves", 0x48812c);
         add("spruce_leaves", 0x325538);
@@ -261,13 +263,13 @@ public final class Pigments {
     }
 
     // OKLab separates the lightness of a shade from its tint.
-    private record Tone(int rgb, double l, double a, double b) {
-        private static double linear(int channel) {
+    public record Tone(int rgb, double l, double a, double b) {
+        public static double linear(int channel) {
             double c = (channel & 255) / 255.0;
             return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
         }
 
-        static Tone of(int rgb) {
+        public static Tone of(int rgb) {
             double r = linear(rgb >> 16), g = linear(rgb >> 8), b = linear(rgb);
             double l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b);
             double m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b);
@@ -288,6 +290,11 @@ public final class Pigments {
         return supports(id, true) && !supports(id);
     }
     public static String swatch(String encoded) { return Plan.item(encoded); }
+
+    /** Logs and all-bark blocks intentionally have a single swatch each. */
+    public static boolean timber(String id) {
+        return id.endsWith("_log") || id.endsWith("_stem") || id.endsWith("_wood") || id.endsWith("_hyphae");
+    }
 
     public static String base(String encoded) {
         String id = swatch(encoded);
@@ -312,12 +319,24 @@ public final class Pigments {
     static String replacement(String before, String color) {
         Shape target = shape(before);
         if (target == shape(color)) return color;
-        return VARIANTS.getOrDefault(target, Map.of()).get(color);
+        return VARIANTS.getOrDefault(target, Map.of()).get(swatch(color));
+    }
+
+    private static final java.util.regex.Pattern ORIENTED = java.util.regex.Pattern.compile(
+            "minecraft:[a-z_]+\\[(?:axis=[xyz]|facing=north|facing=south|facing=east|facing=west|facing=up|facing=down)\\]");
+
+    static boolean oriented(String id) {
+        return id.length() <= 80 && ORIENTED.matcher(id).matches();
     }
 
     public static boolean paintable(String id, boolean creative) {
+        if (id.indexOf('[') >= 0) {
+            if (!oriented(id) || shape(id) != Shape.FULL || timber(swatch(id))) return false;
+            id = swatch(id);
+        }
         if (FAMILIES.containsKey(id)) return true;
-        return TONES.containsKey(id) && (creative || supports(id) || WOOD.contains(id) || shape(id) == Shape.LEAVES);
+        return TONES.containsKey(id) && (creative || supports(id) || WOOD.contains(id)
+                || id.equals("minecraft:smithing_table") || shape(id) == Shape.LEAVES);
     }
 
     public static boolean brushOnly(String encoded) {
@@ -398,16 +417,26 @@ public final class Pigments {
         }
     }
 
-    private static List<Choice> choices(String sample, Set<String> available, Shape filter, boolean creative) {
-        String reference = swatch(sample);
-        Tone source = TONES.get(base(reference));
+    /** The client can project a single eligible item into several visible, selectable faces. */
+    public interface Faces {
+        default List<String> variants(String item, String sample) { return List.of(item); }
+        default Tone tone(String choice) { return TONES.get(base(choice)); }
+    }
+
+    private static final Faces CATALOG_FACES = new Faces() {};
+
+    private static List<Choice> choices(String sample, Set<String> available, Shape filter,
+                                        boolean creative, Faces faces) {
+        Tone source = faces.tone(sample);
         if (source == null) return List.of();
         var choices = new ArrayList<Choice>();
         for (String id : catalog(creative, filter)) {
             if (!available.isEmpty() && !available.contains(id)) continue;
-            Tone other = TONES.get(base(id));
-            choices.add(new Choice(id, other, other.l - source.l,
-                    Math.hypot(other.a - source.a, other.b - source.b), busy(id)));
+            for (String choice : faces.variants(id, sample)) {
+                Tone other = faces.tone(choice);
+                choices.add(new Choice(choice, other, other.l - source.l,
+                        Math.hypot(other.a - source.a, other.b - source.b), busy(id)));
+            }
         }
         return choices;
     }
@@ -415,13 +444,17 @@ public final class Pigments {
     /** These are overlapping views of the same catalog. Empty stock means unrestricted. */
     public static List<String> suggestions(String sample, Set<String> available, Shape filter,
                                            boolean creative, Group group) {
+        return suggestions(swatch(sample), available, filter, creative, group, CATALOG_FACES);
+    }
+
+    public static List<String> suggestions(String sample, Set<String> available, Shape filter,
+                                           boolean creative, Group group, Faces faces) {
         Shape targetShape = group != Group.ALL && filter == Shape.ALL ? shape(sample) : filter;
-        var candidates = choices(sample, available, targetShape, creative).stream();
-        String reference = swatch(sample);
-        Tone source = TONES.get(base(reference));
+        var candidates = choices(sample, available, targetShape, creative, faces).stream();
+        Tone source = faces.tone(sample);
         var sorted = switch (group) {
             case SIMILAR -> candidates.filter(Choice::similar).sorted(Comparator.comparingDouble(c ->
-                    c.id.equals(reference) ? -1 : Math.hypot(c.delta, c.tint) + (c.busy ? .025 : 0)));
+                    c.id.equals(sample) ? -1 : Math.hypot(c.delta, c.tint) + (c.busy ? .025 : 0)));
             case SHADES -> candidates.filter(c -> c.sameHue(source)).sorted(Comparator.comparingDouble(Choice::delta));
             case VALUE -> candidates.filter(Choice::sameValue).sorted(Comparator.comparingDouble(c ->
                     Math.atan2(c.tone.b, c.tone.a)));
@@ -443,9 +476,10 @@ public final class Pigments {
         String reference = swatch(sample);
         if (!paintable(reference, creative)) return List.of();
         int size = cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
-        var options = choices(reference, available, shape(reference), creative);
+        var options = choices(reference, available, shape(reference), creative, CATALOG_FACES);
+        options.removeIf(c -> c.id.equals("minecraft:smithing_table"));
         var result = new ArrayList<String>(size);
-        result.add(reference);
+        result.add(oriented(sample) && shape(sample) == Shape.FULL && !timber(reference) ? sample : reference);
         double range = switch (tuning.range()) { case 0 -> .08; case 1 -> .16; default -> .28; };
         double variation = switch (tuning.variation()) { case 0 -> 0; case 1 -> .025; default -> .09; };
         // A ramp near black or white needs more stops on the opposite side of its anchor.

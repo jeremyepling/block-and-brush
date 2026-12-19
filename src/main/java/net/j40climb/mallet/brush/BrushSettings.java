@@ -55,7 +55,11 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
                 || intensity < 0 || intensity > 100 || depth < 0 || depth > 100 || mask < 0 || mask > 7
                 || size < 1 || size > 12 || reach < 1 || reach > 12)
             throw new IllegalArgumentException("Invalid brush settings");
-        for (String block : mix) checkId(block);
+        for (String block : mix) {
+            if (block.indexOf('[') >= 0 && !Pigments.oriented(block))
+                throw new IllegalArgumentException("Invalid paint orientation");
+            checkId(Pigments.swatch(block));
+        }
         for (String block : List.of(stairs,walls,slabs)) if (!block.isEmpty()) checkId(block);
     }
 

@@ -4,9 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
 import java.util.function.IntConsumer;
 import net.j40climb.mallet.BrushNetwork;
-import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.brush.BrushSettings;
-import net.minecraft.core.Direction;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.Pigments;
@@ -38,7 +36,7 @@ final class BrushScreen extends Screen {
         }
     }
 
-    private final SwatchFace swatches;
+    private SwatchFace swatches;
     private String hovered;
     private BrushSettings trial;
     private boolean sendTrial;
@@ -50,7 +48,7 @@ final class BrushScreen extends Screen {
     private int[] slots;
     private String tab, tip;
     private int mouseX, mouseY, page, pickerPage, editing, shape = -1;
-    private boolean comparing, dragging, inventory, supplies, grayscale, replacing;
+    private boolean comparing, dragging, inventory, supplies, grayscale, replacing, showShapes;
     private int awaiting;
     private List<String> choices = List.of();
     private List<String> costs = List.of();
@@ -58,9 +56,6 @@ final class BrushScreen extends Screen {
 
     BrushScreen(BrushPreview preview) {
         super(Component.translatable("brush.builders_workshop.title"));
-        var player = net.minecraft.client.Minecraft.getInstance().player;
-        var hit = player == null ? null : ToolTarget.pick(player);
-        swatches = new SwatchFace(hit == null ? Direction.NORTH : hit.getDirection());
         refresh(preview);
         inventory = !preview.creative();
         tab = BrushLayout.initialTab(draft.mode);
@@ -69,6 +64,7 @@ final class BrushScreen extends Screen {
     void refresh(BrushPreview next) {
         hover(null);
         preview = next;
+        if (swatches == null || !swatches.matches(next)) swatches = new SwatchFace(next);
         costs = preview.costs().keySet().stream()
                 .sorted(Comparator.<String>comparingInt(id -> BrushDraft.missing(preview, id)).reversed()
                         .thenComparingInt(id -> -preview.costs().get(id)).thenComparing(id -> id)).toList();
@@ -140,6 +136,7 @@ final class BrushScreen extends Screen {
     }
 
     private ItemStack item(String id) {
+        id = Pigments.swatch(id);
         //? if >=26.1 {
         return items.computeIfAbsent(id, key -> new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(key))));
         //?} else {
@@ -244,16 +241,16 @@ final class BrushScreen extends Screen {
         g.fill(x, y, x + width, y + 22, chosen ? ACCENT : hover ? TEXT : FACE);
         // Raw face sprites lose leaf tint and hide the difference between planks and fences.
         if (grayscale) {
-            double lightness = Pigments.lightness(id);
+            double lightness = swatches.tone(id).l();
             int left = x + (width - 20) / 2;
             g.fill(left, y + 1, left + 20, y + 21, BrushLayout.gray(lightness));
             center(g, Long.toString(Math.round(lightness * 100)), x + width / 2, y + 7,
                     lightness > .58 ? 0xff101010 : 0xffffffff);
         } else if (Pigments.shape(id) == BrushSettings.Shape.FULL)
-            swatches.draw(g, item(id), x + (width - 20) / 2, y + 1, tab.equals("picker"));
+            swatches.draw(g, id, x + (width - 20) / 2, y + 1);
         else g.item(item(id), x + (width - 16) / 2, y + 3);
         if (hover) {
-            tip = name(id) + (preview.creative() ? "" : " · " + label("stock", preview.stock().getOrDefault(id, 0)));
+            tip = name(id) + (preview.creative() ? "" : " · " + label("stock", preview.stock().getOrDefault(Pigments.swatch(id), 0)));
             if (tab.equals("paint")) tip += "\n" + label("mix_help");
         }
         return hover && action != null;
@@ -407,13 +404,18 @@ final class BrushScreen extends Screen {
         return draft.mix.get(editing < draft.mix.size() ? editing : 0);
     }
 
+    private boolean offersShapes() {
+        return shape < 0 && group == Pigments.Group.ALL && draft.shape == BrushSettings.Shape.ALL;
+    }
+
     private void choices() {
         var available = new HashSet<String>();
         if (inventory) preview.stock().forEach((id, count) -> { if (count > 0) available.add(id); });
         if (inventory && available.isEmpty()) choices = List.of();
-        else if (shape < 0)
-            choices = Pigments.suggestions(sample(), available, draft.shape, preview.creative(), group);
-        else choices = WorkshopStates.shapes(1 << shape).stream().filter(id -> !inventory || available.contains(id))
+        else if (shape < 0) {
+            choices = Pigments.suggestions(sample(), available, draft.shape, preview.creative(), group, swatches);
+            if (offersShapes()) choices = BrushLayout.visibleBlocks(choices, showShapes);
+        } else choices = WorkshopStates.shapes(1 << shape).stream().filter(id -> !inventory || available.contains(id))
                 .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).toList();
     }
 
@@ -493,19 +495,29 @@ final class BrushScreen extends Screen {
                     open("paint");
                     update();
                 });
-        int capacity = BrushLayout.pickerRows(panelHeight()) * 7;
-        int start = paginate(g, choices.size(), capacity);
         if (shape < 0) {
             groupTab(g, EDGE, 46, Pigments.Group.SIMILAR);
             groupTab(g, EDGE + 48, 44, Pigments.Group.SHADES);
             groupTab(g, EDGE + 94, 38, Pigments.Group.VALUE);
             groupTab(g, EDGE + 134, 32, Pigments.Group.ALL);
         } else center(g, label(SHAPES[shape]), EDGE + WIDTH / 2, 72, QUIET);
-        if (choices.isEmpty()) center(g, label(inventory ? "empty" : "no_choices"), EDGE + WIDTH / 2, 95, QUIET);
+        int top = BrushLayout.PICKER_TOP;
+        if (offersShapes()) {
+            text(g, label("results", choices.size()), EDGE, 91, QUIET);
+            if (checkbox(g, RIGHT - 84, 87, 84, 17, label("show_shapes"), showShapes, () -> {
+                showShapes = !showShapes;
+                page = 0;
+                choices();
+            })) tip = label("show_shapes_hint");
+            top = BrushLayout.ALL_TOP;
+        }
+        int capacity = BrushLayout.pickerRows(panelHeight(), top) * 7;
+        int start = paginate(g, choices.size(), capacity);
+        if (choices.isEmpty()) center(g, label(inventory ? "empty" : "no_choices"), EDGE + WIDTH / 2, top + 7, QUIET);
         String underPointer = null;
         for (int i = 0; i < capacity && start + i < choices.size(); i++) {
             String id = choices.get(start + i);
-            int x = EDGE + (i % 7) * 24, y = BrushLayout.PICKER_TOP + i / 7 * 23;
+            int x = EDGE + (i % 7) * 24, y = top + i / 7 * 23;
             boolean inMix = shape < 0 ? draft.mix.contains(id) : draft.overrides[shape].equals(id);
             boolean disabled = shape < 0 && inMix && editing == draft.mix.size();
             boolean selected = shape < 0 ? editing < draft.mix.size() && draft.mix.get(editing).equals(id) : inMix;

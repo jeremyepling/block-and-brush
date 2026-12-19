@@ -408,7 +408,7 @@ final class BrushService {
     private void validate(BrushSettings s) {
         for (String id : s.mix()) {
             if (!Pigments.paintable(id, player.isCreative())) throw new IllegalStateException("Unsupported material " + id);
-            if (WorkshopStates.block(id) == null)
+            if (!WorkshopStates.validSwatch(id))
                 throw new IllegalStateException("Unavailable material " + id);
         }
         checkOverride(s.stairs(),1);
@@ -426,8 +426,9 @@ final class BrushService {
     // A Creative preset can travel with the brush or piece into Survival. Leave it
     // stored, but never open an uneditable preview with unavailable materials.
     private BrushSettings usable(BrushSettings stored) {
-        if (stored == null || player.isCreative()) return stored;
-        return stored.mix().stream().allMatch(id -> Pigments.paintable(id,false)) ? stored : null;
+        if (stored == null) return null;
+        return stored.mix().stream().allMatch(id -> Pigments.paintable(id,player.isCreative())
+                && WorkshopStates.validSwatch(id)) ? stored : null;
     }
 
     private BrushSettings recall(Cell c) {
@@ -578,10 +579,15 @@ final class BrushService {
         }
         session.revision = ++sequence;
         session.binding = PreviewBinding.capture(player,session.revision);
+        var selection = session.selection;
+        var anchor = selection.cells().entrySet().stream()
+                .filter(e -> Pigments.matches(e.getValue().block(), session.settings.shape()))
+                .findFirst().orElseGet(() -> selection.cells().entrySet().iterator().next());
         return new BrushPreview(session.revision,label(),session.settings,blocks,costs,
                 BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.shapes(7)),
                 player.isCreative(),message,open,blocked,pinned(session.settings.wheelMode()) != null,
-                session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null);
+                session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null,
+                DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
     }
 
     private BrushPreview apply(long id) {

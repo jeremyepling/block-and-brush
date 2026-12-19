@@ -9,7 +9,6 @@ import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.client.MalletControls.ExtrudeSetting;
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
 import net.j40climb.mallet.ToolItem;
-import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.ChiselSettings;
 import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.DeltaTracker;
@@ -33,7 +32,6 @@ final class MalletHud {
     private static final Map<String, ItemStack> ITEMS = new HashMap<>();
     private static Map<String, Integer> lastCosts, lastStock;
     private static HudSupplies supplies;
-    private static List<String> palette;
     private static SwatchFace swatches;
     private static final Map<Roof.Style, List<String>> ROOF_ICONS = Map.of(
             Roof.Style.GABLE, List.of("     #", "    ###", "   #####", "  #######", " #########", "###########"),
@@ -473,14 +471,11 @@ final class MalletHud {
         }
 
         var settings = preview.settings();
-        if (palette != settings.mix()) {
-            palette = settings.mix();
-            var hit = ToolTarget.pick(mc.player);
-            swatches = new SwatchFace(hit == null ? Direction.NORTH : hit.getDirection());
-        }
+        var palette = settings.mix();
+        if (swatches == null || !swatches.matches(preview)) swatches = new SwatchFace(preview);
         int shades = wheel.equals("texture") ? palette.size() : 1;
         int left = RIGHT - shades * 21;
-        for (int i = 0; i < shades; i++) swatches.draw(g, item(palette.get(i)), left + i * 21, y);
+        for (int i = 0; i < shades; i++) swatches.draw(g, palette.get(i), left + i * 21, y);
         if (wheel.equals("texture")) {
             String pattern = Component.translatable("brush.builders_workshop." + settings.pattern()).getString();
             text(g, font, pattern, LEFT, y + 1, left - LEFT - 3, TEXT);

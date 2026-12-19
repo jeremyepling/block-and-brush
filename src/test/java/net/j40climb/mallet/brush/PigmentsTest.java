@@ -8,6 +8,34 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PigmentsTest {
+    @Test void eachVisibleFaceIsRankedByItsOwnColorAndUsesTheSameInventoryItem() {
+        String pillar = "minecraft:quartz_pillar", end = pillar + "[axis=z]", edge = pillar + "[axis=x]";
+        var faces = new Pigments.Faces() {
+            @Override public List<String> variants(String item, String sample) {
+                return item.equals(pillar) ? List.of(pillar, end, edge) : List.of(item);
+            }
+            @Override public Pigments.Tone tone(String choice) {
+                return Pigments.Tone.of(choice.equals(end) ? 0xff0000 : choice.equals(edge) ? 0x00ff00 : 0x101010);
+            }
+        };
+        var inventory = Set.of(pillar);
+        assertEquals(List.of(end), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.SIMILAR, faces));
+        assertEquals(List.of(end), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.SHADES, faces));
+        assertEquals(List.of(end), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.VALUE, faces));
+        assertEquals(List.of(edge, end, pillar), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.ALL, faces));
+        assertEquals(List.of("minecraft:stone"),
+                Pigments.suggestions(end, Set.of("minecraft:stone"), Shape.ALL, true, Group.ALL, faces));
+    }
+
+    @Test void smithingTablesAreAnExplicitBrushChoiceOnly() {
+        String table = "minecraft:smithing_table";
+        assertTrue(Pigments.paintable(table, false));
+        assertTrue(Pigments.brushOnly(table));
+        assertFalse(Pigments.supports(table, true));
+        assertEquals(List.of(table), Pigments.suggestions("minecraft:stone", Set.of(table), Shape.ALL, false, Group.ALL));
+        assertEquals(List.of("minecraft:stone"), Pigments.mix("minecraft:stone", Set.of(table), 20, false));
+    }
+
     @Test void everyCreativeSampleFillsEachSelectionSizeWithDistinctRelatedBlocks() {
         for (String sample : Pigments.catalog(true)) {
             for (Group group : Group.values()) {

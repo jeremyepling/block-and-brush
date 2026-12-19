@@ -10,8 +10,6 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import net.j40climb.mallet.DimensionProbe;
-import net.j40climb.mallet.brush.BrushSettings;
-import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -246,27 +244,23 @@ final class ReachPlaytest {
             return true;
         });
         test.click("inspect the default Similar suggestions for red wool", 20, 59);
-        var neighbors = Set.of("minecraft:red_concrete", "minecraft:red_terracotta");
-        var suggestions = Pigments.suggestions("minecraft:red_wool", Set.of(), BrushSettings.Shape.ALL,
-                true, Pigments.Group.SIMILAR);
-        require(suggestions.getFirst().equals("minecraft:red_wool"), "Similar should start with the current swatch");
-        int capacity = BrushLayout.pickerRows(360) * 7;
-        int index = neighbors.stream().mapToInt(suggestions::indexOf).filter(i -> i >= 0).min().orElseThrow();
-        for (int page = 0; page < index / capacity; page++)
-            test.click("next page of red suggestions", 151, 360 - BrushLayout.PAGER + 8);
-        var neighbor = Identifier.parse(suggestions.get(index));
-        int[] face = new int[16 * 16];
-        test.client("read the block face for suggested " + neighbor, mc -> {
-            var texture = neighbor.withPath("textures/block/" + neighbor.getPath() + ".png");
-            try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
-                require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16×16 block face " + texture);
-                for (int i = 0; i < face.length; i++) face[i] = image.getPixel(i % 16, i / 16);
-                return true;
-            } catch (IOException e) {
-                throw new AssertionError("Cannot read " + texture, e);
-            }
+        int[] wool = new int[256], concrete = new int[256], terracotta = new int[256];
+        test.client("read the current block and two nearby red textures", mc -> {
+            readFace(mc, "red_wool", wool);
+            readFace(mc, "red_concrete", concrete);
+            readFace(mc, "red_terracotta", terracotta);
+            return true;
         });
-        test.frame("16-creative-red-suggestions", image -> suggestedNeighbor(image, index % capacity, face));
+        test.frame("16-creative-red-suggestions", image -> {
+            for (int x : new int[]{30, 76, 117, 156})
+                if (!BrushPlaytest.tabIndicator(image, x, 83, x == 30)) return false;
+            if (!matchesFace(image, 0, wool)) return false;
+            // Rotated faces can change the ordering. Look for a neighbor in the actual visible grid.
+            int capacity = BrushLayout.pickerRows(image.getHeight() / 2) * 7;
+            for (int slot = 1; slot < capacity; slot++)
+                if (matchesFace(image, slot, concrete) || matchesFace(image, slot, terracotta)) return true;
+            return false;
+        });
         test.click("clear the Creative sample", 36, -15);
         test.client("release the Creative sample", mc -> mc.screen == null && BrushTerrain.current() == null);
         editWall();
@@ -925,10 +919,17 @@ final class ReachPlaytest {
         return matches >= 10;
     }
 
-    private static boolean suggestedNeighbor(NativeImage image, int slot, int[] face) {
-        // Verify the default tab independently of the neighbor's position in the catalog.
-        for (int x : new int[]{30, 76, 117, 156})
-            if (!BrushPlaytest.tabIndicator(image, x, 83, x == 30)) return false;
+    private static void readFace(Minecraft mc, String id, int[] face) {
+        var texture = Identifier.parse("minecraft:textures/block/" + id + ".png");
+        try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
+            require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16×16 block face " + texture);
+            for (int i = 0; i < face.length; i++) face[i] = image.getPixel(i % 16, i / 16);
+        } catch (IOException e) {
+            throw new AssertionError("Cannot read " + texture, e);
+        }
+    }
+
+    private static boolean matchesFace(NativeImage image, int slot, int[] face) {
         int left = 2 * (6 + slot % 7 * 24 + 1), top = 2 * (BrushLayout.PICKER_TOP + slot / 7 * 23 + 1);
         // Compare all 256 texel centers in the 40×40 framebuffer square, including the upper-left corner.
         for (int i = 0; i < face.length; i++) {

@@ -3,6 +3,7 @@ package net.j40climb.mallet;
 import java.util.*;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.*;
@@ -18,6 +19,7 @@ public final class WorkshopStates {
     private static final Map<String, Block> BLOCKS = new TreeMap<>();
     private static final Map<BlockState, String> NAMES = new IdentityHashMap<>();
     private static final Map<String, BlockState> STATES = new HashMap<>();
+    private static final Map<String, Map<String, BlockState>> ROTATIONS = new HashMap<>();
 
     static {
         register(Blocks.AIR.defaultBlockState(), Plan.AIR);
@@ -44,6 +46,11 @@ public final class WorkshopStates {
             var propertiesOfBlock = block.defaultBlockState().getProperties();
             boolean flat = propertiesOfBlock.isEmpty() || propertiesOfBlock.size() == 1
                     && propertiesOfBlock.contains(BlockStateProperties.AXIS);
+            boolean rotatable = propertiesOfBlock.size() == 1 && (propertiesOfBlock.contains(BlockStateProperties.AXIS)
+                    || propertiesOfBlock.contains(BlockStateProperties.HORIZONTAL_AXIS)
+                    || propertiesOfBlock.contains(BlockStateProperties.FACING)
+                    || propertiesOfBlock.contains(BlockStateProperties.HORIZONTAL_FACING));
+            var rotations = new LinkedHashMap<String, BlockState>();
             if (!(block instanceof FenceBlock) && !Pigments.paintable(id,true)
                     && (flat || kind(block) == 0 || !Pigments.supports(DepthPlanner.full(id)))) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
@@ -56,7 +63,10 @@ public final class WorkshopStates {
                 // exact axis for preview, stale-world checks, undo and redo.
                 register(state, flat && state == block.defaultBlockState() ? id : id + properties);
                 BLOCKS.put(id, block);
+                if (rotatable && !Pigments.timber(id))
+                    rotations.put(id + properties, state);
             }
+            if (!rotations.isEmpty()) ROTATIONS.put(id, Collections.unmodifiableMap(rotations));
         }
     }
 
@@ -82,6 +92,39 @@ public final class WorkshopStates {
     }
 
     static Block block(String id) { return BLOCKS.get(id); }
+
+    /** Only registry-backed orientations of an eligible cube can be chosen explicitly. */
+    public static Map<String, BlockState> rotations(String item) {
+        return ROTATIONS.getOrDefault(item, Map.of());
+    }
+
+    static boolean validSwatch(String choice) {
+        return choice.indexOf('[') < 0 ? BLOCKS.containsKey(choice) : rotations(Plan.item(choice)).containsKey(choice);
+    }
+
+    /** Resolve the same legal state for the swatch, hover preview and committed stroke. */
+    static BlockState paintedState(BlockState source, Block block, Direction face, String choice) {
+        if (choice.indexOf('[') >= 0) {
+            var rotated = rotations(Plan.item(choice)).get(choice);
+            if (rotated == null || !rotated.is(block)) throw new IllegalArgumentException("Invalid paint orientation");
+            return rotated;
+        }
+        var painted = block.withPropertiesOf(source);
+        if (isLog(painted) && !isLog(source)) {
+            return painted.setValue(BlockStateProperties.AXIS, face.getAxis());
+        }
+        return painted;
+    }
+
+    public static BlockState swatchState(String source, String choice, Direction face) {
+        return paintedState(decode(source), block(Plan.item(choice)), face, choice);
+    }
+
+    private static boolean isLog(BlockState state) {
+        if (!state.hasProperty(BlockStateProperties.AXIS)) return false;
+        String path = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+        return path.endsWith("_log") || path.endsWith("_stem");
+    }
 
     static Block shape(String id, int kind) {
         Block block = BLOCKS.get(id);
