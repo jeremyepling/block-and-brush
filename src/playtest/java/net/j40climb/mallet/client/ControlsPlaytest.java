@@ -262,14 +262,12 @@ final class ControlsPlaytest {
             // Exercise both injected Minecraft handlers before the next network tick.
             try {
                 var attack = Minecraft.class.getDeclaredMethod("startAttack");
-                var use = Minecraft.class.getDeclaredMethod("startUseItem");
                 attack.setAccessible(true);
-                use.setAccessible(true);
                 attack.invoke(mc);
                 require(!BrushClient.ready(), "Adding blue left the previous stroke armed");
-                use.invoke(mc);
+                startUse(mc);
             } catch (ReflectiveOperationException e) {
-                throw new AssertionError("Cannot drive Minecraft attack and use", e);
+                throw new AssertionError("Cannot drive Minecraft attack", e);
             }
             return true;
         });
@@ -341,6 +339,7 @@ final class ControlsPlaytest {
             return true;
         });
         selected(20);
+        restartAfterEscape();
         toggle(AIM, 0);
         test.server("selection and sampling left both surfaces and stock intact", p -> {
             require(BrushPlaytest.state(p, false), "Changed the wall or its cost before confirmation");
@@ -348,6 +347,47 @@ final class ControlsPlaytest {
                 require(p.level().getBlockState(pos).is(PlaytestWorld.BLUE_WOOL), "Changed the sample at " + pos);
                 p.level().removeBlock(pos, false);
             }
+            return true;
+        });
+    }
+
+    private static void startUse(Minecraft mc) {
+        try {
+            var use = Minecraft.class.getDeclaredMethod("startUseItem");
+            use.setAccessible(true);
+            use.invoke(mc);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot drive Minecraft Use", e);
+        }
+    }
+
+    private void restartAfterEscape() {
+        long[] cancelled = {0};
+        test.client("press Escape and Use the same brush before the cancel reply", mc -> {
+            var held = mc.player.getMainHandItem();
+            require(aimed(mc, AIM) && PlaytestInput.slot(mc.player) == 0 && BrushClient.ready()
+                    && BrushClient.selection().paletteLocked(), "Expected the payable red wall before Escape");
+            cancelled[0] = BrushClient.selection().id();
+            key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS);
+            key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE);
+            require(aimed(mc, AIM) && mc.player.getMainHandItem() == held && PlaytestInput.slot(mc.player) == 0
+                    && BrushClient.selection() == null && BrushTerrain.current() == null && !BrushClient.ready(),
+                    "Escape left the original preview armed or changed the setup");
+            // A queued key could be handled after the cancel reply, hiding the lost first press.
+            startUse(mc);
+            return true;
+        });
+        test.client("one immediate Use requests a newer preview of the same wall", mc -> {
+            var preview = BrushClient.selection();
+            require(aimed(mc, AIM) && (preview != null || BrushClient.busySelecting()),
+                    "The cancel reply swallowed the first Use after Escape");
+            if (preview == null) return false;
+            require(preview.id() > cancelled[0] && preview.paletteLocked(), "Restored the cancelled stroke " + preview);
+            return true;
+        });
+        selected(20);
+        test.server("Escape and immediate Use only previewed the wall", p -> {
+            require(BrushPlaytest.state(p, false), "The restarted preview changed wool or stock");
             return true;
         });
     }
