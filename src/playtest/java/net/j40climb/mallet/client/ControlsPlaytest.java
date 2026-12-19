@@ -191,7 +191,7 @@ final class ControlsPlaytest {
             return true;
         });
         test.openEditor();
-        test.click("reset the sampled white to the red offhand", 36, -36);
+        test.click("reset the sampled white to the red offhand", 22, -35);
         test.client("receive the payable red wall", mc ->
                 BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool"))
                         && BrushPlaytest.preview(mc));
@@ -332,7 +332,7 @@ final class ControlsPlaytest {
     }
 
     private void paletteLock(boolean lock) {
-        test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 87, -36);
+        test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 67, -35);
         test.client("receive palette lock " + lock, mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().paletteLocked() == lock
                 && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
@@ -359,6 +359,7 @@ final class ControlsPlaytest {
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
         paletteLock(false);
         test.click("open the red swatch", 20, 59);
+        test.click("show all stocked shades", 16, 70);
         test.click("choose blue for both selected cells", 41, 86);
         test.client("receive a payable blue pair", mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().costs().equals(Map.of("minecraft:blue_wool", 2, "minecraft:white_wool", -2)));
@@ -423,7 +424,7 @@ final class ControlsPlaytest {
             test.openEditor();
             test.client("remember blue Paint after Undo despite the red offhand", mc ->
                     BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
-            test.click("reset Paint to the red offhand", 36, -36);
+            test.click("reset Paint to the red offhand", 22, -35);
             test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
             paletteLock(true);
             test.minimize();

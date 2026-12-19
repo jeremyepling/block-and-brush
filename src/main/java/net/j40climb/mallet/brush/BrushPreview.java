@@ -5,11 +5,12 @@ import net.j40climb.mallet.edit.Plan.Point;
 
 public record BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                            Map<String,Integer> costs, Map<String,Integer> stock,
-                           boolean creative, String message, boolean open, Set<Point> blocked, boolean paletteLocked) {
+                           boolean creative, String message, boolean open, Set<Point> blocked, boolean paletteLocked,
+                           Set<BrushSettings.Shape> shapes, boolean canLoad) {
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                         Map<String,Integer> costs, Map<String,Integer> stock,
                         boolean creative, String message, boolean open, Set<Point> blocked) {
-        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,false);
+        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,false,Set.of(),false);
     }
 
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
@@ -19,6 +20,7 @@ public record BrushPreview(long id, String label, BrushSettings settings, Map<Po
     }
 
     public BrushPreview {
+        shapes = Set.copyOf(shapes);
         blocks = Collections.unmodifiableMap(new LinkedHashMap<>(blocks));
         blocked = Collections.unmodifiableSet(new HashSet<>(blocked));
         costs = Map.copyOf(costs);

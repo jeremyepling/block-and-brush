@@ -2,6 +2,7 @@ package net.j40climb.mallet.brush;
 
 import java.util.*;
 import java.util.function.Predicate;
+import net.j40climb.mallet.brush.BrushSettings.Tuning;
 import org.junit.jupiter.api.Test;
 import static net.j40climb.mallet.edit.Plan.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,6 +45,58 @@ class PatternsTest {
         }
         assertFalse(paint(cells, settings("patches", MIX, 100, false, 17)).containsValue(BASE));
         assertEquals(Set.of(BASE), new HashSet<>(paint(cells, settings("patches", MIX, 0, false, 17)).values()));
+    }
+
+    private static BrushSettings tuned(String pattern, int intensity, int weight, boolean reverse) {
+        return new BrushSettings("texture", pattern, MIX, false, intensity, 3, 4, 29, 0, 7, false, "", "", "",
+                BrushSettings.Shape.ALL, new Tuning(weight, 1, 1, reverse));
+    }
+
+    @Test void organicPatchesGiveTheAnchorMostOfTheWallAndKeepTheirPlacementWhenExtending() {
+        var cells = wall(128, 96);
+        var style = BrushSettings.defaults("texture", MIX, 29);
+        var painted = paint(cells, style);
+        var shares = List.of(.7, .2, .1);
+        for (int i = 0; i < MIX.size(); i++)
+            assertEquals(shares.get(i), Collections.frequency(painted.values(), MIX.get(i)) / (double) cells.size(), .04);
+        var smaller = paint(wall(30, 25), style);
+        smaller.forEach((p,color) -> assertEquals(color, painted.get(p)));
+        assertTrue(transitions(painted) < transitions(paint(cells, tuned("random",100,70,false))) / 2);
+    }
+
+    @Test void patchIntensityControlsCoverageIndependentlyOfBaseWeight() {
+        var cells = wall(32, 32);
+        String before = "minecraft:orange_wool";
+        cells.replaceAll((p,c) -> new Cell(before, null));
+        var half = paint(cells, tuned("patches", 50, 70, false));
+        var full = paint(cells, tuned("patches", 100, 70, false));
+        assertEquals(.5, Collections.frequency(half.values(), before) / (double) cells.size(), .07);
+        half.forEach((p,color) -> { if (!color.equals(before)) assertEquals(color, full.get(p)); });
+        assertFalse(full.containsValue(before));
+        assertEquals(Set.of(BASE), new HashSet<>(paint(cells, tuned("patches",100,100,false)).values()));
+        assertFalse(paint(cells, tuned("patches",100,0,false)).containsValue(BASE));
+        assertEquals(Set.of(before), new HashSet<>(paint(cells, tuned("patches",0,0,false)).values()));
+    }
+
+    @Test void tunedGradientSortsThePreviewWithoutReorderingTheEditableMixAndReversesEndpoints() {
+        var cells = wall(64, 9);
+        var style = tuned("vertical", 100, 70, false);
+        var reversed = tuned("vertical", 100, 70, true);
+        assertEquals(List.of(DARK, BASE, LIGHT), Pigments.orderedGradient(style));
+        assertEquals(List.of(LIGHT, BASE, DARK), Pigments.orderedGradient(reversed));
+        assertEquals(MIX, style.mix());
+        var forward = paint(cells, style);
+        var backward = paint(cells, reversed);
+        var boundary = new HashSet<String>();
+        for (int x = -32; x < 32; x++) {
+            assertEquals(DARK, forward.get(new Point(x, 0, 0)));
+            assertEquals(LIGHT, forward.get(new Point(x, 8, 0)));
+            assertEquals(LIGHT, backward.get(new Point(x, 0, 0)));
+            assertEquals(DARK, backward.get(new Point(x, 8, 0)));
+            assertEquals(BASE, forward.get(new Point(x, 4, 0)));
+            boundary.add(forward.get(new Point(x, 2, 0)));
+        }
+        assertEquals(Set.of(DARK, BASE), boundary);
     }
 
     @Test void blendClustersMoreThanRandomAndUsesEveryShade() {

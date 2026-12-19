@@ -5,8 +5,25 @@ import java.util.*;
 /** Complete reproducible treatment. A shuffle changes only the seed. */
 public record BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
         int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
-        String stairs, String walls, String slabs, Shape shape) {
+        String stairs, String walls, String slabs, Shape shape, Tuning tuning) {
     public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB }
+
+    /** Range and variation are three-position controls. Old strokes retain their original distribution. */
+    public record Tuning(int weight, int range, int variation, boolean reversed) {
+        public static final Tuning DEFAULT = new Tuning(70,1,1,false);
+        public static final Tuning LEGACY = new Tuning(-1,1,1,false);
+
+        public Tuning {
+            if (weight < -1 || weight > 100 || range < 0 || range > 2 || variation < 0 || variation > 2)
+                throw new IllegalArgumentException("Invalid palette tuning");
+        }
+    }
+
+    public BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
+            int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
+            String stairs, String walls, String slabs, Shape shape) {
+        this(mode,pattern,mix,darker,intensity,size,reach,seed,depth,mask,similar,stairs,walls,slabs,shape,Tuning.LEGACY);
+    }
 
     public BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
             int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
@@ -16,7 +33,11 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
     public BrushSettings withShape(Shape filter) {
         return new BrushSettings(mode,pattern,mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,stairs,walls,slabs,filter);
+                similar,stairs,walls,slabs,filter,tuning);
+    }
+
+    public BrushSettings forTargets(Set<Shape> present) {
+        return shape == Shape.ALL || present.size() > 1 && present.contains(shape) ? this : withShape(Shape.ALL);
     }
 
     public static final Set<String> MODES = Set.of("paint","single","texture","weather","gradient","depth");
@@ -26,6 +47,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public BrushSettings {
         // Preserve the old preset and packet field without restoring a hidden shade preference.
         darker = false;
+        if (tuning == null) tuning = Tuning.LEGACY;
         mix = List.copyOf(mix);
         // Saved presets from before shape filters have no shape field.
         if (shape == null || mode.equals("depth")) shape = Shape.ALL;
@@ -57,7 +79,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     /** Keep the mode's controls and seed independent from its palette. */
     public BrushSettings withMix(List<String> colors) {
         return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,
-                similar,stairs,walls,slabs,shape);
+                similar,stairs,walls,slabs,shape,tuning);
     }
 
     public boolean samePalette(BrushSettings other) {
@@ -67,21 +89,31 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
     BrushSettings withPalette(BrushSettings palette) {
         return new BrushSettings(mode,pattern,palette.mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,palette.stairs,palette.walls,palette.slabs,shape);
+                similar,palette.stairs,palette.walls,palette.slabs,shape,tuning);
     }
 
     BrushSettings sampled(List<String> colors) {
-        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape);
+        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape,tuning);
     }
 
     /** Keep the visible target filter when the sidebar changes pattern or mode. */
     public BrushSettings withStyle(BrushSettings style) {
         return new BrushSettings(style.mode,style.pattern,mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,stairs,walls,slabs,style.shape);
+                similar,stairs,walls,slabs,style.shape,tuning);
     }
 
-    public BrushSettings resample(int cells) {
-        return withMix(Pigments.mix(mix.getFirst(),Set.of(),cells,true));
+    public boolean gradient() {
+        return mode.equals("gradient") || mode.equals("texture") && (pattern.equals("vertical") || pattern.equals("horizontal"));
+    }
+
+    public BrushSettings resample(int cells, boolean creative) {
+        // Generating a new palette opts into current weighting and gradient ordering.
+        // Simply opening, applying or saving an older treatment still uses its original settings.
+        var active = tuning.weight() >= 0 ? tuning
+                : new Tuning(Tuning.DEFAULT.weight(),tuning.range(),tuning.variation(),tuning.reversed());
+        var colors = Pigments.mix(mix.getFirst(),Set.of(),cells,creative,active,gradient());
+        return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,depth,mask,
+                similar,stairs,walls,slabs,shape,active);
     }
 
     public static BrushSettings defaults(String mode, List<String> mix, long seed) {
@@ -90,7 +122,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
             case "weather" -> "ground";
             default -> "patches";
         };
-        return new BrushSettings(mode,pattern,mix,false,mode.equals("texture") ? 45 : 100,
-                3,4,seed,mode.equals("depth") ? 35 : 0,7,false,"","","");
+        return new BrushSettings(mode,pattern,mix,false,100,
+                3,4,seed,mode.equals("depth") ? 35 : 0,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
     }
 }

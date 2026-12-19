@@ -37,7 +37,8 @@ class BrushUpgradeTest {
         var fresh = BrushSettings.defaults(initial, mix, 17);
         assertEquals("texture", fresh.mode());
         assertEquals("patches", fresh.pattern());
-        assertEquals(45, fresh.intensity());
+        assertEquals(100, fresh.intensity());
+        assertEquals(70, fresh.tuning().weight());
 
         String paint = Tool.BRUSH.select(initial, "paint");
         var solid = BrushSettings.defaults(Tool.BRUSH.mode(paint, "texture"), mix, 17);
@@ -110,6 +111,23 @@ class BrushUpgradeTest {
         assertNull(BrushMemory.read(tag, "texture"));
         assertNull(BrushMemory.read(tag, null));
         assertEquals(depth, BrushMemory.read(tag, "depth"));
+    }
+
+    @Test void savedMixRestoresItsOwnDistributionAndOldBrushesKeepTheirCoverage() {
+        var saved = new BrushSettings("gradient","horizontal",List.of("minecraft:stone","minecraft:tuff"),
+                false,85,4,2,53,0,7,false,"","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(55,2,0,true));
+        var tag = new CompoundTag();
+        BrushMemory.save(tag,saved);
+        assertEquals(saved,BrushMemory.read(tag,"texture"));
+        var legacy = new Gson().toJsonTree(saved).getAsJsonObject();
+        legacy.remove("tuning");
+        var loaded = BrushMemory.decode(legacy.toString());
+        assertEquals(BrushSettings.Tuning.LEGACY,loaded.tuning());
+        assertEquals(BrushSettings.Tuning.DEFAULT,loaded.resample(50,true).tuning());
+        assertEquals(saved.intensity(),loaded.intensity());
+        assertEquals(saved.mix(),loaded.mix());
+        legacy.add("tuning",JsonParser.parseString("{\"weight\":110}"));
+        assertNull(BrushMemory.decode(legacy.toString()));
     }
 
     @Test void savedDarkerMixKeepsItsPaletteAndModeWithoutRestoringTheBias() {

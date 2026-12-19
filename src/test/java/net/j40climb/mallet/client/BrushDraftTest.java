@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.BrushSettings.Shape;
@@ -16,10 +17,38 @@ class BrushDraftTest {
     void shapeCycleChangesOnlyTheFilterAndWrapsToAll() {
         var draft = new BrushDraft(START);
         assertEquals(Shape.ALL, draft.settings().shape());
-        for (var next : List.of(Shape.FULL, Shape.FENCE, Shape.WALL, Shape.LEAVES, Shape.STAIRS, Shape.SLAB, Shape.ALL)) {
-            draft.cycleShape();
+        for (var next : List.of(Shape.FULL, Shape.WALL, Shape.SLAB, Shape.ALL)) {
+            draft.cycleShape(Set.of(Shape.SLAB, Shape.WALL, Shape.FULL));
             assertEquals(START.withShape(next), draft.settings());
         }
+    }
+
+    @Test
+    void reversedGradientEditsDisplayedStopAndKeepsTheBaseForRemix() {
+        var draft = new BrushDraft(BrushSettings.defaults("gradient", List.of(RED, WOOL, "minecraft:black_wool"), 9));
+        assertArrayEquals(new int[] {2, 0, 1}, BrushDraft.swatchSlots(draft.settings()));
+        draft.reversed = true;
+        int[] slots = BrushDraft.swatchSlots(draft.settings());
+        assertArrayEquals(new int[] {1, 0, 2}, slots);
+        draft.choose(slots[0], "minecraft:yellow_wool");
+        assertEquals(List.of(RED, "minecraft:yellow_wool", "minecraft:black_wool"), draft.settings().mix());
+        assertTrue(new BrushDraft(draft.settings()).reversed);
+    }
+
+    @Test
+    void advancedControlsClampWithoutResamplingOrChangingTheSeed() {
+        var draft = new BrushDraft(START);
+        draft.adjust("weight", 10);
+        draft.adjust("range", -3);
+        draft.adjust("variation", 2);
+        assertEquals(new BrushSettings.Tuning(100, 0, 2, false), draft.settings().tuning());
+        draft.adjust("weight", -30);
+        draft.adjust("range", 3);
+        draft.adjust("variation", -4);
+        var result = new BrushDraft(draft.settings()).settings();
+        assertEquals(new BrushSettings.Tuning(0, 2, 0, false), result.tuning());
+        assertEquals(START.mix(), result.mix());
+        assertEquals(START.seed(), result.seed());
     }
 
     @Test
@@ -64,7 +93,8 @@ class BrushDraftTest {
         for (var id : List.of("stone", "andesite", "granite", "diorite"))
             draft.choose(draft.mix.size(), "minecraft:" + id);
         assertEquals(5, draft.settings().mix().size());
-        draft.preset(35, 3);
+        draft.depth = 35;
+        draft.mask = 3;
         draft.overrides[0] = "minecraft:stone_stairs";
         draft.overrides[1] = "minecraft:cobblestone_wall";
         draft.similar = true;

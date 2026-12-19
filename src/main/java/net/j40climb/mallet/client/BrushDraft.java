@@ -3,8 +3,10 @@ package net.j40climb.mallet.client;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.Pigments;
 
 /** Mutable only inside one editor. A server revision must match the draft before confirmation. */
 final class BrushDraft {
@@ -15,6 +17,8 @@ final class BrushDraft {
     int intensity, size, reach, depth, mask;
     long seed;
     final String[] overrides;
+    int weight, range, variation;
+    boolean reversed;
 
     BrushDraft(BrushSettings value) {
         mode = value.mode();
@@ -29,16 +33,42 @@ final class BrushDraft {
         mask = value.mask();
         similar = value.similar();
         overrides = new String[] { value.stairs(), value.walls(), value.slabs() };
+        var tuning = value.tuning();
+        weight = tuning.weight();
+        range = tuning.range();
+        variation = tuning.variation();
+        reversed = tuning.reversed();
     }
 
     BrushSettings settings() {
         return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed, depth, mask,
-                similar, overrides[0], overrides[1], overrides[2], shape);
+                similar, overrides[0], overrides[1], overrides[2], shape,
+                new BrushSettings.Tuning(weight, range, variation, reversed));
     }
 
-    void cycleShape() {
+    void cycleShape(Set<BrushSettings.Shape> present) {
         var options = BrushSettings.Shape.values();
-        shape = options[(shape.ordinal() + 1) % options.length];
+        do {
+            shape = options[(shape.ordinal() + 1) % options.length];
+        } while (shape != BrushSettings.Shape.ALL && !present.contains(shape));
+    }
+
+    // The first stored swatch remains the remix anchor, even when it appears halfway along a gradient.
+    static int[] swatchSlots(BrushSettings value) {
+        var mix = value.mix();
+        var shades = value.gradient() ? Pigments.orderedGradient(value) : mix;
+        int[] slots = new int[shades.size()];
+        int used = 0;
+        for (int i = 0; i < shades.size(); i++) {
+            for (int j = 0; j < mix.size(); j++) {
+                if ((used & 1 << j) == 0 && mix.get(j).equals(shades.get(i))) {
+                    slots[i] = j;
+                    used |= 1 << j;
+                    break;
+                }
+            }
+        }
+        return slots;
     }
 
     void choose(int index, String material) {
@@ -59,13 +89,15 @@ final class BrushDraft {
             case "depth" -> depth = Math.clamp(depth + delta * 5,0,100);
             case "size" -> size = Math.clamp(size + delta,1,12);
             case "reach" -> reach = Math.clamp(reach + delta,1,12);
+            case "weight" -> weight = Math.clamp(baseWeight() + delta * 5,0,100);
+            case "range" -> range = Math.clamp(range + delta,0,2);
+            case "variation" -> variation = Math.clamp(variation + delta,0,2);
             default -> throw new IllegalArgumentException(key);
         }
     }
 
-    void preset(int amount, int kinds) {
-        depth = amount;
-        mask = kinds;
+    int baseWeight() {
+        return weight < 0 ? BrushSettings.Tuning.DEFAULT.weight() : weight;
     }
 
     static int missing(BrushPreview preview, String id) {

@@ -26,6 +26,10 @@ class BrushSelectionTest {
         assertEquals(3,mixed.filtered(BrushSettings.Shape.ALL).cells().size());
         var settings = BrushSettings.defaults("gradient",List.of("minecraft:oak_fence","minecraft:birch_fence"),2)
                 .withShape(BrushSettings.Shape.FENCE);
+        assertEquals(Set.of(BrushSettings.Shape.FULL,BrushSettings.Shape.FENCE),mixed.shapes());
+        assertSame(settings,settings.forTargets(mixed.shapes()));
+        assertEquals(BrushSettings.Shape.ALL,settings.forTargets(filtered.shapes()).shape());
+        assertEquals(BrushSettings.Shape.ALL,settings.withShape(BrushSettings.Shape.WALL).forTargets(mixed.shapes()).shape());
         var colors = Patterns.paint(filtered.cells(),filtered.normals(),settings,p -> false);
         assertEquals(Set.of(a,b),colors.keySet());
         assertNotEquals(colors.get(a),colors.get(b));
@@ -138,7 +142,8 @@ class BrushSelectionTest {
             assertEquals(row, surface.cells());
             var mix = Pigments.mix("minecraft:red_wool", stock, count);
             assertTrue(stock.containsAll(mix) && mix.size() >= 2);
-            var style = BrushSettings.defaults("texture", mix, 4183L);
+            var style = new BrushSettings("texture","patches",mix,false,45,3,4,4183L,0,7,
+                    false,"","","",BrushSettings.Shape.ALL,BrushSettings.Tuning.DEFAULT);
             var stroke = Patterns.paint(surface.cells(), surface.normals(), style, p -> false);
             assertEquals(row.keySet(), stroke.keySet());
             var painted = new HashSet<>(stroke.values());

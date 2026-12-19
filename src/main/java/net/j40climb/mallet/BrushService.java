@@ -33,6 +33,7 @@ final class BrushService {
         long revision, seen;
         Point anchor;
         BrushSelection selection;
+        Set<BrushSettings.Shape> shapes = Set.of();
         BrushSettings settings;
         final StrokePalettes palettes = new StrokePalettes();
         boolean automaticMix;
@@ -90,7 +91,7 @@ final class BrushService {
     }
 
     private void setDraft(Draft draft) {
-        session.settings = draft.settings();
+        session.settings = draft.settings().forTargets(session.shapes);
         session.automaticMix = draft.automatic();
         session.palettes.put(session.settings,session.automaticMix);
     }
@@ -253,7 +254,7 @@ final class BrushService {
         var blocks = new LinkedHashMap<Point,String>();
         try {
             var brush = new BrushService(player, level, item, s);
-            var candidate = brush.resolveMix(request.settings());
+            var candidate = brush.editDraft(request.settings(),false).settings();
             var trial = brush.plan(candidate);
             if (trial != null) for (var change : trial.changes()) blocks.put(change.point(), change.after().block());
         } catch (IllegalStateException | IllegalArgumentException invalid) {
@@ -343,13 +344,22 @@ final class BrushService {
                 return apply(request.id());
             }
             case "edit" -> { return preview(true); }
+            case "load" -> {
+                // Bypass the last-used mix, automatic sample and surface history on explicit recall.
+                String mode = session.settings.wheelMode();
+                var saved = usable(BrushMemory.read(session.brush,mode));
+                if (request.id() != session.revision || saved == null) return preview(false);
+                validate(saved);
+                setDraft(new Draft(saved,false));
+                refreshLock(mode);
+            }
             case "lock", "unlock" -> {
                 if (request.id() != session.revision) throw new IllegalStateException("Refresh the palette first");
                 BrushMemory.lock(session.brush,session.settings,action.equals("lock"));
                 player.inventoryMenu.broadcastChanges();
                 setDraft(new Draft(session.settings,false));
             }
-            case "update", "keep" -> {
+            case "update", "keep", "remix" -> {
                 if (request.settings() != null) {
                     var requested = request.settings();
                     var before = session.settings;
@@ -359,23 +369,18 @@ final class BrushService {
                     if (switching && (lock != null || requested.samePalette(before))) {
                         // The style picker sends the old mode's swatches. Resolve the destination first.
                         resolveMode(mode,true);
-                        setDraft(new Draft(session.settings.withStyle(requested),session.automaticMix));
+                        setDraft(editDraft(session.settings.withStyle(requested),false));
                     } else {
-                        validate(requested);
-                        boolean resample = !switching && resamplesAnchor(requested);
-                        var next = resample ? requested.resample(session.selection.cells().size()) : requested;
-                        boolean automatic = !switching && session.automaticMix && (resample || next.mix().equals(before.mix()));
-                        setDraft(new Draft(next,automatic));
-                        if (lock != null && !next.samePalette(before)) {
-                            BrushMemory.lock(session.brush,next,true);
-                            player.inventoryMenu.broadcastChanges();
-                        }
+                        var draft = editDraft(requested,action.equals("remix"));
+                        setDraft(draft);
+                        if (lock != null && !session.settings.samePalette(before)) refreshLock(mode);
                     }
                     ToolItem.rememberMode(player,mode);
                 }
                 if (action.equals("keep")) {
                     setDraft(new Draft(session.settings,false));
                     BrushMemory.save(session.brush,session.settings);
+                    player.inventoryMenu.broadcastChanges();
                     remember();
                     ToolItem.feedback(player, "Saved to this Paintbrush");
                 }
@@ -391,6 +396,13 @@ final class BrushService {
             default -> throw new IllegalStateException("Unknown Paintbrush action");
         }
         return preview(false);
+    }
+
+    private void refreshLock(String mode) {
+        if (pinned(mode) == null) return;
+        BrushMemory.lock(session.brush,session.settings,true);
+        player.inventoryMenu.broadcastChanges();
+        setDraft(new Draft(session.settings,false));
     }
 
     private void validate(BrushSettings s) {
@@ -437,10 +449,10 @@ final class BrushService {
             String id = BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString();
             if (Pigments.paintable(id, player.isCreative())) base = sampleId(mode,id);
         }
-        boolean singleColor = mode.equals("single") || mode.equals("depth") || mode.equals("paint") && !player.isCreative();
-        var mix = singleColor ? List.of(base)
-                : Pigments.mix(base, Set.of(), session.selection.cells().size(), player.isCreative());
-        return new Draft(BrushSettings.defaults(mode,mix,level.getGameTime()),player.isCreative() && !singleColor);
+        var settings = BrushSettings.defaults(mode,List.of(base),level.getGameTime());
+        return settings.wheelMode().equals("texture")
+                ? new Draft(settings.resample(session.selection.cells().size(),player.isCreative()),true)
+                : new Draft(settings,false);
     }
 
     private BrushPreview select(Request request) {
@@ -475,6 +487,8 @@ final class BrushService {
             var selected = BrushSelection.surface(SurfaceFinder.scan(world,p,face),face);
             session.selection = extending ? session.selection.plus(selected) : selected;
         }
+        session.shapes = session.selection.shapes();
+        if (extending) setDraft(new Draft(session.settings, session.automaticMix));
         if (sample) {
             // Sampling another face changes the treatment, never the selected wall's anchor.
             if (session.anchor == null) session.anchor = p;
@@ -505,17 +519,11 @@ final class BrushService {
                 || b == Blocks.DIRT_PATH || b == Blocks.MUD || b == Blocks.MYCELIUM || b == Blocks.ROOTED_DIRT;
     }
 
-    // Replacing just the anchor refreshes automatic shades. Other edits make a hand-picked mix.
-    private boolean resamplesAnchor(BrushSettings next) {
-        var before = session.settings.mix();
-        return session.automaticMix && player.isCreative() && before.size() == next.mix().size()
-                && !before.getFirst().equals(next.mix().getFirst())
-                && before.subList(1, before.size()).equals(next.mix().subList(1, before.size()));
-    }
-
-    private BrushSettings resolveMix(BrushSettings next) {
+    private Draft editDraft(BrushSettings next, boolean remix) {
         validate(next);
-        return resamplesAnchor(next) ? next.resample(session.selection.cells().size()) : next;
+        if (!session.settings.wheelMode().equals(next.wheelMode())) return new Draft(next,false);
+        return new Draft(session.settings,session.automaticMix).edit(next,
+                session.selection.cells().size(),player.isCreative(),remix);
     }
 
     private Plan plan(BrushSettings settings) {
@@ -572,7 +580,8 @@ final class BrushService {
         session.binding = PreviewBinding.capture(player,session.revision);
         return new BrushPreview(session.revision,label(),session.settings,blocks,costs,
                 BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.shapes(7)),
-                player.isCreative(),message,open,blocked,pinned(session.settings.wheelMode()) != null);
+                player.isCreative(),message,open,blocked,pinned(session.settings.wheelMode()) != null,
+                session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null);
     }
 
     private BrushPreview apply(long id) {

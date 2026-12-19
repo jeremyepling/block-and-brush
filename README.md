@@ -106,7 +106,7 @@ The HUD shows the active mode and status above the controls. While you scroll, t
 
 ## Paintbrush
 
-A fresh Paintbrush starts with **Patches** at 45% intensity. Choose **Texture** on the wheel for patches or **Paint** for a **Solid** fill using the first shade. A saved mix keeps its pattern.
+A fresh Paintbrush starts in **Texture** with **Patches**. Intensity starts at 100% so the whole surface receives the mix. The first swatch covers about 70% on a large wall. With three colors the other two cover roughly 20% and 10%. Smaller surfaces vary. Choose **Paint** for a solid fill.
 
 **Left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
 
@@ -118,20 +118,21 @@ The first left-click in **Paint**, **Texture** or **Depth** samples the clicked 
 
 Switching modes with the wheel or sidebar keeps a separate draft for each mode during your stroke. Cancelling leaves saved surface palettes alone. Use **Lock** in the sidebar to carry a palette to other surfaces with this brush. **Unlock** resumes sampling on the next stroke. **Reset** also clears the mode’s lock. Saving a mix alone leaves automatic sampling on.
 
-In Creative, choose Sample on the wheel while pointing at a surface to sample its material. The first swatch is the block you picked. The brush fills **3 swatches** for up to 64 selected blocks, **4** for 65–143 and **5** for 144 or more. Adding or removing surfaces keeps the stroke’s palette, even across size thresholds. Changing the first swatch suggests new companions. Editing the other swatches keeps your custom choices. Solid Paint uses only the first color until you choose a pattern. Depth starts with one material.
+Choose **Sample** on the wheel to pick a block. Automatic mixes use up to two swatches for 1–16 blocks, three for 17–64, four for 65–143 and five for larger surfaces. Adding or removing surfaces keeps the mix. In Creative, replacing the base of an automatic mix suggests new colors. Changing a companion swatch keeps your choices.
 
-In **Paint** or **Texture**, click **Shape** to cycle through All, Full, Fence, Wall, Leaves, Stairs and Slab. The filter limits changes to matching blocks in your selection. Return to All to use the same selection again. The picker offers matching shapes. A recolor keeps connections, log axes, leaf persistence and stair or slab orientation. Incompatible replacements are skipped.
+In **Paint** or **Texture**, **Target** appears when your selection includes more than one shape. Cycle between **All** and the shapes you selected. A recolor keeps connections, log axes, leaf persistence and stair or slab orientation. The brush skips replacements that cannot preserve the shape.
 
 For a custom tree, select the limbs and canopy in one stroke. Choose **Fence** and try a spruce and dark oak gradient, then use **Leaves** in a new stroke to mix oak and birch. The preview quotes the actual items you need.
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
 
-Open a swatch to see matching shades followed by neighboring colors from the wider Building Wands range. Creative includes more reversible blocks such as logs, hay and bone blocks. Survival also supports wood, dry persistent leaves and exact fence, wall, stair and slab items.
+Open a swatch to try **Blend** for close shades, **Variation** for a change of tint or brightness and **Contrast** for stronger accents. **All** opens the full list. Palette suggestions compare perceived lightness, tint and texture detail across materials. Choose **Gray** to see swatch lightness from 0 to 100, including when shaders are active. The numbers estimate the vanilla colors before lighting and resource packs.
 
 - In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. Swatches show the targeted block face. The shade picker suggests similar colors first. **Inventory** starts enabled in Survival. The suggested colors use the vanilla block textures, so resource packs can change the result you see.
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Shuffle** changes the pattern while keeping the mix.
-- **Depth** adds relief independently of color. Choose a preset or set coverage, enable stairs, walls or slabs, and choose automatic or specific shapes. **Similar colors** allows a close material when a matching shape is missing. Try a cobblestone roof with cobblestone stairs. The brush preserves the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
-- **Save mix** keeps one preset per wheel mode on the held brush. To use it again, hold the same brush, choose the matching mode with **C**, then aim at a fresh surface and press **J** with nothing selected. Left-clicking first samples the face. A more recent mix applied with that brush can take precedence during the session. Use **Lock** to carry the same colors across surfaces.
+- **Advanced** lets you adjust **Base weight** for Patches. Choose a **Lightness** range and **Color shift**, then **Remix from base** to replace the companion colors. New gradients run from dark to light. **Reverse** flips their direction. Older saved gradients keep their original order.
+- In **Depth**, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
+- **Save mix** stores one preset per wheel mode on the held brush. To restore it, select the same mode with **C**, open the sidebar with **J** and choose **Load**. This replaces the current draft even on a previously painted face. If the palette is locked, the loaded colors travel to the next surface too.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block. **Reset** clears the current mode’s preset and lock.
 
 Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.

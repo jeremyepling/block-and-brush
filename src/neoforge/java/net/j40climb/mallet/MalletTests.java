@@ -677,7 +677,9 @@ public final class MalletTests {
         var first = test.aim("toggle", BREAK, Direction.SOUTH);
         helper.assertTrue(!first.paletteLocked() && first.settings().mix().getFirst().equals(white),
                 "New stroke used the saved oak or red offhand: " + first);
-        var gradient = BrushSettings.defaults("gradient", List.of(white, RED), 348);
+        // Keep the painted red endpoint on top so both the side and top face can be sampled later.
+        var gradient = new BrushSettings("gradient", "vertical", List.of(white, RED), false, 100, 3, 4, 348,
+                0, 7, false, "", "", "", BrushSettings.Shape.ALL, new BrushSettings.Tuning(70, 1, 1, true));
         var paint = test.change("update", first, gradient);
         helper.assertTrue(paint.costs().equals(Map.of(RED, 1, white, -1)), "Expected one red endpoint: " + paint);
         test.change("apply", paint, null);
@@ -892,8 +894,9 @@ public final class MalletTests {
                 "J should select the exposed face across the wall and roof");
         var fresh = surface.settings();
         helper.assertTrue(fresh.mode().equals("texture") && fresh.pattern().equals("patches")
-                        && fresh.intensity() == 45 && fresh.mix().size() == 3 && fresh.mix().getFirst().equals(COBBLE),
-                "Fresh brush should start with Patches at 45%: " + fresh);
+                        && fresh.intensity() == 100 && fresh.tuning().weight() == 70
+                        && fresh.mix().size() == 3 && fresh.mix().getFirst().equals(COBBLE),
+                "Fresh brush should start with a dominant Patches base: " + fresh);
         test.change("cancel", surface, null);
         var roofOnly = test.toggleRoofRows(2);
         helper.assertTrue(!roofOnly.open() && BrushService.outline(player).size() == 25

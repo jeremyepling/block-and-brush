@@ -5,7 +5,19 @@ import java.util.function.Supplier;
 
 /** Drafts belong to a single selection. Only an applied, unlocked palette enters face history. */
 public final class StrokePalettes {
-    public record Draft(BrushSettings settings, boolean automatic) {}
+    public record Draft(BrushSettings settings, boolean automatic) {
+        /** The hover trial and committed picker choice must resolve to the same palette. */
+        public Draft edit(BrushSettings requested, int cells, boolean creative, boolean remix) {
+            boolean same = settings.mix().equals(requested.mix());
+            boolean anchorOnly = !same && settings.mix().size() == requested.mix().size()
+                    && settings.mix().subList(1,settings.mix().size()).equals(requested.mix().subList(1,requested.mix().size()));
+            boolean regenerate = remix || automatic && (creative && anchorOnly
+                    || same && settings.gradient() != requested.gradient());
+            if (regenerate && requested.wheelMode().equals("texture"))
+                return new Draft(requested.resample(cells,creative),true);
+            return new Draft(requested,automatic && same);
+        }
+    }
 
     private final Map<String,Draft> drafts = new HashMap<>();
 
@@ -31,10 +43,10 @@ public final class StrokePalettes {
         var previous = history.get();
         boolean texture = mode.equals("texture");
         if (previous != null && previous.mix().stream().allMatch(id -> Pigments.paintable(id,creative)))
-            return new Draft(controls.sampled(previous.mix()),creative && texture && previous.automatic());
+            return new Draft(controls.sampled(previous.mix()),texture && previous.automatic());
         if (clicked == null) return fallback;
         var base = mode.equals("depth") ? Pigments.base(clicked) : Pigments.swatch(clicked);
-        var colors = texture ? Pigments.mix(base,Set.of(),cells,creative) : List.of(base);
-        return new Draft(controls.sampled(colors),creative && texture);
+        var sampled = controls.sampled(List.of(base));
+        return new Draft(texture ? sampled.resample(cells,creative) : sampled,texture);
     }
 }

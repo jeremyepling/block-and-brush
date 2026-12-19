@@ -24,6 +24,13 @@ final class BrushLayout {
         return (height - PAGER - 76) / 23;
     }
 
+    /** Convert a neutral OKLab lightness to a display gray, independent of the world shader. */
+    static int gray(double lightness) {
+        double linear = lightness * lightness * lightness;
+        double srgb = linear <= .0031308 ? linear * 12.92 : 1.055 * Math.pow(linear, 1 / 2.4) - .055;
+        return 0xff000000 | (int) Math.round(srgb * 255) * 0x010101;
+    }
+
     static int costRows(int height, int contentEnd, boolean paged) {
         // The full list starts below Back and ends above the pager. Inline rows
         // grow up from the footer, leaving a rule and heading below the controls.

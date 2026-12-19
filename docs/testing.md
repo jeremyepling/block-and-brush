@@ -121,6 +121,8 @@ Run PreviewReuseTest and ExtrusionTest on Fabric 26.3. To repeat the synthetic c
 
 SurfaceSamplesTest reopens storage across page boundaries and checks face, mode, material, player and dimension isolation. BrushUpgradeTest covers independent lock and preset lifetimes. The NeoForge survival_brush_samples case paints a gradient, visits another surface, clears the cache and selects the changed endpoint. Expect the original white-first palette. Lock overrides another face until unlocked.
 
+On a single wall, open a fresh Texture mix and check that Target is hidden. Switch Gray on and off and inspect Blend, Variation and Contrast. Save a mix after changing its second swatch and base weight. Change both again and wait for a new preview. Load must restore the saved settings and exact preview, even after painting and undoing an earlier stroke. Reverse a vertical gradient and compare both endpoint rows. Add a slab to the selected wall and check that Target cycles only All, Full and Slab. The actual blocks must stay unchanged before confirmation.
+
 PreviewBindingTest changes one part of a quote at a time, including replacement with an equal but distinct stack. StrokePalettesTest checks lock priority and per-mode drafts. JournalAccessTest verifies corrupt history preservation, backoff and recovery. EngineTest covers a skylight, a missing chunk and replay. See [persistence benchmarks](persistence-performance.md) for the opt-in timing run.
 
 FillTest covers all six directions, multiple runs, open columns and adjacent stops. The survival_mallet_fill server case removes a stop after preview and verifies refusal before a paid retry, undo and redo. The scripted brush check exercises Space, V and a remapped comparison key.

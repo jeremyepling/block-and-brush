@@ -26,14 +26,15 @@ public final class Patterns {
             };
             default -> settings.pattern();
         };
-        var mix = settings.mix();
+        boolean gradient = pattern.equals("vertical") || pattern.equals("horizontal");
+        boolean tuned = settings.tuning().weight() >= 0;
+        var mix = gradient ? Pigments.orderedGradient(settings) : settings.mix();
         // Patch tones follow lightness even when the user rearranges the variation slots.
         var shades = mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
                 .thenComparing(Comparator.naturalOrder())).toList();
         var variations = shades.stream().filter(id -> !id.equals(mix.getFirst())).toList();
         var spans = new HashMap<Point, IntSummaryStatistics>();
         var eaves = new HashMap<Piece, Integer>();
-        boolean gradient = pattern.equals("vertical") || pattern.equals("horizontal");
         boolean horizontal = pattern.equals("horizontal");
         for (var entry : cells.entrySet()) {
             Point p = entry.getKey();
@@ -64,9 +65,19 @@ public final class Patterns {
                 var span = spans.get(axis);
                 double width = span.getMax() - (double) span.getMin();
                 double t = width == 0 ? .5 : (coordinate(p, axis) - span.getMin()) / width;
-                // Break up the bands, keeping the first and last rows exact.
-                t += t * (1 - t) * (field(p, seed + 1, settings.size()) - .5);
-                color = tone(mix, t);
+                // Dither only the adjacent stops and keep the endpoint rows exact.
+                if (tuned) {
+                    double jitter = .65 * (field(p, seed + 1, settings.size()) - .5)
+                            + .35 * (random(p, seed + 2) - .5);
+                    int index = (int)Math.round(t * (mix.size() - 1) + jitter);
+                    color = mix.get(index);
+                } else {
+                    t += t * (1 - t) * (field(p, seed + 1, settings.size()) - .5);
+                    color = tone(mix, t);
+                }
+            } else if (tuned && pattern.equals("patches")) {
+                if (random(p, seed + 2) >= amount) continue;
+                color = patch(mix, settings.tuning().weight(), p, seed, settings.size());
             } else if (pattern.equals("flat") || pattern.equals("random")) {
                 if (random(p, seed) >= amount) continue;
                 color = pattern.equals("flat") ? mix.getFirst() : tone(mix, random(p, seed + 1));
@@ -99,6 +110,23 @@ public final class Patterns {
             }
         }
         return result;
+    }
+
+    private static String patch(List<String> mix, int weight, Point p, long seed, int size) {
+        if (mix.size() == 1 || weight == 100) return mix.getFirst();
+        double value = size == 1 ? random(p, seed) : field(p, seed, size);
+        // Lattice interpolation concentrates samples in the middle. Flatten that peak without
+        // normalizing to this selection, so adding another face cannot move an existing patch.
+        if (size > 1) value += .5 * value * (1 - value) * (2 * value - 1);
+        if (value * 100 < weight) return mix.getFirst();
+        // Divide the remaining weight in descending shares, e.g. 2:1 for two accent colors.
+        int count = mix.size() - 1;
+        double accent = (value * 100 - weight) / (100 - weight) * count * (count + 1) / 2;
+        for (int i = 1; i < count; i++) {
+            accent -= mix.size() - i;
+            if (accent < 0) return mix.get(i);
+        }
+        return mix.getLast();
     }
 
     private static String tone(List<String> tones, double t) {

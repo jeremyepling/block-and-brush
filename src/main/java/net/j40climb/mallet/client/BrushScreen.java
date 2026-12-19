@@ -30,8 +30,6 @@ final class BrushScreen extends Screen {
     private static final List<String> STYLES = List.of("flat","patches","random","blend","vertical",
             "horizontal","ground","shadow","runoff","depth_only");
     private static final String[] SHAPES = { "stairs", "walls", "slabs" };
-    private static final String[] PRESETS = { "no_depth", "light", "worn", "ruined" };
-    private static final int[] DEPTH = { 0, 15, 35, 70 }, MASK = { 7, 1, 3, 7 };
 
     private record Hit(int x, int y, int width, int height, Runnable click) {
         boolean over(double mx, double my) {
@@ -47,13 +45,15 @@ final class BrushScreen extends Screen {
     private final List<Hit> hits = new ArrayList<>();
     private BrushPreview preview;
     private BrushDraft draft;
+    private boolean gradient;
+    private int[] slots;
     private String tab, tip;
     private int mouseX, mouseY, page, pickerPage, editing, shape = -1;
-    private boolean comparing, dragging, inventory, supplies;
+    private boolean comparing, dragging, inventory, supplies, grayscale, replacing;
     private int awaiting;
     private List<String> choices = List.of();
     private List<String> costs = List.of();
-    private int suggestions;
+    private Pigments.Group group;
 
     BrushScreen(BrushPreview preview) {
         super(Component.translatable("brush.builders_workshop.title"));
@@ -75,26 +75,36 @@ final class BrushScreen extends Screen {
         // Updates and replies are ordered. A -> B -> A must wait for the last A.
         if (awaiting > 0 && --awaiting > 0 && !next.open()) return;
         awaiting = 0;
+        replacing = false;
         draft = new BrushDraft(next.settings());
+        cacheSwatches(next.settings());
         if ("picker".equals(tab)) {
             if (editing > draft.mix.size()) open("paint");
             else choices();
         }
     }
 
+    private void cacheSwatches(BrushSettings settings) {
+        gradient = settings.gradient();
+        slots = BrushDraft.swatchSlots(settings);
+    }
+
     private void update() {
         hover(null);
         awaiting++;
+        var settings = draft.settings();
+        cacheSwatches(settings);
         BrushClient.editorRequest(minecraft);
-        BrushNetwork.send("update", preview.id(), draft.settings());
+        BrushNetwork.send("update", preview.id(), settings);
     }
 
     private void command(String action) {
-        if (action.equals("reset")) open(BrushLayout.initialTab(draft.mode));
-        boolean refresh = action.equals("reset") || action.equals("lock") || action.equals("unlock");
+        replacing = action.equals("reset") || action.equals("load") || action.equals("remix");
+        if (replacing) open(BrushLayout.initialTab(draft.mode));
+        boolean refresh = replacing || action.equals("lock") || action.equals("unlock");
         if (refresh) awaiting++;
         BrushClient.editorRequest(minecraft);
-        BrushNetwork.send(action, preview.id(), null);
+        BrushNetwork.send(action, preview.id(), action.equals("remix") ? draft.settings() : null);
         if (!refresh) onClose();
     }
 
@@ -109,7 +119,8 @@ final class BrushScreen extends Screen {
     private String currentTab() {
         return switch (tab) {
             case "picker" -> shape < 0 ? "paint" : "depth";
-            case "style" -> "paint";
+            case "style", "advanced" -> "paint";
+            case "overrides" -> "depth";
             default -> tab;
         };
     }
@@ -118,7 +129,8 @@ final class BrushScreen extends Screen {
         if (supplies) {
             supplies = false;
             page = pickerPage;
-        } else if (!TABS.contains(tab)) open(currentTab());
+        } else if (tab.equals("picker") && shape >= 0) open("overrides");
+        else if (!TABS.contains(tab)) open(currentTab());
         else minimize();
     }
 
@@ -190,19 +202,32 @@ final class BrushScreen extends Screen {
             set.accept(Math.min(max, value + step));
             update();
         });
-        String number = value + (max == 100 ? "%" : "");
-        text(g, label(key), EDGE + 24, y + 2, QUIET);
+        String number = switch (key) {
+            case "range", "color_variation" -> label(key + "_" + value);
+            case "weight" -> draft.weight < 0 ? label("legacy") : value + "%";
+            default -> value + (max == 100 ? "%" : "");
+        };
+        text(g, fit(label(key), WIDTH - 52 - font.width(number)), EDGE + 24, y + 2, QUIET);
         text(g, number, RIGHT - 24 - font.width(number), y + 2, TEXT);
         g.fill(EDGE + 24, y + 13, RIGHT - 24, y + 15, LINE);
         g.fill(EDGE + 24, y + 13, EDGE + 24 + (WIDTH - 48) * value / max, y + 15, TEXT);
-        if (max == 100 && region(EDGE + 19, y, WIDTH - 38, 16, null)) tip = label("scroll");
+        if (region(EDGE + 19, y, WIDTH - 38, 16, null)) {
+            if (tab.equals("advanced")) tip = label(key + "_hint");
+            else if (max == 100) tip = label("scroll");
+        }
     }
 
     private boolean swatch(GuiGraphicsExtractor g, String id, int x, int y, int width, boolean chosen, Runnable action) {
         boolean hover = region(x, y, width, 22, action);
         g.fill(x, y, x + width, y + 22, chosen ? TEXT : hover ? QUIET : FACE);
         // Raw face sprites lose leaf tint and hide the difference between planks and fences.
-        if (Pigments.shape(id) == BrushSettings.Shape.FULL)
+        if (grayscale) {
+            double lightness = Pigments.lightness(id);
+            int left = x + (width - 20) / 2;
+            g.fill(left, y + 1, left + 20, y + 21, BrushLayout.gray(lightness));
+            center(g, Long.toString(Math.round(lightness * 100)), x + width / 2, y + 7,
+                    lightness > .58 ? 0xff101010 : 0xffffffff);
+        } else if (Pigments.shape(id) == BrushSettings.Shape.FULL)
             swatches.draw(g, item(id), x + (width - 20) / 2, y + 1);
         else g.item(item(id), x + (width - 16) / 2, y + 3);
         if (hover) {
@@ -213,9 +238,9 @@ final class BrushScreen extends Screen {
     }
 
     private int paint(GuiGraphicsExtractor g) {
-        for (int i = 0; i < draft.mix.size(); i++) {
-            int index = i;
-            swatch(g, draft.mix.get(i), EDGE + i * 31, 48, 28, false, () -> picker(index, -1));
+        for (int i = 0; i < slots.length; i++) {
+            int index = slots[i];
+            swatch(g, draft.mix.get(index), EDGE + i * 31, 48, 28, false, () -> picker(index, -1));
         }
         if (draft.mix.size() < 5 && button(g, EDGE + draft.mix.size() * 31, 48, 28, 22,
                 "+", false, () -> picker(draft.mix.size(), -1))) tip = label("add_shade");
@@ -241,7 +266,7 @@ final class BrushScreen extends Screen {
         })) tip = label("shuffle_hint");
 
         if (draft.mode.equals("depth")) {
-            counter(g, 97, "depth", draft.depth, 0, 100, 5, n -> draft.depth = n);
+            counter(g, 97, "amount", draft.depth, 0, 100, 5, n -> draft.depth = n);
             button(g, EDGE, 117, WIDTH, 18, label("choose_shape"), false, () -> open("depth"));
             return 135;
         }
@@ -256,10 +281,22 @@ final class BrushScreen extends Screen {
             counter(g, y, "reach", draft.reach, 1, 12, 1, n -> draft.reach = n);
             y += 18;
         }
-        String filter = label("shape_filter") + " " + label("shape_" + draft.shape.name().toLowerCase(Locale.ROOT)) + " >";
-        if (button(g, EDGE, y, WIDTH, 15, filter, draft.shape != BrushSettings.Shape.ALL,
-                () -> { draft.cycleShape(); update(); })) tip = label("shape_filter_hint");
-        return y + 15;
+        if (gradient && draft.mix.size() > 1) {
+            if (button(g, EDGE, y, WIDTH, 16, label("reverse"), draft.reversed,
+                    () -> { draft.reversed = !draft.reversed; update(); })) tip = label("reverse_hint");
+            y += 18;
+        }
+        boolean advanced = !pattern.equals("flat");
+        boolean target = preview.shapes().size() > 1;
+        if (!advanced && !target) return y;
+        if (target) {
+            String filter = label("shape_filter") + " " + label("shape_" + draft.shape.name().toLowerCase(Locale.ROOT)) + " >";
+            if (button(g, EDGE, 151, advanced ? 96 : WIDTH, 15, filter, draft.shape != BrushSettings.Shape.ALL,
+                    () -> { draft.cycleShape(preview.shapes()); update(); })) tip = label("shape_filter_hint");
+        }
+        if (advanced) button(g, target ? EDGE + 98 : EDGE, 151, target ? 68 : WIDTH, 15,
+                label("advanced"), false, () -> open("advanced"));
+        return 166;
     }
 
     private String style() {
@@ -272,7 +309,7 @@ final class BrushScreen extends Screen {
 
     private void heading(GuiGraphicsExtractor g, String title) {
         button(g, EDGE, 46, 47, 16, label("back"), false, this::back);
-        center(g, title, EDGE + WIDTH / 2, 50, TEXT);
+        center(g, fit(title, WIDTH - 52), EDGE + (WIDTH + 49) / 2, 50, TEXT);
     }
 
     private void styles(GuiGraphicsExtractor g) {
@@ -296,58 +333,83 @@ final class BrushScreen extends Screen {
     }
 
     private void depth(GuiGraphicsExtractor g) {
-        for (int i = 0; i < PRESETS.length; i++) {
-            int index = i;
-            button(g, EDGE + i * 42, 47, 40, 17, label(PRESETS[i]), draft.depth == DEPTH[i] && draft.mask == MASK[i],
-                    () -> { draft.preset(DEPTH[index], MASK[index]); update(); });
-        }
-        counter(g, 68, "depth", draft.depth, 0, 100, 5, n -> draft.depth = n);
+        center(g, label("depth_hint"), EDGE + WIDTH / 2, 51, QUIET);
+        counter(g, 68, "amount", draft.depth, 0, 100, 5, n -> draft.depth = n);
         for (int i = 0; i < SHAPES.length; i++) {
-            int bit = 1 << i, index = i, y = 88 + 20 * i;
+            int bit = 1 << i, x = EDGE + 56 * i;
+            boolean enabled = (draft.mask & bit) != 0;
+            if (button(g, x, 91, 54, 19, label(SHAPES[i]), enabled,
+                    () -> { draft.mask ^= bit; update(); })) tip = label("toggle_depth");
             String id = draft.overrides[i];
-            button(g, EDGE, y, 55, 18, label(SHAPES[i]), (draft.mask & bit) != 0,
-                    () -> { draft.mask ^= bit; update(); });
+            String value = !enabled ? label("off") : id.isEmpty() ? label("auto") : name(id);
+            center(g, fit(value, 53), x + 27, 115, QUIET);
+            if (region(x, 112, 54, 14, null)) tip = value;
+        }
+        button(g, EDGE, 151, WIDTH, 15, label("advanced"), false, () -> open("overrides"));
+    }
+
+    private void overrides(GuiGraphicsExtractor g) {
+        heading(g, label("overrides"));
+        for (int i = 0; i < SHAPES.length; i++) {
+            int index = i, y = 68 + 20 * i;
+            String id = draft.overrides[i];
+            text(g, label(SHAPES[i]), EDGE + 4, y + 5, QUIET);
             button(g, EDGE + 57, y, 109, 18, id.isEmpty() ? label("auto") : name(id),
                     !id.isEmpty(), () -> picker(-1, index));
         }
-        button(g, EDGE, 148, WIDTH, 17, label("similar"), draft.similar,
+        button(g, EDGE, 133, WIDTH, 17, label("similar"), draft.similar,
                 () -> { draft.similar = !draft.similar; update(); });
+    }
+
+    private void advanced(GuiGraphicsExtractor g) {
+        heading(g, label("advanced"));
+        if (draft.pattern.equals("patches"))
+            counter(g, 68, "weight", draft.baseWeight(), 0, 100, 5, n -> draft.weight = n);
+        counter(g, 88, "range", draft.range, 0, 2, 1, n -> draft.range = n);
+        counter(g, 108, "color_variation", draft.variation, 0, 2, 1, n -> draft.variation = n);
+        String base = draft.mix.getFirst();
+        swatch(g, base, EDGE, 133, 22, false, null);
+        if (button(g, EDGE + 25, 133, WIDTH - 25, 22, label("remix"), false,
+                awaiting > 0 ? null : () -> command("remix"))) tip = label("remix_hint", name(base));
     }
 
     private void picker(int index, int override) {
         open("picker");
         editing = index;
         shape = override;
+        group = shape < 0 ? Pigments.Group.BLEND : null;
         choices();
+        if (group != null && choices.isEmpty()) {
+            group = null;
+            choices();
+        }
     }
 
     private void choices() {
         var available = new HashSet<String>();
         if (inventory) preview.stock().forEach((id, count) -> { if (count > 0) available.add(id); });
-        var ordered = new LinkedHashSet<String>();
-        if (shape < 0 && (!inventory || !available.isEmpty())) {
+        if (group != null) {
             String sample = draft.mix.get(editing < draft.mix.size() ? editing : 0);
-            ordered.addAll(preview.creative() ? Pigments.creativeSuggestions(sample, available, draft.shape)
-                    : Pigments.suggest(sample, available, draft.shape));
+            choices = inventory && available.isEmpty() ? List.of()
+                    : Pigments.suggestions(sample, available, draft.shape, preview.creative(), group);
+            return;
         }
-        suggestions = ordered.size();
         var all = shape < 0 ? Pigments.catalog(preview.creative(), draft.shape) : WorkshopStates.shapes(1 << shape);
-        all.stream().filter(id -> !inventory || available.contains(id))
-                .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).forEach(ordered::add);
-        choices = List.copyOf(ordered);
+        choices = all.stream().filter(id -> !inventory || available.contains(id))
+                .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).toList();
     }
 
     private void replace(BrushDraft target, String id) {
         if (shape < 0) target.choose(editing, id);
         else {
             target.overrides[shape] = id;
-            target.mask |= 1 << shape;
+            if (!id.isEmpty()) target.mask |= 1 << shape;
         }
     }
 
     private void choose(String id) {
         replace(draft, id);
-        open(shape < 0 ? "paint" : "depth");
+        open(shape < 0 ? "paint" : "overrides");
         update();
     }
 
@@ -390,6 +452,15 @@ final class BrushScreen extends Screen {
         return page * capacity;
     }
 
+    private void groupButton(GuiGraphicsExtractor g, int x, int w, Pigments.Group option) {
+        String key = option == null ? "shape_all" : option.name().toLowerCase(Locale.ROOT);
+        if (button(g, x, 63, w, 12, label(key), group == option, () -> {
+            group = option;
+            page = 0;
+            choices();
+        })) tip = label(option == null ? "shades" : key + "_hint");
+    }
+
     private void picker(GuiGraphicsExtractor g) {
         button(g, EDGE, 46, 47, 16, label("back"), false, this::back);
         button(g, EDGE + 49, 46, 65, 16, label("inventory"), inventory, () -> {
@@ -406,9 +477,13 @@ final class BrushScreen extends Screen {
                 });
         int capacity = BrushLayout.pickerRows(panelHeight()) * 7;
         int start = paginate(g, choices.size(), capacity);
-        String header = choices.isEmpty() ? "empty" : shape >= 0 ? SHAPES[shape]
-                : start < suggestions ? "suggestions" : "shades";
-        center(g, label(header), EDGE + WIDTH / 2, 65, QUIET);
+        if (shape < 0) {
+            groupButton(g, EDGE, 23, null);
+            groupButton(g, EDGE + 25, 35, Pigments.Group.BLEND);
+            groupButton(g, EDGE + 62, 52, Pigments.Group.VARIATION);
+            groupButton(g, EDGE + 116, 50, Pigments.Group.CONTRAST);
+        } else center(g, label(SHAPES[shape]), EDGE + WIDTH / 2, 65, QUIET);
+        if (choices.isEmpty()) center(g, label(inventory ? "empty" : "no_choices"), EDGE + WIDTH / 2, 86, QUIET);
         String underPointer = null;
         for (int i = 0; i < capacity && start + i < choices.size(); i++) {
             String id = choices.get(start + i);
@@ -471,12 +546,16 @@ final class BrushScreen extends Screen {
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
         center(g, BrushClient.compareHint().getString(), EDGE + WIDTH / 2, y + 19, QUIET);
         g.fill(EDGE, y + 30, RIGHT, y + 31, LINE);
-        if (link(g, EDGE, y + 31, 42, label("reset"), pending ? null : () -> command("reset")))
+        if (link(g, EDGE, y + 31, 36, label("reset"), pending ? null : () -> command("reset")))
             tip = label("reset_hint");
         String lock = preview.paletteLocked() ? "unlock" : "lock";
-        if (button(g, EDGE + 44, y + 31, 68, 17, label(lock), preview.paletteLocked(),
+        boolean load = preview.canLoad();
+        if (button(g, EDGE + 38, y + 31, load ? 44 : 68, 17, label(lock), preview.paletteLocked(),
                 pending ? null : () -> command(lock))) tip = label(lock + "_hint");
-        if (link(g, EDGE + 114, y + 31, 52, label("keep"), pending ? null : () -> command("keep")))
+        if (load && link(g, EDGE + 84, y + 31, 40, label("load"), pending ? null : () -> command("load")))
+            tip = label("load_hint");
+        if (link(g, EDGE + (load ? 126 : 108), y + 31, load ? 40 : 58,
+                label(load ? "save" : "keep"), pending ? null : () -> command("keep")))
             tip = label("save_hint");
         if (button(g, EDGE, y + 49, 60, 20, label("cancel"), false, () -> command("cancel")))
             tip = label("clear_hint");
@@ -526,8 +605,12 @@ final class BrushScreen extends Screen {
         *///?}
         g.fill(0, 0, RIGHT + EDGE, panelHeight(), PANEL);
         g.fill(RIGHT + EDGE - 1, 0, RIGHT + EDGE, panelHeight(), LINE);
-        text(g, fit(preview.label(), WIDTH - 20), EDGE, 8, TEXT);
-        if (region(EDGE, 4, WIDTH - 20, 16, null)) tip = preview.label() + "\n" + label("scroll");
+        boolean inspect = !supplies && (tab.equals("paint") || tab.equals("picker") || tab.equals("advanced"));
+        int titleWidth = WIDTH - (inspect ? 59 : 20);
+        text(g, fit(preview.label(), titleWidth), EDGE, 8, TEXT);
+        if (region(EDGE, 4, titleWidth, 16, null)) tip = preview.label() + "\n" + label("scroll");
+        if (inspect && button(g, RIGHT - 56, 4, 36, 16, label("gray"), grayscale,
+                () -> grayscale = !grayscale)) tip = label("gray_hint");
         if (link(g, RIGHT - 17, 4, 17, "×", this::minimize)) tip = label("close");
         g.fill(EDGE, 41, RIGHT, 43, LINE);
         int tabWidth = (WIDTH - 2) / TABS.size();
@@ -544,10 +627,9 @@ final class BrushScreen extends Screen {
         else switch (tab) {
             case "paint" -> costs(g, paint(g));
             case "style" -> styles(g);
-            case "depth" -> {
-                depth(g);
-                costs(g, 165);
-            }
+            case "depth" -> { depth(g); costs(g, 166); }
+            case "advanced" -> { advanced(g); costs(g, 155); }
+            case "overrides" -> { overrides(g); costs(g, 150); }
             case "picker" -> picker(g);
         }
         footer(g);
@@ -572,7 +654,7 @@ final class BrushScreen extends Screen {
 
     // Until the server resolves a mode change, the draft still contains the old mode's swatches.
     private boolean switchingMode() {
-        return awaiting > 0 && !preview.settings().wheelMode().equals(BrushSettings.wheelMode(draft.mode));
+        return replacing || awaiting > 0 && !preview.settings().wheelMode().equals(BrushSettings.wheelMode(draft.mode));
     }
 
     @Override
@@ -629,8 +711,15 @@ final class BrushScreen extends Screen {
         hover(null);
         int delta = vertical > 0 ? 1 : -1;
         if (x / scale() < RIGHT + EDGE && (tab.equals("picker") || supplies)) page -= delta;
-        else {
-            draft.adjust(tab.equals("depth") || draft.mode.equals("depth") ? "depth" : "intensity",delta);
+        else if (tab.equals("advanced") && x / scale() < RIGHT + EDGE) {
+            int row = (int)(y / scale());
+            if (row >= 68 && row < 84 && draft.pattern.equals("patches")) draft.adjust("weight", delta);
+            else if (row >= 88 && row < 104) draft.adjust("range", delta);
+            else if (row >= 108 && row < 124) draft.adjust("variation", delta);
+            else return true;
+            update();
+        } else {
+            draft.adjust(currentTab().equals("depth") || draft.mode.equals("depth") ? "depth" : "intensity",delta);
             update();
         }
         return true;

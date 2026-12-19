@@ -35,6 +35,13 @@ class BrushLayoutTest {
     }
 
     @Test
+    void graySwatchesTrackPerceivedLightnessWithoutTint() {
+        assertEquals(0xff000000, BrushLayout.gray(0));
+        assertEquals(0xff636363, BrushLayout.gray(.5));
+        assertEquals(0xffffffff, BrushLayout.gray(1));
+    }
+
+    @Test
     void narrowWindowsLeaveTheCrosshairClearAndFitTheFullPanel() {
         for (int width : new int[] {320, 371, 372, 640, 960}) {
             for (int height : new int[] {200, 240, 270, 360, 540}) {
@@ -79,7 +86,8 @@ class BrushLayoutTest {
         assertTrue(BrushLayout.canShuffle(draft));
         draft.intensity = 0;
         assertFalse(BrushLayout.canShuffle(draft));
-        draft.preset(35, 7);
+        draft.depth = 35;
+        draft.mask = 7;
         assertTrue(BrushLayout.canShuffle(draft));
         draft.mode = "depth";
         draft.mask = 0;

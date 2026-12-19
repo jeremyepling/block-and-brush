@@ -2,49 +2,51 @@ package net.j40climb.mallet.brush;
 
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings.Shape;
+import net.j40climb.mallet.brush.BrushSettings.Tuning;
+import net.j40climb.mallet.brush.Pigments.Group;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PigmentsTest {
     @Test void everyCreativeSampleFillsEachSelectionSizeWithDistinctRelatedBlocks() {
         for (String sample : Pigments.catalog(true)) {
-            var suggestions = Pigments.creativeSuggestions(sample, Set.of());
+            var suggestions = new HashSet<String>();
+            for (Group group : Group.values()) {
+                for (String id : Pigments.suggestions(sample, Set.of(), Shape.ALL, true, group))
+                    assertTrue(suggestions.add(id), "Repeated suggestion " + id);
+            }
             var large = Pigments.mix(sample, Set.of(), 144, true);
             assertEquals(sample, large.getFirst());
             assertEquals(5, new HashSet<>(large).size(), sample);
             assertEquals(5, large.stream().map(Pigments::rgb).distinct().count(), sample);
             assertFalse(suggestions.contains(sample));
             assertTrue(suggestions.containsAll(large.subList(1, 5)), sample);
+            assertEquals(large.subList(0, 2), Pigments.mix(sample, Set.of(), 16, true));
+            assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 17, true));
             assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 64, true));
             assertEquals(large.subList(0, 4), Pigments.mix(sample, Set.of(), 65, true));
             assertEquals(large.subList(0, 4), Pigments.mix(sample, Set.of(), 143, true));
         }
     }
 
-    @Test void creativePickerShowsShadesBeforeNeighboringHuesAndRespectsInventoryToggle() {
+    @Test void pickerClassifiesValueAndColorDifferencesAcrossMaterialsButRespectsStockAndShape() {
         String red = "minecraft:red_wool", oak = "minecraft:oak_planks", blue = "minecraft:blue_wool";
-        var colors = Pigments.creativeSuggestions(red, Set.of());
-        assertTrue(colors.containsAll(List.of(oak, "minecraft:magenta_wool", "minecraft:yellow_terracotta")));
-        assertFalse(colors.contains(blue));
-        assertFalse(Pigments.suggest(red, Set.of()).contains(oak));
-        assertEquals(List.of("minecraft:red_terracotta", oak),
-                Pigments.creativeSuggestions(red, Set.of(red, oak, blue, "minecraft:red_terracotta")));
-        assertEquals(List.of("minecraft:diorite", "minecraft:cobbled_deepslate", "minecraft:oak_planks"),
-                Pigments.creativeSuggestions("minecraft:stone_bricks",
-                        Set.of("minecraft:diorite", "minecraft:cobbled_deepslate", oak, red)));
-    }
-
-    @Test void wideWoolSuggestionsIncludeTheBuildingWandsDarkerShades() {
-        var white = Pigments.creativeSuggestions("minecraft:white_wool", Set.of());
-        assertTrue(white.containsAll(List.of("minecraft:bone_block", "minecraft:light_gray_wool", "minecraft:calcite")));
-        var yellow = Pigments.creativeSuggestions("minecraft:yellow_wool", Set.of());
-        assertTrue(yellow.containsAll(List.of("minecraft:hay_block", "minecraft:yellow_terracotta")));
-        assertFalse(yellow.contains("minecraft:blue_wool"));
-        assertTrue(Pigments.creativeSuggestions("minecraft:orange_wool", Set.of()).contains("minecraft:brown_wool"));
-        var red = Pigments.creativeSuggestions("minecraft:red_wool", Set.of());
-        assertTrue(red.contains("minecraft:red_terracotta"));
+        String clay = "minecraft:red_terracotta", concrete = "minecraft:red_concrete";
+        var stock = Set.of(red, oak, blue, clay, concrete, "minecraft:oak_stairs", "minecraft:diamond_block");
+        assertEquals(List.of(clay, concrete), Pigments.suggestions(red, stock, Shape.ALL, false, Group.BLEND));
+        assertEquals(List.of(oak), Pigments.suggestions(red, stock, Shape.ALL, false, Group.VARIATION));
+        assertEquals(List.of(blue), Pigments.suggestions(red, stock, Shape.ALL, false, Group.CONTRAST));
+        assertTrue(Pigments.suggestions(red, stock, Shape.ALL, true, Group.CONTRAST).contains("minecraft:diamond_block"));
+        assertEquals(List.of("minecraft:oak_stairs"),
+                Pigments.suggestions(red, stock, Shape.STAIRS, true, Group.VARIATION));
         assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), 144, true),
                 Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), 144, true));
+    }
+
+    @Test void equallyCloseValuesPreferCalmerSpritesWithoutExcludingDetailedChoices() {
+        var stock = Set.of("minecraft:cobblestone", "minecraft:andesite");
+        assertEquals(List.of("minecraft:andesite", "minecraft:cobblestone"),
+                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.BLEND));
     }
 
     @Test void newCreativeSolidsDoNotExpandSurvivalOrAllowGravityAndTechnicalBlocks() {
@@ -96,19 +98,20 @@ class PigmentsTest {
         assertEquals(List.of("minecraft:oak_fence", "minecraft:spruce_fence"),
                 Pigments.mix("minecraft:oak_fence[north=true]",
                         Set.of("minecraft:spruce_fence", "minecraft:oak_planks"), 144));
-        assertEquals(List.of("minecraft:oak_log", "minecraft:spruce_log"),
-                Pigments.mix("minecraft:oak_log[axis=z]",
-                        Set.of("minecraft:oak_planks", "minecraft:spruce_log"), 144));
+        assertEquals(List.of("minecraft:oak_log", "minecraft:brown_wool"),
+                Pigments.mix("minecraft:oak_log[axis=z]", Set.of("minecraft:brown_wool"), 144));
+        assertEquals(List.of("minecraft:brown_wool", "minecraft:oak_log"),
+                Pigments.mix("minecraft:brown_wool", Set.of("minecraft:oak_log"), 144));
     }
 
-    @Test void addingSurfaceKeepsPatternSeedAndDepthWhenAutomaticMixGrows() {
+    @Test void remixKeepsPatternSeedAndDepthWhenAutomaticMixGrows() {
         var small = Pigments.mix("minecraft:amethyst_block", Set.of(), 12, true);
         var treatment = new BrushSettings("weather", "runoff", small, true, 60, 4, 5, 8792,
-                30, 1, true, "minecraft:oak_stairs", "", "");
-        var large = treatment.resample(144);
-        assertEquals(small, large.mix().subList(0, 3));
+                30, 1, true, "minecraft:oak_stairs", "", "",Shape.ALL,Tuning.DEFAULT);
+        var large = treatment.resample(144, true);
+        assertEquals(small, large.mix().subList(0, 2));
         assertEquals(5, large.mix().size());
-        assertEquals(treatment, large.resample(12));
+        assertEquals(treatment, large.resample(12, true));
     }
 
     @Test void everyMaterialCanAnchorDistinctAdaptiveMixes() {
@@ -120,21 +123,39 @@ class PigmentsTest {
             assertEquals(5, new HashSet<>(large).size(), sample);
             assertEquals(small, large.subList(0, 3));
             assertEquals(medium, large.subList(0, 4));
-            for (int i = 1; i < large.size(); i++) {
-                assertTrue(Pigments.distance(sample, large.get(i - 1)) <= Pigments.distance(sample, large.get(i)));
-            }
+            assertEquals(5, large.stream().map(Pigments::rgb).distinct().count(), sample);
         }
     }
 
-    @Test void swatchesUseMeasuredLightnessAndFilterToRelatedStock() {
-        String brick = "minecraft:stone_bricks", light = "minecraft:diorite";
-        String dark = "minecraft:cobbled_deepslate", red = "minecraft:red_wool";
-        var stock = Set.of(brick, dark, red, light);
-        assertEquals(List.of(light, dark), Pigments.suggest(brick, stock));
-        assertEquals(List.of(brick), Pigments.mix(brick, Set.of(red)));
-        assertTrue(Pigments.suggest("minecraft:blue_wool", Set.of()).contains("minecraft:lapis_block"));
-        assertTrue(Pigments.suggest(red, Set.of()).contains("minecraft:red_terracotta"));
-        assertFalse(Pigments.similar(red, "minecraft:blue_wool"));
+    @Test void rangeAndVariationChangeAutomaticPalettesIndependently() {
+        String base = "minecraft:stone";
+        var quiet = Pigments.mix(base, Set.of(), 144, true, new Tuning(70,0,0,false), false);
+        var wide = Pigments.mix(base, Set.of(), 144, true, new Tuning(70,2,0,false), false);
+        var varied = Pigments.mix(base, Set.of(), 144, true, new Tuning(70,0,2,false), false);
+        assertTrue(span(wide) > span(quiet) + .1);
+        assertNotEquals(quiet, varied);
+        assertEquals(base, varied.getFirst());
+    }
+
+    private static double span(List<String> mix) {
+        var levels = mix.stream().mapToDouble(Pigments::lightness).summaryStatistics();
+        return levels.getMax() - levels.getMin();
+    }
+
+    @Test void automaticGradientKeepsAnchorAndEvenLightnessStepsNearBothLimits() {
+        for (String sample : List.of("minecraft:stone", "minecraft:white_wool", "minecraft:black_wool")) {
+            var mix = Pigments.mix(sample, Set.of(), 144, true, Tuning.DEFAULT, true);
+            assertEquals(sample, mix.getFirst());
+            var ramp = Pigments.orderedGradient(BrushSettings.defaults("gradient", mix, 11));
+            assertEquals(5, ramp.size());
+            for (int i = 1; i < ramp.size(); i++)
+                assertEquals(.08, Pigments.lightness(ramp.get(i)) - Pigments.lightness(ramp.get(i-1)), .045, sample);
+        }
+    }
+
+    @Test void variantsUseMeasuredLightnessAndUnsupportedItemsCannotAnchorAMix() {
+        String brick = "minecraft:stone_bricks";
+        assertTrue(Pigments.mix("minecraft:air", Set.of()).isEmpty());
         assertEquals(Pigments.rgb(brick), Pigments.rgb("minecraft:stone_brick_stairs[facing=east]"));
         assertFalse(Pigments.supports("minecraft:air"));
     }

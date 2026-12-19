@@ -48,7 +48,7 @@ class MalletHudStateTest {
         assertTrue(ready.cancel());
         assertEquals("scroll_setting", ready.scroll());
         var controls = new BrushControls();
-        controls.scroll(mix, 1);
+        controls.scroll(mix, -1);
         assertNotNull(controls.poll());
         assertTrue(controls.pending());
         assertEquals(ready, MalletHudState.brush(preview, false, 2));
@@ -88,7 +88,7 @@ class MalletHudStateTest {
 
     @Test void brushSettingsKeepCoverageAndDistanceUnitsDistinct() {
         var texture = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
-        assertEquals("45%", MalletHudState.brushValue(texture, "intensity"));
+        assertEquals("100%", MalletHudState.brushValue(texture, "intensity"));
         assertEquals("3", MalletHudState.brushValue(texture, "size"));
         assertEquals("4", MalletHudState.brushValue(texture, "reach"));
         var depth = BrushSettings.defaults("depth", texture.mix(), 9L);

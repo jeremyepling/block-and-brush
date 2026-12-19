@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import net.j40climb.mallet.DimensionProbe;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
@@ -244,11 +245,10 @@ final class ReachPlaytest {
                     "Unexpected Creative sample: " + preview);
             return true;
         });
-        test.click("inspect suggested neighbors for red wool", 20, 59);
-        // Page through the actual picker if new materials have pushed all the wide hues down.
-        var neighbors = Set.of("minecraft:spruce_planks", "minecraft:oak_planks",
-                "minecraft:yellow_terracotta", "minecraft:magenta_wool");
-        var suggestions = Pigments.creativeSuggestions("minecraft:red_wool", Set.of());
+        test.click("inspect the default Blend suggestions for red wool", 20, 59);
+        var neighbors = Set.of("minecraft:red_concrete", "minecraft:red_terracotta");
+        var suggestions = Pigments.suggestions("minecraft:red_wool", Set.of(), BrushSettings.Shape.ALL,
+                true, Pigments.Group.BLEND);
         int capacity = BrushLayout.pickerRows(360) * 7;
         int index = neighbors.stream().mapToInt(suggestions::indexOf).filter(i -> i >= 0).min().orElseThrow();
         for (int page = 0; page < index / capacity; page++)

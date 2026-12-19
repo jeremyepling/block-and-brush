@@ -17,7 +17,14 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, Ma
 
     public String label() {
         var first = groups.values().iterator().next();
-        return groups.values().stream().allMatch(first::equals) ? "Surface" : "Multiple surfaces";
+        return groups.values().stream().allMatch(first::equals) ? "Surface" : "Surfaces";
+    }
+
+    /** Inspect all selected sources, including unchanged blocks and those hidden by the current filter. */
+    public Set<BrushSettings.Shape> shapes() {
+        var result = EnumSet.noneOf(BrushSettings.Shape.class);
+        for (var cell : cells.values()) result.add(Pigments.shape(cell.block()));
+        return Set.copyOf(result);
     }
 
     private static void limit(long n) {

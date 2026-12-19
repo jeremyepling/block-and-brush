@@ -113,11 +113,11 @@ public final class BrushPlaytest {
         client("face the original wall before the first J press", mc -> mc.hitResult instanceof BlockHitResult hit
                 && hit.getBlockPos().equals(AIM) && wall(mc.level, Blocks.WHITE_WOOL));
         openEditor();
-        client("a fresh brush starts with Patches at 45% and the offhand color", mc -> {
+        client("a fresh brush starts at full intensity with 70% offhand weight", mc -> {
             if (!(mc.screen instanceof BrushScreen screen)) return false;
             var settings = screen.preview().settings();
             require(settings.mode().equals("texture") && settings.pattern().equals("patches")
-                    && settings.intensity() == 45 && settings.mix().size() == 3
+                    && settings.intensity() == 100 && settings.tuning().weight() == 70 && settings.mix().size() == 3
                     && settings.mix().getFirst().equals(RED), "Wrong initial brush settings: " + settings);
             return true;
         });
@@ -287,6 +287,7 @@ public final class BrushPlaytest {
             return true;
         });
         click("open the chosen blue swatch", 20, 59);
+        click("show all stocked shades", 16, 70);
         click("choose red wool again", 17, 86);
         client("confirm the restored red draft", mc -> editor(mc).preview().settings().mix().getFirst().equals(RED)
                 && preview(mc));
@@ -333,6 +334,7 @@ public final class BrushPlaytest {
 
     private void hoverBlue() {
         click("open the red wool picker", 20, 59);
+        click("show all stocked shades", 16, 70);
         client("hover the second stocked shade, blue wool", mc -> {
             lockedPaint = editor(mc).preview();
             require(lockedPaint.stock().getOrDefault(BLUE, 0) == 20 && terrain(Blocks.RED_WOOL),
@@ -366,34 +368,33 @@ public final class BrushPlaytest {
             sampled = screen.preview();
             var settings = sampled.settings();
             require(settings.mode().equals("texture") && settings.pattern().equals("patches")
-                    && settings.intensity() == 45 && settings.mix().size() == 3
+                    && settings.intensity() == 100 && settings.tuning().weight() == 70 && settings.mix().size() == 3
                     && settings.mix().getFirst().equals(WHITE), "Wrong sample: " + settings);
             return true;
         });
         click("edit the third shade", 82, 59);
+        click("show all stocked shades", 16, 70);
         click("choose the only stocked shade, red wool", 17, 86);
         client("receive red in slot three", mc -> editor(mc).preview().settings().mix().get(2).equals(RED));
         click("edit the first shade", 20, 59);
+        click("show all stocked shades", 16, 70);
         click("swap red and white", 17, 86);
         client("preserve the middle shade and both endpoints", mc -> editor(mc).preview().settings().mix()
                 .equals(java.util.List.of(RED, sampled.settings().mix().get(1), WHITE)));
+        click("edit the generated middle shade", 51, 59);
+        click("remove it for a two-color gradient", 145, 54);
+        client("keep just red and white", mc -> editor(mc).preview().settings().mix().equals(List.of(RED, WHITE)));
         click("open the pattern picker", 45, 84);
         frame("05-patterns", image -> details(image, Tab.PAINT));
         click("select a vertical gradient", 47, 114);
         client("receive vertical gradient", mc -> editor(mc).preview().settings().pattern().equals("vertical"));
-        for (int amount = 50; amount <= 100; amount += 5) {
-            int expected = amount;
-            click("increase gradient intensity", 161, 105);
-            client("receive " + expected + "% intensity", mc -> editor(mc).preview().settings().intensity() == expected);
-        }
         click("shuffle the gradient", 145, 84);
         client("keep the gradient and refresh the seed", mc -> {
             var result = editor(mc).preview();
             var settings = result.settings();
             if (settings.seed() != sampled.settings().seed() + 1) return false;
             require(settings.mode().equals("gradient") && settings.pattern().equals("vertical")
-                    && settings.intensity() == 100 && settings.mix().equals(java.util.List.of(
-                            RED, sampled.settings().mix().get(1), WHITE)), "Shuffle changed the style");
+                    && settings.intensity() == 100 && settings.mix().equals(List.of(RED, WHITE)), "Shuffle changed the style");
             for (int x = 5; x <= 9; x++) {
                 require(RED.equals(result.blocks().get(new Point(x, 101, 4))), "Missing red base");
                 require(!result.blocks().containsKey(new Point(x, 104, 4)), "White top should not be replaced");
@@ -401,6 +402,17 @@ public final class BrushPlaytest {
             return true;
         });
         frame("06-gradient", image -> wallRendered(image, false, 8, 16) && wallRendered(image, true, 68, 75));
+        click("reverse the gradient", 88, 141);
+        client("flip both endpoints while preserving the stored swatches", mc -> {
+            var result = editor(mc).preview();
+            if (!result.settings().tuning().reversed()) return false;
+            require(result.settings().mix().equals(List.of(RED, WHITE)), "Reverse changed the stored mix");
+            for (int x = 5; x <= 9; x++) {
+                require(!result.blocks().containsKey(new Point(x, 101, 4)), "White base should not be replaced");
+                require(RED.equals(result.blocks().get(new Point(x, 104, 4))), "Missing red top");
+            }
+            return true;
+        });
         narrowSidebar();
         click("clear the gradient without spending", 36, -15);
         client("close the sidebar and remove the preview", mc -> mc.screen == null && BrushTerrain.current() == null);
@@ -439,7 +451,7 @@ public final class BrushPlaytest {
         click("inspect supplies from Depth", 35, -65);
         frame("11-narrow-supplies", image -> details(image, Tab.DEPTH));
         client("press Escape in supplies", mc -> editor(mc).keyPressed(ESCAPE));
-        frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 51));
+        frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 154));
     }
 
     static Iterable<BlockPos> positions() {

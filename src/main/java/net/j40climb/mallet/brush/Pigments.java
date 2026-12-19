@@ -2,6 +2,7 @@ package net.j40climb.mallet.brush;
 
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings.Shape;
+import net.j40climb.mallet.brush.BrushSettings.Tuning;
 import net.j40climb.mallet.edit.Plan;
 
 /** Brush swatches and the original full-block catalog used by construction. No game registry is needed for color matching. */
@@ -276,39 +277,7 @@ public final class Pigments {
                     .0259040371*l + .7827717662*m - .8086757660*s);
         }
 
-        boolean matches(Tone other) {
-            if (Math.abs(l - other.l) > .35) return false;
-            double chroma = Math.hypot(a, b);
-            // Hue angles are unstable around grays. Compare the tints directly.
-            if (chroma < .04) return Math.hypot(a - other.a, b - other.b) < .045;
-            double next = Math.hypot(other.a, other.b);
-            return next > .014 && Math.abs(chroma - next) <= .032 + .65 * Math.max(chroma, next)
-                    && a * other.a + b * other.b > Math.cos(Math.toRadians(38)) * chroma * next;
-        }
-
-        // Building Wands uses a narrow hue band for shades, then a wider one for neighbors.
-        // For grays the difference in tint replaces the unstable angle around the neutral axis.
-        double hueDifference(Tone other) {
-            if (Math.hypot(a, b) <= .04) return Math.hypot(a - other.a, b - other.b);
-            return Math.atan2(Math.abs(a * other.b - b * other.a), a * other.a + b * other.b);
-        }
-
-        Match match(Tone other) {
-            if (Math.abs(l - other.l) > .34) return Match.NONE;
-            double source = Math.hypot(a, b), candidate = Math.hypot(other.a, other.b);
-            double difference = hueDifference(other);
-            if (source <= .04) {
-                if (candidate <= .04 && difference <= .04) return Match.SHADE;
-                return difference <= .11 ? Match.NEIGHBOR : Match.NONE;
-            }
-            if (candidate < .015 || Math.abs(source - candidate) > .025 + .55 * Math.max(source, candidate))
-                return Match.NONE;
-            if (difference <= Math.toRadians(22)) return Match.SHADE;
-            return difference <= Math.toRadians(65) ? Match.NEIGHBOR : Match.NONE;
-        }
     }
-
-    private enum Match { SHADE, NEIGHBOR, NONE }
 
     public static List<String> catalog() { return CATALOG; }
     public static List<String> catalog(boolean creative) { return creative ? CREATIVE : CATALOG; }
@@ -378,63 +347,6 @@ public final class Pigments {
         return Math.hypot(x.l - y.l, Math.hypot(x.a - y.a, x.b - y.b));
     }
 
-    public static boolean similar(String first, String second) {
-        Tone x = TONES.get(base(first)), y = TONES.get(base(second));
-        return x != null && y != null && x.matches(y);
-    }
-
-    private static boolean timber(String id) {
-        return WOOD.contains(id) && !id.endsWith("_planks");
-    }
-
-    private static boolean sameFamily(String first, String second) {
-        return timber(first) && timber(second)
-                || shape(first) != Shape.FULL && shape(first) == shape(second);
-    }
-
-    /** Related shades, light to dark, excluding the reference. Empty stock means unrestricted. */
-    public static List<String> suggest(String sample, Set<String> available) {
-        return suggest(sample, available, shape(sample));
-    }
-
-    public static List<String> suggest(String sample, Set<String> available, Shape filter) {
-        String reference = swatch(sample);
-        return catalog(false, filter).stream().filter(id -> !id.equals(reference))
-                .filter(id -> similar(reference, id) || sameFamily(reference, id))
-                .filter(id -> available.isEmpty() || available.contains(id))
-                .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()
-                        .thenComparingDouble(id -> distance(reference, id))).toList();
-    }
-
-    /** Full Creative picker, including the neighboring hues beyond the light-to-dark shade ramp. */
-    public static List<String> creativeSuggestions(String sample, Set<String> available) {
-        return creativeSuggestions(sample, available, shape(sample));
-    }
-
-    public static List<String> creativeSuggestions(String sample, Set<String> available, Shape filter) {
-        String reference = swatch(sample);
-        Tone tone = TONES.get(base(sample));
-        if (tone == null) return List.of();
-        var shades = new ArrayList<String>();
-        var neighbors = new ArrayList<String>();
-        var family = new ArrayList<String>();
-        for (String id : catalog(true, filter)) {
-            if (id.equals(reference) || !available.isEmpty() && !available.contains(id)) continue;
-            switch (tone.match(TONES.get(base(id)))) {
-                case SHADE -> shades.add(id);
-                case NEIGHBOR -> neighbors.add(id);
-                case NONE -> { if (sameFamily(reference, id)) family.add(id); }
-            }
-        }
-        var nearest = Comparator.comparingDouble((String id) -> distance(reference, id));
-        shades.sort(Comparator.comparingDouble(Pigments::lightness).reversed().thenComparing(nearest));
-        neighbors.sort(Comparator.comparingDouble((String id) -> tone.hueDifference(TONES.get(base(id)))).thenComparing(nearest));
-        shades.addAll(neighbors);
-        family.sort(nearest);
-        shades.addAll(family);
-        return List.copyOf(shades);
-    }
-
     public static List<String> mix(String sample, Set<String> available) {
         return mix(sample, available, 1);
     }
@@ -445,23 +357,114 @@ public final class Pigments {
     }
 
     public static List<String> mix(String sample, Set<String> available, int cells, boolean creative) {
+        return mix(sample, available, cells, creative, Tuning.DEFAULT, false);
+    }
+
+    public enum Group { BLEND, VARIATION, CONTRAST }
+
+    // Measured on 26.3 vanilla side sprites. Mean adjacent-pixel luma difference over 20/255
+    // (including tile seams and a quarter-weight alpha edge). Resource packs can differ.
+    private static boolean busy(String id) {
+        return switch (base(id).substring("minecraft:".length())) {
+            case "acacia_leaves", "amethyst_block", "azalea_leaves", "birch_leaves", "birch_log", "birch_wood",
+                    "cherry_leaves", "chiseled_resin_bricks", "cobblestone", "dark_oak_leaves", "dead_horn_coral_block",
+                    "dead_tube_coral_block", "diorite", "dirt", "emerald_block", "flowering_azalea_leaves", "granite",
+                    "hay_block", "honeycomb_block", "jungle_leaves", "mangrove_leaves", "mossy_cobblestone", "oak_leaves",
+                    "orange_poplar_leaves", "pale_oak_leaves", "pale_oak_planks", "pink_wool", "polished_diorite",
+                    "prismarine", "raw_gold_block", "raw_iron_block", "red_poplar_leaves", "resin_block", "resin_bricks",
+                    "spruce_leaves", "warped_planks", "waxed_oxidized_chiseled_copper", "yellow_poplar_leaves" -> true;
+            default -> false;
+        };
+    }
+
+    // Compare OKLab value and tint separately. A large tint change alone can be a contrast.
+    private record Choice(String id, Tone tone, double delta, double tint, boolean busy) {
+        Group group() {
+            if (Math.abs(delta) <= .075 && tint <= .065) return Group.BLEND;
+            if (Math.abs(delta) <= .18 && tint <= .13) return Group.VARIATION;
+            return Group.CONTRAST;
+        }
+
+        double score(double target, double colorShift) {
+            return Math.abs(Math.abs(delta) - target) + .85 * Math.abs(tint - colorShift) + (busy ? .025 : 0);
+        }
+    }
+
+    private static List<Choice> choices(String sample, Set<String> available, Shape filter, boolean creative) {
+        String reference = swatch(sample);
+        Tone source = TONES.get(base(reference));
+        if (source == null) return List.of();
+        var choices = new ArrayList<Choice>();
+        for (String id : catalog(creative, filter)) {
+            if (id.equals(reference) || !available.isEmpty() && !available.contains(id)) continue;
+            Tone other = TONES.get(base(id));
+            choices.add(new Choice(id, other, other.l - source.l,
+                    Math.hypot(other.a - source.a, other.b - source.b), busy(id)));
+        }
+        return choices;
+    }
+
+    /** The three picker groups partition eligible swatches. Empty stock means unrestricted. */
+    public static List<String> suggestions(String sample, Set<String> available, Shape filter,
+                                           boolean creative, Group group) {
+        double target = switch (group) { case BLEND -> 0; case VARIATION -> .10; case CONTRAST -> .26; };
+        Shape targetShape = filter == Shape.ALL ? shape(sample) : filter;
+        return choices(sample, available, targetShape, creative).stream().filter(c -> c.group() == group)
+                .sorted(Comparator.comparingDouble(c -> c.score(target, 0)))
+                .map(Choice::id).toList();
+    }
+
+    /** Retain slot zero for editing and resampling. Only the displayed gradient follows lightness. */
+    public static List<String> orderedGradient(BrushSettings settings) {
+        var ramp = settings.mix();
+        if (settings.tuning().weight() >= 0)
+            ramp = ramp.stream().sorted(Comparator.comparingDouble(Pigments::lightness)).toList();
+        return settings.tuning().reversed() ? ramp.reversed() : ramp;
+    }
+
+    public static List<String> mix(String sample, Set<String> available, int cells, boolean creative,
+                                   Tuning tuning, boolean gradient) {
         String reference = swatch(sample);
         if (!paintable(reference, creative)) return List.of();
-        int size = cells <= 64 ? 3 : cells < 144 ? 4 : 5;
-        var mix = new ArrayList<String>(size);
-        mix.add(reference);
-        // Narrow families (especially cherry and poplar leaves) can lack nearby hues.
-        // Keep automatic variations in the same shape, or in wood for a log sample.
-        var candidates = creative ? creativeSuggestions(reference, available) : suggest(reference, available);
-        if (timber(reference)) candidates = candidates.stream().filter(Pigments::timber).toList();
-        // A log and its all-bark variant share a side texture. Offer both for swaps,
-        // but spend each automatic slot on a different tone.
-        var colors = new HashSet<Integer>();
-        colors.add(rgb(reference));
-        for (String id : candidates.stream().sorted(Comparator.comparingDouble(id -> distance(reference, id))).toList()) {
-            if (colors.add(rgb(id))) mix.add(id);
-            if (mix.size() == size) break;
+        int size = cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
+        var options = choices(reference, available, shape(reference), creative);
+        var result = new ArrayList<String>(size);
+        result.add(reference);
+        double range = switch (tuning.range()) { case 0 -> .08; case 1 -> .16; default -> .28; };
+        double variation = switch (tuning.variation()) { case 0 -> 0; case 1 -> .025; default -> .09; };
+        // A ramp near black or white needs more stops on the opposite side of its anchor.
+        double step = 2 * range / (size - 1);
+        double value = lightness(reference);
+        int below = Math.clamp(Math.round((value - Math.clamp(value - range, .12, .96 - 2 * range)) / step),
+                0, size - 1);
+        for (int slot = 1; slot < size; slot++) {
+            // Spend one slot per distinct color, even for blocks sharing a side sprite.
+            int previous = rgb(result.getLast());
+            options.removeIf(c -> c.tone.rgb == previous);
+            if (options.isEmpty()) break;
+            double target = gradient ? (slot <= below ? -slot : slot - below) * step
+                    : range * switch (slot) { case 1 -> .25; case 2 -> .65; case 3 -> .45; default -> 1; };
+            double tint = variation * (gradient ? .5 : slot == 1 ? .4 : 1);
+            Choice best = null;
+            double bestScore = Double.POSITIVE_INFINITY;
+            for (var c : options) {
+                double score;
+                if (gradient) {
+                    // Keep the requested signed distance from the anchor dominant.
+                    score = 3 * Math.abs(c.delta - target) + Math.abs(c.tint - tint) + (c.busy ? .025 : 0);
+                } else {
+                    score = c.score(target, tint);
+                    // Avoid spending several slots on near-identical tints.
+                    for (var used : result)
+                        score += Math.max(0, .035 - distance(c.id, used));
+                }
+                if (score < bestScore) {
+                    best = c;
+                    bestScore = score;
+                }
+            }
+            result.add(best.id);
         }
-        return List.copyOf(mix);
+        return List.copyOf(result);
     }
 }

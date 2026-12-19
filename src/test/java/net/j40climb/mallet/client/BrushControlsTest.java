@@ -13,19 +13,20 @@ class BrushControlsTest {
     @Test void rapidScrollKeepsOneUpdateInFlightAcrossSettingChanges() {
         var controls = new BrushControls();
         var start = mix("texture").withShape(BrushSettings.Shape.WALL);
-        controls.scroll(start,.5);
+        controls.scroll(start,-.5);
         assertNull(controls.poll());
-        controls.scroll(start,.5);
+        controls.scroll(start,-.5);
         var sent = controls.poll();
-        assertEquals(50,sent.intensity());
-        controls.scroll(start,3);
+        assertEquals(95,sent.intensity());
+        controls.scroll(start,-3);
         controls.cycle(start);
         controls.scroll(start,-2);
         assertNull(controls.poll());
         controls.received(sent);
         assertTrue(controls.pending());
         var last = controls.poll();
-        assertEquals(65,last.intensity());
+        assertEquals(80,last.intensity());
+        assertEquals(start.tuning(),last.tuning());
         assertEquals(1,last.size());
         assertEquals(start.seed(),last.seed());
         assertEquals(start.mix(),last.mix());
@@ -57,9 +58,9 @@ class BrushControlsTest {
     @Test void replacementReplyCannotResendAnOldModesSettings() {
         var controls = new BrushControls();
         var start = mix("texture");
-        controls.scroll(start,1);
+        controls.scroll(start,-1);
         assertNotNull(controls.poll());
-        controls.scroll(start,2);
+        controls.scroll(start,-2);
         controls.received(mix("depth"));
         assertNull(controls.poll());
         assertFalse(controls.pending());
