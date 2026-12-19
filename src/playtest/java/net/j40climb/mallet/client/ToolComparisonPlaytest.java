@@ -149,7 +149,15 @@ final class ToolComparisonPlaytest {
             if ((icon[i] >>> 24) != 255) continue;
             opaque++;
             int actual = PlaytestFrame.pixel(image, 640 + 2 * (20 * slot - 88 + i % 16), 720 - 2 * (19 - i / 16));
+            //? if >=26.1 {
             if ((actual & 0xffffff) != (icon[i] & 0xffffff)) return false;
+            //?} else {
+            /*// The 1.21.1 hotbar shades white to 252. Allow one rounding step per shaded channel.
+            for (int shift = 0; shift < 24; shift += 8) {
+                int shaded = Math.round((icon[i] >> shift & 255) * (252f / 255f));
+                if (Math.abs((actual >> shift & 255) - shaded) > 1) return false;
+            }
+            *///?}
         }
         return opaque > 0;
     }
