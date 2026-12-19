@@ -516,6 +516,11 @@ final class ReachPlaytest {
             var before = WorkshopTarget.faces();
             var hud = WorkshopTarget.visualPreview();
             require(!before.isEmpty(), "Expected a textured wall before scrolling");
+            require(WorkshopTarget.adjusting() && aimed(mc.player, AIM, 10.5) && hud != null
+                            && hud.width() == 5 && hud.footprint().size() == 20,
+                    "Expected the original anchored five-column wall before retargeting: " + hud);
+            for (var pos : BrushPlaytest.positions())
+                require(hud.footprint().contains(pos.north().above()), "Wrong anchor before burst: " + hud.footprint());
             retarget(mc, AIM.east());
             for (int delta : new int[]{-1, -1, -1, 1}) scroll(mc, delta, 1);
             require(WorkshopTarget.preview() == null && !WorkshopTarget.previewReady(),
@@ -530,9 +535,10 @@ final class ReachPlaytest {
         test.client("show exactly the three requested columns while Use remains held", mc -> {
             var ghost = WorkshopTarget.preview();
             if (ghost == null || ghost.width() != 3) return false;
-            require(ghost.footprint().size() == 12 && ghost.message().isBlank(), "Wrong burst result " + ghost);
+            require(WorkshopTarget.adjusting() && ghost.footprint().size() == 12 && ghost.message().isBlank(),
+                    "Expected an anchored 3x4 preview while holding Use: " + ghost);
             for (var pos : BlockPos.betweenClosed(AIM.north().west(), AIM.north().east().above(3)))
-                require(ghost.footprint().contains(pos), "Anchor followed the cursor away from " + pos);
+                require(ghost.footprint().contains(pos), "Missing anchored cell " + pos + " after retarget: " + ghost);
             mc.player.setYRot(0);
             return true;
         });
