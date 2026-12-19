@@ -6,6 +6,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 240, FOOTER = 74, PAGER = FOOTER + 20;
 
+    static final int PICKER_TOP = 88;
+
     private BrushLayout() {}
 
     static String initialTab(String mode) {
@@ -21,7 +23,7 @@ final class BrushLayout {
     }
 
     static int pickerRows(int height) {
-        return (height - PAGER - 76) / 23;
+        return (height - PAGER - PICKER_TOP) / 23;
     }
 
     /** Convert a neutral OKLab lightness to a display gray, independent of the world shader. */

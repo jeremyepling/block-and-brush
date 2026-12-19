@@ -359,8 +359,8 @@ final class ControlsPlaytest {
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
         paletteLock(false);
         test.click("open the red swatch", 20, 59);
-        test.click("show all stocked shades", 16, 70);
-        test.click("choose blue for both selected cells", 41, 86);
+        test.allStockedShades();
+        test.click("choose blue for both selected cells", 41, BrushPlaytest.FIRST_SHADE_Y);
         test.client("receive a payable blue pair", mc -> mc.screen instanceof BrushScreen editor
                 && editor.preview().costs().equals(Map.of("minecraft:blue_wool", 2, "minecraft:white_wool", -2)));
         test.minimize();

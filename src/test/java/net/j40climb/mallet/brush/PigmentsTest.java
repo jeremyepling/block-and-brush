@@ -10,17 +10,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class PigmentsTest {
     @Test void everyCreativeSampleFillsEachSelectionSizeWithDistinctRelatedBlocks() {
         for (String sample : Pigments.catalog(true)) {
-            var suggestions = new HashSet<String>();
             for (Group group : Group.values()) {
-                for (String id : Pigments.suggestions(sample, Set.of(), Shape.ALL, true, group))
-                    assertTrue(suggestions.add(id), "Repeated suggestion " + id);
+                var choices = Pigments.suggestions(sample, Set.of(), Shape.ALL, true, group);
+                assertEquals(choices.size(), new HashSet<>(choices).size(), group + " " + sample);
+                assertTrue(choices.contains(sample), group + " " + sample);
+                if (group == Group.SIMILAR) assertEquals(sample, choices.getFirst());
             }
             var large = Pigments.mix(sample, Set.of(), 144, true);
             assertEquals(sample, large.getFirst());
             assertEquals(5, new HashSet<>(large).size(), sample);
             assertEquals(5, large.stream().map(Pigments::rgb).distinct().count(), sample);
-            assertFalse(suggestions.contains(sample));
-            assertTrue(suggestions.containsAll(large.subList(1, 5)), sample);
+            assertTrue(Pigments.catalog(true, Shape.ALL).containsAll(large), sample);
             assertEquals(large.subList(0, 2), Pigments.mix(sample, Set.of(), 16, true));
             assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 17, true));
             assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 64, true));
@@ -33,20 +33,40 @@ class PigmentsTest {
         String red = "minecraft:red_wool", oak = "minecraft:oak_planks", blue = "minecraft:blue_wool";
         String clay = "minecraft:red_terracotta", concrete = "minecraft:red_concrete";
         var stock = Set.of(red, oak, blue, clay, concrete, "minecraft:oak_stairs", "minecraft:diamond_block");
-        assertEquals(List.of(clay, concrete), Pigments.suggestions(red, stock, Shape.ALL, false, Group.BLEND));
-        assertEquals(List.of(oak), Pigments.suggestions(red, stock, Shape.ALL, false, Group.VARIATION));
-        assertEquals(List.of(blue), Pigments.suggestions(red, stock, Shape.ALL, false, Group.CONTRAST));
-        assertTrue(Pigments.suggestions(red, stock, Shape.ALL, true, Group.CONTRAST).contains("minecraft:diamond_block"));
+        var similar = Pigments.suggestions(red, stock, Shape.ALL, false, Group.SIMILAR);
+        assertEquals(Set.of(clay, concrete, red, oak), Set.copyOf(similar));
+        assertEquals(red, similar.getFirst());
+        var all = Pigments.suggestions(red, stock, Shape.ALL, true, Group.ALL);
+        assertEquals(stock, Set.copyOf(all));
+        assertFalse(Pigments.suggestions(red, stock, Shape.ALL, false, Group.ALL).contains("minecraft:diamond_block"));
         assertEquals(List.of("minecraft:oak_stairs"),
-                Pigments.suggestions(red, stock, Shape.STAIRS, true, Group.VARIATION));
+                Pigments.suggestions(red, stock, Shape.STAIRS, true, Group.SIMILAR));
         assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), 144, true),
                 Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), 144, true));
+    }
+
+    @Test void redConcreteShadesCrossTheHueBoundaryAndValueReachesOtherColors() {
+        String red = "minecraft:red_concrete";
+        var shades = Pigments.suggestions(red, Set.of(), Shape.ALL, true, Group.SHADES);
+        assertTrue(shades.containsAll(List.of("minecraft:red_nether_bricks", red, "minecraft:pink_wool",
+                "minecraft:red_sandstone")), shades.toString());
+        assertFalse(shades.contains("minecraft:stone"));
+        assertEquals(shades.stream().sorted(Comparator.comparingDouble(Pigments::lightness)).toList(), shades);
+        var neutral = Pigments.suggestions("minecraft:stone", Set.of(), Shape.ALL, true, Group.SHADES);
+        assertTrue(neutral.containsAll(List.of("minecraft:white_wool", "minecraft:black_wool")));
+        assertFalse(neutral.contains(red));
+        var value = Pigments.suggestions(red, Set.of(), Shape.ALL, true, Group.VALUE);
+        assertTrue(value.stream().allMatch(id -> Math.abs(Pigments.lightness(red) - Pigments.lightness(id)) <= .05));
+        assertTrue(value.stream().anyMatch(id -> !shades.contains(id) && Pigments.distance(id, red) > .13));
+        var all = Pigments.suggestions(red, Set.of(), Shape.ALL, true, Group.ALL);
+        assertEquals(Pigments.catalog(true, Shape.ALL).stream()
+                .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).toList(), all);
     }
 
     @Test void equallyCloseValuesPreferCalmerSpritesWithoutExcludingDetailedChoices() {
         var stock = Set.of("minecraft:cobblestone", "minecraft:andesite");
         assertEquals(List.of("minecraft:andesite", "minecraft:cobblestone"),
-                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.BLEND));
+                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.SIMILAR));
     }
 
     @Test void newCreativeSolidsDoNotExpandSurvivalOrAllowGravityAndTechnicalBlocks() {

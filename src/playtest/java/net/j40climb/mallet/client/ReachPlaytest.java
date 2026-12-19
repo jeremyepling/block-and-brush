@@ -245,10 +245,11 @@ final class ReachPlaytest {
                     "Unexpected Creative sample: " + preview);
             return true;
         });
-        test.click("inspect the default Blend suggestions for red wool", 20, 59);
+        test.click("inspect the default Similar suggestions for red wool", 20, 59);
         var neighbors = Set.of("minecraft:red_concrete", "minecraft:red_terracotta");
         var suggestions = Pigments.suggestions("minecraft:red_wool", Set.of(), BrushSettings.Shape.ALL,
-                true, Pigments.Group.BLEND);
+                true, Pigments.Group.SIMILAR);
+        require(suggestions.getFirst().equals("minecraft:red_wool"), "Similar should start with the current swatch");
         int capacity = BrushLayout.pickerRows(360) * 7;
         int index = neighbors.stream().mapToInt(suggestions::indexOf).filter(i -> i >= 0).min().orElseThrow();
         for (int page = 0; page < index / capacity; page++)
@@ -925,7 +926,10 @@ final class ReachPlaytest {
     }
 
     private static boolean suggestedNeighbor(NativeImage image, int slot, int[] face) {
-        int left = 2 * (6 + slot % 7 * 24 + 1), top = 2 * (76 + slot / 7 * 23 + 1);
+        // Verify the default tab independently of the neighbor's position in the catalog.
+        for (int x : new int[]{30, 76, 117, 156})
+            if (!BrushPlaytest.tabIndicator(image, x, 83, x == 30)) return false;
+        int left = 2 * (6 + slot % 7 * 24 + 1), top = 2 * (BrushLayout.PICKER_TOP + slot / 7 * 23 + 1);
         // Compare all 256 texel centers in the 40×40 framebuffer square, including the upper-left corner.
         for (int i = 0; i < face.length; i++) {
             int x = (int) ((i % 16 + .5) * 40 / 16);

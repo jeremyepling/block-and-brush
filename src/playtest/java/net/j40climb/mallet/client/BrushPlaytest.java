@@ -59,6 +59,7 @@ public final class BrushPlaytest {
     private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
     private static final KeyEvent COMPARE = new KeyEvent(InputConstants.KEY_V, 0, 0);
     private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
+    static final int FIRST_SHADE_Y = BrushLayout.PICKER_TOP + 11;
     private static BrushPlaytest active;
 
     private enum Tab {
@@ -191,7 +192,8 @@ public final class BrushPlaytest {
         click("open Depth", Tab.DEPTH.x, 32);
         click("increase depth", 161, 76);
         client("receive 5% depth", mc -> editor(mc).preview().settings().depth() == 5);
-        frame("02-depth", image -> sidebar(image, Tab.DEPTH));
+        frame("02-depth", image -> sidebar(image, Tab.DEPTH)
+                && mint(image, 10, 97) && mint(image, 66, 97) && mint(image, 122, 97));
         click("restore flat depth", 15, 76);
         client("restore the flat preview", mc -> editor(mc).preview().settings().depth() == 0 && preview(mc));
         click("inspect the material list", 35, -65);
@@ -276,7 +278,7 @@ public final class BrushPlaytest {
     private void hoverSwatch() {
         click("return from Supplies to Paint", Tab.PAINT.x, 32);
         hoverBlue();
-        click("choose the hovered blue wool", 41, 86);
+        click("choose the hovered blue wool", 41, FIRST_SHADE_Y);
         client("click changes the draft and its cost without applying", mc -> {
             var chosen = editor(mc).preview();
             if (chosen.id() == lockedPaint.id()) return false;
@@ -287,8 +289,8 @@ public final class BrushPlaytest {
             return true;
         });
         click("open the chosen blue swatch", 20, 59);
-        click("show all stocked shades", 16, 70);
-        click("choose red wool again", 17, 86);
+        allStockedShades();
+        click("choose red wool again", 17, FIRST_SHADE_Y);
         client("confirm the restored red draft", mc -> editor(mc).preview().settings().mix().getFirst().equals(RED)
                 && preview(mc));
         hoverBlue();
@@ -310,7 +312,7 @@ public final class BrushPlaytest {
         });
         frame("03-hover-left", true);
         client("return to the same blue shade", mc -> {
-            ControlsPlaytest.move(mc, 41, 86);
+            ControlsPlaytest.move(mc, 41, FIRST_SHADE_Y);
             return true;
         });
         client("Escape while the temporary blue preview is active", mc -> {
@@ -332,14 +334,18 @@ public final class BrushPlaytest {
         client("Apply still targets the original red revision", mc -> hoverWall(mc, Blocks.RED_WOOL));
     }
 
+    void allStockedShades() {
+        click("show all stocked shades", 156, 75);
+    }
+
     private void hoverBlue() {
         click("open the red wool picker", 20, 59);
-        click("show all stocked shades", 16, 70);
+        allStockedShades();
         client("hover the second stocked shade, blue wool", mc -> {
             lockedPaint = editor(mc).preview();
             require(lockedPaint.stock().getOrDefault(BLUE, 0) == 20 && terrain(Blocks.RED_WOOL),
                     "Missing blue stock or red preview");
-            ControlsPlaytest.move(mc, 41, 86);
+            ControlsPlaytest.move(mc, 41, FIRST_SHADE_Y);
             return true;
         });
         client("hover paints all twenty preview cells blue without changing the draft", mc -> hoverWall(mc, Blocks.BLUE_WOOL));
@@ -373,12 +379,12 @@ public final class BrushPlaytest {
             return true;
         });
         click("edit the third shade", 82, 59);
-        click("show all stocked shades", 16, 70);
-        click("choose the only stocked shade, red wool", 17, 86);
+        allStockedShades();
+        click("choose the only stocked shade, red wool", 17, FIRST_SHADE_Y);
         client("receive red in slot three", mc -> editor(mc).preview().settings().mix().get(2).equals(RED));
         click("edit the first shade", 20, 59);
-        click("show all stocked shades", 16, 70);
-        click("swap red and white", 17, 86);
+        allStockedShades();
+        click("swap red and white", 17, FIRST_SHADE_Y);
         client("preserve the middle shade and both endpoints", mc -> editor(mc).preview().settings().mix()
                 .equals(java.util.List.of(RED, sampled.settings().mix().get(1), WHITE)));
         click("edit the generated middle shade", 51, 59);
@@ -590,8 +596,8 @@ public final class BrushPlaytest {
         for (int y = 24; y < 230; y += 30)
             if (!gray(image, 3, y, 0x20)) return false;
         for (var tab : Tab.values()) {
-            int shade = tab == selected ? 0xf5 : 0x47;
-            if (!gray(image, tab.x - 32, 42, shade) || !gray(image, tab.x + 32, 42, shade)) return false;
+            boolean active = tab == selected;
+            if (!tabIndicator(image, tab.x - 32, 42, active) || !tabIndicator(image, tab.x + 32, 42, active)) return false;
         }
         return true;
     }
@@ -607,11 +613,23 @@ public final class BrushPlaytest {
     }
 
     private static boolean gray(NativeImage image, int x, int y, int shade) {
+        return color(image, x, y, shade, shade, shade);
+    }
+
+    static boolean tabIndicator(NativeImage image, int x, int y, boolean active) {
+        return active ? mint(image, x, y) : gray(image, x, y, 0x47);
+    }
+
+    private static boolean mint(NativeImage image, int x, int y) {
+        return color(image, x, y, 0x8d, 0xe3, 0xcc);
+    }
+
+    private static boolean color(NativeImage image, int x, int y, int red, int green, int blue) {
         // GUI scale two. The 178-unit panel must stop eight GUI units before the crosshair.
         double scale = Math.min(2.0, (image.getWidth() / 2.0 - 16) / 178);
         int pixel = image.getPixel((int) (x * scale), (int) (y * scale));
-        return Math.abs((pixel >> 16 & 255) - shade) <= 4 && Math.abs((pixel >> 8 & 255) - shade) <= 4
-                && Math.abs((pixel & 255) - shade) <= 4;
+        return Math.abs((pixel >> 16 & 255) - red) <= 4 && Math.abs((pixel >> 8 & 255) - green) <= 4
+                && Math.abs((pixel & 255) - blue) <= 4;
     }
 
     // Wait for the actual chunk mesh. The server reply and the render worker finish on different frames.

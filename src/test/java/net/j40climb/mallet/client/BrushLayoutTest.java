@@ -1,8 +1,10 @@
 package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.EnumMap;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.minecraft.core.Direction;
 //? if >=26.1 {
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -11,6 +13,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
+    @Test
+    void oneTileShowsOnlyDistinctTexturesWithTheTargetedFaceFirst() {
+        var side = new SwatchFace(Direction.NORTH);
+        var textures = new EnumMap<Direction, String>(Direction.class);
+        assertEquals(List.of("fallback"), side.distinct(textures, "fallback"));
+        for (var face : Direction.values()) textures.put(face, "bark");
+        assertEquals(List.of("bark"), side.distinct(textures, "fallback"));
+        textures.put(Direction.UP, "end");
+        textures.put(Direction.DOWN, "end");
+        assertEquals(List.of("bark", "end"), side.distinct(textures, "fallback"));
+        assertEquals(List.of("end", "bark"), new SwatchFace(Direction.UP).distinct(textures, "fallback"));
+        textures.put(Direction.DOWN, "bottom");
+        assertEquals(List.of("bark", "bottom", "end"), side.distinct(textures, "fallback"));
+    }
+
     @Test
     void sidebarOpensOnTheControlsForTheCurrentBrushMode() {
         for (var mode : BrushSettings.MODES)
@@ -61,7 +78,7 @@ class BrushLayoutTest {
             assertTrue(footer >= 166); // Longest Paint view includes weather reach and the shape filter.
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
-            assertTrue(shades >= 1 && 76 + shades * 23 <= pager);
+            assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager);
             int supplies = BrushLayout.costRows(height, 0, true);
             assertTrue(supplies >= 1 && 80 + supplies * 18 <= pager);
             for (int end : new int[] {113, 131, 135, 148, 165, 166}) {

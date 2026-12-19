@@ -360,7 +360,7 @@ public final class Pigments {
         return mix(sample, available, cells, creative, Tuning.DEFAULT, false);
     }
 
-    public enum Group { BLEND, VARIATION, CONTRAST }
+    public enum Group { SIMILAR, SHADES, VALUE, ALL }
 
     // Measured on 26.3 vanilla side sprites. Mean adjacent-pixel luma difference over 20/255
     // (including tile seams and a quarter-weight alpha edge). Resource packs can differ.
@@ -377,12 +377,20 @@ public final class Pigments {
         };
     }
 
-    // Compare OKLab value and tint separately. A large tint change alone can be a contrast.
     private record Choice(String id, Tone tone, double delta, double tint, boolean busy) {
-        Group group() {
-            if (Math.abs(delta) <= .075 && tint <= .065) return Group.BLEND;
-            if (Math.abs(delta) <= .18 && tint <= .13) return Group.VARIATION;
-            return Group.CONTRAST;
+        boolean similar() {
+            return Math.abs(delta) <= .18 && tint <= .13;
+        }
+
+        boolean sameValue() {
+            return Math.abs(delta) <= .05;
+        }
+
+        boolean sameHue(Tone source) {
+            // Compare directions in the a,b plane across the hue wrap. Grays have no reliable hue.
+            double anchor = Math.hypot(source.a, source.b), chroma = Math.hypot(tone.a, tone.b);
+            if (anchor < .025) return chroma < .04;
+            return chroma >= .025 && tone.a * source.a + tone.b * source.b >= anchor * chroma * Math.cos(Math.toRadians(36));
         }
 
         double score(double target, double colorShift) {
@@ -396,7 +404,7 @@ public final class Pigments {
         if (source == null) return List.of();
         var choices = new ArrayList<Choice>();
         for (String id : catalog(creative, filter)) {
-            if (id.equals(reference) || !available.isEmpty() && !available.contains(id)) continue;
+            if (!available.isEmpty() && !available.contains(id)) continue;
             Tone other = TONES.get(base(id));
             choices.add(new Choice(id, other, other.l - source.l,
                     Math.hypot(other.a - source.a, other.b - source.b), busy(id)));
@@ -404,14 +412,22 @@ public final class Pigments {
         return choices;
     }
 
-    /** The three picker groups partition eligible swatches. Empty stock means unrestricted. */
+    /** These are overlapping views of the same catalog. Empty stock means unrestricted. */
     public static List<String> suggestions(String sample, Set<String> available, Shape filter,
                                            boolean creative, Group group) {
-        double target = switch (group) { case BLEND -> 0; case VARIATION -> .10; case CONTRAST -> .26; };
-        Shape targetShape = filter == Shape.ALL ? shape(sample) : filter;
-        return choices(sample, available, targetShape, creative).stream().filter(c -> c.group() == group)
-                .sorted(Comparator.comparingDouble(c -> c.score(target, 0)))
-                .map(Choice::id).toList();
+        Shape targetShape = group != Group.ALL && filter == Shape.ALL ? shape(sample) : filter;
+        var candidates = choices(sample, available, targetShape, creative).stream();
+        String reference = swatch(sample);
+        Tone source = TONES.get(base(reference));
+        var sorted = switch (group) {
+            case SIMILAR -> candidates.filter(Choice::similar).sorted(Comparator.comparingDouble(c ->
+                    c.id.equals(reference) ? -1 : Math.hypot(c.delta, c.tint) + (c.busy ? .025 : 0)));
+            case SHADES -> candidates.filter(c -> c.sameHue(source)).sorted(Comparator.comparingDouble(Choice::delta));
+            case VALUE -> candidates.filter(Choice::sameValue).sorted(Comparator.comparingDouble(c ->
+                    Math.atan2(c.tone.b, c.tone.a)));
+            case ALL -> candidates.sorted(Comparator.comparingDouble(Choice::delta).reversed());
+        };
+        return sorted.map(Choice::id).toList();
     }
 
     /** Retain slot zero for editing and resampling. Only the displayed gradient follows lightness. */
@@ -454,6 +470,8 @@ public final class Pigments {
                     score = 3 * Math.abs(c.delta - target) + Math.abs(c.tint - tint) + (c.busy ? .025 : 0);
                 } else {
                     score = c.score(target, tint);
+                    // Favor close matches, allowing a change of hue at the same value.
+                    if (!c.similar()) score += c.sameValue() ? .01 : .035;
                     // Avoid spending several slots on near-identical tints.
                     for (var used : result)
                         score += Math.max(0, .035 - distance(c.id, used));
