@@ -384,6 +384,53 @@ public final class MalletTests {
                 "Retry must move the restored roof and both saved corners together");
         helper.assertTrue(alice.getInventory().countItem(WHITE_WOOL.asItem()) == 17
                         && bob.getInventory().countItem(WHITE_WOOL.asItem()) == 0, "Move changed either player's wool");
+        editPaintedRoof(helper, alice, flat);
+    }
+
+    private static void editPaintedRoof(GameTestHelper helper, ServerPlayer player, Roof flat) {
+        var middle = BREAK.above();
+        var hit = helper.absolutePos(middle);
+        var bamboo = "minecraft:bamboo_block";
+        var horizontal = bamboo + "[axis=x]";
+        var inventory = player.getInventory();
+        var mallet = player.getMainHandItem();
+        equip(helper, player, "paintbrush");
+        inventory.setItem(10, new ItemStack(block(bamboo).asItem(), 6));
+        player.lookAt(Anchor.EYES, Vec3.atCenterOf(hit).relative(Direction.SOUTH, .5));
+        var stroke = BrushService.dispatch(player, new Request("click", 0, null, hit, Direction.SOUTH));
+        var paint = BrushService.dispatch(player, new Request("update", stroke.id(),
+                BrushSettings.defaults("paint", List.of(horizontal), 711), null, null));
+        helper.assertTrue(paint.message().isEmpty() && paint.costs().equals(Map.of(bamboo, 3, "minecraft:white_wool", -3)),
+                "Expected three horizontal bamboo blocks on the saved roof: " + paint);
+        BrushService.dispatch(player, new Request("apply", paint.id(), null, null, null));
+        helper.assertTrue(inventory.countItem(block(bamboo).asItem()) == 3 && inventory.countItem(WHITE_WOOL.asItem()) == 20,
+                "Paint must spend three bamboo and refund three wool");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, mallet);
+        ToolItem.setMode(player, "roof");
+        var ray = ToolTarget.pick(player);
+        helper.assertTrue(ray != null && ray.getBlockPos().equals(hit) && ray.getDirection() == Direction.SOUTH,
+                "Expected a clear ray to the painted roof");
+        var hover = MalletService.offer(player, 20, hit, Direction.SOUTH, List.of(), ray.getLocation());
+        helper.assertTrue(hover.mode().equals("edit") && flat.equals(hover.roof())
+                        && Set.copyOf(hover.footprint()).equals(Set.of(hit.west(), hit, hit.east())),
+                "Roof mode failed to recognize the painted roof: " + hover);
+        seen(player, 20, BrushPackets.Action.DISPLAY);
+        seen(player, 20, BrushPackets.Action.ANCHOR);
+        var raised = MalletService.offer(player, 21, hit, Direction.SOUTH,
+                List.of(new BrushPackets.Step("rise", 1)), ray.getLocation());
+        helper.assertTrue(raised.message().isEmpty() && raised.costs().equals(Map.of(bamboo, 3))
+                        && raised.placements().size() == 3 && raised.placements().values().stream().allMatch(horizontal::equals),
+                "Expected a paid second layer of horizontal bamboo: " + raised);
+        seen(player, 21, BrushPackets.Action.DISPLAY);
+        seen(player, 21, BrushPackets.Action.BUILD);
+        for (var pos : List.of(middle.west(), middle, middle.east())) {
+            helper.assertTrue(helper.getBlockState(pos) == WorkshopStates.decode(horizontal)
+                            && helper.getBlockState(pos.above()) == WorkshopStates.decode(horizontal),
+                    "Roof edit lost horizontal bamboo at " + pos);
+        }
+        helper.assertTrue(inventory.countItem(block(bamboo).asItem()) == 0 && inventory.countItem(WHITE_WOOL.asItem()) == 20,
+                "Roof edit must spend the remaining three bamboo");
     }
 
     private static void lockRoofMove(GameTestHelper helper, ServerPlayer player, BlockPos first, BlockPos last, long id) {
@@ -1023,7 +1070,7 @@ public final class MalletTests {
         helper.assertTrue(!roofOnly.open() && BrushService.outline(player).size() == 25
                 && BrushService.outline(player).contains(helper.absolutePos(new BlockPos(4, 7, 3))),
                 "Five exposed rows should select the whole roof");
-        test.checkCatalog(roofOnly);
+        roofOnly = test.checkCatalog(roofOnly);
         var painted = test.change("update", roofOnly, BrushSettings.defaults("paint", List.of(RED), 17));
         helper.assertTrue(painted.costs().equals(Map.of(RED, 25, COBBLE, -25)), "Roof selection leaked into the wall");
         // The exposed wall includes the gable. Those five cells already belong to the roof stroke.
@@ -1132,8 +1179,22 @@ public final class MalletTests {
     }
 
     private record BrushCase(GameTestHelper helper, ServerPlayer player, ItemStack reserved) {
-        void checkCatalog(BrushPreview wall) {
-            helper.assertTrue(Pigments.creativeOnly("minecraft:oak_log"), "Expected Creative-only oak logs");
+        BrushPreview checkCatalog(BrushPreview roof) {
+            // The Brush can exchange exact wood items even when the Mallet cannot build with them.
+            var survival = Pigments.catalog(false, BrushSettings.Shape.FULL);
+            for (var path : List.of("bamboo_block", "stripped_bamboo_block", "oak_log", "stripped_birch_wood",
+                    "crimson_stem", "warped_hyphae")) {
+                var id = "minecraft:" + path;
+                helper.assertTrue(survival.contains(id) && !Pigments.supports(id), "Expected Survival paint for " + id);
+                roof = change("update", roof, BrushSettings.defaults("paint", List.of(id), 16));
+                helper.assertTrue(roof.blocks().size() == 25 && roof.costs().equals(Map.of(id, 25, COBBLE, -25))
+                                && roof.message().equals("Missing 25 " + id),
+                        "Expected a legal but unfunded Survival paint preview for " + id + ": " + roof);
+            }
+            for (var id : List.of("minecraft:diamond_block", "minecraft:amethyst_block", "minecraft:quartz_pillar")) {
+                helper.assertTrue(Pigments.catalog(true).contains(id) && !survival.contains(id),
+                        "Expected Creative-only paint for " + id);
+            }
             for (String id : Pigments.catalog(true)) {
                 var material = block(id);
                 var upright = WorkshopStates.decode(id);
@@ -1144,9 +1205,9 @@ public final class MalletTests {
                     helper.assertTrue(WorkshopStates.decode(WorkshopStates.encode(state)) == state,
                             "Lost orientation for " + state);
                 }
-                if (!Pigments.creativeOnly(id)) continue;
+                if (survival.contains(id)) continue;
                 try {
-                    change("update", wall, BrushSettings.defaults("paint", List.of(id), 16));
+                    change("update", roof, BrushSettings.defaults("paint", List.of(id), 16));
                 } catch (IllegalStateException expected) {
                     helper.assertTrue(("Unsupported material " + id).equals(expected.getMessage()),
                             "Unexpected Survival refusal for " + id + ": " + expected);
@@ -1154,6 +1215,7 @@ public final class MalletTests {
                 }
                 helper.fail("Survival accepted Creative-only paint " + id);
             }
+            return roof;
         }
 
         void bambooReplay() {
