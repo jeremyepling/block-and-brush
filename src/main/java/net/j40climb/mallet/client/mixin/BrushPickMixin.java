@@ -1,7 +1,6 @@
 package net.j40climb.mallet.client.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import net.j40climb.mallet.client.BrushClient;
 import net.j40climb.mallet.client.WorkshopClicks;
 import net.j40climb.mallet.client.WorkshopTarget;
 import net.minecraft.client.Minecraft;
@@ -43,6 +42,6 @@ abstract class BrushPickMixin {
     /*@Inject(method = "pickBlock", at = @At("HEAD"), cancellable = true)
     *///?}
     private void workshop$sample(CallbackInfo ci) {
-        if (WorkshopTarget.cycleAxis() || BrushClient.pick((Minecraft)(Object)this)) ci.cancel();
+        if (WorkshopTarget.cycleAxis()) ci.cancel();
     }
 }

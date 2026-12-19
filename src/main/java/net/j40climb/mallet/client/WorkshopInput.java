@@ -90,7 +90,7 @@ final class WorkshopInput {
     boolean toggleAnchor() {
         if (state.adjusting()) {
             if (state.anchor.adjustable() && ToolTarget.pick(Minecraft.getInstance().player) == null) return true;
-            if (MalletControls.usesCorners(state.anchor.mode())) {
+            if (state.corners(state.anchor.mode())) {
                 state.selection = new Selection(state.anchorStack,state.anchor.mode(),null);
                 state.release(Action.RELEASE);
                 state.resetAim();
@@ -111,22 +111,25 @@ final class WorkshopInput {
             state.recenter = null;
             long displayed = state.queries.acknowledge();
             boolean surfaceMode = Tool.usesSurface(state.preview.shape());
-            boolean corners = MalletControls.usesCorners(state.preview.mode());
-            if (surfaceMode || state.preview.chisel() != null || state.preview.shape().equals("line")
-                    || corners && state.preview.vertices().isEmpty()) {
-                if ((surfaceMode || state.preview.chisel() != null) && state.preview.candidate().isEmpty()) return true;
+            boolean corners = state.corners(state.preview.mode());
+            boolean first = corners && state.preview.vertices().isEmpty();
+            boolean select = surfaceMode && !first;
+            if (surfaceMode && state.choice.box() && !state.preview.selected().isEmpty()) return true;
+            if (first || select || state.preview.chisel() != null || !corners && state.preview.shape().equals("line")) {
+                if ((select || state.preview.chisel() != null) && state.preview.candidate().isEmpty()) return true;
                 SurfacePin pin = null;
-                if (surfaceMode) {
+                if (select) {
                     if (state.aim.miss()) return true;
                     if (state.preview.selected().isEmpty()) {
                         state.controls.reset();
                         var cycle = new MalletControls.ExtrudeCycle(state.preview.candidate().size());
                         pin = new SurfacePin(displayed,new Aim(state.aim.pos(),state.aim.side(),state.aim.state(),true),cycle);
-                        extrusionFace = state.aim.side();
+                        extrusionFace = state.preview.arrows().isEmpty() ? state.aim.side()
+                                : state.preview.arrows().values().iterator().next();
                         pivot = MalletControls.Pivot.of(state.preview.candidate(),state.aim.pos());
                     } else pin = state.selection.surface();
                 }
-                state.queries.action(displayed,surfaceMode ? Action.SELECT : Action.POINT);
+                state.queries.action(displayed,select ? Action.SELECT : Action.POINT);
                 state.selection = new Selection(Minecraft.getInstance().player.getMainHandItem(),state.preview.mode(),pin);
                 state.revision.clear();
                 state.retarget();
@@ -201,11 +204,37 @@ final class WorkshopInput {
         state.view.refreshGhost();
     }
 
+    boolean canSwitchSelection() {
+        return state.choice.available() && state.selection == null && state.anchor == null
+                && BrushClient.selection() == null && !BrushClient.busySelecting();
+    }
+
+    private boolean switchSelection() {
+        var mc = Minecraft.getInstance();
+        if (MalletWheelInput.screen(mc) != null || state.owner == null
+                || !state.owner.equals(MalletWheelInput.Context.capture(mc.player))) return false;
+        // A pending corner owns Pick as well. Never swap the held stack halfway through a box.
+        if (!canSwitchSelection()) return state.choice.available()
+                || state.choice.box() && (state.selection != null || state.anchor != null);
+        state.choice.cycle();
+        state.resetAim();
+        state.queries.expedite();
+        return true;
+    }
+
     void updateAxis() {
         int taps = axisTaps();
-        if (state.sculpting() || state.extruding() || canAdjust() && !state.anchor.radiusOnly()) for (int i = 0; i < taps; i++) advanceAxis();
-        else if (BrushClient.selection() != null)
-            for (int i = 0; i < taps; i++) BrushClient.pick(Minecraft.getInstance());
+        if (taps == 0) return;
+        if (state.sculpting() || state.extruding() || canAdjust() && !state.anchor.radiusOnly()) {
+            for (int i = 0; i < taps; i++) advanceAxis();
+        } else {
+            for (int i = 0; i < taps; i++) cycleSelectionOrBrush();
+        }
+    }
+
+    private boolean cycleSelectionOrBrush() {
+        if (BrushClient.selection() == null && switchSelection()) return true;
+        return BrushClient.pick(Minecraft.getInstance());
     }
 
     boolean waitingForPreview() {
@@ -215,7 +244,7 @@ final class WorkshopInput {
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
         if (!state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
-                state.preview.selected().size(), state.preview.height(), state.preview.stop())
+                state.preview.selected().size(), state.preview.height(), state.preview.stop(), state.choice.alternate())
                 || !state.preview.message().isBlank() && (state.preview.chisel() != null
                         || state.preview.mode().equals("move") || state.preview.mode().equals("line")
                         || state.preview.mode().equals("circle") || Tool.usesSurface(state.preview.mode())
@@ -247,7 +276,8 @@ final class WorkshopInput {
     }
 
     boolean cycleAxis() {
-        if (!state.sculpting() && !state.extruding() && (!adjustInput() || state.anchor.radiusOnly())) return false;
+        if (!state.sculpting() && !state.extruding() && (!adjustInput() || state.anchor.radiusOnly()))
+            return cycleSelectionOrBrush();
         updateAxis();
         advanceAxis();
         return true;

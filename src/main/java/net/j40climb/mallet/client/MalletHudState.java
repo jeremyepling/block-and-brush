@@ -48,10 +48,15 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
 
     static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,
                             boolean adjustable, boolean valid, boolean offset, ExtrudeStop stop) {
-        boolean drawing = mode.equals("line") && points > 0;
+        return of(mode, anchored, points, selected, height, adjustable, valid, offset, stop, false);
+    }
+
+    static MalletHudState of(String mode, boolean anchored, int points, int selected, int height,
+                            boolean adjustable, boolean valid, boolean offset, ExtrudeStop stop, boolean alternate) {
+        boolean drawing = mode.equals("line") && !alternate && points > 0;
         boolean extruding = net.j40climb.mallet.Tool.usesSurface(mode) && selected > 0;
         boolean moving = mode.equals("move");
-        boolean corner = MalletControls.usesCorners(mode) && points > 0;
+        boolean corner = net.j40climb.mallet.Tool.usesCorners(mode, alternate) && points > 0;
         boolean cycle = anchored && adjustable;
         String scroll = moving && anchored ? "scroll_move"
                 : extruding ? (stop.manualDistance() ? "scroll_extrude" : "scroll_stop")
@@ -60,14 +65,14 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
         String stage = moving && anchored ? "moving" : anchored ? scroll.isEmpty() ? "locked" : "adjusting"
                 : drawing ? "drawing" : extruding ? "selection" : corner ? "first_set" : "aiming";
         String use = switch (mode) {
-            case "line" -> "build_line";
+            case "line" -> alternate ? "build" : "build_line";
             case "break" -> MalletControls.finishBreak(mode, anchored, points) ? "finish_break" : "break_blocks";
             case "extrude" -> stop.manualDistance() && height < 0 ? "carve" : "extend";
             case "move" -> "move_blocks";
             case "edit" -> "apply_edit";
             default -> "build";
         };
-        boolean enabled = valid && (!moving || offset) && MalletControls.canUse(mode, anchored, points, selected, height, stop);
+        boolean enabled = valid && (!moving || offset) && MalletControls.canUse(mode, anchored, points, selected, height, stop, alternate);
         if (valid && !enabled && (extruding || moving && anchored)) use = "no_change";
         return new MalletHudState(stage, use, enabled, cycle, scroll, anchored || drawing || extruding || corner,
                 (mode.equals("break") || moving) && corner);

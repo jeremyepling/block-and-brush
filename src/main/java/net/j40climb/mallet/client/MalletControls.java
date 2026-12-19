@@ -37,8 +37,12 @@ final class MalletControls {
     }
 
     static boolean canUse(String mode, boolean anchored, int points, int selected, int height, ExtrudeStop stop) {
+        return canUse(mode, anchored, points, selected, height, stop, false);
+    }
+
+    static boolean canUse(String mode, boolean anchored, int points, int selected, int height, ExtrudeStop stop, boolean alternate) {
         return switch (mode) {
-            case "line" -> points > 0;
+            case "line" -> alternate ? anchored : points > 0;
             case "circle", "roof", "move" -> anchored;
             case "break" -> points == 0 || points == 1;
             case "extrude" -> selected > 0 && (!stop.manualDistance() || height != 0);

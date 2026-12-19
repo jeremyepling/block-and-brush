@@ -55,8 +55,21 @@ public enum Tool {
         return "extrude".equals(mode);
     }
 
-    public static boolean usesCorners(String mode) {
-        return mode.equals("break") || mode.equals("move") || mode.equals("roof");
+    public static boolean canSwitchSelection(String mode) {
+        return switch (mode) {
+            case "line", "extrude", "paint", "texture", "depth" -> true;
+            default -> false;
+        };
+    }
+
+    public static boolean usesBox(String mode, boolean alternate) {
+        return mode.equals("break") || mode.equals("move") || alternate && canSwitchSelection(mode);
+    }
+
+    public static boolean usesCorners(String mode) { return usesCorners(mode, false); }
+
+    public static boolean usesCorners(String mode, boolean alternate) {
+        return mode.equals("roof") || usesBox(mode, alternate);
     }
 
     // Preserve the line ID in journals and network snapshots.

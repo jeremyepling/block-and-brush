@@ -19,6 +19,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -34,6 +35,9 @@ import net.minecraft.world.phys.Vec3;
 final class MaterialFreedomTests {
     private static final BlockPos CENTER = new BlockPos(3, 2, 2);
     private static final BlockPos FIRST = CENTER.west().below(), LAST = CENTER.east().above();
+    private static final BlockPos FRONT = CENTER.east().south();
+    private static final Set<BlockPos> BOX = Set.of(FIRST, CENTER.below(), CENTER.east().below(),
+            CENTER.west(), CENTER, CENTER.east(), FRONT);
     private static final String STONE = "minecraft:stone", ORE = "minecraft:diamond_ore";
     //? if >=26.3 {
     /*private static final String LOG = "minecraft:stripped_poplar_log";
@@ -44,6 +48,7 @@ final class MaterialFreedomTests {
     private static final Block CARPET = BuiltInRegistries.BLOCK.getOptional(Identifier.withDefaultNamespace("white_carpet")).orElseThrow();
     private static final BlockState PAINTED = TIMBER.defaultBlockState().setValue(BlockStateProperties.AXIS, Direction.Axis.Z);
     private final GameTestHelper helper;
+    private final SurvivalPlayer fixture;
     private final ServerPlayer player;
     private final Set<BlockPos> wall;
     private final ItemStack reserve = new ItemStack(TIMBER.asItem());
@@ -52,11 +57,17 @@ final class MaterialFreedomTests {
     static void run(GameTestHelper helper) {
         var fixture = SurvivalPlayer.join(helper, "workshop-mixed", CENTER.south(4).below());
         try {
-            var test = new MaterialFreedomTests(helper, fixture.player());
+            //? if neoforge {
+            net.neoforged.neoforge.network.registration.NetworkRegistry.onMinecraftRegister(
+                    fixture.player().connection.getConnection(), Set.of(BrushPackets.Ghost.TYPE.id(), BrushPackets.Result.TYPE.id()));
+            //?}
+            var test = new MaterialFreedomTests(helper, fixture);
             test.checkCatalog();
             test.paint();
             test.breakAndReplay();
             test.moveAndExtrude();
+            test.outlineBox();
+            test.boxSelections();
             test.protectContainer();
             test.moveCarpet();
             var checkCactus = test.protectCactus();
@@ -85,9 +96,10 @@ final class MaterialFreedomTests {
         }
     }
 
-    private MaterialFreedomTests(GameTestHelper helper, ServerPlayer player) {
+    private MaterialFreedomTests(GameTestHelper helper, SurvivalPlayer fixture) {
         this.helper = helper;
-        this.player = player;
+        this.fixture = fixture;
+        this.player = fixture.player();
         wall = BlockPos.betweenClosedStream(FIRST, LAST).map(BlockPos::immutable)
                 .map(helper::absolutePos).collect(Collectors.toSet());
         for (var pos : BlockPos.betweenClosed(FIRST, LAST)) helper.setBlock(pos, Blocks.STONE);
@@ -179,15 +191,24 @@ final class MaterialFreedomTests {
     }
 
     private MalletPreview offer(BlockPos target, Step... steps) {
+        return offer(target, Direction.SOUTH, false, steps);
+    }
+
+    private Vec3 aim(BlockPos target, Direction face) {
         var hit = helper.absolutePos(target);
-        var aim = Vec3.atCenterOf(hit).relative(Direction.SOUTH, .5);
+        var aim = Vec3.atCenterOf(hit).relative(face, .5);
         if (helper.getBlockState(target).is(CARPET)) aim = aim.add(0, -15.0 / 32, 0);
         player.lookAt(Anchor.EYES, aim);
         var ray = ToolTarget.pick(player);
-        helper.assertTrue(ray != null && ray.getBlockPos().equals(hit) && ray.getDirection() == Direction.SOUTH,
-                "Expected unobstructed south face at " + target);
-        var preview = MalletService.offer(player, ++id, hit, Direction.SOUTH, List.of(steps), ray.getLocation());
-        helper.assertTrue(MalletService.accept(player, id), "Missing offer " + id);
+        helper.assertTrue(ray != null && ray.getBlockPos().equals(hit) && ray.getDirection() == face,
+                "Expected unobstructed " + face + " face at " + target);
+        return ray.getLocation();
+    }
+
+    private MalletPreview offer(BlockPos target, Direction face, boolean alternate, Step... steps) {
+        var preview = MalletService.offer(player, ++id, helper.absolutePos(target), face, List.of(steps),
+                aim(target, face), alternate);
+        action(Action.DISPLAY);
         return preview;
     }
 
@@ -292,6 +313,196 @@ final class MaterialFreedomTests {
         checkWall(0, PAINTED);
         checkWall(1, null);
         balance(8, 8, 1);
+    }
+
+    private void outlineBox() {
+        ToolItem.setMode(player, "outline");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.COBBLESTONE.asItem(), 20));
+        var support = LAST.east().south(3);
+        helper.setBlock(support, Blocks.STONE);
+        var journal = BuildService.journal(helper.getLevel());
+        var before = journal.load();
+        for (boolean cancel : List.of(true, false)) {
+            var start = offer(FIRST, Direction.SOUTH, true);
+            helper.assertTrue(start.vertices().isEmpty(), "Outline retained its cancelled first corner");
+            action(Action.POINT);
+            var frame = offer(support, Direction.WEST, true);
+            helper.assertTrue(frame.message().isEmpty() && frame.costs().equals(Map.of("minecraft:cobblestone", 20)),
+                    "Expected twelve edges of a 3x3x3 frame: " + frame);
+            action(Action.ANCHOR);
+            if (cancel) action(Action.CANCEL);
+            action(Action.BUILD);
+            action(Action.BUILD);
+            checkFrame(!cancel);
+            if (cancel) helper.assertTrue(before.equals(journal.load()), "Cancelled Outline wrote history");
+        }
+        replay(false);
+        checkFrame(false);
+        helper.assertBlockPresent(Blocks.STONE, support);
+        helper.setBlock(support, Blocks.AIR);
+    }
+
+    private void checkFrame(boolean built) {
+        // Two open 3x3 rings and four single-block struts between them.
+        for (var p : BlockPos.betweenClosed(FIRST.south(), LAST.south(3))) {
+            boolean x = p.getX() != CENTER.getX(), y = p.getY() != CENTER.getY();
+            boolean edge = p.getZ() == CENTER.getZ() + 2 ? x && y : x || y;
+            helper.assertBlockPresent(built && edge ? Blocks.COBBLESTONE : Blocks.AIR, p);
+        }
+        helper.assertTrue(player.getInventory().countItem(Blocks.COBBLESTONE.asItem()) == (built ? 0 : 20),
+                "Outline payment or refund changed");
+        checkWall(0, PAINTED);
+        balance(8, 8, 1);
+    }
+
+    private void boxSelections() {
+        // A 3x2x2 volume. The protruding stone hides one of the six wall blocks. Five cells are air.
+        helper.setBlock(FRONT, Blocks.STONE);
+        var cells = BOX.stream().map(helper::absolutePos).collect(Collectors.toSet());
+        extrudeBox();
+        brushBoxes(cells);
+        helper.setBlock(FRONT, Blocks.AIR);
+        equip("mallet");
+    }
+
+    private void extrudeBox() {
+        ToolItem.setMode(player, "extrude");
+        offer(FIRST, Direction.SOUTH, true);
+        action(Action.POINT);
+        var end = offer(FRONT, Direction.WEST, true);
+        var outer = BOX.stream().filter(p -> !p.equals(CENTER.east())).map(helper::absolutePos).collect(Collectors.toSet());
+        helper.assertTrue(Set.copyOf(end.candidate()).equals(outer), "Expected only the outer six blocks: " + end);
+        action(Action.SELECT);
+        player.lookAt(Anchor.EYES, player.getEyePosition().add(0, 10, 0));
+        // The shared GameTest plot has a barrier ceiling. Open only the block above the player.
+        var cap = ToolTarget.pick(player);
+        var level = helper.getLevel();
+        var ceiling = cap == null ? null : level.getBlockState(cap.getBlockPos());
+        if (cap != null) {
+            helper.assertTrue(ceiling.is(Blocks.BARRIER), "Unexpected block overhead: " + ceiling);
+            level.setBlock(cap.getBlockPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        }
+        try {
+            helper.assertTrue(ToolTarget.pick(player) == null, "Expected sky after second corner");
+            long pin = id;
+            MalletService.packet(player, new BrushPackets.Adjust(++id, helper.absolutePos(FRONT), Direction.WEST,
+                    List.of(new Step("height", 1)), pin, true));
+            action(Action.DISPLAY);
+            action(Action.BUILD);
+        } finally {
+            if (cap != null) level.setBlock(cap.getBlockPos(), ceiling, Block.UPDATE_ALL);
+        }
+        // SOUTH from the first face, including the run that starts a block further out.
+        checkWall(0, PAINTED);
+        for (var p : BlockPos.betweenClosed(FIRST, LAST)) {
+            var expected = p.getY() == LAST.getY() ? Blocks.AIR.defaultBlockState()
+                    : p.equals(CENTER) ? PAINTED : Blocks.STONE.defaultBlockState();
+            helper.assertTrue(helper.getBlockState(p.south()) == expected, "Wrong Extrude layer at " + p.south());
+            helper.assertBlockPresent(p.south().equals(FRONT) ? Blocks.STONE : Blocks.AIR, p.south(2));
+        }
+        balance(3, 8, 0);
+        replay(false);
+        checkBoxRestored();
+        checkWall(2, null);
+    }
+
+    private void checkBoxRestored() {
+        checkWall(0, PAINTED);
+        for (var p : BlockPos.betweenClosed(FIRST.south(), LAST.south()))
+            helper.assertBlockPresent(p.equals(FRONT) ? Blocks.STONE : Blocks.AIR, p);
+        balance(8, 8, 1);
+    }
+
+    private BrushPackets.Result brushCorner(String action, long first, BlockPos at, Direction face) {
+        aim(at, face);
+        BrushService.packet(player, new Request(action, first, null, helper.absolutePos(at), face, ++id));
+        for (Object message : fixture.channel().outboundMessages()) {
+            if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof BrushPackets.Scoped<?> body
+                    && body.body() instanceof BrushPackets.Result reply && reply.ticket() == id) return reply;
+        }
+        throw helper.assertionException("No Paintbrush reply to " + action + " ticket " + id);
+    }
+
+    private long startBrushBox(BlockPos at) {
+        var start = brushCorner("box_start", 0, at, Direction.SOUTH);
+        helper.assertTrue(start.aim() == BrushPackets.BOX_START && start.outline().equals(List.of(helper.absolutePos(at)))
+                        && BrushService.outline(player).isEmpty(), "Expected just the first corner: " + start);
+        return start.ticket();
+    }
+
+    private void rejectFinish(long first, String interruption) {
+        var reply = brushCorner("box_finish", first, FRONT, Direction.WEST);
+        helper.assertTrue(BrushService.outline(player).isEmpty() && reply.preview() == null && reply.outline().isEmpty(),
+                "Accepted a stale second corner after " + interruption + ": " + reply);
+    }
+
+    private void brushBoxes(Set<BlockPos> cells) {
+        equip("paintbrush");
+        ToolItem.setMode(player, "paint");
+        var journal = BuildService.journal(helper.getLevel());
+        var before = journal.load();
+        var cancelled = startBrushBox(FIRST);
+        BrushService.packet(player, new Request("box_cancel", cancelled, null, null, null));
+        rejectFinish(cancelled, "Escape");
+
+        var changed = startBrushBox(FIRST);
+        helper.setBlock(FIRST, Blocks.DIAMOND_ORE);
+        rejectFinish(changed, "replacing the first block");
+        helper.assertBlockPresent(Blocks.DIAMOND_ORE, FIRST);
+        helper.setBlock(FIRST, Blocks.STONE);
+
+        var swapped = startBrushBox(FIRST);
+        var original = player.getMainHandItem();
+        player.setItemInHand(InteractionHand.MAIN_HAND, original.copy());
+        ToolItem.tick(player);
+        player.setItemInHand(InteractionHand.MAIN_HAND, original);
+        // Finish with the original item before a hover, mode change or fresh click can clear a leaked corner.
+        rejectFinish(swapped, "swapping an identical brush into the same slot and back");
+        checkBoxRestored();
+        helper.assertTrue(before.equals(journal.load()), "Interrupted brush boxes wrote history");
+
+        for (var mode : List.of("paint", "texture", "depth")) {
+            if (!mode.equals("paint")) ToolItem.setMode(player, mode);
+            boolean depth = mode.equals("depth");
+            if (depth) player.getInventory().add(new ItemStack(Blocks.STONE_STAIRS.asItem(), 2));
+            long first;
+            if (mode.equals("texture")) {
+                // A would select only the center, its east neighbor and FRONT. B must keep all seven cells.
+                var older = startBrushBox(CENTER);
+                BrushService.packet(player, new Request("box_cancel", older, null, null, null));
+                first = startBrushBox(FIRST);
+                rejectFinish(older, "starting a newer Box");
+            } else first = startBrushBox(FIRST);
+            var result = brushCorner("box_finish", first, FRONT, Direction.WEST);
+            var preview = result.preview();
+            helper.assertTrue(preview != null && preview.settings().wheelMode().equals(mode)
+                            && preview.face() == Direction.SOUTH && Set.copyOf(result.outline()).equals(cells),
+                    "Expected the seven non-air cells and the first face in " + mode + ": " + result);
+            if (mode.equals("texture")) helper.assertTrue(preview.settings().mix().equals(List.of(STONE, LOG)),
+                    "Texture did not sample the mixed Box");
+            var settings = depth
+                    ? new BrushSettings("depth", "patches", List.of(STONE), false, 100, 3, 4, 71,
+                            100, 1, false, "minecraft:stone_stairs", "", "")
+                    : BrushSettings.defaults(mode, List.of(ORE), 71);
+            var quote = BrushService.dispatch(player, new Request("update", preview.id(), settings, null, null));
+            var costs = depth ? Map.of("minecraft:stone_stairs", 2, LOG, -1, STONE, -1) : Map.of(ORE, 7, LOG, -1, STONE, -6);
+            helper.assertTrue(quote.message().isEmpty() && quote.costs().equals(costs), "Wrong Box exchange: " + quote);
+            BrushService.packet(player, new Request("seen", quote.id(), null, null, null));
+            BrushService.packet(player, new Request("confirm", quote.id(), null, null, null));
+            helper.assertTrue(BrushService.outline(player).isEmpty(), "Confirmed Box retained a selection");
+            for (var p : BlockPos.betweenClosed(FIRST, LAST.south())) {
+                var expected = p.getZ() == FRONT.getZ() && !p.equals(FRONT) ? Blocks.AIR : Blocks.STONE;
+                if (depth && (p.equals(CENTER) || p.equals(CENTER.below()))) expected = Blocks.STONE_STAIRS;
+                if (!depth && BOX.contains(p)) expected = Blocks.DIAMOND_ORE;
+                helper.assertBlockPresent(expected, p);
+            }
+            balance(depth ? 9 : 14, depth ? 8 : 1, 2);
+            helper.assertTrue(player.getInventory().countItem(Blocks.STONE_STAIRS.asItem()) == 0, "Unpaid Depth stairs");
+            replay(false);
+            checkBoxRestored();
+            if (depth) helper.assertTrue(player.getInventory().countItem(Blocks.STONE_STAIRS.asItem()) == 2,
+                    "Depth Undo lost stairs");
+        }
     }
 
     private void protectContainer() {

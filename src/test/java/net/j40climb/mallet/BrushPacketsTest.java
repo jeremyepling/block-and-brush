@@ -17,6 +17,28 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
+    @Test void idleModeCornerTicketAndBoxAdjustmentRoundTrip() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            for (var result : List.of(new Result(null,BrushPackets.TOOL_MODE,List.of(),"extrude",0),
+                    new Result(null,BrushPackets.BOX_START,List.of(BlockPos.ZERO),"",78))) {
+                var packet = new BrushPackets.Scoped<>(Result.TYPE,dimension,result);
+                Result.CODEC.encode(buffer,packet);
+                assertEquals(packet,Result.CODEC.decode(buffer));
+            }
+            for (boolean box : List.of(false,true)) {
+                var packet = new BrushPackets.Scoped<>(BrushPackets.Adjust.TYPE,dimension,
+                        new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.WEST,List.of(),4,box));
+                BrushPackets.Adjust.CODEC.encode(buffer,packet);
+                assertEquals(packet,BrushPackets.Adjust.CODEC.decode(buffer));
+            }
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void brushCanRejectTheFirstRequestBeforeAnyServerRevisionExists() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);

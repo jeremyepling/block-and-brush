@@ -50,6 +50,49 @@ class BrushSelectionTest {
     private static final Point START = new Point(0,0,0);
     private static final Cell WOOL = new Cell("minecraft:white_wool",null);
 
+    @Test void reverseBoxIncludesHiddenBlocksSkipsAirAndSamplesTheFirstClick() {
+        var first = START.offset(2,2,2);
+        var hidden = START.offset(1,1,1);
+        var log = new Cell("minecraft:oak_log[axis=y]",null);
+        var world = new HashMap<Point,Cell>();
+        for (int x=0; x<3; x++) for (int y=0; y<3; y++) for (int z=0; z<3; z++)
+            world.put(new Point(x,y,z),WOOL);
+        world.put(first,log);
+        world.remove(START.offset(1,2,2));
+        var expected = Map.copyOf(world);
+        world.put(first.offset(1,0,0),WOOL);
+        var corner = new BrushSelection.Corner(1,first,log,NORTH);
+        var selected = corner.finish(START,p -> world.getOrDefault(p,EMPTY));
+        assertEquals(expected,selected.cells());
+        assertEquals(first,selected.cells().keySet().iterator().next());
+        assertEquals(Set.of(NORTH),new HashSet<>(selected.normals().values()));
+        assertTrue(selected.deselect(hidden).isEmpty());
+        world.put(hidden,log);
+        assertThrows(IllegalStateException.class,() -> selected.check(world::get));
+    }
+
+    @Test void overlappingBoxesCanEndOnAnEarlierGroupAndStillBeRemovedIndependently() {
+        var shared = START.offset(1,0,0);
+        var end = START.offset(2,0,0);
+        var up = new Point(0,1,0);
+        var first = new BrushSelection.Corner(1,START,WOOL,NORTH).finish(shared,p -> WOOL);
+        var second = new BrushSelection.Corner(3,end,WOOL,up).finish(shared,p -> WOOL);
+        var both = first.plus(second);
+        assertEquals("Box",first.label(true));
+        assertEquals("Boxes",both.label(true));
+        assertEquals(Map.of(START,NORTH,shared,NORTH,end,up),both.normals());
+        assertEquals(first,both.deselect(end).orElseThrow());
+        assertEquals(Map.of(end,WOOL),both.deselect(shared).orElseThrow().cells());
+    }
+
+    @Test void changedFirstCornerIsRejectedBeforeItCanJoinTheStroke() {
+        var start = new BrushSelection.Corner(1,START,WOOL,NORTH);
+        var end = START.offset(0,0,1);
+        assertThrows(IllegalStateException.class,() -> start.finish(end,p -> p.equals(START) ? EMPTY : WOOL));
+        assertThrows(IllegalStateException.class,() -> start.finish(end,p -> new Cell(WOOL.block(),Piece.create(Role.LINE))));
+        assertEquals(Map.of(START,WOOL),start.finish(START,p -> WOOL).cells());
+    }
+
     @Test void surfaceCrossesDiagonalsAndPieceBoundariesButStopsAtCoveredFaces() {
         var diagonal = START.offset(1,1,0);
         var end = START.offset(2,2,0);

@@ -210,29 +210,27 @@ public final class MalletPlanner {
         return boxPlan(first,second,read,Objects.requireNonNull(offset),members);
     }
 
+    public static Preview outline(SelectionBox box, String material, Tier tier, Predicate<Point> occupied) {
+        return construction("line",dimensions(box),tier,box.frame(),null,material,occupied,Map.of(),p -> 0);
+    }
+
+    private static Settings dimensions(SelectionBox box) {
+        return new Settings(box.width(),box.height(),box.length(),0,0,0,0);
+    }
+
     /** Both box gestures scan exactly the same inclusive volume, including hidden layers. */
     private static BoxPreview boxPlan(Point first, Point second, Function<Point,Cell> read, Point offset,
                                    Function<Piece,Set<Point>> members) {
         String mode = offset == null ? "break" : "move";
-        long width = Math.abs((long) first.x() - second.x()) + 1;
-        long height = Math.abs((long) first.y() - second.y()) + 1;
-        long length = Math.abs((long) first.z() - second.z()) + 1;
-        if (width > MAX_CELLS || height > MAX_HEIGHT || length > MAX_CELLS || width * height * length > MAX_CELLS)
-            return new BoxPreview(invalid(mode,Settings.DEFAULT,List.of(first,second),"Box exceeds the preview bounds"));
-
-        var size = new Settings((int) width,(int) height,(int) length,0,0,0,0);
-        var min = new Point(Math.min(first.x(),second.x()),Math.min(first.y(),second.y()),Math.min(first.z(),second.z()));
-        var scan = new Scan(read,p -> false);
-        var cells = new LinkedHashMap<Point,Cell>();
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
-                for (int z = 0; z < length; z++) {
-                    Point p = min.offset(x,y,z);
-                    Cell cell = scan.at(p);
-                    if (!cell.equals(EMPTY)) cells.put(p,cell);
-                }
-            }
+        SelectionBox box;
+        try {
+            box = SelectionBox.between(first,second);
+        } catch (IllegalStateException invalid) {
+            return new BoxPreview(invalid(mode,Settings.DEFAULT,List.of(first,second),invalid.getMessage()));
         }
+        var scan = new Scan(read,p -> false);
+        var size = dimensions(box);
+        var cells = box.cells(scan::at);
         if (offset == null) return new BoxPreview(finish(mode,mode,size,cells.keySet(),cells,Map.of(),scan));
         int dx = offset.x(), dy = offset.y(), dz = offset.z();
         size = new Settings(size.width(),size.height(),size.length(),0,dx,dy,dz);

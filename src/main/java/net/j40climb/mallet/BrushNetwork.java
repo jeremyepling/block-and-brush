@@ -28,6 +28,7 @@ public final class BrushNetwork {
         switch (packet.body()) {
             case Request request -> {
                 switch (request.action()) {
+                    case "tool_mode" -> syncMode(player);
                     case "undo", "redo" -> ToolItem.history(player,request.action());
                     default -> BrushService.packet(player,request);
                 }
@@ -43,6 +44,13 @@ public final class BrushNetwork {
             }
             default -> throw new IllegalArgumentException("Invalid Workshop request");
         }
+    }
+
+    /** Selection shortcuts also work before the player has aimed at a block. */
+    static void syncMode(ServerPlayer player) {
+        if (!(player.getMainHandItem().getItem() instanceof ToolItem item) || item.tool == Tool.CHISEL) return;
+        var preset = item.tool == Tool.BRUSH ? BrushMemory.read(player.getMainHandItem()) : null;
+        reply(player,new Result(null,BrushPackets.TOOL_MODE,java.util.List.of(),item.mode(player,preset)));
     }
 
     static void receive(Scoped<?> packet) {
@@ -78,8 +86,8 @@ public final class BrushNetwork {
         send(Request.TYPE,new Request(action,id,null,pos,face,ticket));
     }
 
-    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps, long anchor) {
-        send(Adjust.TYPE,new Adjust(id,pos,side,steps,anchor));
+    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps, long anchor, boolean alternate) {
+        send(Adjust.TYPE,new Adjust(id,pos,side,steps,anchor,alternate));
     }
 
     public static void mallet(long id, Action action) {
@@ -100,7 +108,11 @@ public final class BrushNetwork {
             net.j40climb.mallet.client.BrushClient.swatch(result.preview());
             return;
         }
-        if (result.aim() != 0) {
+        if (result.aim() == BrushPackets.TOOL_MODE) {
+            net.j40climb.mallet.client.WorkshopTarget.modeChanged(result.hoverMode());
+            return;
+        }
+        if (result.aim() > 0) {
             net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline(),result.hoverMode());
             return;
         }

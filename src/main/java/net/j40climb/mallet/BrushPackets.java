@@ -69,6 +69,8 @@ public final class BrushPackets {
     }
 
     static final long SWATCH = -1;
+    public static final long BOX_START = -2;
+    static final long TOOL_MODE = -3;
 
     /** Positive aim IDs are transient hover replies. A zero ID updates the edit session.
      * Outline membership includes unchanged cells in sparse patterns. */
@@ -82,14 +84,14 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v13"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v14"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
                     b.writeVarLong(r.ticket);
                     b.writeVarInt(r.outline.size());
                     for (var pos : r.outline) b.writeBlockPos(pos);
-                    if (r.aim > 0) {
+                    if (r.aim > 0 || r.aim == TOOL_MODE) {
                         b.writeUtf(r.hoverMode,16);
                         return;
                     }
@@ -124,7 +126,7 @@ public final class BrushPackets {
                     long ticket = b.readVarLong();
                     List<BlockPos> outline = new ArrayList<>();
                     for (int i=count(b,MAX_CELLS); i>0; i--) outline.add(b.readBlockPos());
-                    if (aim > 0) return new Result(null,aim,outline,b.readUtf(16),ticket);
+                    if (aim > 0 || aim == TOOL_MODE) return new Result(null,aim,outline,b.readUtf(16),ticket);
                     if (!b.readBoolean()) return new Result(null,aim,outline,"",ticket);
                     long id = b.readLong();
                     String label = b.readUtf(128);
@@ -164,7 +166,10 @@ public final class BrushPackets {
     }
 
     /** An empty batch requests a hover. The server always owns the plan. */
-    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor) {
+    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor, boolean alternate) {
+        public Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor) {
+            this(id,target,face,steps,anchor,false);
+        }
         public static final int LIMIT = 32;
         public Adjust(long id, BlockPos target, Direction face, List<Step> steps) {
             this(id,target,face,steps,0);
@@ -174,11 +179,12 @@ public final class BrushPackets {
             if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
         }
         static final CustomPacketPayload.Type<Scoped<Adjust>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v6"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v7"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Adjust>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
                     b.writeVarLong(r.anchor);
+                    b.writeBoolean(r.alternate);
                     b.writeBlockPos(r.target);
                     b.writeEnum(r.face);
                     b.writeVarInt(r.steps.size());
@@ -189,11 +195,12 @@ public final class BrushPackets {
                 }, b -> {
                     long id = b.readVarLong();
                     long anchor = b.readVarLong();
+                    boolean alternate = b.readBoolean();
                     BlockPos target = b.readBlockPos();
                     Direction face = b.readEnum(Direction.class);
                     var steps = new ArrayList<Step>();
                     for (int i=count(b,LIMIT); i>0; i--) steps.add(new Step(b.readUtf(12),b.readVarInt()));
-                    return new Adjust(id,target,face,steps,anchor);
+                    return new Adjust(id,target,face,steps,anchor,alternate);
                 }));
     }
 

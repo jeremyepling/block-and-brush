@@ -53,8 +53,7 @@ final class WorkshopTargeting {
         if (next == null || !next.equals(state.owner) || mc.level != state.level) {
             // The server already withdrew the old level's offer. Never send its withdrawal in the new level.
             if (state.level != mc.level) state.forgetAnchor();
-            state.level = mc.level;
-            state.owner = next;
+            state.bind(mc, next);
             state.chisel.reset();
             state.view.clearLocked();
             state.resetAim();
@@ -124,13 +123,13 @@ final class WorkshopTargeting {
                 state.queries.refresh();
                 return;
             }
-            if (!mallet && state.view.brushSelection.contains(pos)) {
+            if (!mallet && BrushClient.boxStart() == null && state.view.brushSelection.contains(pos)) {
                 state.queries.crossSeam(false);
                 state.view.clearHover();
                 state.aim = current;
                 return;
             }
-            if (!mallet && state.view.surface.contains(pos) && state.aim != null && current.side() == state.aim.side()) {
+            if (!mallet && !state.choice.box() && state.view.surface.contains(pos) && state.aim != null && current.side() == state.aim.side()) {
                 // Crossing a seam doesn't change the confirmed outline. Keep refreshing it
                 // in the background, and resolve a different face or changed block promptly.
                 state.queries.crossSeam(current.pos().equals(state.aim.pos()) && current.state() != state.aim.state());

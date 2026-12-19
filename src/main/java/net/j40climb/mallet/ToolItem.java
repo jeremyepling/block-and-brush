@@ -84,6 +84,7 @@ public final class ToolItem extends Item {
         String value = item.tool.select(item.mode(player,preset), mode);
         rememberMode(player,item.tool,value);
         if (item.tool == Tool.BRUSH) BrushService.switchMode(player,value);
+        BrushNetwork.syncMode(player);
     }
 
     /** Temporary tool feedback belongs above the hotbar, outside chat history. */

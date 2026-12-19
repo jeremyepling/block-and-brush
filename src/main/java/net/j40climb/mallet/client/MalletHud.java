@@ -78,7 +78,8 @@ final class MalletHud {
             return;
         }
         var measure = WorkshopTarget.measure();
-        if (p == null && !adjusting && !brush && measure.equals(MalletMeasure.NONE)) return;
+        boolean switchSelection = WorkshopTarget.canSwitchSelection() && MalletWheelInput.screen(mc) == null;
+        if (p == null && !adjusting && !brush && measure.equals(MalletMeasure.NONE) && !switchSelection) return;
         var attack = mc.options.keyAttack;
         if (brush || p != null && p.chisel() != null) {
             if (brush) brush(g, mc);
@@ -88,12 +89,15 @@ final class MalletHud {
         String toggle = adjusting ? "release" : "anchor";
         if (p == null) {
             boolean release = adjusting && !attack.isUnbound() && WorkshopTarget.aimingAtBlock();
-            if (release) {
+            if (switchSelection && cycleBound(mc)) {
+                g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
+                cycleControl(g, mc.font, mc, WorkshopTarget.selectionLabel(), 11);
+            } else if (release) {
                 // Keep release visible while waiting for the adjusted preview.
                 g.fill(6, 6, RIGHT + 6, 25, 0xdc18191b);
                 control(g, mc.font, attack, toggle, 11, TEXT);
             }
-            if (!measure.equals(MalletMeasure.NONE)) measuring(g, mc.font, release ? 29 : 6, measure);
+            if (!measure.equals(MalletMeasure.NONE)) measuring(g, mc.font, release || switchSelection ? 29 : 6, measure);
             return;
         }
         var font = mc.font;
@@ -109,12 +113,12 @@ final class MalletHud {
         boolean selected = surfaceMode && !p.selected().isEmpty();
         boolean switchAxis = movingBox && adjusting;
         int points = p.vertices().size();
-        boolean drawing = line && points > 0;
+        boolean box = WorkshopTarget.boxSelection();
+        boolean drawing = line && !box && points > 0;
         if (line) toggle = drawing ? "add_point" : "start_line";
         if (surfaceMode) toggle = selected ? "add_selection" : "select_group";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
-        if (breaking || movingBox || placingRoof)
-            toggle = MalletHudState.cornerAction(adjusting, points);
+        if (placingRoof || box) toggle = MalletHudState.cornerAction(adjusting, points);
         boolean adjustable = roof == null && !placingRoof && MalletControls.adjustable(p.shape()) && p.width() > 0;
         boolean edit = p.mode().equals("edit") && (adjustable || roof != null);
         if (edit && roof != null && !adjusting) toggle = "edit_roof";
@@ -130,15 +134,17 @@ final class MalletHud {
         var warning = warningLines(font, unchanged || impact.skipped() > 0 ? "" : p.message());
         boolean coneHint = placingRoof && cone && adjusting;
         var hud = MalletHudState.of(p.mode(), adjusting, points, p.selected().size(), p.height(),
-                adjustable || roof != null, valid, offset, p.stop());
+                adjustable || roof != null, valid, offset, p.stop(), WorkshopTarget.alternateSelection());
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
+        boolean canSelect = box ? !selected && (points == 0 || !p.candidate().isEmpty()) : !p.candidate().isEmpty();
         boolean canAttack = adjusting
                 ? breaking || aimed
-                : aimed && (!surfaceMode || !p.candidate().isEmpty())
+                : aimed && (!surfaceMode || canSelect)
                         && (!drawing || !p.closing() && p.length() > 1)
                         && (!movingBox || points == 0 || !p.arrows().isEmpty());
         var extrusion = selected ? WorkshopTarget.extrusion() : null;
-        String cycle = extrusion != null || hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
+        String cycle = switchSelection ? WorkshopTarget.selectionLabel()
+                : extrusion != null || hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
         String useHint = unchanged && adjusting ? "no_change" : hud.useHint();
         var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
                 extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? "" : hud.scroll());
@@ -149,10 +155,12 @@ final class MalletHud {
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
                 : label(hud.stage());
         String title = roof != null && !hud.cycle() ? roofStyle(roof)
+                : line && box ? label("selected", p.footprint().size())
                 : line ? label(points == 1 ? "one_point" : "points", points)
                 : selected || hud.cornerBox() ? label("selected", breaking ? p.removed().size() : p.selected().size()) : "";
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
-                : hud.cornerBox() ? p.width() + "×" + p.height() + "×" + p.length()
+                : surfaceMode && box && points > 0 && !selected ? WorkshopTarget.boxDimensions(p.vertices().getFirst())
+                : hud.cornerBox() || line && box ? p.width() + "×" + p.height() + "×" + p.length()
                 : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
                 : surfaceMode && !p.extension().isEmpty() ? label("open_columns",p.extension().size()) : "";
@@ -428,8 +436,11 @@ final class MalletHud {
 
     private static void brush(GuiGraphicsExtractor g, Minecraft mc) {
         var preview = BrushClient.selection();
-        boolean selected = preview != null;
-        if (preview == null && WorkshopTarget.lines().isEmpty()) return;
+        var start = BrushClient.boxStart();
+        boolean box = WorkshopTarget.boxSelection();
+        boolean selected = preview != null && start == null;
+        boolean switchSelection = WorkshopTarget.canSwitchSelection();
+        if (!selected && start == null && !switchSelection && WorkshopTarget.lines().isEmpty()) return;
         var font = mc.font;
         List<String> options = selected && !BrushClient.comparing() ? BrushClient.adjustments() : List.of();
         var hud = MalletHudState.brush(selected ? preview : null, BrushClient.comparing(), options.size());
@@ -439,8 +450,11 @@ final class MalletHud {
                 Component.translatable("brush.builders_workshop." + key).getString(),
                 MalletHudState.brushValue(preview.settings(), key)));
         boolean canTarget = BrushClient.showTargetHint();
-        var actions = Actions.of(mc, canTarget ? (selected ? "toggle_surface" : "select_surface") : "",
-                selected || canTarget ? hud.useHint() : "", hud.cycle() ? "cycle" : "", hud.scroll());
+        String attack = box ? (selected ? "toggle_box" : MalletHudState.cornerAction(false, start == null ? 0 : 1))
+                : selected ? "toggle_surface" : "select_surface";
+        String use = selected ? hud.useHint() : !canTarget || start != null ? "" : box ? "pick_start" : hud.useHint();
+        String cycle = switchSelection ? WorkshopTarget.selectionLabel() : hud.cycle() ? "cycle" : "";
+        var actions = Actions.of(mc, canTarget ? attack : "", use, cycle, hud.scroll());
         String hint = selected ? BrushClient.compareHint().getString() : "";
         boolean edit = BrushClient.showEditHint();
         int controls = actions.height() + (edit || !hint.isEmpty() ? CONTROL_ROW : 0);
@@ -451,7 +465,8 @@ final class MalletHud {
         int bottom = 6 + 18 + height;
         if (selected) bottom += 21 + resourceHeight(impact, 0, preview.creative(), preview.costs(), preview.stock());
         boolean scaled = scalePanel(g, bottom);
-        int y = section(g, font, 6, mode(wheel), status(label(hud.stage()), hud.cancel()), height);
+        int y = section(g, font, 6, mode(wheel),
+                status(label(start != null ? "first_set" : hud.stage()), start != null || hud.cancel()), height);
         y = actions.draw(g, mc, y);
         if (edit) {
             pairedControl(g, font, BrushClient.editKey(), "edit_mix", y, hint);
@@ -464,7 +479,7 @@ final class MalletHud {
         if (!selected) {
             var held = mc.player.getMainHandItem();
             g.item(held, LEFT, y - 1);
-            String prompt = preview == null ? held.getHoverName().getString() : preview.label();
+            String prompt = start != null ? WorkshopTarget.boxDimensions(start) : held.getHoverName().getString();
             text(g, font, prompt, LEFT + 19, y + 3, RIGHT - LEFT - 19, TEXT);
             if (scaled) RadialButton.pop(g);
             return;

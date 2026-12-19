@@ -45,7 +45,28 @@ public final class WorkshopTarget {
     }
 
     static int selectedCount() { return state.view.brushSelection.size(); }
-    static String brushMode() { return state.queries.brushMode; }
+    static String brushMode() {
+        return state.queries.brushMode == null || state.queries.brushMode.isEmpty() ? state.choice.mode() : state.queries.brushMode;
+    }
+
+    public static void modeChanged(String mode) { state.modeChanged(mode); }
+    static boolean boxSelection() { return state.choice.box(); }
+    static boolean alternateSelection() { return state.choice.alternate(); }
+    static String selectionLabel() { return state.choice.label(); }
+    static boolean canSwitchSelection() { return state.input.canSwitchSelection(); }
+
+    static String boxDimensions(BlockPos start) {
+        if (state.aim == null || state.aim.miss()) return "";
+        var end = state.aim.pos();
+        return (Math.abs(start.getX() - end.getX()) + 1) + "×" + (Math.abs(start.getY() - end.getY()) + 1)
+                + "×" + (Math.abs(start.getZ() - end.getZ()) + 1);
+    }
+
+    static void refreshBox() {
+        state.view.clearHover();
+        state.queries.clearAim();
+        state.queries.expedite();
+    }
 
     static boolean aimingAtBlock() { return state.target.aimingAtBlock(); }
 

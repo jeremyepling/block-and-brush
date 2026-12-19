@@ -78,12 +78,17 @@ final class WorkshopQueries {
             }
             state.chisel.accept(value.chisel());
         }
+        if (state.owner.item().tool == Tool.MALLET) {
+            state.modeChanged(value.mode());
+            if (state.aim == null) return;
+        }
         state.accept(id,value);
     }
 
     void receive(long id, List<BlockPos> blocks, String mode) {
         if (pending != id || state.aim == null) return;
         pending = 0;
+        if (!mode.isEmpty()) state.modeChanged(mode);
         brushMode = mode;
         state.view.hover(blocks);
     }
@@ -109,17 +114,18 @@ final class WorkshopQueries {
                     chiselRequest = state.aim;
                     BrushNetwork.chisel(id,state.aim.pos(),state.aim.side(),state.chisel.settings());
                 } else BrushNetwork.mallet(id,state.aim.pos(),state.aim.side(),steps,
-                        state.anchor != null ? state.anchor.id() : state.aim.miss() ? state.selection.surface().id() : 0);
+                        state.anchor != null ? state.anchor.id() : state.aim.miss() ? state.selection.surface().id() : 0, state.choice.alternate());
                 // Coalesce a fast wheel into at most ten geometry rebuilds per second.
                 delay = !scrolling && state.selection != null && state.selection.capturesScroll() ? 1 : 2;
                 age = 0;
             }
-        } else if (!state.view.brushSelection.contains(state.aim.pos()) && delay == 0 && age >= (!requested ? 2 : pending != 0 ? 7 : 22)) {
+        } else if ((BrushClient.boxStart() != null || !state.view.brushSelection.contains(state.aim.pos()))
+                && delay == 0 && age >= (!requested ? 2 : pending != 0 ? 7 : 22)) {
             requested = true;
             if (pending == 0) pending = ++serial;
             delay = 3;
             age = 0;
-            BrushNetwork.target("hover",pending,state.aim.pos(),state.aim.side());
+            BrushNetwork.target(state.choice.box() ? "box_hover" : "hover",pending,state.aim.pos(),state.aim.side());
         }
     }
 }

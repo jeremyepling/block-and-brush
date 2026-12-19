@@ -46,13 +46,23 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 | Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
 | Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Cluster** grows tufts of leaves or solid blocks and **Trail** follows the ground. |
 
+### Choosing a selection
+
+Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint**, **Texture** and **Depth** start on Surface. **Break** and **Move** always use Box for two-corner selections.
+
+With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. Once the selection is locked, middle-click and Backtick cycle the available settings. Right-click to apply the preview.
+
+* **Outline** draws the twelve edges of a hollow frame. Flat corners draw a perimeter. Left-click again to change the second corner.
+* **Extrude** takes the outermost occupied block in each column facing the direction of your first click. A stepped wall keeps its different depths. Scroll to adjust the extrusion as usual.
+* **Paintbrush** includes eligible blocks throughout the box, even behind other blocks. The first face sets the orientation. Start another box outside the selection to add it, or left-click a selected block to remove its group. Escape while picking the second corner cancels just that box.
+
 ## Mallet
 
 In any Mallet mode, aim at a straight row of exposed blocks. **Measuring** shows its length and whether it’s odd or even. Guides cross at the center of a wall or floor. They switch between dark teal on bright surfaces and pale mint on dark surfaces based on the block you aim at and the light on its face. They span the full width and height measured through your target. For odd counts the guide passes through the middle block, and for even counts it follows the seam between the middle blocks. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
 
 Each axis counts exposed blocks of any material touching face to face in a straight line through your target. Side connections leave the count and center unchanged, so a pillar under a beam won’t split the beam’s measurement. The Mallet shows runs of 2 to 256 blocks when both ends are loaded. Look into the sky to clear the markers.
 
-**Outline** is the default. Hold building blocks in your offhand. Left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
+**Outline** is the default. Hold building blocks in your offhand. In **Path**, left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
 
 * The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
 * Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
@@ -108,9 +118,9 @@ The HUD shows the active mode and status above the controls. While you scroll, t
 
 A fresh Paintbrush starts in **Texture** with **Patches**. Intensity starts at 100% so the whole surface receives the mix. The first swatch covers about 70% on a large wall. With three colors the other two cover roughly 20% and 10%. Smaller surfaces vary. Choose **Paint** for a solid fill.
 
-**Left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
+In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
 
-**Middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or the surface under your cursor.
+With a selection locked, **middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
 
 The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your mix. Click any purple block to remove the group that first added it.
 

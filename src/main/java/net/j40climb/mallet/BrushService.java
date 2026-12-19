@@ -30,6 +30,8 @@ final class BrushService {
         final long start = ++sequence;
         long revision;
         Point anchor;
+        BrushSelection.Corner corner;
+        boolean boxes;
         BrushSelection selection;
         Set<BrushSettings.Shape> shapes = Set.of();
         BrushSettings settings;
@@ -70,6 +72,7 @@ final class BrushService {
         }
         ServerLevel level = player.level();
         var service = new BrushService(player,level,ToolItem.held(player),s);
+        s.corner = null;
         service.resolveMode(mode,true);
         BrushNetwork.preview(player,service.preview(false));
     }
@@ -146,13 +149,19 @@ final class BrushService {
             var brush = new BrushService(player,level,item,current);
             var p = new Point(request.target().getX(),request.target().getY(),request.target().getZ());
             Direction face = request.face();
-            if (current != null && current.selection != null && current.selection.cells().containsKey(p)) return;
             mode = current != null && current.settings != null ? current.settings.wheelMode() : item.mode(player,brush.preset());
-            var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
-            // Defer stroke groups and normals to the click. Hover needs only the outline.
-            var finder = HOVERS.computeIfAbsent(player,key -> new SurfaceFinder());
-            finder.hover(brush.world,p,normal,now);
-            cells = finder.positions();
+            if (request.action().equals("box_hover")) {
+                var corner = current == null ? null : current.corner;
+                cells = corner == null ? List.of(request.target())
+                        : positions(SelectionBox.between(corner.point(),p).frame());
+            } else {
+                if (current != null && current.selection != null && current.selection.cells().containsKey(p)) return;
+                var normal = new Point(face.getStepX(),face.getStepY(),face.getStepZ());
+                // Defer stroke groups and normals to the click. Hover needs only the outline.
+                var finder = HOVERS.computeIfAbsent(player,key -> new SurfaceFinder());
+                finder.hover(brush.world,p,normal,now);
+                cells = finder.positions();
+            }
         } catch (JournalAccess.Unavailable error) {
             if (error.firstAttempt) ToolItem.feedback(player,error.getMessage());
             cells = List.of();
@@ -165,6 +174,7 @@ final class BrushService {
 
     // A rejected click must retire the pending input while retaining any earlier selection.
     private static void restore(ServerPlayer player, long ticket) {
+        tick(player);
         var s = SESSIONS.get(player);
         if (s == null || s.selection == null || s.brush != player.getMainHandItem()
                 || !s.dimension.equals(player.level().dimension().identifier().toString())) {
@@ -177,8 +187,16 @@ final class BrushService {
     }
 
     static void packet(ServerPlayer player, Request request) {
+        if (request.action().equals("box_cancel")) {
+            var current = SESSIONS.get(player);
+            if (current != null && current.corner != null && current.corner.ticket() == request.id()) {
+                current.corner = null;
+                if (current.selection == null) SESSIONS.remove(player);
+            }
+            return;
+        }
         if (request.action().equals("click")
-                || request.action().equals("toggle") && request.target() == null) {
+                || request.target() == null && Set.of("toggle","box_start","box_finish").contains(request.action())) {
             restore(player,request.ticket());
             return;
         }
@@ -209,13 +227,15 @@ final class BrushService {
             swatch(player, request);
             return;
         }
-        if (request.action().equals("hover")) {
+        if (request.action().equals("hover") || request.action().equals("box_hover")) {
             hover(player,request);
             return;
         }
         if (request.target() != null) {
             var block = ToolTarget.pick(player);
             if (block == null || !block.getBlockPos().equals(request.target()) || block.getDirection() != request.face()) {
+                if (request.action().equals("box_finish") && active != null && active.corner != null
+                        && active.corner.ticket() == request.id()) active.corner = null;
                 restore(player,request.ticket());
                 ToolItem.feedback(player, "Aim directly at the surface");
                 return;
@@ -255,10 +275,19 @@ final class BrushService {
                 if (s != null && request.id() == s.revision) s.offers.display(request.id());
                 return;
             }
-            BrushNetwork.preview(player,respond(player,request),request.ticket());
+            var preview = respond(player,request);
+            if (request.action().equals("box_start")) {
+                var corner = SESSIONS.get(player).corner;
+                if (corner != null) {
+                    BrushNetwork.reply(player,new BrushPackets.Result(null,BrushPackets.BOX_START,
+                            List.of(pos(corner.point())),"",request.ticket()));
+                    return;
+                }
+            }
+            BrushNetwork.preview(player,preview,request.ticket());
         } catch (IllegalStateException | IllegalArgumentException error) {
             // A failed pick (for example an unsupported sample) must not discard the selected surfaces.
-            if (request.action().equals("sample") || request.action().equals("toggle")) restore(player,request.ticket());
+            if (Set.of("sample","toggle","box_start","box_finish").contains(request.action())) restore(player,request.ticket());
             else {
                 leaveLevel(player);
                 BrushNetwork.preview(player,null,request.ticket());
@@ -301,6 +330,8 @@ final class BrushService {
         if (!BuildService.canBuild(player)) throw new IllegalStateException("Building unavailable");
         if (tool.tool != Tool.BRUSH)
             throw new IllegalStateException("Hold a Paintbrush to paint");
+        // A slot or game-mode change can precede the next player tick.
+        if (request.action().equals("box_start") || request.action().equals("box_finish")) tick(player);
         ServerLevel level = player.level();
         Session s = SESSIONS.get(player);
         if (s == null || !s.dimension.equals(level.dimension().identifier().toString())
@@ -308,21 +339,30 @@ final class BrushService {
             s = new Session(level,player.getMainHandItem());
             SESSIONS.put(player,s);
         }
-        if (request.id() != 0 && (request.id() < s.start || request.id() > s.revision))
+        if (request.action().equals("box_start")) {
+            if (request.ticket() <= 0 || request.id() != (s.selection == null ? 0 : s.revision))
+                throw new IllegalStateException("Select the box again");
+        } else if (request.action().equals("box_finish")) {
+            if (s.corner == null || request.id() != s.corner.ticket())
+                throw new IllegalStateException("Select the first corner again");
+        } else if (request.id() != 0 && (request.id() < s.start || request.id() > s.revision))
             throw new IllegalStateException("Select the surface again");
         return new BrushService(player,level,tool,s).run(request);
     }
 
     private BrushPreview run(Request request) {
         String action = request.action();
+        var corner = session.corner;
+        session.corner = null;
         if (request.target() != null) {
-            if (!Set.of("sample","click","toggle","open").contains(action))
+            if (!Set.of("sample","click","toggle","open","box_start","box_finish").contains(action))
                 throw new IllegalStateException("Invalid aim");
             if ((action.equals("click") || action.equals("open")) && session.selection != null)
                 return preview(true);
-            return select(request);
+            return select(request,action.equals("box_finish") ? corner : null);
         }
         if (session.selection == null) throw new IllegalStateException("Select a surface first");
+        if (corner != null && (action.equals("apply") || action.equals("confirm"))) return preview(false);
         switch (action) {
             case "apply", "confirm" -> {
                 // The sidebar Apply button identifies the inspected offer directly.
@@ -441,7 +481,7 @@ final class BrushService {
                 : new Draft(settings,false);
     }
 
-    private BrushPreview select(Request request) {
+    private BrushPreview select(Request request, BrushSelection.Corner corner) {
         var hit = request.target();
         if (!level.isInWorldBounds(hit) || !level.hasChunkAt(hit) || !ToolTarget.nearby(player,hit)
                 || !level.getWorldBorder().isWithinBounds(hit))
@@ -451,11 +491,12 @@ final class BrushService {
         Point face = new Point(side.getStepX(),side.getStepY(),side.getStepZ());
         Cell c = engine.read(world,p);
         if (c.equals(EMPTY)) throw new IllegalStateException("Aim at a building block");
-        boolean toggle = request.action().equals("toggle");
+        boolean startBox = request.action().equals("box_start");
+        boolean toggle = request.action().equals("toggle") || startBox || corner != null;
         String mode = tool.mode(player,preset());
         boolean sample = request.action().equals("sample");
         boolean extending = session.selection != null && toggle;
-        if (extending && session.selection.cells().containsKey(p)) {
+        if (corner == null && extending && session.selection.cells().containsKey(p)) {
             session.selection = session.selection.deselect(p).orElse(null);
             if (session.selection == null) {
                 // Keep the session range for another click already in transit. Retire the
@@ -468,9 +509,15 @@ final class BrushService {
                 session.revision = ++sequence;
                 return null;
             }
+        } else if (startBox) {
+            session.corner = new BrushSelection.Corner(request.ticket(),p,c,face);
+            if (!extending) session.binding = PreviewBinding.capture(player,session.start);
+            return null;
         } else if (!sample || session.selection == null) {
-            var selected = BrushSelection.surface(SurfaceFinder.scan(world,p,face),face);
+            var selected = corner == null ? BrushSelection.surface(SurfaceFinder.scan(world,p,face),face)
+                    : corner.finish(p,this::boxCell);
             session.selection = extending ? session.selection.plus(selected) : selected;
+            if (!extending) session.boxes = corner != null;
         }
         session.shapes = session.selection.shapes();
         if (extending) setDraft(new Draft(session.settings, session.automaticMix));
@@ -481,11 +528,19 @@ final class BrushService {
             setDraft(remembered != null ? new Draft(remembered,false) : defaults(c,"texture",true));
             ToolItem.rememberMode(player,session.settings.wheelMode());
         } else if (!extending) {
-            session.anchor = p;
+            session.anchor = corner == null ? p : corner.point();
             session.palettes.clear();
             resolveMode(mode,toggle);
         }
         return preview(request.action().equals("open") || request.action().equals("click"));
+    }
+
+    private Cell boxCell(Point p) {
+        var at = pos(p);
+        if (!loaded(at)) throw new IllegalStateException("Outside loaded world");
+        var state = level.getBlockState(at);
+        if (state.isAir() || !WorkshopStates.supported(state)) return EMPTY;
+        return engine.withMembership(p,world.checkedMaterial(state));
     }
 
     private Cell read(Point p) { return engine.read(world,p); }
@@ -525,7 +580,7 @@ final class BrushService {
     }
 
     private String label() {
-        return session.selection.label()+" · "+session.selection.cells().size()+" blocks";
+        return session.selection.label(session.boxes)+" · "+session.selection.cells().size()+" blocks";
     }
 
     private BrushPreview preview(boolean open) {

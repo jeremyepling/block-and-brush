@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** Active pins and the matching preview belong to one player, level and equipped stack. */
 final class WorkshopSelection {
+    final SelectionChoice choice = new SelectionChoice();
     final WorkshopRender view = new WorkshopRender(this);
     final WorkshopInput input = new WorkshopInput(this);
     final WorkshopQueries queries = new WorkshopQueries(this);
@@ -36,15 +37,36 @@ final class WorkshopSelection {
     Aim recenter;
     MalletControls.Anchor anchor;
 
+    void bind(Minecraft mc, MalletWheelInput.Context next) {
+        level = mc.level;
+        owner = next;
+        choice.mode("");
+        if (next != null && next.item().tool != Tool.CHISEL && mc.getConnection() != null)
+            net.j40climb.mallet.BrushNetwork.send("tool_mode",0,null);
+    }
+
+    void modeChanged(String mode) {
+        if (owner == null || !owner.item().tool.modes.contains(mode)) return;
+        boolean alternate = choice.alternate();
+        choice.mode(mode, BrushClient.selection() != null);
+        if (alternate && !choice.alternate()) {
+            resetAim();
+            queries.expedite();
+        }
+    }
+
+    boolean corners(String mode) { return Tool.usesCorners(mode,choice.alternate()); }
+
     void accept(long id, MalletPreview value) {
         boolean surfaceMode = Tool.usesSurface(value.shape());
         boolean confirmed = surfaceMode ? !value.selected().isEmpty() : anchor == null && !value.vertices().isEmpty();
+        boolean firstBoxPoint = surfaceMode && choice.box() && !confirmed && !value.vertices().isEmpty();
         if (surfaceMode && confirmed && (selection == null || selection.surface() == null)) {
             discardSelection();
             return;
         }
-        selection = confirmed ? new Selection(Minecraft.getInstance().player.getMainHandItem(),value.mode(),
-                surfaceMode ? selection.surface() : null) : null;
+        selection = confirmed || firstBoxPoint ? new Selection(Minecraft.getInstance().player.getMainHandItem(),value.mode(),
+                surfaceMode && confirmed ? selection.surface() : null) : null;
         input.confirm(value,confirmed && surfaceMode);
         if (controls.adjusting()) {
             // Show progress during continuous scrolling, without granting Use on an intermediate offer.
@@ -69,7 +91,7 @@ final class WorkshopSelection {
         view.resetAim();
         recenter = null;
         queries.clearAim();
-        if (anchor != null) release(MalletControls.usesCorners(anchor.mode()) ? Action.CANCEL : Action.RELEASE);
+        if (anchor != null) release(corners(anchor.mode()) ? Action.CANCEL : Action.RELEASE);
         aim = null;
         if (selection != null && selection.capturesScroll()) controls.retargetExtrude();
         else controls.clear();
@@ -142,10 +164,17 @@ final class WorkshopSelection {
 
     void lock(List<BlockPos> blocks) {
         var mc = Minecraft.getInstance();
+        var context = MalletWheelInput.Context.capture(mc.player);
+        if (context == null || context.item().tool != Tool.BRUSH) {
+            // A brush cancellation can arrive after swapping to another tool. Let updateAim bind it.
+            view.clearLocked();
+            return;
+        }
         if (selection != null) discardSelection();
         resetAim();
-        level = mc.level;
-        owner = MalletWheelInput.Context.capture(mc.player);
+        if (level != mc.level || !context.equals(owner)) bind(mc, context);
+        var brush = BrushClient.selection();
+        if (brush != null) modeChanged(brush.settings().wheelMode());
         view.lock(blocks);
     }
 }

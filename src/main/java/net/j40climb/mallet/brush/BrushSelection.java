@@ -2,6 +2,7 @@ package net.j40climb.mallet.brush;
 
 import java.util.*;
 import java.util.function.*;
+import net.j40climb.mallet.edit.SelectionBox;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** Locked surface snapshot. Unsupported cells are holes, never implicit replacements. */
@@ -15,9 +16,11 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, Ma
             throw new IllegalStateException("No paintable blocks on that face");
     }
 
-    public String label() {
+    public String label(boolean boxes) {
         var first = groups.values().iterator().next();
-        return groups.values().stream().allMatch(first::equals) ? "Surface" : "Surfaces";
+        boolean single = groups.values().stream().allMatch(first::equals);
+        if (boxes) return single ? "Box" : "Boxes";
+        return single ? "Surface" : "Surfaces";
     }
 
     /** Inspect all selected sources, including unchanged blocks and those hidden by the current filter. */
@@ -84,7 +87,23 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, Ma
             throw new IllegalStateException("Surface changed. Select it again");
     }
 
-    /** Lock the same ordered source snapshot that Extrude discovered, without reading the world again. */
+    /** A box uses the first click for its group, sampling priority and orientation, even in reverse order. */
+    public record Corner(long ticket, Point point, Cell source, Point face) {
+        public Corner {
+            if (ticket <= 0 || source.equals(EMPTY)) throw new IllegalStateException("Select a first corner");
+        }
+
+        public BrushSelection finish(Point end, Function<Point,Cell> read) {
+            var cells = SelectionBox.between(point,end).cells(read);
+            if (!source.equals(cells.get(point))) throw new IllegalStateException("First corner changed. Select again");
+            var ordered = new LinkedHashMap<Point,Cell>();
+            ordered.put(point,source);
+            ordered.putAll(cells);
+            return surface(ordered,face);
+        }
+    }
+
+    /** Lock one ordered group without reading the world again. */
     public static BrushSelection surface(Map<Point,Cell> cells, Point face) {
         limit(cells.size());
         var normals = new HashMap<Point,Point>();
