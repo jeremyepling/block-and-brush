@@ -250,7 +250,8 @@ public final class BrushClient {
         long id = locked.id();
         receive(null);
         WorkshopTarget.lock(List.of());
-        BrushNetwork.send("cancel",id,null,beginRequest(client));
+        long ticket = requests.close(MalletWheelInput.Context.capture(client.player),client.player.getMainHandItem());
+        BrushNetwork.send("cancel",id,null,ticket);
         return true;
     }
 

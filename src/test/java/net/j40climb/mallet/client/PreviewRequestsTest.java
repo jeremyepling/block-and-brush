@@ -8,6 +8,39 @@ import static net.j40climb.mallet.client.BrushRequests.Reply.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PreviewRequestsTest {
+    @Test void escapeAllowsAnImmediateNewSelectionWithoutAcceptingTheOldReply() {
+        var brush = new BrushRequests<String>();
+        var held = new Object();
+        long cancel = brush.close("slot",held);
+        assertFalse(brush.pending());
+        long next = brush.begin("slot",held);
+        assertTrue(next > cancel);
+        assertEquals(IGNORE,brush.reply(cancel,true,"slot",held));
+        assertTrue(brush.pending());
+        assertEquals(ACCEPT,brush.reply(next,false,"slot",held));
+        assertEquals(IGNORE,brush.reply(cancel,false,"slot",held));
+        assertFalse(brush.pending());
+    }
+
+    @Test void onlyAClosingSelectionCanBeSuperseded() {
+        var brush = new BrushRequests<String>();
+        var held = new Object();
+        long cancel = brush.close("slot",held);
+        assertEquals(ACCEPT,brush.reply(cancel,true,"slot",held));
+
+        long request = brush.begin("slot",held);
+        brush.cancel(); // Escape before the first preview has a server revision.
+        assertTrue(brush.pending());
+        assertThrows(IllegalStateException.class, () -> brush.begin("slot",held));
+        assertEquals(CANCEL,brush.reply(request,false,"slot",held));
+
+        long closing = brush.close("slot",held);
+        brush.bind("slot",held); // Mode command, with an unsolicited reply.
+        assertEquals(IGNORE,brush.reply(closing,true,"slot",held));
+        assertTrue(brush.pending());
+        assertEquals(ACCEPT,brush.reply(0,false,"slot",held));
+    }
+
     @Test void rejectionBeforeTheFirstSelectionAllowsImmediateRetryOnTheSameStack() {
         var brush = new BrushRequests<String>();
         var held = new Object();
