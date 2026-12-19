@@ -30,7 +30,9 @@ if (id) {
         throw new GradleException('Use scripts/test_brush.ps1 to prepare a disposable playtest.')
     }
     ext.brushPlaytest = rootProject.file(".tmp/brush-studio/${id}")
-    tasks.matching { it.name == 'runBrushStudio' }.configureEach { timeout = Duration.ofMinutes(4) }
+    // The full suite can exceed four minutes on NeoForge with Box and camera coverage.
+    // BrushPlaytest still enforces each step's deadline.
+    tasks.matching { it.name == 'runBrushStudio' }.configureEach { timeout = Duration.ofMinutes(8) }
 }
 
 tasks.named('processResources') {
