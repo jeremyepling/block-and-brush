@@ -536,7 +536,7 @@ final class ReachPlaytest {
             mc.player.setYRot(0);
             return true;
         });
-        test.frame("14a-retargeted-wall", image -> centeredWall(image, 35, false, ReachPlaytest::white));
+        test.frame("14a-retargeted-wall", ReachPlaytest::retargetedWall);
         test.client("release the rejected Use after the new ghost rendered", mc -> {
             mc.options.keyUse.setDown(false);
             require(mc.player.getInventory().getSelectedSlot() == 1, "Rapid scroll switched slots");
@@ -862,6 +862,30 @@ final class ReachPlaytest {
         });
         // Near maximum reach the front and back edges can overlap by several pixels.
         test.frame(name, image -> centeredWall(image, 25, false, color));
+    }
+
+    private static boolean retargetedWall(NativeImage image) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        // The three-column ghost rises above the original white wall. At crosshair height the
+        // half-white strokes blend into wool, so measure both edges against sky above the wall.
+        int rows = 0;
+        for (int y = 190; y < 230; y++)
+            if (skyEdge(image, 558, y, 1) && skyEdge(image, 721, y, -1)) rows++;
+        return rows >= 20;
+    }
+
+    private static boolean skyEdge(NativeImage image, int center, int y, int inward) {
+        int width = 0;
+        for (int dx = -6; dx <= 6; dx++) {
+            int pixel = image.getPixel(center + dx * inward, y);
+            int red = pixel >> 16 & 255, blue = pixel & 255;
+            // The same stroke blends pale blue over sky and pink over the red ghost.
+            if (red >= 175 && minimumChannel(pixel) >= 135) width++;
+            else if (width == 0) {
+                if (blue - red < 75) return false;
+            } else return width >= 2 && width <= 3 && red - blue >= 40;
+        }
+        return false;
     }
 
     private static boolean centeredWall(NativeImage image, int offset, boolean close, IntPredicate color) {
