@@ -32,7 +32,7 @@ public final class ChiselService {
     public static BlockHitResult pick(Player player) {
         var hit = ToolTarget.pick(player);
         if (hit != null) return hit;
-        var cursor = player.getEyePosition().add(player.getViewVector(1.0f).scale(8));
+        var cursor = player.getEyePosition().add(ToolTarget.look(player).scale(8));
         return BlockHitResult.miss(cursor,Direction.UP,BlockPos.containing(cursor));
     }
 

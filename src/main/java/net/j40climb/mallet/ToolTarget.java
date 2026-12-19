@@ -2,8 +2,10 @@ package net.j40climb.mallet;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Tool-only, eye-to-face reach. Never change vanilla attack, container or offhand reach. */
 public final class ToolTarget {
@@ -18,11 +20,20 @@ public final class ToolTarget {
         return player.getEyePosition().distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) <= radius * radius;
     }
 
+    static Vec3 look(Player player) {
+        // A movement packet updates yaw before the server ticks head rotation. Match the
+        // local player's camera immediately, retaining vanilla head tracking while riding.
+        return player.isPassenger() ? player.getViewVector(1.0f)
+                : player.calculateViewVector(player.getXRot(),player.getYRot());
+    }
+
     public static BlockHitResult pick(Player player) {
+        Vec3 eye = player.getEyePosition();
         // Include a face exactly on the endpoint, but never accept a further hit.
-        var hit = player.pick(REACH + 1.0e-6, 1.0f, false);
-        if (!(hit instanceof BlockHitResult block) || hit.getType() != HitResult.Type.BLOCK
-                || player.getEyePosition().distanceToSqr(hit.getLocation()) > REACH * REACH + 1.0e-8
+        Vec3 end = eye.add(look(player).scale(REACH + 1.0e-6));
+        var block = player.level().clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+        if (block.getType() != HitResult.Type.BLOCK
+                || eye.distanceToSqr(block.getLocation()) > REACH * REACH + 1.0e-8
                 || !player.level().getWorldBorder().isWithinBounds(block.getBlockPos())
                 || !player.level().hasChunkAt(block.getBlockPos())) return null;
         return block;
