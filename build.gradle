@@ -51,11 +51,13 @@ neoForge {
 
 processResources {
     def metadata = [version: project.version, minecraft_version_range: minecraft_version_range, neo_version_range: neo_version_range]
-    inputs.property 'legacyModLoader', minecraft_version == '1.21.1'
+    // The copy action also runs from FloraFauna's configuration cache.
+    def legacyModLoader = minecraft_version == '1.21.1'
+    inputs.property 'legacyModLoader', legacyModLoader
     inputs.properties metadata
     filesMatching('META-INF/neoforge.mods.toml') {
         expand metadata
-        if (minecraft_version == '1.21.1') {
+        if (legacyModLoader) {
             filter { line -> line.startsWith('license=') ? 'modLoader="javafml"\nloaderVersion="[4,)"\n' + line : line }
         }
     }
