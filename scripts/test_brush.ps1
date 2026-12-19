@@ -110,9 +110,11 @@ $optionsVersion = @{
     '26.4' = 5136
     '26.4.1' = 5141
 }[$Target]
-@("version:$optionsVersion", 'pauseOnLostFocus:false', 'onboardAccessibility:false', 'tutorialStep:none',
-  'autoJump:false', 'renderDistance:4', 'simulationDistance:5', 'guiScale:2') |
-    Set-Content -LiteralPath (Join-Path $game 'options.txt')
+# Keep the preview edge against clear sky. The 26.x Fancy preset overrides individual video options.
+$clientOptions = @("version:$optionsVersion", 'pauseOnLostFocus:false', 'onboardAccessibility:false', 'tutorialStep:none',
+  'autoJump:false', 'renderDistance:4', 'simulationDistance:5', 'guiScale:2', 'renderClouds:"false"')
+if ($Target -ne '1.21.1') { $clientOptions += 'graphicsPreset:"custom"' }
+$clientOptions | Set-Content -LiteralPath (Join-Path $game 'options.txt')
 $options = @('--console=plain', '-PskipPlaytestSync', "-PbrushPlaytest=$id", ":$Target-$($Loader.ToLowerInvariant()):runBrushStudio")
 if ($TravelOnly) { $options += '-PbrushTravelOnly=true' }
 if ($Ecosystem) { $options += '-PbrushEcosystem=true' }
