@@ -559,6 +559,28 @@ public final class BrushPlaytest {
         steps.add(new Step(name, mc -> CompletableFuture.completedFuture(test.test(mc))));
     }
 
+    static String brushState(Minecraft mc) {
+        var selection = BrushClient.selection();
+        var terrain = BrushTerrain.current();
+        var hit = mc.player == null ? null : ToolTarget.pick(mc.player);
+        String overlay;
+        try {
+            var field = Gui.class.getDeclaredField("overlayMessageString");
+            field.setAccessible(true);
+            var message = (Component) field.get(mc.gui);
+            overlay = message == null ? "" : message.getString();
+        } catch (ReflectiveOperationException e) {
+            overlay = "unavailable";
+        }
+        return "screen=" + mc.screen + " hit=" + (hit == null ? "none" : hit.getBlockPos() + "/" + hit.getDirection())
+                + " overlay=" + overlay + " ready=" + BrushClient.ready() + " comparing=" + BrushClient.comparing()
+                + " terrain=" + (terrain == null ? 0 : terrain.size()) + " outline=" + WorkshopTarget.lines().size()
+                + " selection=" + (selection == null ? "none" : selection.id() + " " + selection.label()
+                + " " + selection.settings().mode() + " " + selection.settings().mix() + " costs=" + selection.costs()
+                + " proposed=" + selection.blocks().size() + " blocked=" + selection.blocked().size()
+                + " warning=" + selection.message());
+    }
+
     void server(String name, Predicate<ServerPlayer> test) {
         steps.add(new Step(name, mc -> {
             var server = mc.getSingleplayerServer();
@@ -671,7 +693,7 @@ public final class BrushPlaytest {
             return;
         }
         try {
-            require(System.nanoTime() < deadline, "Timeout on screen " + mc.screen);
+            if (System.nanoTime() >= deadline) throw new AssertionError("Timeout " + brushState(mc));
             if (pending == null) pending = step.action.apply(mc);
             if (!pending.isDone()) return;
             if (pending.join()) {

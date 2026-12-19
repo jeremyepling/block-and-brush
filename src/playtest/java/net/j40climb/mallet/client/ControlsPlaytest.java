@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
 import java.util.Map;
+import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyboardHandler;
@@ -215,6 +216,20 @@ final class ControlsPlaytest {
                 use.invoke(mc);
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError("Cannot drive Minecraft attack and use", e);
+            }
+            return true;
+        });
+        test.server("inspect the server ray and selection after early Use", player -> {
+            var hit = ToolTarget.pick(player);
+            try {
+                var outline = Class.forName("net.j40climb.mallet.BrushService").getDeclaredMethod("outline", ServerPlayer.class);
+                outline.setAccessible(true);
+                var cells = (List<?>) outline.invoke(null, player);
+                com.mojang.logging.LogUtils.getLogger().info("Early Use server hit={} selected={} blue={} upper={} redStock={}",
+                        hit == null ? "none" : hit.getBlockPos() + "/" + hit.getDirection(), cells.size(),
+                        cells.contains(blue), cells.contains(blue.above()), player.getInventory().countItem(Blocks.RED_WOOL.asItem()));
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("Cannot inspect the server brush selection", e);
             }
             return true;
         });
