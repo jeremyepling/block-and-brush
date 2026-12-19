@@ -1,6 +1,5 @@
 package net.j40climb.mallet;
 
-//? if >=26.1.2 {
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -420,7 +419,11 @@ final class MaterialFreedomTests {
             if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof BrushPackets.Scoped<?> body
                     && body.body() instanceof BrushPackets.Result reply && reply.ticket() == id) return reply;
         }
+        //? if >=26.1 {
         throw helper.assertionException("No Paintbrush reply to " + action + " ticket " + id);
+        //?} else {
+        /*throw new net.minecraft.gametest.framework.GameTestAssertException("No Paintbrush reply to " + action + " ticket " + id);
+        *///?}
     }
 
     private long startBrushBox(BlockPos at) {
@@ -619,4 +622,3 @@ final class MaterialFreedomTests {
         helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse("minecraft:item")).orElseThrow());
     }
 }
-//?}

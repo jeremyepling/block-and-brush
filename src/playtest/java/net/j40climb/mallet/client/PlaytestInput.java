@@ -1,0 +1,152 @@
+package net.j40climb.mallet.client;
+
+import static net.j40climb.mallet.client.MalletWheelInput.screen;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.screens.Screen;
+//? if >=26.1 {
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+//?}
+import net.minecraft.world.entity.player.Player;
+
+/** Dispatch the same in-game controls on GLFW and SDL clients without sending desktop input. */
+final class PlaytestInput {
+    private PlaytestInput() {}
+
+    static InputConstants.Key binding(int key) {
+        //? if >=26.3 {
+        /*return InputConstants.Type.KEYBOARD.getOrCreate(key);
+        *///?} else {
+        return InputConstants.Type.KEYSYM.getOrCreate(key);
+        //?}
+    }
+
+    static int slot(Player player) {
+        //? if >=26.1 {
+        return player.getInventory().getSelectedSlot();
+        //?} else {
+        /*return player.getInventory().selected;
+        *///?}
+    }
+
+    static void select(Player player, int slot) {
+        //? if >=26.1 {
+        player.getInventory().setSelectedSlot(slot);
+        //?} else {
+        /*player.getInventory().selected = slot;
+        *///?}
+    }
+
+    static long handle(Minecraft mc) {
+        //? if >=26.1 {
+        return mc.getWindow().handle();
+        //?} else {
+        /*return mc.getWindow().getWindow();
+        *///?}
+    }
+
+    //? if >=26.1 {
+    private static KeyEvent event(int key, int mods, int action) {
+        //? if >=26.3 {
+        /*// SDL identifies Ctrl+Z by its logical keycode separately from the physical binding.
+        int code = key == InputConstants.KEY_Z ? InputConstants.KEYCODE_Z : 0;
+        *///?} else {
+        int code = 0;
+        //?}
+        //? if >=26.4 {
+        /*return new KeyEvent(key, code, mods, action == InputConstants.REPEAT);
+        *///?} else {
+        return new KeyEvent(key, code, mods);
+        //?}
+    }
+    //?}
+
+    static boolean press(Screen screen, int key) {
+        //? if >=26.1 {
+        return screen.keyPressed(event(key, 0, InputConstants.PRESS));
+        //?} else {
+        /*return screen.keyPressed(key, 0, 0);
+        *///?}
+    }
+
+    static boolean release(Screen screen, int key) {
+        //? if >=26.1 {
+        return screen.keyReleased(event(key, 0, InputConstants.RELEASE));
+        //?} else {
+        /*return screen.keyReleased(key, 0, 0);
+        *///?}
+    }
+
+    static boolean click(Screen screen, double x, double y) {
+        //? if >=26.1 {
+        var click = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+        if (!screen.mouseClicked(click, false)) return false;
+        screen.mouseReleased(click);
+        //?} else {
+        /*if (!screen.mouseClicked(x, y, InputConstants.MOUSE_BUTTON_LEFT)) return false;
+        screen.mouseReleased(x, y, InputConstants.MOUSE_BUTTON_LEFT);
+        *///?}
+        return true;
+    }
+
+    static boolean clickHovered(Minecraft mc) {
+        var window = mc.getWindow();
+        //? if >=26.1 {
+        return click(screen(mc), mc.mouseHandler.getScaledXPos(window), mc.mouseHandler.getScaledYPos(window));
+        //?} else {
+        /*return click(screen(mc), mc.mouseHandler.xpos() * screen(mc).width / window.getScreenWidth(),
+                mc.mouseHandler.ypos() * screen(mc).height / window.getScreenHeight());
+        *///?}
+    }
+
+    static void key(Minecraft mc, int key, int mods, int action) {
+        //? if >=26.3 {
+        /*mc.keyboardHandler.keyPress(handle(mc), action, event(key, mods, action));
+        *///?} else {
+        try {
+            //? if >=26.1 {
+            var method = KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);
+            method.setAccessible(true);
+            method.invoke(mc.keyboardHandler, handle(mc), action, event(key, mods, action));
+            //?} else {
+            /*var method = KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, int.class,
+                    int.class, int.class);
+            method.setAccessible(true);
+            method.invoke(mc.keyboardHandler, handle(mc), key, 0, action, mods);
+            *///?}
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot drive Minecraft keyboard", e);
+        }
+        //?}
+    }
+
+    static void move(Minecraft mc, double x, double y) {
+        var window = mc.getWindow();
+        x = x * window.getScreenWidth() / screen(mc).width;
+        y = y * window.getScreenHeight() / screen(mc).height;
+        //? if >=26.3 {
+        /*mc.mouseHandler.onMove(handle(mc), x, y, 0, 0);
+        *///?} else {
+        try {
+            var method = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
+            method.setAccessible(true);
+            method.invoke(mc.mouseHandler, handle(mc), x, y);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot drive Minecraft pointer", e);
+        }
+        //?}
+    }
+
+    static boolean unmodified(Minecraft mc) {
+        //? if >=26.1 {
+        return !mc.hasShiftDown() && !mc.hasControlDown() && !mc.hasAltDown();
+        //?} else {
+        /*return !Screen.hasShiftDown() && !Screen.hasControlDown() && !Screen.hasAltDown();
+        *///?}
+    }
+}

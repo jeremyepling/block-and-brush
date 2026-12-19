@@ -2,11 +2,11 @@
 
 Run `./scripts/new_field_day_world.ps1 -Target 26.3 -Loader fabric -Destination <new-folder-in-client-saves>` to prepare a fresh manual playtest save. Add `-AllFirstParty` for a client with all four first-party mods. `-SourceArchive` selects a specific matching baseline. Open the new save and use the Builders practice station for the Mallet and Paintbrush. The existing Brush Studio scripts still create their own controlled fixtures. [Build missing Field Day baselines with the workspace recipe.](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/test-worlds.md)
 
-Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. In the Minecraft workspace use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
+Use JDK 25 and the local wrapper. Default to `./gradlew :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync` with focused test filters. Other versions and loaders are opt-in locally. Use Invoke-MinecraftCheck with Build for Gradle checks, Headless for server tests and ScriptedClient for the in-game fixtures. Use a private game directory and check the input guard.
 
 ### Automated checks without launching the game
 
-Run the eight Stonecutter targets with `:test` and `:assemble` and both 26.1.2 `:compilePlaytestJava` tasks with `-PskipPlaytestSync`. For pushes explicitly requesting no game launches, include `[unit-only]` in the commit message. This skips only the push workflow’s GameTest server step. Pull requests and manual runs retain it.
+Run `./Invoke-MinecraftParity.ps1 -Checkout <workshop-checkout>` from the Minecraft workspace. It runs `:test`, `:assemble` and `:compilePlaytestJava` on every version and loader without modifying installed profiles. CI discovers the same targets and runs the Chisel and material freedom scenarios on all of them. Modern NeoForge also runs the broader edit and history suite. For pushes explicitly requesting no game launches, include `[unit-only]` in the commit message. This skips only the push workflow’s GameTest server step. Pull requests and manual runs retain it.
 
 MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks player-relative horizontal signs, world-up vertical movement, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
 
@@ -34,7 +34,9 @@ Face south, select a north face, scroll down once, then add a second group by it
 
 In Roof, set two opposite wall-top corners and confirm the wheel changes style only after locking. Check all five silhouettes. Check that **Style Flat** is a single setting, then switch to **Rise**. Verify that the gold highlight moves from Style to Rise. Each row should show the name at left and its value at right. The scroll hint should stay in the controls without repeating a value. Check that only Gable and Shed offer Rotation and that its value changes by 90° per step. On a rectangle, Cone must reach the midpoint of each side with the same bounds as Gable. Repeat with a square and verify a centered circle. Adjust rise and overhang, confirm the footprint and costs, apply, then stay in Roof and left-click the saved piece. Adjust, apply and undo. Check that ordinary supports start a fresh roof and that a saved roof can serve as the second corner. The Mallet wheel should offer Outline, Circle, Extrude, Roof, Break and Move plus Undo and Redo. RoofTest covers geometry and EngineTest covers painted roof edits, reload and replay. The legacy gable fixture remains for old worlds.
 
-### Two-corner selection on 26.3 Fabric
+### Two-corner selection across targets
+
+Run `scripts/test_brush.ps1 -ControlsOnly -Target 26.3 -Loader Fabric` through the protected scripted client. The same fixture runs on the other version and loader pairs. Check both window and mouse confirmation messages for SDL clients. The fixture switches to Box, verifies the first corner survives Pick Block, selects two cells, cancels and uses Backtick to return to Surface.
 
 Run SelectionBoxTest, SelectionChoiceTest, BrushSelectionTest, BrushPacketsTest and the survival_material_freedom GameTest. The scenario checks a hollow frame, a two-layer wall, a sky commit after Extrude, hidden paint targets, stale corner tickets and paid Undo.
 
@@ -113,7 +115,7 @@ The NeoForge brush GameTest also round-trips building materials and rotated pill
 
 ## Main builds
 
-The [shared patch action](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/release-management.md) advances `mod_version` once per push that changes packaged content. Wait for **Main patch**, then fast-forward your local `main` before building playtest jars. An explicit version increase in the same push takes precedence.
+The [shared patch action](https://github.com/jeremyepling/minecraft-workspace/blob/main/workspace/docs/release-management.md) advances `mod_version` once per push that changes packaged content. Use the workspace playtest build to advance the patch locally and verify the installed jar. Keep CI in the background. An explicit version increase in the same push takes precedence.
 
 ### Extrude burst and Creative HUD
 

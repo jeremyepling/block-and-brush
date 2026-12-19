@@ -16,30 +16,28 @@ apply from: rootProject.file('gradle/toolkit/embed.gradle')
 ext.brushPlaytest = null
 ext.brushTravelOnly = providers.gradleProperty('brushTravelOnly').getOrElse('false')
 ext.brushEcosystem = providers.gradleProperty('brushEcosystem').getOrElse('false')
-if (minecraft_version == '26.1.2') {
-    def loaderPlaytest = sourceSets.create("${loader}Playtest")
-    sourceSets.create('playtest') {
-        java.source(loaderPlaytest.java)
-        resources.source(loaderPlaytest.resources)
-        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
-        runtimeClasspath += sourceSets.main.runtimeClasspath
+def loaderPlaytest = sourceSets.create("${loader}Playtest")
+sourceSets.create('playtest') {
+    java.source(loaderPlaytest.java)
+    resources.source(loaderPlaytest.resources)
+    compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+    runtimeClasspath += sourceSets.main.runtimeClasspath
+}
+tasks.named('check') { dependsOn 'compilePlaytestJava' }
+def id = providers.gradleProperty('brushPlaytest').orNull
+if (id) {
+    if (!(id ==~ /[a-f0-9]{32}/)) {
+        throw new GradleException('Use scripts/test_brush.ps1 to prepare a disposable playtest.')
     }
-    tasks.named('check') { dependsOn 'compilePlaytestJava' }
-    def id = providers.gradleProperty('brushPlaytest').orNull
-    if (id) {
-        if (!(id ==~ /[a-f0-9]{32}/)) {
-            throw new GradleException('Use scripts/test_brush.ps1 to prepare a disposable playtest.')
-        }
-        ext.brushPlaytest = rootProject.file(".tmp/brush-studio/${id}")
-        tasks.matching { it.name == 'runBrushStudio' }.configureEach { timeout = Duration.ofMinutes(4) }
-    }
+    ext.brushPlaytest = rootProject.file(".tmp/brush-studio/${id}")
+    tasks.matching { it.name == 'runBrushStudio' }.configureEach { timeout = Duration.ofMinutes(4) }
 }
 
 tasks.named('processResources') {
     // Bump the revision when a camera filter changes without a source JSON change.
     inputs.property('cameraResourceTransformVersion', "${minecraft_version}-v1")
     // The recipe_unlocked criterion accepts a recipe set starting in 26.3.
-    if (minecraft_version in ['26.3', '26.4']) {
+    if (stonecutter.eval(minecraft_version, '>=26.3')) {
         filesMatching('data/builders_workshop/advancement/recipes/*camera*.json') {
             filter { line -> line.replace('"recipe":', '"recipes":') }
         }

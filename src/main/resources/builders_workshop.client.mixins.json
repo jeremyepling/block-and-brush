@@ -4,7 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "BrushPickMixin", "BrushRegionMixin", "BrushSliceMixin", "WorkshopOutlineMixin",
-    "MalletScrollMixin", "WorkshopUndoMixin", "WheelGuiAccessor", "SpriteContentsAccessor",
+    "MalletScrollMixin", "WorkshopUndoMixin", "LegacyWheelMixin", "WheelGuiAccessor", "SpriteContentsAccessor",
     "CameraInputMixin", "CameraPlayerInputMixin", "CameraKeyboardMixin", "CameraMouseMixin",
     "CameraActionMixin", "CameraTransformMixin", "CameraRendererMixin", "CameraScreenEffectMixin"
   ],

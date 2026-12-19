@@ -1,12 +1,12 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.MalletWheelInput.screen;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import net.j40climb.mallet.ToolItem;
 import net.minecraft.client.KeyMapping;
@@ -16,7 +16,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
 
 /** Compare Workshop and vanilla tools in both hands and as real dropped stacks. */
 final class ToolComparisonPlaytest {
@@ -56,7 +55,8 @@ final class ToolComparisonPlaytest {
                 var texture = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "textures/item/" + tools.get(slot) + ".png");
                 try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
                     require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16x16 icon " + texture);
-                    icons[slot] = image.getPixels();
+                    icons[slot] = new int[256];
+                    for (int i = 0; i < 256; i++) icons[slot][i] = PlaytestFrame.pixel(image, i % 16, i / 16);
                 } catch (IOException e) {
                     throw new AssertionError("Cannot read " + texture, e);
                 }
@@ -112,7 +112,17 @@ final class ToolComparisonPlaytest {
             var empty = offhand ? mc.player.getMainHandItem() : mc.player.getOffhandItem();
             // Hand height advances by up to 0.4 per tick. Allow a complete lower/raise after a swap.
             if (!empty.isEmpty() || !BuiltInRegistries.ITEM.getKey(held.getItem()).equals(id)
-                    || mc.player.getItemSwapScale(0) < 1 || mc.player.swinging) settled[0] = 0;
+                    //? if >=26.1 {
+                    || mc.player.getItemSwapScale(0) < 1
+                    //?} else {
+                    /*|| mc.player.getAttackStrengthScale(0) < 1
+                    *///?}
+                    //? if >=26.3 {
+                    /*|| mc.player.isSwinging()
+                    *///?} else {
+                    || mc.player.swinging
+                    //?}
+            ) settled[0] = 0;
             else settled[0]++;
             return settled[0] >= 7;
         });
@@ -122,7 +132,7 @@ final class ToolComparisonPlaytest {
         // Mirror the same sky region for the offhand, outside the hotbar and below toasts.
         int wood = 0, bristles = 0;
         for (int x = 832; x < image.getWidth(); x += 4) for (int y = 144; y < image.getHeight(); y += 4) {
-            int pixel = image.getPixel(offhand ? image.getWidth() - 1 - x : x, y);
+            int pixel = PlaytestFrame.pixel(image, offhand ? image.getWidth() - 1 - x : x, y);
             int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
             // Shaded honey bristles retain nearly as much green as red, unlike the darker wood.
             if (r >= 70 && r > g && 8 * g >= 7 * r && g >= b + 4) bristles++;
@@ -138,7 +148,7 @@ final class ToolComparisonPlaytest {
         for (int i = 0; i < icon.length; i++) {
             if ((icon[i] >>> 24) != 255) continue;
             opaque++;
-            int actual = image.getPixel(640 + 2 * (20 * slot - 88 + i % 16), 720 - 2 * (19 - i / 16));
+            int actual = PlaytestFrame.pixel(image, 640 + 2 * (20 * slot - 88 + i % 16), 720 - 2 * (19 - i / 16));
             if ((actual & 0xffffff) != (icon[i] & 0xffffff)) return false;
         }
         return opaque > 0;
@@ -147,15 +157,16 @@ final class ToolComparisonPlaytest {
     private void ground(List<Identifier> hotbar) {
         test.server("extend the platform under the throw path", p -> {
             for (var pos : BlockPos.betweenClosed(8, 100, -27, 18, 100, -16))
-                p.level().setBlockAndUpdate(pos, Blocks.WHITE_CONCRETE.defaultBlockState());
+                p.level().setBlockAndUpdate(pos, PlaytestWorld.WHITE_CONCRETE.defaultBlockState());
             return true;
         });
-        var drops = new ArrayList<UUID>();
+        record Drop(int id, UUID uuid) {}
+        var drops = new ArrayList<Drop>();
         for (int slot : COMPARISON) {
             var id = hotbar.get(slot);
             test.select(slot);
             test.client("drop " + id + " with Q", mc -> {
-                require(mc.screen == null && BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()).equals(id),
+                require(screen(mc) == null && BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()).equals(id),
                         "Wrong tool before drop " + id);
                 KeyMapping.click(mc.options.keyDrop.getDefaultKey());
                 return true;
@@ -169,32 +180,33 @@ final class ToolComparisonPlaytest {
                         && ItemStack.matches(nearby.getFirst().getItem(), new ItemStack(item)), "Lost or duplicated " + id);
                 var entity = nearby.getFirst();
                 if (!entity.onGround()) return false;
-                require(p.level().getBlockState(entity.blockPosition().below()).is(Blocks.WHITE_CONCRETE),
+                require(p.level().getBlockState(entity.blockPosition().below()).is(PlaytestWorld.WHITE_CONCRETE),
                         "Missed the platform with " + id);
-                drops.add(entity.getUUID());
+                drops.add(new Drop(entity.getId(), entity.getUUID()));
                 return true;
             });
         }
         test.server("line up the four original drops facing the same camera", p -> {
             for (int i = 0; i < drops.size(); i++) {
-                var entity = p.level().getEntity(drops.get(i));
+                var entity = PlaytestWorld.level(p).getEntity(drops.get(i).uuid());
                 require(entity instanceof ItemEntity, "Missing landed drop " + i);
                 entity.setDeltaMovement(0, 0, 0);
                 entity.teleportTo(rowX(i), 101, -24);
             }
-            p.teleportTo(p.level(), 13.5, 101, -26, Set.of(), 0, 33, true);
+            PlaytestWorld.teleport(p, PlaytestWorld.level(p), 13.5, 101, -26, 33);
             return true;
         });
         test.client("frame the row against white concrete", mc -> {
             if (Math.abs(mc.player.getXRot() - 33) > .1 || !mc.player.getMainHandItem().isEmpty()) return false;
             for (int i = 0; i < drops.size(); i++) {
-                if (!(mc.level.getEntity(drops.get(i)) instanceof ItemEntity entity)
+                if (!(mc.level.getEntity(drops.get(i).id()) instanceof ItemEntity entity)
+                        || !entity.getUUID().equals(drops.get(i).uuid())
                         || entity.distanceToSqr(rowX(i), 101, -24) > .01) return false;
                 var expected = hotbar.get(COMPARISON.get(i));
                 require(BuiltInRegistries.ITEM.getKey(entity.getItem().getItem()).equals(expected), "Missing " + expected);
             }
             mc.options.fov().set(44);
-            mc.options.hideGui = true;
+            PlaytestFrame.hideGui(mc, true);
             return true;
         });
         // Vanilla spin advances 1/20 radian each tick with independent random starting angles.
@@ -234,7 +246,7 @@ final class ToolComparisonPlaytest {
         int dark = 0;
         for (int x = index * 320 + 16; x < (index + 1) * 320 - 16; x += 3)
             for (int y = 190; y < 520; y += 3) {
-                int pixel = image.getPixel(x, y);
+                int pixel = PlaytestFrame.pixel(image, x, y);
                 if ((pixel >> 16 & 255) < 95 && (pixel >> 8 & 255) < 95 && (pixel & 255) < 95) dark++;
             }
         return dark >= 16;

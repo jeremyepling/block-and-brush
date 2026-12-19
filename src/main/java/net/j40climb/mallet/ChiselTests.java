@@ -46,24 +46,6 @@ final class ChiselTests {
     private final SurvivalPlayer fixture;
     private final ServerPlayer player;
 
-    //? if fabric {
-    /*private static final String PLOT = "fabric-gametest-api-v1:empty";
-    *///?} else {
-    private static final String PLOT = ToolItem.MOD_ID + ":edit_plot";
-    //?}
-
-    //? if <26.1 {
-    /*public static final class Generator {
-        @net.minecraft.gametest.framework.GameTestGenerator
-        public List<net.minecraft.gametest.framework.TestFunction> functions() {
-            var id = ToolItem.MOD_ID + ":survival_chisel";
-            var filter = System.getProperty("builders_workshop.gameTestFilter", "builders_workshop:*");
-            if (!org.apache.commons.io.FilenameUtils.wildcardMatch(id, filter)) return List.of();
-            return List.of(new net.minecraft.gametest.framework.TestFunction(id, id, PLOT, 100, 0, true, ChiselTests::run));
-        }
-    }
-    *///?}
-
     static void run(GameTestHelper helper) {
         var fixture = SurvivalPlayer.join(helper, "workshop-chisel", new BlockPos(4, 1, 6));
         try {

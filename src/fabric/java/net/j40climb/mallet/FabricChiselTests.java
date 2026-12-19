@@ -32,7 +32,7 @@ final class FabricChiselTests {
                                 new TestData<>(environment, plot, 100, 0, true)));
                 }));
         //?} else {
-        /*net.minecraft.gametest.framework.GameTestRegistry.register(ChiselTests.Generator.class);
+        /*net.minecraft.gametest.framework.GameTestRegistry.register(LegacyGameTests.class);
         *///?}
     }
 }

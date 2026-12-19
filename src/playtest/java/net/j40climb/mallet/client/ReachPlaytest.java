@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.MalletWheelInput.screen;
 import static net.j40climb.mallet.client.BrushPlaytest.AIM;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 
@@ -7,7 +8,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import net.j40climb.mallet.DimensionProbe;
@@ -25,10 +25,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.lwjgl.glfw.GLFW;
 
 /** Exercise Minecraft's Use, Pick and adjustment controls from both sides of the reach limit. */
 final class ReachPlaytest {
@@ -41,8 +39,7 @@ final class ReachPlaytest {
     void materialPreviewOnly(boolean shaders, int scale) {
         test.server("prepare the Creative Mallet comparison", p -> {
             p.setGameMode(GameType.CREATIVE);
-            p.level().getGameRules().set(GameRules.ADVANCE_TIME, false, p.level().getServer());
-            p.level().getGameRules().set(GameRules.ADVANCE_WEATHER, false, p.level().getServer());
+            PlaytestWorld.freezeTimeAndWeather(p);
             p.level().setBlockAndUpdate(new BlockPos(7, 100, -7), Blocks.OAK_PLANKS.defaultBlockState());
             var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
             p.getInventory().setItem(1, new ItemStack(mallet));
@@ -50,9 +47,8 @@ final class ReachPlaytest {
             return true;
         });
         test.client("set the capture size and field of view", mc -> {
-            GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280 * scale, 720 * scale);
+            PlaytestFrame.resize(mc, 1280 * scale, 720 * scale);
             mc.options.fov().set(70);
-            mc.resizeGui();
             return true;
         });
         test.select(2);
@@ -63,7 +59,7 @@ final class ReachPlaytest {
         test.client("resolve the full 5 by 4 Mallet preview", mc -> {
             var ghost = WorkshopTarget.preview();
             var faces = WorkshopTarget.faces();
-            if (!mc.player.getOffhandItem().is(Blocks.RED_WOOL.asItem())
+            if (!mc.player.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem())
                     || ghost == null || !ghost.mode().equals("wall") || !ghost.message().isEmpty()
                     || ghost.footprint().size() != 20 || faces.isEmpty()) return false;
             require(faces.stream().allMatch(face -> (face.color() >>> 24) == Math.round(255 * .80f)),
@@ -102,7 +98,7 @@ final class ReachPlaytest {
     private void materialFrame(String name, int scale, MaterialSample[] samples, int index) {
         int[] ticks = {0};
         test.client("settle camera and lighting for " + name, mc -> {
-            if (mc.screen != null || mc.getOverlay() != null || !aimed(mc.player, AIM, 10.5)) return false;
+            if (screen(mc) != null || PlaytestWorld.loading(mc) || !aimed(mc.player, AIM, 10.5)) return false;
             if (index == 0 && (!mc.player.getMainHandItem().isEmpty() || !WorkshopTarget.lines().isEmpty())) return false;
             if (index == 1 && WorkshopTarget.preview() == null) return false;
             return ++ticks[0] >= 30;
@@ -114,13 +110,13 @@ final class ReachPlaytest {
             double[] reds = new double[27 * 39];
             int sample = 0;
             for (int y = 295; y < 334; y++) for (int x = 573; x < 600; x++) {
-                int pixel = image.getPixel(x * scale, y * scale);
+                int pixel = PlaytestFrame.pixel(image, x * scale, y * scale);
                 reds[sample++] = (pixel >> 16 & 255) - ((pixel >> 8 & 255) + (pixel & 255)) / 2.0;
             }
             // Average 21 scanlines across the front left edge near (1513, 1037) at 4K.
             double[] edge = new double[scale == 3 ? 21 : 0];
             for (int i = 0; i < edge.length; i++) for (int y = 1027; y <= 1047; y++)
-                edge[i] += minimumChannel(image.getPixel(1503 + i, y)) / 21.0;
+                edge[i] += minimumChannel(PlaytestFrame.pixel(image, 1503 + i, y)) / 21.0;
             samples[index] = new MaterialSample(reds, edge);
             return true;
         });
@@ -145,7 +141,9 @@ final class ReachPlaytest {
     private static void verifyShaders() {
         String iris = PlaytestLoader.version("iris"), sodium = PlaytestLoader.version("sodium");
         LogUtils.getLogger().info("Mallet material preview loaded Iris {} and Sodium {}", iris, sodium);
+        //? if =26.1.2 {
         require(iris.startsWith("1.11.4") && sodium.startsWith("0.9.2"), "Unexpected shader mod versions");
+        //?}
         try {
             var api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
             var irisApi = api.getMethod("getInstance").invoke(null);
@@ -157,25 +155,24 @@ final class ReachPlaytest {
 
     void steps() {
         test.client("restore the wide view and reselect the brush", mc -> {
-            GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280, 720);
-            mc.resizeGui();
-            mc.player.getInventory().setSelectedSlot(0);
+            PlaytestFrame.resize(mc, 1280, 720);
+            PlaytestInput.select(mc.player, 0);
             return true;
         });
         test.server("prepare a distant platform and equip the second slot", p -> {
-            if (p.getInventory().getSelectedSlot() != 0) return false;
+            if (PlaytestInput.slot(p) != 0) return false;
             for (var pos : BlockPos.betweenClosed(6, 100, -27, 8, 100, -25))
                 p.level().setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
             p.level().setBlockAndUpdate(new BlockPos(7, 100, -7), Blocks.OAK_PLANKS.defaultBlockState());
             // Undo can return the wool to any open slot. Re-equip that stack before filling slot 1.
             if (p.getOffhandItem().isEmpty()) {
                 for (int slot = 1; slot < 36; slot++) {
-                    if (!p.getInventory().getItem(slot).is(Blocks.RED_WOOL.asItem())) continue;
+                    if (!p.getInventory().getItem(slot).is(PlaytestWorld.RED_WOOL.asItem())) continue;
                     p.setItemInHand(InteractionHand.OFF_HAND, p.getInventory().removeItem(slot, 20));
                     break;
                 }
             }
-            require(p.getOffhandItem().is(Blocks.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20
+            require(p.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20
                     && p.getInventory().getItem(1).isEmpty(), "Could not re-equip the refunded wool");
             var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
             p.getInventory().setItem(1, new ItemStack(mallet));
@@ -187,15 +184,15 @@ final class ReachPlaytest {
         test.chooseSolidPaint();
         click("right-click the distant wall in Survival", InputConstants.MOUSE_BUTTON_RIGHT);
         test.client("render a distant stroke without opening the editor", mc ->
-                mc.screen == null && BrushClient.ready() && BrushTerrain.current() != null
+                screen(mc) == null && BrushClient.ready() && BrushTerrain.current() != null
                         && BrushTerrain.current().size() == 20);
         test.openEditor();
         test.client("preview all 20 distant blocks and their Survival costs", BrushPlaytest::preview);
         test.click("clear the distant preview", 36, -15);
-        test.client("wait for the server to release the preview", mc -> mc.screen == null && BrushTerrain.current() == null);
+        test.client("wait for the server to release the preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
 
         test.server("enter Creative with all 20 red wool still available", p -> {
-            require(p.getOffhandItem().is(Blocks.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20,
+            require(p.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20,
                     "Preview spent red wool");
             p.setGameMode(GameType.CREATIVE);
             return true;
@@ -228,26 +225,26 @@ final class ReachPlaytest {
             return true;
         });
         test.server("place the 5 by 4 red wall without spending Creative stock", p -> {
-            if (!p.level().getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
+            if (!p.level().getBlockState(AIM.north()).is(PlaytestWorld.RED_WOOL)) return false;
             for (var pos : BrushPlaytest.positions()) {
-                require(p.level().getBlockState(pos).is(Blocks.WHITE_WOOL)
-                        && p.level().getBlockState(pos.north().above()).is(Blocks.RED_WOOL),
+                require(p.level().getBlockState(pos).is(PlaytestWorld.WHITE_WOOL)
+                        && p.level().getBlockState(pos.north().above()).is(PlaytestWorld.RED_WOOL),
                         "Wrong wall at " + pos);
             }
-            require(p.isCreative() && p.getOffhandItem().is(Blocks.RED_WOOL.asItem())
+            require(p.isCreative() && p.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem())
                     && p.getOffhandItem().getCount() == 20, "Creative build consumed wool");
-            p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.WHITE_WOOL));
+            p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(PlaytestWorld.WHITE_WOOL));
             p.inventoryMenu.broadcastChanges();
             return true;
         });
         test.select(0);
         test.client("face the new red wall with white wool in the offhand", mc ->
-                mc.player.getOffhandItem().is(Blocks.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
+                mc.player.getOffhandItem().is(PlaytestWorld.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
         outline("15-creative-brush-28", ReachPlaytest::purple);
         new ControlsPlaytest(test).sample("minecraft:red_wool");
         test.openEditor();
         test.client("sample three shades from the target instead of the offhand", mc -> {
-            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            if (!(screen(mc) instanceof BrushScreen screen)) return false;
             var preview = screen.preview();
             var settings = preview.settings();
             require(preview.creative() && preview.label().endsWith("20 blocks") && settings.mode().equals("texture")
@@ -274,7 +271,7 @@ final class ReachPlaytest {
             return false;
         });
         test.click("clear the Creative sample", 36, -15);
-        test.client("release the Creative sample", mc -> mc.screen == null && BrushTerrain.current() == null);
+        test.client("release the Creative sample", mc -> screen(mc) == null && BrushTerrain.current() == null);
         editWall();
         distantRoof();
         new ToolComparisonPlaytest(test).steps();
@@ -302,7 +299,7 @@ final class ReachPlaytest {
         test.frame("14a-mallet-wall-ghost", image -> centeredWall(image, 75, true, ReachPlaytest::white));
         hotbarRoundTrip(5);
         test.client("press the former X shortcut", mc -> {
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_X));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_X));
             return true;
         });
         test.client("X leaves the hotbar active", mc -> {
@@ -314,11 +311,11 @@ final class ReachPlaytest {
         test.client("wait for the four-column draft", mc -> WorkshopTarget.previewReady()
                 && WorkshopTarget.preview().width() == 4);
         test.client("cancel the anchor with Escape", mc ->
-                ControlsPlaytest.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS));
+                ControlsPlaytest.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS));
         test.client("release Escape without opening the pause menu", mc ->
-                ControlsPlaytest.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE));
+                ControlsPlaytest.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE));
         test.client("restore five columns and clear the anchor", mc -> {
-            require(!WorkshopTarget.adjusting() && mc.screen == null, "Escape left the anchor active");
+            require(!WorkshopTarget.adjusting() && screen(mc) == null, "Escape left the anchor active");
             return WorkshopTarget.previewReady() && WorkshopTarget.preview().width() == 5;
         });
         test.server("Escape left both planes untouched", p -> checkWall(p, 0, 0));
@@ -379,12 +376,12 @@ final class ReachPlaytest {
                 && ghost.moveZ() == offsetZ && ghost.placements().size() == 19
                 && ghost.blocked().size() == 1 && ghost.blocked().contains(obstacle));
         test.server("place exactly the nineteen previewed blocks", p -> {
-            if (!p.level().getBlockState(center).is(Blocks.RED_WOOL)) return false;
-            checkPartialWall(p, obstacle, offsetZ, Blocks.RED_WOOL);
+            if (!p.level().getBlockState(center).is(PlaytestWorld.RED_WOOL)) return false;
+            checkPartialWall(p, obstacle, offsetZ, PlaytestWorld.RED_WOOL);
             return true;
         });
         test.client("undo without touching the stone", mc -> {
-            if (!mc.level.getBlockState(center).is(Blocks.RED_WOOL)) return false;
+            if (!mc.level.getBlockState(center).is(PlaytestWorld.RED_WOOL)) return false;
             require(!WorkshopTarget.adjusting(), "Successful placement kept the anchor");
             mc.getConnection().sendCommand("mallet undo");
             return true;
@@ -399,11 +396,11 @@ final class ReachPlaytest {
     private static void checkPartialWall(Player player, BlockPos obstacle, int offsetZ, Block other) {
         for (var pos : BrushPlaytest.positions()) {
             var cell = pos.north(1 - offsetZ).above();
-            require(player.level().getBlockState(pos).is(Blocks.WHITE_WOOL)
+            require(player.level().getBlockState(pos).is(PlaytestWorld.WHITE_WOOL)
                     && player.level().getBlockState(cell).is(cell.equals(obstacle) ? Blocks.STONE : other),
                     "Partial wall changed its support or placed the wrong block at " + cell);
         }
-        require(player.isCreative() && player.getOffhandItem().is(Blocks.RED_WOOL.asItem())
+        require(player.isCreative() && player.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem())
                 && player.getOffhandItem().getCount() == 20, "Partial wall changed Creative stock");
     }
 
@@ -444,11 +441,11 @@ final class ReachPlaytest {
         test.server("refusal preserved both planes, the support and all Creative wool", p -> {
             for (var pos : BrushPlaytest.positions()) {
                 var moved = pos.north(2).above();
-                require(p.level().getBlockState(pos).is(Blocks.WHITE_WOOL) && p.level().isEmptyBlock(pos.north().above())
+                require(p.level().getBlockState(pos).is(PlaytestWorld.WHITE_WOOL) && p.level().isEmptyBlock(pos.north().above())
                         && p.level().getBlockState(moved).is(moved.equals(obstacle) ? Blocks.STONE : Blocks.AIR),
                         "Rejected move changed " + pos);
             }
-            require(p.isCreative() && p.getOffhandItem().getCount() == 20 && p.getOffhandItem().is(Blocks.RED_WOOL.asItem()),
+            require(p.isCreative() && p.getOffhandItem().getCount() == 20 && p.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem()),
                     "Rejected move spent wool");
             return true;
         });
@@ -462,7 +459,7 @@ final class ReachPlaytest {
 
     static void toggleAnchor(BrushPlaytest test, boolean enable) {
         test.client("left-click to " + (enable ? "anchor" : "release") + " the Mallet preview", mc -> {
-            require(mc.screen == null && WorkshopTarget.adjusting() != enable, "Unexpected anchor before Attack");
+            require(screen(mc) == null && WorkshopTarget.adjusting() != enable, "Unexpected anchor before Attack");
             if (!WorkshopTarget.previewReady()) return false;
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
@@ -478,7 +475,7 @@ final class ReachPlaytest {
 
     private void tapAxis(Axis next) {
         test.client("tap backtick for " + next, mc -> {
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_GRAVE));
             return true;
         });
         expectAxis(next);
@@ -491,7 +488,7 @@ final class ReachPlaytest {
 
     private void expectAxis(Axis expected) {
         test.client("check " + expected + " without changing tools", mc -> {
-            require(mc.player.getInventory().getSelectedSlot() == 1 && WorkshopTarget.adjusting(),
+            require(PlaytestInput.slot(mc.player) == 1 && WorkshopTarget.adjusting(),
                     "Lost the adjusting Mallet");
             return WorkshopTarget.secondaryAxis() == (expected == Axis.HEIGHT)
                     && WorkshopTarget.moving() == (expected == Axis.MOVE);
@@ -501,19 +498,19 @@ final class ReachPlaytest {
     private void hotbarRoundTrip(int width) {
         test.client("scroll from the aimed " + width + "-column Mallet preview to the brush", mc -> {
             var ghost = WorkshopTarget.preview();
-            require(mc.player.getInventory().getSelectedSlot() == 1 && aimed(mc.player, AIM, 10.5)
+            require(PlaytestInput.slot(mc.player) == 1 && aimed(mc.player, AIM, 10.5)
                     && ghost != null && ghost.width() == width && ghost.footprint().size() == width * 4,
                     "Lost the wall preview before plain scrolling");
             return scroll(mc, 1, 0);
         });
         test.client("keep the brush selected on the next tick", mc -> {
-            require(mc.player.getInventory().getSelectedSlot() == 0 && WorkshopTarget.preview() == null,
+            require(PlaytestInput.slot(mc.player) == 0 && WorkshopTarget.preview() == null,
                     "Plain scroll left the Mallet active");
             return true;
         });
         test.server("confirm the hotbar change without a placement", p -> {
             require(checkWall(p, 0, 0), "Plain scroll placed blocks");
-            return p.getInventory().getSelectedSlot() == 0;
+            return PlaytestInput.slot(p) == 0;
         });
         test.client("scroll back to the Mallet", mc -> scroll(mc, -1, 1));
         test.client("the same draft returns without resizing", mc -> {
@@ -559,7 +556,7 @@ final class ReachPlaytest {
         test.frame("14a-retargeted-wall", ReachPlaytest::retargetedWall);
         test.client("release the rejected Use after the new ghost rendered", mc -> {
             mc.options.keyUse.setDown(false);
-            require(mc.player.getInventory().getSelectedSlot() == 1, "Rapid scroll switched slots");
+            require(PlaytestInput.slot(mc.player) == 1, "Rapid scroll switched slots");
             return true;
         });
         test.server("reject the early click even after the replacement ghost arrives", p -> {
@@ -574,13 +571,13 @@ final class ReachPlaytest {
             if (p.level().isEmptyBlock(AIM.north())) return false;
             for (int x = -2; x <= 3; x++) for (int y = 0; y < 4; y++) {
                 var pos = AIM.offset(x, y, -1);
-                require(p.level().getBlockState(pos).is(Math.abs(x) <= 1 ? Blocks.RED_WOOL : Blocks.AIR),
+                require(p.level().getBlockState(pos).is(Math.abs(x) <= 1 ? PlaytestWorld.RED_WOOL : Blocks.AIR),
                         "Use disagreed with the anchor at " + pos);
             }
             return true;
         });
         test.client("undo the narrow wall and face the original target", mc -> {
-            if (!mc.level.getBlockState(AIM.north()).is(Blocks.RED_WOOL)) return false;
+            if (!mc.level.getBlockState(AIM.north()).is(PlaytestWorld.RED_WOOL)) return false;
             require(!WorkshopTarget.adjusting(), "Commit retained the anchor");
             mc.player.setYRot(0);
             mc.player.setXRot(0);
@@ -619,7 +616,7 @@ final class ReachPlaytest {
     private void editWall() {
         test.select(1);
         test.server("approach the red wall to inspect the edit", p -> {
-            p.teleportTo(p.level(), 7.5, 101, -6.5, Set.of(), 0, 0, true);
+            PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 101, -6.5, 0);
             return true;
         });
         test.client("face the red wall at edit distance", mc -> aimed(mc.player, AIM.north(), 9.5));
@@ -645,9 +642,9 @@ final class ReachPlaytest {
         test.client("tap backtick and scroll down before the next tick", mc -> {
             if (!mc.level.isEmptyBlock(support)) return false;
             requireFlying(mc.player);
-            require(!WorkshopTarget.secondaryAxis() && !mc.hasShiftDown() && !mc.hasControlDown() && !mc.hasAltDown(),
+            require(!WorkshopTarget.secondaryAxis() && PlaytestInput.unmodified(mc),
                     "Expected the primary axis with no modifier keys");
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_GRAVE));
             return scroll(mc, -1, 1);
         });
         test.client("preview removal of exactly the five top blocks", mc -> {
@@ -683,12 +680,12 @@ final class ReachPlaytest {
         tapAxis(Axis.WIDTH);
         test.client("retarget, tap backtick and press Pick before the next tick", mc -> {
             retarget(mc, AIM.north().east());
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_GRAVE));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_GRAVE));
             KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_MIDDLE));
             return true;
         });
         test.client("Pick kept the Mallet selected and enabled Move before the next preview", mc -> {
-            require(mc.player.getInventory().getSelectedSlot() == 1, "Pick switched tools on retarget");
+            require(PlaytestInput.slot(mc.player) == 1, "Pick switched tools on retarget");
             if (!WorkshopTarget.moving()) return false;
             require(!WorkshopTarget.secondaryAxis(), "Move kept height active");
             mc.player.setYRot(0); // Keep the comparison frame centered on the original wall.
@@ -757,13 +754,13 @@ final class ReachPlaytest {
 
     private static boolean checkWall(Player player, int height, int offsetZ) {
         if (height > 0)
-            require(player.isCreative() && player.getOffhandItem().is(Blocks.WHITE_WOOL.asItem())
+            require(player.isCreative() && player.getOffhandItem().is(PlaytestWorld.WHITE_WOOL.asItem())
                     && player.getOffhandItem().getCount() == 1, "Creative edit changed offhand wool");
         for (var pos : BrushPlaytest.positions())
-            require(player.level().getBlockState(pos).is(Blocks.WHITE_WOOL), "Edit changed backdrop at " + pos);
+            require(player.level().getBlockState(pos).is(PlaytestWorld.WHITE_WOOL), "Edit changed backdrop at " + pos);
         for (int x = -3; x <= 2; x++) for (int y = 0; y < 4; y++) {
             for (int z = -1; z <= 0; z++) {
-                var block = y < height && Math.abs(x) <= 2 && z == offsetZ ? Blocks.RED_WOOL : Blocks.AIR;
+                var block = y < height && Math.abs(x) <= 2 && z == offsetZ ? PlaytestWorld.RED_WOOL : Blocks.AIR;
                 if (!player.level().getBlockState(AIM.offset(x, y, z - 1)).is(block)) return false;
             }
         }
@@ -775,8 +772,8 @@ final class ReachPlaytest {
         try {
             var event = MouseHandler.class.getDeclaredMethod("onScroll", long.class, double.class, double.class);
             event.setAccessible(true);
-            event.invoke(mc.mouseHandler, mc.getWindow().handle(), 0.0, delta);
-            int actual = mc.player.getInventory().getSelectedSlot();
+            event.invoke(mc.mouseHandler, PlaytestInput.handle(mc), 0.0, delta);
+            int actual = PlaytestInput.slot(mc.player);
             require(actual == expectedSlot, "Scroll " + delta + " selected slot " + actual + ", expected " + expectedSlot);
             return true;
         } catch (ReflectiveOperationException e) {
@@ -790,12 +787,12 @@ final class ReachPlaytest {
         var farRidge = support.south(2).above(3);
         test.select(1);
         test.server("set up a clear roof span at maximum reach", p -> {
-            var level = p.level();
+            var level = PlaytestWorld.level(p);
             level.setBlockAndUpdate(support, Blocks.OAK_PLANKS.defaultBlockState());
             var platform = support.offset(0, -2, -30);
             level.setBlockAndUpdate(platform.north(), Blocks.OAK_PLANKS.defaultBlockState());
             level.setBlockAndUpdate(platform, Blocks.OAK_PLANKS.defaultBlockState());
-            p.teleportTo(level, platform.getX() + .5, platform.getY() + 1, platform.getZ(), Set.of(), 0, 0, true);
+            PlaytestWorld.teleport(p, level, platform.getX() + .5, platform.getY() + 1, platform.getZ(), 0);
             p.getAbilities().flying = false;
             p.onUpdateAbilities();
             checkRoof(p, support, false);
@@ -827,12 +824,12 @@ final class ReachPlaytest {
                 && aimed(mc.player, support, 30) && ghost.mode().equals("roof")
                 && ghost.footprint().size() == 25 && ghost.footprint().contains(farRidge));
         test.server("build all five roof rows including the far edge", p -> {
-            if (!p.level().getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
+            if (!p.level().getBlockState(farRidge).is(PlaytestWorld.WHITE_WOOL)) return false;
             checkRoof(p, support, true);
             return true;
         });
         test.client("undo the distant roof from the same position", mc -> {
-            if (!mc.level.getBlockState(farRidge).is(Blocks.WHITE_WOOL)) return false;
+            if (!mc.level.getBlockState(farRidge).is(PlaytestWorld.WHITE_WOOL)) return false;
             mc.getConnection().sendCommand("mallet undo");
             return true;
         });
@@ -849,17 +846,17 @@ final class ReachPlaytest {
         require(level.getBlockState(support).is(Blocks.OAK_PLANKS), "Roof changed its support");
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
             var pos = support.offset(x, 3 - Math.abs(x), z);
-            require(built ? level.getBlockState(pos).is(Blocks.WHITE_WOOL) : level.isEmptyBlock(pos),
+            require(built ? level.getBlockState(pos).is(PlaytestWorld.WHITE_WOOL) : level.isEmptyBlock(pos),
                     "Unexpected roof block at " + pos);
         }
     }
 
     private void aim(double distance) {
         test.server("stand " + distance + " blocks from the white wall", p -> {
-            p.teleportTo(p.level(), 7.5, 101, AIM.getZ() - distance, Set.of(), 0, 0, true);
+            PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 101, AIM.getZ() - distance, 0);
             return true;
         });
-        test.client("settle the client camera at " + distance, mc -> mc.screen == null && aimed(mc.player, AIM, distance));
+        test.client("settle the client camera at " + distance, mc -> screen(mc) == null && aimed(mc.player, AIM, distance));
         test.server("confirm the same server aim at " + distance, p -> aimed(p, AIM, distance));
     }
 
@@ -873,7 +870,7 @@ final class ReachPlaytest {
     // A captured outline can outlive its offer. Check the rendered revision on the same tick as Use.
     private void confirmMallet(String name, BiPredicate<Minecraft, MalletPreview> expected) {
         test.client(name, mc -> {
-            require(mc.screen == null, "Unexpected screen " + mc.screen);
+            require(screen(mc) == null, "Unexpected screen " + screen(mc));
             if (!WorkshopTarget.previewReady()) return false;
             var ghost = WorkshopTarget.preview();
             if (!ghost.message().isBlank() || !expected.test(mc, ghost)) return false;
@@ -884,7 +881,7 @@ final class ReachPlaytest {
 
     private void click(String name, int button) {
         test.client(name, mc -> {
-            require(mc.screen == null, "Unexpected screen " + mc.screen);
+            require(screen(mc) == null, "Unexpected screen " + screen(mc));
             KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(button));
             return true;
         });
@@ -915,7 +912,7 @@ final class ReachPlaytest {
     private static boolean skyEdge(NativeImage image, int center, int y, int inward) {
         int width = 0;
         for (int dx = -6; dx <= 6; dx++) {
-            int pixel = image.getPixel(center + dx * inward, y);
+            int pixel = PlaytestFrame.pixel(image, center + dx * inward, y);
             int red = pixel >> 16 & 255, blue = pixel & 255;
             // The same stroke blends pale blue over sky and pink over the red ghost.
             if (red >= 175 && minimumChannel(pixel) >= 135) width++;
@@ -934,7 +931,7 @@ final class ReachPlaytest {
             int run = 0;
             boolean left = false, right = false;
             for (int x = 480; x < 800; x++) {
-                if (color.test(image.getPixel(x, y))) {
+                if (color.test(PlaytestFrame.pixel(image, x, y))) {
                     run++;
                     continue;
                 }
@@ -943,7 +940,7 @@ final class ReachPlaytest {
                 if (width < 2 || width > (close ? 3 : 7)) continue;
                 if (x >= 640 - offset && x - width <= 640 + offset) continue;
                 // At close range each edge borders bright sky, translucent fill or white wool.
-                if (close && (dark(image.getPixel(x - width - 1, y)) || dark(image.getPixel(x, y)))) return false;
+                if (close && (dark(PlaytestFrame.pixel(image, x - width - 1, y)) || dark(PlaytestFrame.pixel(image, x, y)))) return false;
                 if (x < 640 - offset) left = true;
                 else right = true;
             }
@@ -975,7 +972,7 @@ final class ReachPlaytest {
         int matches = 0;
         for (int x = 480; x < (removal ? 800 : 590); x++)
             for (int y = removal ? 150 : 215; y < (removal ? 255 : 310); y++) {
-                int pixel = image.getPixel(x, y);
+                int pixel = PlaytestFrame.pixel(image, x, y);
                 int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
                 if (r >= 240 && Math.abs(g - channel) <= 18 && Math.abs(b - channel) <= 18) matches++;
             }
@@ -986,7 +983,7 @@ final class ReachPlaytest {
         var texture = Identifier.parse("minecraft:textures/block/" + id + ".png");
         try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
             require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16×16 block face " + texture);
-            for (int i = 0; i < face.length; i++) face[i] = image.getPixel(i % 16, i / 16);
+            for (int i = 0; i < face.length; i++) face[i] = PlaytestFrame.pixel(image, i % 16, i / 16);
         } catch (IOException e) {
             throw new AssertionError("Cannot read " + texture, e);
         }
@@ -998,7 +995,7 @@ final class ReachPlaytest {
         for (int i = 0; i < face.length; i++) {
             int x = (int) ((i % 16 + .5) * 40 / 16);
             int y = (int) ((i / 16 + .5) * 40 / 16);
-            if ((image.getPixel(left + x, top + y) & 0xffffff) != (face[i] & 0xffffff)) return false;
+            if ((PlaytestFrame.pixel(image, left + x, top + y) & 0xffffff) != (face[i] & 0xffffff)) return false;
         }
         return true;
     }

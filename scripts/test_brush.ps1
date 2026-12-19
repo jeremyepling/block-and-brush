@@ -2,14 +2,15 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
-    [ValidateSet('NeoForge','Fabric')][string]$Loader = 'NeoForge',
+    [ValidateSet('1.21.1', '26.1.2', '26.3', '26.4', '26.4.1')][string]$Target = '26.3',
+    [ValidateSet('NeoForge','Fabric')][string]$Loader = 'Fabric',
     [switch]$Ecosystem,
     [switch]$TravelOnly,
     [switch]$ControlsOnly,
     [Alias('WashOnly')][switch]$MaterialPreviewOnly,
     [Alias('Wash4K')][switch]$MaterialPreview4K,
     [switch]$Shaders,
-    [string]$ModsDir = "$env:APPDATA/ModrinthApp/profiles/26.1.2 $Loader/mods",
+    [string]$ModsDir = "$env:APPDATA/ModrinthApp/profiles/$Target $Loader/mods",
     [hashtable]$ModJars = @{},
     [ValidateNotNullOrEmpty()][string]$SodiumJar
 )
@@ -39,29 +40,39 @@ if ($MaterialPreview4K) { New-Item -ItemType File -Path (Join-Path $game 'materi
 if ($SodiumJar -or $Ecosystem -or $Shaders) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
 if ($Shaders) {
     $profileRoot = Split-Path -Parent $ModsDir
-    $pack = 'ComplementaryReimagined_r5.10.zip'
     $irisConfig = Join-Path $profileRoot 'config/iris.properties'
     $settings = Get-Content -LiteralPath $irisConfig
-    if ($settings -notcontains 'enableShaders=true' -or $settings -notcontains "shaderPack=$pack") {
-        throw "Expected $pack enabled in $irisConfig"
+    $configuredPacks = @($settings -cmatch '^shaderPack=ComplementaryReimagined_r[0-9.]+\.zip$')
+    if ($settings -notcontains 'enableShaders=true' -or $configuredPacks.Count -ne 1) {
+        throw "Expected one enabled Complementary Reimagined shader pack in $irisConfig"
     }
+    $pack = $configuredPacks[0].Substring('shaderPack='.Length)
     $config = New-Item -ItemType Directory -Path (Join-Path $game 'config')
     $packs = New-Item -ItemType Directory -Path (Join-Path $game 'shaderpacks')
     Copy-Item -LiteralPath $irisConfig -Destination $config.FullName
     Copy-Item -LiteralPath (Join-Path $profileRoot "shaderpacks/$pack") -Destination $packs.FullName
     $platform = $Loader.ToLowerInvariant()
-    foreach ($jarName in "iris-$platform-1.11.4+mc26.1.2.jar", "sodium-$platform-0.9.2+mc26.1.2.jar") {
-        Copy-Item -LiteralPath (Join-Path $ModsDir $jarName) -Destination $mods.FullName
+    foreach ($provider in 'iris', 'sodium') {
+        $jars = @(Get-ChildItem -LiteralPath $ModsDir -File -Filter "$provider-$platform-*.jar")
+        if ($jars.Count -ne 1) { throw "Expected one $Target $Loader $provider jar in $ModsDir" }
+        Copy-Item -LiteralPath $jars[0].FullName -Destination $mods.FullName
+        Write-Host "Testing with $($jars[0].FullName)"
     }
     Write-Host "Testing $pack with Iris and Sodium copied from $profileRoot"
 }
 if ($Ecosystem) {
     $patterns = [ordered]@{
-        hammer = "hammer-26.1.2-$Loader-*.jar"
-        frenchies = "frenchies-26.1.2-$Loader-*.jar"
-        florafauna = "florafauna-26.1.2-$Loader-*.jar"
-        wands = "BuildingWands_*_${Loader}_26.1.2.jar"
-        'cloth-config' = 'cloth-config-*.jar'
+        hammer = "hammer-$Target-$Loader-*.jar"
+        frenchies = "frenchies-$Target-$Loader-*.jar"
+        florafauna = "florafauna-$Target-$Loader-*.jar"
+    }
+    # Keep Wands mandatory for the original 26.1.2 fixture. Exercise it on other targets when supplied.
+    $wands = "BuildingWands_*_${Loader}_$Target.jar"
+    if ($Target -eq '26.1.2' -or $ModJars.ContainsKey('wands') -or
+        ((Test-Path -LiteralPath $ModsDir) -and (Get-ChildItem -LiteralPath $ModsDir -File -Filter $wands))) {
+        $patterns['wands'] = $wands
+        $patterns['cloth-config'] = 'cloth-config-*.jar'
+        New-Item -ItemType File -Path (Join-Path $game 'ecosystem-wands') | Out-Null
     }
     foreach ($key in $ModJars.Keys) {
         if (!$patterns.Contains($key)) { throw "Unknown companion override: $key" }
@@ -83,14 +94,22 @@ if ($Ecosystem) {
 }
 if ($SodiumJar) {
     $jar = Get-Item -LiteralPath $SodiumJar
-    if ($jar.PSIsContainer -or $jar.Extension -ne '.jar') { throw "Expected a 26.1.2 NeoForge Sodium jar: $SodiumJar" }
+    if ($jar.PSIsContainer -or $jar.Extension -ne '.jar') { throw "Expected a $Target NeoForge Sodium jar: $SodiumJar" }
     Copy-Item -LiteralPath $jar.FullName -Destination $mods.FullName
     Write-Host "Testing with $($jar.FullName)"
 }
-@('version:4790', 'pauseOnLostFocus:false', 'onboardAccessibility:false', 'tutorialStep:none',
+# Options schema for the selected client, from Minecraft's version.json.
+$optionsVersion = @{
+    '1.21.1' = 3955
+    '26.1.2' = 4790
+    '26.3' = 5023
+    '26.4' = 5136
+    '26.4.1' = 5141
+}[$Target]
+@("version:$optionsVersion", 'pauseOnLostFocus:false', 'onboardAccessibility:false', 'tutorialStep:none',
   'autoJump:false', 'renderDistance:4', 'simulationDistance:5', 'guiScale:2') |
     Set-Content -LiteralPath (Join-Path $game 'options.txt')
-$options = @('--console=plain', '-PskipPlaytestSync', "-PbrushPlaytest=$id", ":26.1.2-$($Loader.ToLowerInvariant()):runBrushStudio")
+$options = @('--console=plain', '-PskipPlaytestSync', "-PbrushPlaytest=$id", ":$Target-$($Loader.ToLowerInvariant()):runBrushStudio")
 if ($TravelOnly) { $options += '-PbrushTravelOnly=true' }
 if ($Ecosystem) { $options += '-PbrushEcosystem=true' }
 if ($Offline) { $options += '--offline' }
@@ -101,6 +120,10 @@ try {
     if ($LASTEXITCODE -ne 0 -or $status -ne 'PASS') { throw "Brush Studio failed ($status). See $log" }
     if (!(Select-String -LiteralPath $log -SimpleMatch 'Minecraft playtest: mouse capture blocked, window hidden' -Quiet)) {
         throw "Missing hidden window guard confirmation in $log"
+    }
+    if ((Select-String -LiteralPath $log -SimpleMatch 'Created window using SDL' -Quiet) -and
+        !(Select-String -LiteralPath $log -SimpleMatch 'SDL mouse capture and warping blocked' -Quiet)) {
+        throw "Missing SDL mouse guard confirmation in $log"
     }
     if ($Ecosystem -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ecosystem complete' -Quiet)) {
         throw "Missing ecosystem assertions in $log"
@@ -128,5 +151,5 @@ try {
     }
     $cases = @(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ')
     $scenario = if ($MaterialPreviewOnly) { 'material preview' } elseif ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
-    Write-Host "Brush Studio passed $scenario ($Loader, $($cases.Count) checkpoints). See $log"
+    Write-Host "Brush Studio passed $scenario ($Target $Loader, $($cases.Count) checkpoints). See $log"
 } finally { Pop-Location }

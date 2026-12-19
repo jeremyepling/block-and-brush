@@ -68,7 +68,7 @@ public final class MalletTests {
             //? if >=26.1.2 {
             bus.addListener(MalletTests::registerTests);
             //?} else {
-            /*bus.addListener((RegisterGameTestsEvent event) -> event.register(ChiselTests.Generator.class));
+            /*bus.addListener((RegisterGameTestsEvent event) -> event.register(LegacyGameTests.class));
             *///?}
         }
     }

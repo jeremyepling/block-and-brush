@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.MalletWheelInput.screen;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
@@ -10,7 +11,6 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -22,17 +22,20 @@ import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
+//? if >=26.3 {
+/*import net.minecraft.client.gui.Hud;
+*///?} else {
 import net.minecraft.client.gui.Gui;
+//?}
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
+//? if >=26.1 {
 import net.minecraft.client.multiplayer.chat.GuiMessage;
+//?} else {
+/*import net.minecraft.client.GuiMessage;
+*///?}
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,25 +43,17 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
-/** 26.1.2 only. Runs in a fresh game directory, never included in the mod jar. */
+/** Runs in a fresh game directory, never included in the mod jar. */
 public final class BrushPlaytest {
     private static final Logger LOG = LogUtils.getLogger();
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    private static final KeyEvent SPACE = new KeyEvent(InputConstants.KEY_SPACE, 0, 0);
-    private static final KeyEvent COMPARE = new KeyEvent(InputConstants.KEY_V, 0, 0);
-    private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
     static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
@@ -82,13 +77,9 @@ public final class BrushPlaytest {
     private BrushPlaytest(Path game) {
         this.game = game;
         client("create a disposable Survival world", mc -> {
-            if (!(mc.screen instanceof TitleScreen title) || mc.getOverlay() != null) return false;
+            if (!(screen(mc) instanceof TitleScreen title) || PlaytestWorld.loading(mc)) return false;
             require(game.equals(mc.gameDirectory.toPath().toAbsolutePath().normalize()), "Unexpected game directory");
-            var settings = new LevelSettings("Brush Studio", GameType.SURVIVAL,
-                    LevelSettings.DifficultySettings.DEFAULT, false, WorldDataConfiguration.DEFAULT);
-            mc.createWorldOpenFlows().createFreshLevel("studio", settings, new WorldOptions(81, false, false),
-                    registries -> registries.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
-                            .value().createWorldDimensions(), title);
+            PlaytestWorld.create(mc, title);
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
@@ -109,14 +100,14 @@ public final class BrushPlaytest {
             return true;
         });
         if (Boolean.getBoolean("builders_workshop.ecosystem")) {
-            new EcosystemPlaytest(this).steps();
+            new EcosystemPlaytest(this, Files.exists(game.resolve("ecosystem-wands"))).steps();
             return;
         }
         client("face the original wall before the first J press", mc -> mc.hitResult instanceof BlockHitResult hit
-                && hit.getBlockPos().equals(AIM) && wall(mc.level, Blocks.WHITE_WOOL));
+                && hit.getBlockPos().equals(AIM) && wall(mc.level, PlaytestWorld.WHITE_WOOL));
         retryFirstEdit();
         client("a fresh brush starts at full intensity with 70% offhand weight", mc -> {
-            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            if (!(screen(mc) instanceof BrushScreen screen)) return false;
             var settings = screen.preview().settings();
             require(settings.mode().equals("texture") && settings.pattern().equals("patches")
                     && settings.intensity() == 100 && settings.tuning().weight() == 70 && settings.mix().size() == 3
@@ -124,24 +115,24 @@ public final class BrushPlaytest {
             return true;
         });
         click("clear the initial Patches preview", 36, -15);
-        client("release the initial selection", mc -> mc.screen == null && BrushTerrain.current() == null);
+        client("release the initial selection", mc -> screen(mc) == null && BrushTerrain.current() == null);
         new ControlsPlaytest(this).steps();
         if (Files.exists(game.resolve("controls-only"))) return;
         server("stock a second payable wool color for the picker", p -> {
             require(p.getInventory().getItem(9).isEmpty(), "Expected a free slot for blue wool");
-            p.getInventory().setItem(9, new ItemStack(Blocks.BLUE_WOOL, 20));
+            p.getInventory().setItem(9, new ItemStack(PlaytestWorld.BLUE_WOOL, 20));
             p.inventoryMenu.broadcastChanges();
             return true;
         });
         client("left-click the whole wall in Paint mode", mc -> {
-            if (mc.screen != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM))
+            if (screen(mc) != null || !(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(AIM))
                 return false;
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
         });
-        client("render all 20 red blocks before opening the sidebar", mc -> mc.screen == null
+        client("render all 20 red blocks before opening the sidebar", mc -> screen(mc) == null
                 && BrushClient.selection() != null && BrushClient.selection().label().endsWith("20 blocks")
-                && terrain(Blocks.RED_WOOL) && BrushClient.ready());
+                && terrain(PlaytestWorld.RED_WOOL) && BrushClient.ready());
         openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
@@ -150,23 +141,23 @@ public final class BrushPlaytest {
         click("increase intensity", 161, 105);
         client("restore the full preview", BrushPlaytest::preview);
         client("Space leaves the sidebar preview visible", mc -> {
-            editor(mc).keyPressed(SPACE);
+            PlaytestInput.press(editor(mc), InputConstants.KEY_SPACE);
             require(preview(mc), "Space hid the sidebar preview");
             return true;
         });
-        client("hold V to compare in the sidebar", mc -> editor(mc).keyPressed(COMPARE)
+        client("hold V to compare in the sidebar", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_V)
                 && BrushTerrain.current() == null);
         frame("02-compare", false);
-        client("release V in the sidebar", mc -> editor(mc).keyReleased(COMPARE));
+        client("release V in the sidebar", mc -> PlaytestInput.release(editor(mc), InputConstants.KEY_V));
         client("restore the same wall", BrushPlaytest::preview);
         minimize();
         client("Space reaches vanilla Jump during a locked preview", mc -> {
-            ControlsPlaytest.key(mc, GLFW.GLFW_KEY_SPACE, 0, GLFW.GLFW_PRESS);
-            require(mc.options.keyJump.isDown() && terrain(Blocks.RED_WOOL), "Space did not remain a jump input");
-            ControlsPlaytest.key(mc, GLFW.GLFW_KEY_SPACE, 0, GLFW.GLFW_RELEASE);
+            ControlsPlaytest.key(mc, InputConstants.KEY_SPACE, 0, InputConstants.PRESS);
+            require(mc.options.keyJump.isDown() && terrain(PlaytestWorld.RED_WOOL), "Space did not remain a jump input");
+            ControlsPlaytest.key(mc, InputConstants.KEY_SPACE, 0, InputConstants.RELEASE);
             return true;
         });
-        worldCompare(GLFW.GLFW_KEY_V);
+        worldCompare(InputConstants.KEY_V);
         client("rebind compare to G", mc -> {
             var binding = BrushClient.compareKey();
             require(binding.isDefault(), "Expected the default binding in the disposable game");
@@ -175,17 +166,17 @@ public final class BrushPlaytest {
             require(BrushClient.compareHint().getString().equals("Hold [G] to compare"), "Stale compare hint");
             return true;
         });
-        worldCompare(GLFW.GLFW_KEY_G);
+        worldCompare(InputConstants.KEY_G);
         client("press the default J binding", mc -> {
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_J));
             return true;
         });
         client("reopen the locked surface without applying it", BrushPlaytest::preview);
         client("use the rebound key in the sidebar and restore the default", mc -> {
             var screen = editor(mc);
-            var rebound = new KeyEvent(GLFW.GLFW_KEY_G, 0, 0);
-            require(screen.keyPressed(rebound) && BrushTerrain.current() == null, "Sidebar ignored the rebound key");
-            require(screen.keyReleased(rebound) && preview(mc), "Sidebar did not restore the preview");
+            int rebound = InputConstants.KEY_G;
+            require(PlaytestInput.press(screen, rebound) && BrushTerrain.current() == null, "Sidebar ignored the rebound key");
+            require(PlaytestInput.release(screen, rebound) && preview(mc), "Sidebar did not restore the preview");
             BrushClient.compareKey().setKey(BrushClient.compareKey().getDefaultKey());
             KeyMapping.resetMapping();
             return true;
@@ -208,8 +199,8 @@ public final class BrushPlaytest {
         applyAndUndo();
         server("hover spent no blue wool and Undo returned all the red wool", p -> {
             var stock = p.getInventory();
-            require(state(p, false) && stock.countItem(Blocks.BLUE_WOOL.asItem()) == 20
-                    && stock.getItem(9).is(Blocks.BLUE_WOOL.asItem()) && stock.getItem(9).getCount() == 20,
+            require(state(p, false) && stock.countItem(PlaytestWorld.BLUE_WOOL.asItem()) == 20
+                    && stock.getItem(9).is(PlaytestWorld.BLUE_WOOL.asItem()) && stock.getItem(9).getCount() == 20,
                     "Hover or Apply changed the temporary stock");
             stock.setItem(9, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
@@ -221,11 +212,11 @@ public final class BrushPlaytest {
     }
 
     private void worldCompare(int key) {
-        client("press compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, GLFW.GLFW_PRESS));
+        client("press compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, InputConstants.PRESS));
         client("show the original wall with compare held", mc -> BrushClient.comparing()
-                && BrushTerrain.current() == null && wall(mc.level, Blocks.WHITE_WOOL));
-        client("release compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, GLFW.GLFW_RELEASE));
-        client("restore the in-world preview", mc -> !BrushClient.comparing() && terrain(Blocks.RED_WOOL));
+                && BrushTerrain.current() == null && wall(mc.level, PlaytestWorld.WHITE_WOOL));
+        client("release compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, InputConstants.RELEASE));
+        client("restore the in-world preview", mc -> !BrushClient.comparing() && terrain(PlaytestWorld.RED_WOOL));
     }
 
     void chooseSolidPaint() {
@@ -249,15 +240,15 @@ public final class BrushPlaytest {
             return true;
         });
         client("press J in Adventure with the fresh brush", mc -> {
-            if (mc.gameMode.getPlayerMode() != GameType.ADVENTURE || mc.screen != null
+            if (mc.gameMode.getPlayerMode() != GameType.ADVENTURE || screen(mc) != null
                     || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))) return false;
             firstBrush = mc.player.getMainHandItem();
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_J));
             return true;
         });
         feedback("Building unavailable");
         client("refused J leaves no editor or selection", mc -> {
-            require(mc.screen == null && BrushClient.selection() == null && BrushTerrain.current() == null,
+            require(screen(mc) == null && BrushClient.selection() == null && BrushTerrain.current() == null,
                     "The refused request opened a brush draft");
             return true;
         });
@@ -271,26 +262,26 @@ public final class BrushPlaytest {
             var hit = ToolTarget.pick(mc.player);
             require(mc.player.getMainHandItem() == firstBrush && hit != null && hit.getBlockPos().equals(AIM),
                     "Changing stack or aim could mask a stuck first request");
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_J));
             return true;
         });
-        client("receive the original wall editor after retry", mc -> mc.screen instanceof BrushScreen);
+        client("receive the original wall editor after retry", mc -> screen(mc) instanceof BrushScreen);
     }
 
     void openEditor() {
         client("press J to edit the selection or aimed surface", mc -> {
-            if (mc.screen != null || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
+            if (screen(mc) != null || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))
                     || BrushClient.selection() == null && ToolTarget.pick(mc.player) == null) return false;
-            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_J));
             return true;
         });
-        client("receive the brush editor", mc -> mc.screen instanceof BrushScreen);
+        client("receive the brush editor", mc -> screen(mc) instanceof BrushScreen);
     }
 
     void minimize() {
         client("close the sidebar without dropping the selection", mc -> {
-            require(editor(mc).keyPressed(ESCAPE), "Ignored Escape");
-            require(mc.screen == null && BrushTerrain.current() != null, "Escape lost the selection");
+            require(PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE), "Ignored Escape");
+            require(screen(mc) == null && BrushTerrain.current() != null, "Escape lost the selection");
             return true;
         });
     }
@@ -298,8 +289,8 @@ public final class BrushPlaytest {
     void applyAndUndo() {
         click("apply the preview", 120, -15);
         server("spend 20 red and return 20 white", p -> state(p, true));
-        client("see the wall with no preview", mc -> mc.screen == null && BrushTerrain.current() == null
-                && wall(mc.level, Blocks.RED_WOOL));
+        client("see the wall with no preview", mc -> screen(mc) == null && BrushTerrain.current() == null
+                && wall(mc.level, PlaytestWorld.RED_WOOL));
         frame("04-applied", true);
         client("send /mallet undo", mc -> {
             mc.getConnection().sendCommand("mallet undo");
@@ -307,7 +298,7 @@ public final class BrushPlaytest {
         });
         feedback("undo · OK");
         server("restore all blocks and materials", p -> state(p, false));
-        client("receive the restored white wall", mc -> wall(mc.level, Blocks.WHITE_WOOL));
+        client("receive the restored white wall", mc -> wall(mc.level, PlaytestWorld.WHITE_WOOL));
         frame("05-undo", false);
     }
 
@@ -319,7 +310,7 @@ public final class BrushPlaytest {
             var chosen = editor(mc).preview();
             if (chosen.id() == lockedPaint.id()) return false;
             require(chosen.settings().mix().equals(java.util.List.of(BLUE))
-                    && chosen.costs().equals(Map.of(BLUE, 20, WHITE, -20)) && terrain(Blocks.BLUE_WOOL),
+                    && chosen.costs().equals(Map.of(BLUE, 20, WHITE, -20)) && terrain(PlaytestWorld.BLUE_WOOL),
                     "Wrong confirmed blue draft " + chosen);
             ControlsPlaytest.move(mc, 240, 130);
             return true;
@@ -330,12 +321,12 @@ public final class BrushPlaytest {
         client("confirm the restored red draft", mc -> editor(mc).preview().settings().mix().getFirst().equals(RED)
                 && preview(mc));
         hoverBlue();
-        frame("03-hover-blue", image -> wallRendered(image, Blocks.BLUE_WOOL, 40, 60));
+        frame("03-hover-blue", image -> wallRendered(image, PlaytestWorld.BLUE_WOOL, 40, 60));
         client("leave the picker cells without clicking", mc -> {
             ControlsPlaytest.move(mc, 240, 130);
             return true;
         });
-        client("leaving restores the same red revision", mc -> hoverWall(mc, Blocks.RED_WOOL));
+        client("leaving restores the same red revision", mc -> hoverWall(mc, PlaytestWorld.RED_WOOL));
         client("reject a delayed blue reply while the picker is still open", mc -> {
             var draft = new BrushDraft(lockedPaint.settings());
             draft.choose(0, BLUE);
@@ -343,7 +334,7 @@ public final class BrushPlaytest {
             for (var pos : positions()) blocks.put(new Point(pos.getX(), pos.getY(), pos.getZ()), BLUE);
             BrushClient.swatch(new BrushPreview(lockedPaint.id(), "", draft.settings(), blocks,
                     Map.of(), Map.of(), false, "", false));
-            require(hoverWall(mc, Blocks.RED_WOOL), "Late reply restored a dismissed hover");
+            require(hoverWall(mc, PlaytestWorld.RED_WOOL), "Late reply restored a dismissed hover");
             return true;
         });
         frame("03-hover-left", true);
@@ -352,22 +343,22 @@ public final class BrushPlaytest {
             return true;
         });
         client("Escape while the temporary blue preview is active", mc -> {
-            if (!hoverWall(mc, Blocks.BLUE_WOOL)) return false;
-            require(editor(mc).keyPressed(ESCAPE), "Picker ignored Escape");
+            if (!hoverWall(mc, PlaytestWorld.BLUE_WOOL)) return false;
+            require(PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE), "Picker ignored Escape");
             return true;
         });
         client("Escape restores red without a new revision", mc -> {
-            require(hoverWall(mc, Blocks.RED_WOOL), "Escape kept the temporary blue preview");
+            require(hoverWall(mc, PlaytestWorld.RED_WOOL), "Escape kept the temporary blue preview");
             ControlsPlaytest.move(mc, 240, 130);
             return true;
         });
-        frame("03-hover-escape", image -> sidebar(image, Tab.PAINT) && wallRendered(image, Blocks.RED_WOOL, 40, 60));
+        frame("03-hover-escape", image -> sidebar(image, Tab.PAINT) && wallRendered(image, PlaytestWorld.RED_WOOL, 40, 60));
         server("hover left the real wall and both payable colors intact", p -> {
-            require(state(p, false) && p.getInventory().countItem(Blocks.BLUE_WOOL.asItem()) == 20,
+            require(state(p, false) && p.getInventory().countItem(PlaytestWorld.BLUE_WOOL.asItem()) == 20,
                     "Hover changed the world or spent stock");
             return true;
         });
-        client("Apply still targets the original red revision", mc -> hoverWall(mc, Blocks.RED_WOOL));
+        client("Apply still targets the original red revision", mc -> hoverWall(mc, PlaytestWorld.RED_WOOL));
     }
 
     void allStockedShades() {
@@ -379,12 +370,12 @@ public final class BrushPlaytest {
         allStockedShades();
         client("hover the second stocked shade, blue wool", mc -> {
             lockedPaint = editor(mc).preview();
-            require(lockedPaint.stock().getOrDefault(BLUE, 0) == 20 && terrain(Blocks.RED_WOOL),
+            require(lockedPaint.stock().getOrDefault(BLUE, 0) == 20 && terrain(PlaytestWorld.RED_WOOL),
                     "Missing blue stock or red preview");
             ControlsPlaytest.move(mc, 41, FIRST_SHADE_Y);
             return true;
         });
-        client("hover paints all twenty preview cells blue without changing the draft", mc -> hoverWall(mc, Blocks.BLUE_WOOL));
+        client("hover paints all twenty preview cells blue without changing the draft", mc -> hoverWall(mc, PlaytestWorld.BLUE_WOOL));
     }
 
     private boolean hoverWall(Minecraft mc, Block material) {
@@ -406,7 +397,7 @@ public final class BrushPlaytest {
         new ControlsPlaytest(this).sample("minecraft:white_wool");
         openEditor();
         client("sample white wool and two related shades", mc -> {
-            if (!(mc.screen instanceof BrushScreen screen)) return false;
+            if (!(screen(mc) instanceof BrushScreen screen)) return false;
             sampled = screen.preview();
             var settings = sampled.settings();
             require(settings.mode().equals("texture") && settings.pattern().equals("patches")
@@ -457,15 +448,15 @@ public final class BrushPlaytest {
         });
         narrowSidebar();
         click("clear the gradient without spending", 36, -15);
-        client("close the sidebar and remove the preview", mc -> mc.screen == null && BrushTerrain.current() == null);
+        client("close the sidebar and remove the preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
         server("clear preserved all materials", p -> {
             require(state(p, false), "Clear spent materials or changed blocks");
             return true;
         });
         client("ignore a delayed sample after switching away from the brush", mc -> {
-            mc.player.getInventory().setSelectedSlot(8);
+            PlaytestInput.select(mc.player, 8);
             require(!BrushClient.receive(sampled), "Accepted a late sample with no brush");
-            require(mc.screen == null && BrushTerrain.current() == null, "Late sample resurrected the selection");
+            require(screen(mc) == null && BrushTerrain.current() == null, "Late sample resurrected the selection");
             return true;
         });
     }
@@ -473,8 +464,7 @@ public final class BrushPlaytest {
     private void narrowSidebar() {
         client("resize the hidden client at GUI scale two", mc -> {
             mc.options.guiScale().set(2);
-            GLFW.glfwSetWindowSize(mc.getWindow().handle(), 680, 480);
-            mc.resizeGui();
+            PlaytestFrame.resize(mc, 680, 480);
             return true;
         });
         client("lay out the sidebar at 340 by 240", mc -> editor(mc).width == 340 && editor(mc).height == 240);
@@ -492,7 +482,7 @@ public final class BrushPlaytest {
         frame("09-narrow-depth", image -> sidebar(image, Tab.DEPTH));
         click("inspect Materials from Depth", 35, -65);
         frame("11-narrow-materials", image -> details(image, Tab.DEPTH));
-        client("press Escape in Materials", mc -> editor(mc).keyPressed(ESCAPE));
+        client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
         frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 154));
     }
 
@@ -501,15 +491,15 @@ public final class BrushPlaytest {
     }
 
     private static boolean prepare(ServerPlayer player) {
-        if (!player.connection.hasClientLoaded()) return false;
-        var level = player.level();
+        if (!PlaytestWorld.loaded(player)) return false;
+        var level = PlaytestWorld.level(player);
         for (var pos : BlockPos.betweenClosed(4, 100, 0, 10, 100, 5))
             level.setBlock(pos, Blocks.OAK_PLANKS.defaultBlockState(), Block.UPDATE_CLIENTS);
-        for (var pos : positions()) level.setBlock(pos, Blocks.WHITE_WOOL.defaultBlockState(), Block.UPDATE_CLIENTS);
+        for (var pos : positions()) level.setBlock(pos, PlaytestWorld.WHITE_WOOL.defaultBlockState(), Block.UPDATE_CLIENTS);
         player.getInventory().clearContent();
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(BRUSH).orElseThrow()));
-        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.RED_WOOL, 20));
-        player.teleportTo(level, 7.5, 101, .5, Set.of(), 0, 0, true);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(PlaytestWorld.RED_WOOL, 20));
+        PlaytestWorld.teleport(player, level, 7.5, 101, .5, 0);
         player.inventoryMenu.broadcastChanges();
         return true;
     }
@@ -521,19 +511,19 @@ public final class BrushPlaytest {
 
     static boolean state(ServerPlayer player, boolean applied) {
         var inventory = player.getInventory();
-        return !player.isCreative() && wall(player.level(), applied ? Blocks.RED_WOOL : Blocks.WHITE_WOOL)
-                && inventory.countItem(Blocks.RED_WOOL.asItem()) == (applied ? 0 : 20)
-                && inventory.countItem(Blocks.WHITE_WOOL.asItem()) == (applied ? 20 : 0);
+        return !player.isCreative() && wall(player.level(), applied ? PlaytestWorld.RED_WOOL : PlaytestWorld.WHITE_WOOL)
+                && inventory.countItem(PlaytestWorld.RED_WOOL.asItem()) == (applied ? 0 : 20)
+                && inventory.countItem(PlaytestWorld.WHITE_WOOL.asItem()) == (applied ? 20 : 0);
     }
 
     static boolean preview(Minecraft mc) {
-        if (!(mc.screen instanceof BrushScreen screen) || screen.preview().settings().intensity() != 100) return false;
+        if (!(screen(mc) instanceof BrushScreen screen) || screen.preview().settings().intensity() != 100) return false;
         var preview = screen.preview();
         require(preview.settings().mode().equals("paint"), "Expected solid Paint: " + preview.settings());
         require(!preview.creative() && preview.message().isBlank(), "Unexpected preview: " + preview);
         require(preview.costs().equals(Map.of(RED, 20, WHITE, -20)) && preview.stock().getOrDefault(RED, 0) == 20,
                 "Unexpected cost or stock: " + preview);
-        require(preview.blocks().size() == 20 && wall(mc.level, Blocks.WHITE_WOOL), "Expected an unchanged wall");
+        require(preview.blocks().size() == 20 && wall(mc.level, PlaytestWorld.WHITE_WOOL), "Expected an unchanged wall");
         for (var pos : positions()) {
             var point = new Point(pos.getX(), pos.getY(), pos.getZ());
             require(RED.equals(preview.blocks().get(point)), "Wrong preview at " + point);
@@ -542,28 +532,32 @@ public final class BrushPlaytest {
     }
 
     private static BrushScreen editor(Minecraft mc) {
-        require(mc.screen instanceof BrushScreen, "Expected the sidebar, found " + mc.screen);
-        return (BrushScreen) mc.screen;
+        require(screen(mc) instanceof BrushScreen, "Expected the sidebar, found " + screen(mc));
+        return (BrushScreen) screen(mc);
     }
 
     void select(int slot) {
         client("select slot " + slot, mc -> {
-            mc.player.getInventory().setSelectedSlot(slot);
+            PlaytestInput.select(mc.player, slot);
             return true;
         });
-        server("confirm slot " + slot, p -> p.getInventory().getSelectedSlot() == slot);
+        server("confirm slot " + slot, p -> PlaytestInput.slot(p) == slot);
     }
 
     void click(String name, int x, int y) {
         client(name, mc -> {
             var screen = editor(mc);
-            var click = new MouseButtonEvent(x * screen.scale(), (y < 0 ? screen.panelHeight() + y : y) * screen.scale(),
-                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
-            if (!screen.mouseClicked(click, false)) return false; // Hit regions are refreshed on the next frame.
-            screen.mouseReleased(click);
-            return true;
+            // Hit regions are refreshed on the next frame.
+            return PlaytestInput.click(screen, x * screen.scale(),
+                    (y < 0 ? screen.panelHeight() + y : y) * screen.scale());
         });
     }
+
+    //? if >=26.3 {
+    /*private static Hud hud(Minecraft mc) { return mc.gui.hud; }
+    *///?} else {
+    private static Gui hud(Minecraft mc) { return mc.gui; }
+    //?}
 
     void feedback(String expected) {
         client("show only in the action bar: " + expected, mc -> {
@@ -571,17 +565,17 @@ public final class BrushPlaytest {
                 var history = ChatComponent.class.getDeclaredField("allMessages");
                 history.setAccessible(true);
                 @SuppressWarnings("unchecked")
-                var lines = (List<GuiMessage>) history.get(mc.gui.getChat());
+                var lines = (List<GuiMessage>) history.get(hud(mc).getChat());
                 require(lines.stream().noneMatch(line -> expected.equals(line.content().getString())),
                         "Workshop posted to chat: " + expected);
 
-                var text = Gui.class.getDeclaredField("overlayMessageString");
-                var time = Gui.class.getDeclaredField("overlayMessageTime");
+                var text = hud(mc).getClass().getDeclaredField("overlayMessageString");
+                var time = hud(mc).getClass().getDeclaredField("overlayMessageTime");
                 text.setAccessible(true);
                 time.setAccessible(true);
-                var message = (Component) text.get(mc.gui);
+                var message = (Component) text.get(hud(mc));
                 // Consecutive Undo requests must each produce a new, still visible confirmation.
-                if (message == null || message == lastFeedback || time.getInt(mc.gui) <= 0
+                if (message == null || message == lastFeedback || time.getInt(hud(mc)) <= 0
                         || !expected.equals(message.getString())) return false;
                 lastFeedback = message;
                 return true;
@@ -601,14 +595,14 @@ public final class BrushPlaytest {
         var hit = mc.player == null ? null : ToolTarget.pick(mc.player);
         String overlay;
         try {
-            var field = Gui.class.getDeclaredField("overlayMessageString");
+            var field = hud(mc).getClass().getDeclaredField("overlayMessageString");
             field.setAccessible(true);
-            var message = (Component) field.get(mc.gui);
+            var message = (Component) field.get(hud(mc));
             overlay = message == null ? "" : message.getString();
         } catch (ReflectiveOperationException e) {
             overlay = "unavailable";
         }
-        return "screen=" + mc.screen + " hit=" + (hit == null ? "none" : hit.getBlockPos() + "/" + hit.getDirection())
+        return "screen=" + screen(mc) + " hit=" + (hit == null ? "none" : hit.getBlockPos() + "/" + hit.getDirection())
                 + " overlay=" + overlay + " ready=" + BrushClient.ready() + " comparing=" + BrushClient.comparing()
                 + " terrain=" + (terrain == null ? 0 : terrain.size()) + " outline=" + WorkshopTarget.lines().size()
                 + " selection=" + (selection == null ? "none" : selection.id() + " " + selection.label()
@@ -636,7 +630,7 @@ public final class BrushPlaytest {
     void frame(String name, Predicate<NativeImage> rendered) {
         steps.add(new Step("capture " + name, mc -> {
             var ready = new CompletableFuture<Boolean>();
-            Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
+            PlaytestFrame.capture(mc, image -> {
                 try (image) {
                     var dir = Files.createDirectories(game.resolve("screenshots"));
                     image.writeToFile(dir.resolve(name + ".png"));
@@ -685,24 +679,24 @@ public final class BrushPlaytest {
     private static boolean color(NativeImage image, int x, int y, int red, int green, int blue) {
         // GUI scale two. The 178-unit panel must stop eight GUI units before the crosshair.
         double scale = Math.min(2.0, (image.getWidth() / 2.0 - 16) / 178);
-        int pixel = image.getPixel((int) (x * scale), (int) (y * scale));
+        int pixel = PlaytestFrame.pixel(image, (int) (x * scale), (int) (y * scale));
         return Math.abs((pixel >> 16 & 255) - red) <= 4 && Math.abs((pixel >> 8 & 255) - green) <= 4
                 && Math.abs((pixel & 255) - blue) <= 4;
     }
 
     // Wait for the actual chunk mesh. The server reply and the render worker finish on different frames.
     private static boolean wallRendered(NativeImage image, boolean red, int top, int bottom) {
-        return wallRendered(image, red ? Blocks.RED_WOOL : Blocks.WHITE_WOOL, top, bottom);
+        return wallRendered(image, red ? PlaytestWorld.RED_WOOL : PlaytestWorld.WHITE_WOOL, top, bottom);
     }
 
     private static boolean wallRendered(NativeImage image, Block wool, int top, int bottom) {
         int matching = 0, total = 0;
         for (int x = image.getWidth() * 43 / 100; x < image.getWidth() * 57 / 100; x += 3) {
             for (int y = image.getHeight() * top / 100; y < image.getHeight() * bottom / 100; y += 3) {
-                int pixel = image.getPixel(x, y);
+                int pixel = PlaytestFrame.pixel(image, x, y);
                 int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-                if (wool == Blocks.RED_WOOL ? r > 2 * g && r > 2 * b
-                        : wool == Blocks.BLUE_WOOL ? b > 2 * r && b > 2 * g
+                if (wool == PlaytestWorld.RED_WOOL ? r > 2 * g && r > 2 * b
+                        : wool == PlaytestWorld.BLUE_WOOL ? b > 2 * r && b > 2 * g
                         : r > 80 && Math.abs(r - g) < 25 && Math.abs(r - b) < 35)
                     matching++;
                 total++;

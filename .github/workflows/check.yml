@@ -10,14 +10,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.discover.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: discover
+        run: |
+          python3 -I - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib, re
+          targets = {p.parent.name for p in pathlib.Path("versions").glob("*/gradle.properties")}
+          games = sorted({t.rsplit("-", 1)[0] for t in targets})
+          loaders = ["fabric", "neoforge"]
+          if not games or not all(re.fullmatch(r"[0-9]+(?:[.][0-9]+){1,2}", v) for v in games):
+              raise SystemExit("Invalid Stonecutter versions")
+          if targets != {f"{v}-{loader}" for v in games for loader in loaders}:
+              raise SystemExit("Every game version needs both loaders")
+          print("matrix=" + json.dumps(dict(minecraft=games, loader=loaders)))
+          PY
   check:
+    needs: targets
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
       fail-fast: false
-      matrix:
-        minecraft: ['1.21.1', '26.1.2', '26.3', '26.4']
-        loader: [fabric, neoforge]
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
     env:
       TARGET: ${{ matrix.minecraft }}-${{ matrix.loader }}
     steps:
@@ -34,19 +54,18 @@ jobs:
       - name: Run JUnit and assemble
         run: ./gradlew ":$TARGET:test" ":$TARGET:assemble" -PskipPlaytestSync
       - name: Compile the scripted Brush Studio client
-        if: matrix.minecraft == '26.1.2'
         run: ./gradlew ":$TARGET:compilePlaytestJava" -PskipPlaytestSync
       - name: Check survival structure history and Brush Studio on the headless server
         if: >-
-          matrix.loader == 'neoforge' && startsWith(matrix.minecraft, '26.') &&
           (github.event_name != 'push' || !contains(join(github.event.commits.*.message, ' '), '[unit-only]'))
         run: |
           ./gradlew ":$TARGET:runGameTestServer" '-PgameTestFilter=builders_workshop:survival_*' -PskipPlaytestSync
           python3 -I - <<'PY'
           import os
           import xml.etree.ElementTree as ET
-          report = ET.parse(f"versions/{os.environ['TARGET']}/run/gameTestServer/gametest.xml")
-          cases = report.findall(".//testcase")
+          from pathlib import Path
+          target = os.environ["TARGET"]
+          directory = Path("versions") / target / "run/gameTestServer"
           expected = [
               "builders_workshop:survival_brush_refund",
               "builders_workshop:survival_brush_samples",
@@ -63,7 +82,15 @@ jobs:
               "builders_workshop:survival_material_freedom",
               "builders_workshop:survival_structure_history",
           ]
-          names = sorted(case.get("name", "") for case in cases)
+          if target.endswith("-fabric") or target.startswith("1.21.1-"):
+              expected = ["builders_workshop:survival_chisel", "builders_workshop:survival_material_freedom"]
+          if target == "1.21.1-neoforge":
+              log = (directory / "logs/latest.log").read_text()
+              if "All 2 required tests passed" not in log or any(name not in log for name in expected):
+                  raise SystemExit("Legacy GameTest batch incomplete")
+              raise SystemExit(0)
+          report = ET.parse(directory / "gametest.xml")
+          names = sorted(case.get("name", "") for case in report.findall(".//testcase"))
           if names != expected:
               raise SystemExit(f"Expected {expected}, got {names}")
           if any(report.findall(f".//{tag}") for tag in ("failure", "error", "skipped")):

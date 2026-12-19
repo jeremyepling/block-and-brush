@@ -23,14 +23,15 @@ rootProject.name = 'builders_workshop'
 stonecutter {
     centralScript = 'build.gradle'
     create(rootProject) {
-        def gameVersions = ['26.1.2', '26.3', '26.4']
-        version('1.21.1-neoforge', '1.21.1')
-        gameVersions.each { game -> version(game + '-neoforge', game) }
-        // Skip Loom when a composite build uses an older Gradle wrapper.
-        if (gradle.parent == null || GradleVersion.current() >= GradleVersion.version('9.8')) {
-            version('1.21.1-fabric', '1.21.1').buildscript('fabric-remap.gradle')
-            gameVersions.each { game -> version(game + '-fabric', game).buildscript('fabric.gradle') }
-        }
+        // Older composite builds cannot configure Loom.
+        def includeFabric = gradle.parent == null || GradleVersion.current() >= GradleVersion.version('9.8')
+        file('versions').listFiles().findAll { new File(it, 'gradle.properties').isFile() }
+                .sort { it.name }.each { dir ->
+                    if (!includeFabric && dir.name.endsWith('-fabric')) return
+                    def game = dir.name.take(dir.name.lastIndexOf('-'))
+                    def target = version(dir.name, game)
+                    if (dir.name.endsWith('-fabric')) target.buildscript(game == '1.21.1' ? 'fabric-remap.gradle' : 'fabric.gradle')
+                }
         vcsVersion = '26.1.2-neoforge'
     }
 }

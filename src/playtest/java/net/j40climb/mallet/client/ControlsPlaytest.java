@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.MalletWheelInput.screen;
 import static net.j40climb.mallet.client.BrushPlaytest.AIM;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 
@@ -9,13 +10,8 @@ import java.util.List;
 import java.util.Map;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -23,10 +19,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.lwjgl.glfw.GLFW;
 
 /** In-game events on the original Survival wall, before any selection or history exists. */
 final class ControlsPlaytest {
@@ -54,9 +48,22 @@ final class ControlsPlaytest {
             if (dx == 1) test.frame("controls-brush-neighbor", ControlsPlaytest::nearOutline);
         }
 
+        //? if fabric && <26.1 {
+        /*test.client("rebinding the wheel leaves C to Save Toolbar", mc -> {
+            var wheel = net.j40climb.mallet.client.camera.ArchitectsCamera.wheel();
+            wheel.setKey(PlaytestInput.binding(InputConstants.KEY_G));
+            KeyMapping.resetMapping();
+            key(mc, InputConstants.KEY_C, 0, InputConstants.PRESS);
+            require(mc.options.keySaveHotbarActivator.isDown() && !wheel.isDown(), "Wheel ignored remap");
+            key(mc, InputConstants.KEY_C, 0, InputConstants.RELEASE);
+            wheel.setKey(wheel.getDefaultKey());
+            KeyMapping.resetMapping();
+            return true;
+        });
+        *///?}
         hover("paint");
         test.client("check the four Paintbrush wedges in order", mc -> {
-            var ids = mc.screen.children().stream().filter(RadialButton.class::isInstance)
+            var ids = screen(mc).children().stream().filter(RadialButton.class::isInstance)
                     .map(RadialButton.class::cast).map(button -> button.action().id()).toList();
             require(ids.equals(List.of("paint", "texture", "depth", "sample")), "Wrong brush wheel " + ids);
             return true;
@@ -64,13 +71,14 @@ final class ControlsPlaytest {
         test.frame("controls-brush-wheel", image -> image.getWidth() == 1280);
         release("choose Paint without clicking");
         test.feedback("paintbrush · paint");
+        selectBox();
         selectSurfaces();
         confirmPair();
         for (int i = 0; i < STROKES.size(); i++) paint(i);
 
         hover("sample");
         test.client("return to the center before release", mc -> {
-            move(mc, mc.screen.width / 2, mc.screen.height / 2);
+            move(mc, screen(mc).width / 2, screen(mc).height / 2);
             return true;
         });
         release("cancel in the center");
@@ -81,25 +89,33 @@ final class ControlsPlaytest {
             // A client-side replacement with identical components isolates stack identity.
             var original = mc.player.getMainHandItem();
             mc.player.setItemInHand(InteractionHand.MAIN_HAND, original.copy());
-            require(mc.player.getMainHandItem() != original && mc.player.getInventory().getSelectedSlot() == 0
+            require(mc.player.getMainHandItem() != original && PlaytestInput.slot(mc.player) == 0
                     && button(mc, "sample").isHovered(), "Lost the pending Sample before the swap");
             return releaseC(mc);
         });
         unchanged("stale release kept all painted cells and their costs", 4);
         test.client("neither cancelled release sampled a block", mc -> {
-            require(mc.screen == null && BrushClient.selection() == null, "Cancelled wheel sampled a block");
+            require(screen(mc) == null && BrushClient.selection() == null, "Cancelled wheel sampled a block");
             return true;
         });
-        shortcut("Ctrl-Z with brush", GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL, 3);
-        shortcut("U with brush", GLFW.GLFW_KEY_U, 0, 2);
+        shortcut("Ctrl-Z with brush", InputConstants.KEY_Z, InputConstants.MOD_CONTROL, 3);
+        shortcut("U with brush", InputConstants.KEY_U, 0, 2);
 
         test.select(8);
+        //? if fabric && <26.1 {
+        /*test.client("empty-handed C still reaches Save Toolbar", mc -> {
+            key(mc, InputConstants.KEY_C, 0, InputConstants.PRESS);
+            require(mc.options.keySaveHotbarActivator.isDown(), "Workshop stole Save Toolbar without a tool");
+            key(mc, InputConstants.KEY_C, 0, InputConstants.RELEASE);
+            return true;
+        });
+        *///?}
         test.client("press both shortcuts empty-handed", mc -> {
             require(mc.player.getMainHandItem().isEmpty(), "Expected an empty hand");
-            for (int key : new int[]{GLFW.GLFW_KEY_U, GLFW.GLFW_KEY_Z}) {
-                int mods = key == GLFW.GLFW_KEY_Z ? GLFW.GLFW_MOD_CONTROL : 0;
-                key(mc, key, mods, GLFW.GLFW_PRESS);
-                key(mc, key, mods, GLFW.GLFW_RELEASE);
+            for (int key : new int[]{InputConstants.KEY_U, InputConstants.KEY_Z}) {
+                int mods = key == InputConstants.KEY_Z ? InputConstants.MOD_CONTROL : 0;
+                key(mc, key, mods, InputConstants.PRESS);
+                key(mc, key, mods, InputConstants.RELEASE);
             }
             return true;
         });
@@ -111,11 +127,11 @@ final class ControlsPlaytest {
             return true;
         });
         test.client("receive the Mallet", mc -> !mc.player.getMainHandItem().isEmpty());
-        shortcut("Ctrl-Z with Mallet", GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL, 1);
+        shortcut("Ctrl-Z with Mallet", InputConstants.KEY_Z, InputConstants.MOD_CONTROL, 1);
 
         hover("undo");
         test.client("verify the Mallet wheel shows Outline and omits Wall and Single", mc -> {
-            if (!(mc.screen instanceof MalletWheelScreen wheel)) return false;
+            if (!(screen(mc) instanceof MalletWheelScreen wheel)) return false;
             var wedges = wheel.children().stream().filter(RadialButton.class::isInstance)
                     .map(RadialButton.class::cast).toList();
             require(wedges.stream().noneMatch(wedge -> List.of("wall", "single").contains(wedge.action().id())),
@@ -127,10 +143,7 @@ final class ControlsPlaytest {
         });
         test.frame("controls-mallet-wheel", image -> image.getWidth() == 1280);
         test.client("click Undo then hover Redo before releasing C", mc -> {
-            var click = new MouseButtonEvent(mc.mouseHandler.getScaledXPos(mc.getWindow()),
-                    mc.mouseHandler.getScaledYPos(mc.getWindow()), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
-            require(mc.screen.mouseClicked(click, false), "Ignored explicit Undo click");
-            mc.screen.mouseReleased(click);
+            require(PlaytestInput.clickHovered(mc), "Ignored explicit Undo click");
             pointAt(mc, "redo");
             return true;
         });
@@ -158,17 +171,59 @@ final class ControlsPlaytest {
         test.client("Workshop controls complete", mc -> aimed(mc, AIM) && wholeWall());
     }
 
+    private void selectBox() {
+        test.client("switch from Surface to Box with Pick Block", mc -> {
+            if (!aimed(mc, AIM) || !WorkshopTarget.canSwitchSelection()) return false;
+            require(!WorkshopTarget.boxSelection(), "Expected Surface before Pick Block");
+            KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+            return true;
+        });
+        test.client("receive Box on the same brush", mc -> WorkshopTarget.boxSelection() && PlaytestInput.slot(mc.player) == 0);
+        attack(AIM);
+        test.client("press Pick Block again after the first Box corner", mc -> {
+            if (!AIM.equals(BrushClient.boxStart())) return false;
+            KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+            return true;
+        });
+        test.client("keep the first corner and brush through Pick Block", mc -> {
+            require(WorkshopTarget.boxSelection() && AIM.equals(BrushClient.boxStart())
+                    && BrushClient.selection() == null && PlaytestInput.slot(mc.player) == 0,
+                    "Pick Block interrupted the first corner");
+            return true;
+        });
+        aim(AIM.east());
+        attack(AIM.east());
+        test.client("select just two adjacent wool blocks", mc -> {
+            var preview = BrushClient.selection();
+            if (preview == null) return false;
+            require(BrushClient.boxStart() == null && WorkshopTarget.selectedCount() == 2
+                    && preview.label().equals("Box · 2 blocks"), "Wrong Box selection " + preview);
+            return key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS);
+        });
+        test.client("release Escape after cancelling Box", mc -> key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE));
+        test.client("switch the idle brush back to Surface with Backtick", mc -> {
+            if (!WorkshopTarget.canSwitchSelection()) return false;
+            require(WorkshopTarget.boxSelection(), "Escape changed the selection mode");
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_GRAVE));
+            return true;
+        });
+        aim(AIM);
+        test.client("restore the unselected Surface outline", mc -> aimed(mc, AIM) && !WorkshopTarget.boxSelection()
+                && BrushClient.selection() == null && WorkshopTarget.selectedCount() == 0 && wholeWall());
+        test.server("Box left the wall and stock intact", p -> BrushPlaytest.state(p, false));
+    }
+
     private void selectSurfaces() {
         var blue = AIM.offset(-3, 0, -2);
         test.server("add a separate blue wool column within mining reach", p -> {
             for (var pos : List.of(blue, blue.above())) {
                 require(p.level().isEmptyBlock(pos), "Expected empty space at " + pos);
-                p.level().setBlockAndUpdate(pos, Blocks.BLUE_WOOL.defaultBlockState());
+                p.level().setBlockAndUpdate(pos, PlaytestWorld.BLUE_WOOL.defaultBlockState());
             }
             return true;
         });
         test.client("hold Attack on the white wall", mc -> {
-            if (!aimed(mc, AIM) || !mc.level.getBlockState(blue).is(Blocks.BLUE_WOOL)) return false;
+            if (!aimed(mc, AIM) || !mc.level.getBlockState(blue).is(PlaytestWorld.BLUE_WOOL)) return false;
             mc.options.keyAttack.setDown(true);
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
@@ -176,7 +231,7 @@ final class ControlsPlaytest {
         test.client("sample the white wall even with red in the offhand", mc -> {
             var preview = BrushClient.selection();
             if (preview == null) return false;
-            require(mc.screen == null && preview.label().endsWith("20 blocks") && !preview.paletteLocked()
+            require(screen(mc) == null && preview.label().endsWith("20 blocks") && !preview.paletteLocked()
                     && preview.settings().mode().equals("paint")
                     && preview.settings().mix().equals(List.of("minecraft:white_wool"))
                     && preview.blocks().isEmpty() && !BrushClient.ready(), "Wrong first sample " + preview);
@@ -234,7 +289,7 @@ final class ControlsPlaytest {
             return ++waiting[0] >= 4;
         });
         test.client("an unpaid Use retained the exact draft", mc -> {
-            require(mc.screen == null && BrushClient.selection() != null && BrushClient.selection().id() == shortRevision
+            require(screen(mc) == null && BrushClient.selection() != null && BrushClient.selection().id() == shortRevision
                     && !BrushClient.ready(), "Use replaced or discarded the unpaid draft");
             return true;
         });
@@ -248,12 +303,12 @@ final class ControlsPlaytest {
             KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
             return true;
         });
-        test.client("middle-click selects Size without picking a block", mc -> mc.screen == null
-                && BrushClient.adjustment().equals("size") && mc.player.getInventory().getSelectedSlot() == 0);
+        test.client("middle-click selects Size without picking a block", mc -> screen(mc) == null
+                && BrushClient.adjustment().equals("size") && PlaytestInput.slot(mc.player) == 0);
         test.client("scroll Texture Size up one step", mc -> ReachPlaytest.scroll(mc, 1, 0));
         test.client("receive a size-four Texture", mc -> BrushClient.selection().settings().size() == 4);
         test.client("double-tap C to return to Paint", mc -> {
-            var c = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_C);
+            var c = PlaytestInput.binding(InputConstants.KEY_C);
             KeyMapping.click(c);
             KeyMapping.click(c);
             return true;
@@ -276,8 +331,8 @@ final class ControlsPlaytest {
         test.openPreview();
         paletteLock(true);
         test.minimize();
-        test.client("Escape in the world drops the selection", mc -> key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS));
-        test.client("release Escape", mc -> key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE));
+        test.client("Escape in the world drops the selection", mc -> key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS));
+        test.client("release Escape", mc -> key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE));
         selected(0);
         aim(AIM);
         test.client("return to the unselected wall", mc -> aimed(mc, AIM) && BrushClient.selection() == null);
@@ -290,7 +345,7 @@ final class ControlsPlaytest {
         test.server("selection and sampling left both surfaces and stock intact", p -> {
             require(BrushPlaytest.state(p, false), "Changed the wall or its cost before confirmation");
             for (var pos : List.of(blue, blue.above())) {
-                require(p.level().getBlockState(pos).is(Blocks.BLUE_WOOL), "Changed the sample at " + pos);
+                require(p.level().getBlockState(pos).is(PlaytestWorld.BLUE_WOOL), "Changed the sample at " + pos);
                 p.level().removeBlock(pos, false);
             }
             return true;
@@ -301,31 +356,35 @@ final class ControlsPlaytest {
         hover("sample");
         release("sample the aimed " + color);
         test.client("sample " + color + " without opening an editor", mc -> {
-            require(mc.screen == null, "Sample opened the editor");
+            require(screen(mc) == null, "Sample opened the editor");
             var preview = BrushClient.selection();
             return preview != null && !preview.open() && preview.settings().mode().equals("texture")
                     && preview.settings().mix().getFirst().equals(color);
         });
     }
 
-    private void toggle(BlockPos pos, int expected) {
+    private void attack(BlockPos pos) {
         test.client("left-click " + pos, mc -> {
             if (!aimed(mc, pos)) return false;
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
         });
+    }
+
+    private void toggle(BlockPos pos, int expected) {
+        attack(pos);
         selected(expected);
     }
 
     private void selected(int count) {
         test.client("preview " + count + " blocks without opening the sidebar", mc -> {
-            require(mc.screen == null, "Unexpected editor");
+            require(screen(mc) == null, "Unexpected editor");
             var selection = BrushClient.selection();
             if (count == 0) return selection == null && BrushTerrain.current() == null;
             if (selection == null || !selection.label().endsWith(count + " blocks")
                     || !selection.settings().mode().equals("paint")) return false;
             var terrain = BrushTerrain.current();
-            require(terrain != null && terrain.size() == count && terrain.values().stream().allMatch(s -> s.is(Blocks.RED_WOOL))
+            require(terrain != null && terrain.size() == count && terrain.values().stream().allMatch(s -> s.is(PlaytestWorld.RED_WOOL))
                     && !WorkshopTarget.lines().isEmpty(), "Expected a red preview and outline for " + count);
             return count > 20 || BrushClient.ready();
         });
@@ -333,7 +392,7 @@ final class ControlsPlaytest {
 
     private void paletteLock(boolean lock) {
         test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 67, -35);
-        test.client("receive palette lock " + lock, mc -> mc.screen instanceof BrushScreen editor
+        test.client("receive palette lock " + lock, mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().paletteLocked() == lock
                 && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
     }
@@ -342,10 +401,10 @@ final class ControlsPlaytest {
         test.server("prepare four isolated white faces and stock three blue wool", p -> {
             for (var pos : STROKES) {
                 require(p.level().isEmptyBlock(pos), "Expected space in front of the wall at " + pos);
-                p.level().setBlockAndUpdate(pos, Blocks.WHITE_WOOL.defaultBlockState());
+                p.level().setBlockAndUpdate(pos, PlaytestWorld.WHITE_WOOL.defaultBlockState());
             }
             require(p.getInventory().getItem(9).isEmpty(), "Expected an empty inventory slot");
-            p.getInventory().setItem(9, new ItemStack(Blocks.BLUE_WOOL, 3));
+            p.getInventory().setItem(9, new ItemStack(PlaytestWorld.BLUE_WOOL, 3));
             p.inventoryMenu.broadcastChanges();
             return true;
         });
@@ -354,14 +413,14 @@ final class ControlsPlaytest {
             toggle(STROKES.get(i), i + 1);
         }
         test.openEditor();
-        test.client("start with two red blocks", mc -> mc.screen instanceof BrushScreen editor
+        test.client("start with two red blocks", mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
         paletteLock(false);
         test.click("open the red swatch", 20, 59);
         test.allStockedShades();
         test.click("choose blue for both selected cells", 41, BrushPlaytest.FIRST_SHADE_Y);
-        test.client("receive a payable blue pair", mc -> mc.screen instanceof BrushScreen editor
+        test.client("receive a payable blue pair", mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().costs().equals(Map.of("minecraft:blue_wool", 2, "minecraft:white_wool", -2)));
         test.minimize();
         var third = STROKES.get(2);
@@ -378,7 +437,7 @@ final class ControlsPlaytest {
             var terrain = BrushTerrain.current();
             require(aimed(mc, third) && BrushClient.ready() && terrain != null && terrain.size() == 2
                     && terrain.containsKey(STROKES.get(0).asLong()) && terrain.containsKey(STROKES.get(1).asLong())
-                    && terrain.values().stream().allMatch(state -> state.is(Blocks.BLUE_WOOL)), "Lost the blue pair");
+                    && terrain.values().stream().allMatch(state -> state.is(PlaytestWorld.BLUE_WOOL)), "Lost the blue pair");
             mc.options.keyUse.setDown(true);
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
@@ -386,16 +445,16 @@ final class ControlsPlaytest {
         test.server("only the original pair turned blue and refunded two white wool", p -> pairLedger(p, true));
         int[] held = {0};
         test.client("holding Use cannot reopen the sidebar or repeat the stroke", mc -> {
-            require(mc.screen == null, "Use reopened the sidebar");
+            require(screen(mc) == null, "Use reopened the sidebar");
             if (++held[0] < 8 || BrushClient.selection() != null) return false;
             mc.options.keyUse.setDown(false);
-            return key(mc, GLFW.GLFW_KEY_U, 0, GLFW.GLFW_PRESS);
+            return key(mc, InputConstants.KEY_U, 0, InputConstants.PRESS);
         });
-        test.client("release Undo", mc -> key(mc, GLFW.GLFW_KEY_U, 0, GLFW.GLFW_RELEASE));
+        test.client("release Undo", mc -> key(mc, InputConstants.KEY_U, 0, InputConstants.RELEASE));
         test.feedback("undo · OK");
         test.server("one Undo restores the full wall and both colors", p -> {
             require(pairLedger(p, false), "Undo lost or duplicated the blue pair");
-            require(p.getInventory().getItem(9).getCount() == 3 && p.getInventory().getItem(9).is(Blocks.BLUE_WOOL.asItem()),
+            require(p.getInventory().getItem(9).getCount() == 3 && p.getInventory().getItem(9).is(PlaytestWorld.BLUE_WOOL.asItem()),
                     "Expected blue back in its original stack");
             p.getInventory().setItem(9, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
@@ -404,15 +463,15 @@ final class ControlsPlaytest {
     }
 
     private static boolean pairLedger(ServerPlayer player, boolean applied) {
-        for (var pos : BrushPlaytest.positions()) if (!player.level().getBlockState(pos).is(Blocks.WHITE_WOOL)) return false;
+        for (var pos : BrushPlaytest.positions()) if (!player.level().getBlockState(pos).is(PlaytestWorld.WHITE_WOOL)) return false;
         for (var pos : STROKES) {
             boolean blue = applied && STROKES.subList(0, 2).contains(pos);
-            if (!player.level().getBlockState(pos).is(blue ? Blocks.BLUE_WOOL : Blocks.WHITE_WOOL)) return false;
+            if (!player.level().getBlockState(pos).is(blue ? PlaytestWorld.BLUE_WOOL : PlaytestWorld.WHITE_WOOL)) return false;
         }
         var stock = player.getInventory();
-        return !player.isCreative() && stock.countItem(Blocks.RED_WOOL.asItem()) == 20
-                && stock.countItem(Blocks.WHITE_WOOL.asItem()) == (applied ? 2 : 0)
-                && stock.countItem(Blocks.BLUE_WOOL.asItem()) == (applied ? 1 : 3);
+        return !player.isCreative() && stock.countItem(PlaytestWorld.RED_WOOL.asItem()) == 20
+                && stock.countItem(PlaytestWorld.WHITE_WOOL.asItem()) == (applied ? 2 : 0)
+                && stock.countItem(PlaytestWorld.BLUE_WOOL.asItem()) == (applied ? 1 : 3);
     }
 
     private void paint(int index) {
@@ -420,7 +479,7 @@ final class ControlsPlaytest {
         aim(target);
         if (index == 0) {
             test.client("aim at the restored first surface", mc -> aimed(mc, target)
-                    && mc.level.getBlockState(target).is(Blocks.WHITE_WOOL));
+                    && mc.level.getBlockState(target).is(PlaytestWorld.WHITE_WOOL));
             test.openEditor();
             test.client("remember blue Paint after Undo despite the red offhand", mc ->
                     BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
@@ -435,7 +494,7 @@ final class ControlsPlaytest {
             return true;
         });
         test.client("only the aimed block is in the preview", mc -> {
-            require(mc.screen == null, "Use opened an editor");
+            require(screen(mc) == null, "Use opened an editor");
             if (!BrushClient.ready()) return false;
             var blocks = BrushClient.selection().blocks();
             var point = new Point(target.getX(), target.getY(), target.getZ());
@@ -444,28 +503,22 @@ final class ControlsPlaytest {
             return true;
         });
         test.server("paid for stroke " + index, p -> ledger(p, index + 1));
-        test.client("receive stroke " + index, mc -> mc.screen == null && mc.level.getBlockState(target).is(Blocks.RED_WOOL));
+        test.client("receive stroke " + index, mc -> screen(mc) == null && mc.level.getBlockState(target).is(PlaytestWorld.RED_WOOL));
     }
 
     private void shortcut(String name, int key, int mods, int remaining) {
-        test.client("press " + name, mc -> key(mc, key, mods, GLFW.GLFW_PRESS));
+        test.client("press " + name, mc -> key(mc, key, mods, InputConstants.PRESS));
         test.server(name + " undid one edit", p -> ledger(p, remaining));
         test.feedback("undo · OK");
-        test.client("repeat " + name, mc -> key(mc, key, mods, GLFW.GLFW_REPEAT));
-        test.client("release " + name, mc -> key(mc, key, mods, GLFW.GLFW_RELEASE));
+        test.client("repeat " + name, mc -> key(mc, key, mods, InputConstants.REPEAT));
+        test.client("release " + name, mc -> key(mc, key, mods, InputConstants.RELEASE));
         unchanged(name + " did not repeat", remaining);
     }
 
     static boolean key(Minecraft mc, int key, int mods, int action) {
-        require(mc.screen == null, "Unexpected screen for shortcut " + mc.screen);
-        try {
-            var method = KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);
-            method.setAccessible(true);
-            method.invoke(mc.keyboardHandler, mc.getWindow().handle(), action, new KeyEvent(key, 0, mods));
-            return true;
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError("Cannot drive Minecraft keyboard", e);
-        }
+        require(screen(mc) == null, "Unexpected screen for shortcut " + screen(mc));
+        PlaytestInput.key(mc, key, mods, action);
+        return true;
     }
 
     private void unchanged(String name, int remaining) {
@@ -477,19 +530,19 @@ final class ControlsPlaytest {
     }
 
     private static boolean ledger(ServerPlayer p, int count) {
-        for (var pos : BrushPlaytest.positions()) if (!p.level().getBlockState(pos).is(Blocks.WHITE_WOOL)) return false;
+        for (var pos : BrushPlaytest.positions()) if (!p.level().getBlockState(pos).is(PlaytestWorld.WHITE_WOOL)) return false;
         for (var pos : STROKES) {
             boolean red = STROKES.subList(0, count).contains(pos);
-            if (!p.level().getBlockState(pos).is(red ? Blocks.RED_WOOL : Blocks.WHITE_WOOL)) return false;
+            if (!p.level().getBlockState(pos).is(red ? PlaytestWorld.RED_WOOL : PlaytestWorld.WHITE_WOOL)) return false;
         }
-        return !p.isCreative() && p.getInventory().countItem(Blocks.RED_WOOL.asItem()) == 20 - count
-                && p.getInventory().countItem(Blocks.WHITE_WOOL.asItem()) == count;
+        return !p.isCreative() && p.getInventory().countItem(PlaytestWorld.RED_WOOL.asItem()) == 20 - count
+                && p.getInventory().countItem(PlaytestWorld.WHITE_WOOL.asItem()) == count;
     }
 
     private void hover(String action) {
-        test.client("hold C for " + action, mc -> key(mc, GLFW.GLFW_KEY_C, 0, GLFW.GLFW_PRESS));
+        test.client("hold C for " + action, mc -> key(mc, InputConstants.KEY_C, 0, InputConstants.PRESS));
         test.client("point at " + action, mc -> {
-            if (!(mc.screen instanceof MalletWheelScreen)) return false;
+            if (!(screen(mc) instanceof MalletWheelScreen)) return false;
             pointAt(mc, action);
             return true;
         });
@@ -498,7 +551,7 @@ final class ControlsPlaytest {
 
     private static Button button(Minecraft mc, String action) {
         var label = Component.translatable("wheel.builders_workshop." + action).getString();
-        return mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+        return screen(mc).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(b -> b.getMessage().getString().equals(label)).findFirst().orElseThrow();
     }
 
@@ -508,15 +561,7 @@ final class ControlsPlaytest {
     }
 
     static void move(Minecraft mc, double x, double y) {
-        try {
-            var method = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
-            method.setAccessible(true);
-            var window = mc.getWindow();
-            method.invoke(mc.mouseHandler, window.handle(), x * window.getScreenWidth() / mc.screen.width,
-                    y * window.getScreenHeight() / mc.screen.height);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError("Cannot drive Minecraft pointer", e);
-        }
+        PlaytestInput.move(mc, x, y);
     }
 
     private void release(String name) {
@@ -524,9 +569,9 @@ final class ControlsPlaytest {
     }
 
     private static boolean releaseC(Minecraft mc) {
-        KeyMapping.set(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_C), false);
-        require(mc.screen instanceof MalletWheelScreen
-                && mc.screen.keyReleased(new KeyEvent(GLFW.GLFW_KEY_C, 0, 0)) && mc.screen == null,
+        KeyMapping.set(PlaytestInput.binding(InputConstants.KEY_C), false);
+        require(screen(mc) instanceof MalletWheelScreen
+                && PlaytestInput.release(screen(mc), InputConstants.KEY_C) && screen(mc) == null,
                 "Wheel ignored release");
         return true;
     }
@@ -550,7 +595,7 @@ final class ControlsPlaytest {
     }
 
     private static boolean aimed(Minecraft mc, BlockPos target) {
-        return mc.screen == null && mc.player.pick(4.5, 1, false) instanceof BlockHitResult hit
+        return screen(mc) == null && mc.player.pick(4.5, 1, false) instanceof BlockHitResult hit
                 && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(target);
     }
 
@@ -566,7 +611,7 @@ final class ControlsPlaytest {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
         int left = 0, right = 0;
         for (int x = 0; x < image.getWidth(); x++) for (int y = 140; y < 460; y++) {
-            if (ReachPlaytest.purple(image.getPixel(x, y))) {
+            if (ReachPlaytest.purple(PlaytestFrame.pixel(image, x, y))) {
                 if (x < 510) left++;
                 if (x > 770) right++;
             }

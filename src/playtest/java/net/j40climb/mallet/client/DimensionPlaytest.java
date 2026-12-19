@@ -1,12 +1,12 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.MalletWheelInput.screen;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import java.util.Set;
 import net.j40climb.mallet.DimensionProbe;
@@ -34,7 +34,7 @@ final class DimensionPlaytest {
     private long revision;
     private BrushPreview old;
     private static final long PRESET = 47923;
-    private static final InputConstants.Key C = InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_C);
+    private static final InputConstants.Key C = PlaytestInput.binding(InputConstants.KEY_C);
 
     DimensionPlaytest(BrushPlaytest test) {
         this.test = test;
@@ -42,7 +42,7 @@ final class DimensionPlaytest {
 
     void steps() {
         test.client("restore the HUD after the dropped-tool comparison", mc -> {
-            mc.options.hideGui = false;
+            PlaytestFrame.hideGui(mc, false);
             mc.options.fov().set(70);
             return true;
         });
@@ -51,14 +51,14 @@ final class DimensionPlaytest {
             for (var key : Set.of(Level.OVERWORLD, Level.NETHER)) {
                 var level = level(p, key);
                 level.getChunkAt(TARGET);
-                level.setBlockAndUpdate(TARGET, Blocks.WHITE_WOOL.defaultBlockState());
+                level.setBlockAndUpdate(TARGET, PlaytestWorld.WHITE_WOOL.defaultBlockState());
                 level.setBlockAndUpdate(TARGET.offset(0, -2, -6), Blocks.STONE.defaultBlockState());
             }
             teleport(p, Level.OVERWORLD);
             p.setGameMode(GameType.SURVIVAL);
             p.getInventory().clearContent();
             p.setItemInHand(InteractionHand.MAIN_HAND, tool("paintbrush"));
-            p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Blocks.RED_WOOL, 64));
+            p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(PlaytestWorld.RED_WOOL, 64));
             p.inventoryMenu.broadcastChanges();
             return true;
         });
@@ -98,11 +98,11 @@ final class DimensionPlaytest {
         interruptedSelections();
         openBrush();
         test.client("refuse a delayed earlier revision without closing the new editor", mc -> {
-            var fresh = ((BrushScreen) mc.screen).preview();
+            var fresh = ((BrushScreen) screen(mc)).preview();
             require(fresh.settings().mode().equals("paint") && fresh.settings().seed() == PRESET,
                     "Saved solid Paint preset lost on reconnect: " + fresh.settings());
             DimensionProbe.latePreview(mc.level, old, TARGET);
-            require(((BrushScreen) mc.screen).preview().equals(fresh), "Old reply displaced a newer preview");
+            require(((BrushScreen) screen(mc)).preview().equals(fresh), "Old reply displaced a newer preview");
             return true;
         });
         test.server("a stale cancel cannot release the newer selection", p -> {
@@ -112,9 +112,9 @@ final class DimensionPlaytest {
             return true;
         });
         test.client("the current revision remains visible after stale cancel", mc ->
-                mc.screen instanceof BrushScreen screen && screen.preview().id() == revision && BrushTerrain.current() != null);
+                screen(mc) instanceof BrushScreen screen && screen.preview().id() == revision && BrushTerrain.current() != null);
         test.click("clear the fresh Overworld selection", 36, -15);
-        test.client("release the brush selection", mc -> mc.screen == null && BrushTerrain.current() == null);
+        test.client("release the brush selection", mc -> screen(mc) == null && BrushTerrain.current() == null);
         replaceWhileHoldingWheel();
         test.server("hold the same Mallet through the remaining crossings", p -> {
             p.setItemInHand(InteractionHand.MAIN_HAND, tool("mallet"));
@@ -187,11 +187,17 @@ final class DimensionPlaytest {
                 DimensionProbe.saved(mc.player.getMainHandItem(), PRESET));
         pendingStroke();
         test.client("save and quit with a pending surface", mc -> {
+            //? if >=26.1 {
             mc.disconnectFromWorld(Component.literal("Workshop reconnect"));
+            //?} else {
+            /*mc.level.disconnect();
+            mc.disconnect();
+            mc.setScreen(new TitleScreen());
+            *///?}
             return true;
         });
         test.client("reopen the same disposable save", mc -> {
-            if (!(mc.screen instanceof TitleScreen) || mc.getOverlay() != null || mc.getSingleplayerServer() != null)
+            if (!(screen(mc) instanceof TitleScreen) || PlaytestWorld.loading(mc) || mc.getSingleplayerServer() != null)
                 return false;
             mc.createWorldOpenFlows().openWorld("studio", () -> {
                 throw new AssertionError("Failed to reopen studio");
@@ -209,7 +215,7 @@ final class DimensionPlaytest {
     private void pendingStroke() {
         openBrush();
         test.client("remember the earlier server preview", mc -> {
-            old = ((BrushScreen) mc.screen).preview();
+            old = ((BrushScreen) screen(mc)).preview();
             return true;
         });
         test.minimize();
@@ -229,8 +235,8 @@ final class DimensionPlaytest {
             return true;
         });
         test.client("replacement dismisses the old wheel before releasing C", mc -> {
-            if (mc.screen != null || !ItemStack.matches(mc.player.getMainHandItem(),tool("paintbrush"))) return false;
-            require(mc.player.getInventory().getSelectedSlot() == 0 && mc.player.getXRot() == 0 && mc.player.getYRot() == 0,
+            if (screen(mc) != null || !ItemStack.matches(mc.player.getMainHandItem(),tool("paintbrush"))) return false;
+            require(PlaytestInput.slot(mc.player) == 0 && mc.player.getXRot() == 0 && mc.player.getYRot() == 0,
                     "Replacement changed the hotbar or camera");
             KeyMapping.set(C, false);
             return true;
@@ -239,18 +245,18 @@ final class DimensionPlaytest {
         holdWheel();
         test.client("fresh hold and release operates the replacement brush", mc -> {
             KeyMapping.set(C, false);
-            return mc.screen.keyReleased(new KeyEvent(InputConstants.KEY_C, 0, 0)) && mc.screen == null;
+            return PlaytestInput.release(screen(mc), InputConstants.KEY_C) && screen(mc) == null;
         });
     }
 
     private void holdWheel() {
         test.client("hold the wheel key on the brush", mc -> {
-            require(mc.screen == null, "Leaked old wheel");
+            require(screen(mc) == null, "Leaked old wheel");
             KeyMapping.set(C, true);
             KeyMapping.click(C);
             return true;
         });
-        test.client("wait for the Workshop wheel", mc -> mc.screen instanceof MalletWheelScreen);
+        test.client("wait for the Workshop wheel", mc -> screen(mc) instanceof MalletWheelScreen);
     }
 
     private void openBrush() {
@@ -260,7 +266,7 @@ final class DimensionPlaytest {
         });
         test.openEditor();
         test.client("receive a new one-block stroke with no carried revision", mc -> {
-            if (!(mc.screen instanceof BrushScreen editor)) return false;
+            if (!(screen(mc) instanceof BrushScreen editor)) return false;
             var preview = editor.preview();
             require(preview.id() > revision && preview.label().startsWith("Surface") && preview.blocks().size() == 1 && preview.message().isEmpty()
                             && BrushTerrain.current() != null && BrushTerrain.current().containsKey(TARGET.asLong()),
@@ -335,23 +341,23 @@ final class DimensionPlaytest {
 
     private void arrive(ResourceKey<Level> destination, String held, BlockPos aim) {
         test.client("settle the same camera and " + held + " in " + destination, mc -> {
-            if (mc.level == null || mc.level.dimension() != destination || mc.player == null || mc.screen != null
+            if (mc.level == null || mc.level.dimension() != destination || mc.player == null || screen(mc) != null
                     || !mc.player.getMainHandItem().is(tool(held).getItem())) return false;
             var hit = ToolTarget.pick(mc.player);
             if (hit == null || hit.getDirection() != Direction.NORTH || !hit.getBlockPos().equals(aim)) return false;
-            require(BrushTerrain.current() == null && mc.player.getInventory().getSelectedSlot() == 0,
+            require(BrushTerrain.current() == null && PlaytestInput.slot(mc.player) == 0,
                     "Carried the previous brush terrain or switched slots");
             require(!WorkshopTarget.adjusting(), "Carried a Mallet anchor into " + destination);
             return true;
         });
         test.server("confirm player and chunks loaded in " + destination, p ->
-                p.level().dimension() == destination && p.connection.hasClientLoaded());
+                p.level().dimension() == destination && PlaytestWorld.loaded(p));
     }
 
     private static void teleport(ServerPlayer p, ResourceKey<Level> destination) {
         var to = level(p, destination);
         to.getChunkAt(TARGET);
-        require(p.teleportTo(to, 7.5, 179, 1.5, Set.of(), 0, 0, true) && p.level() == to,
+        require(PlaytestWorld.teleport(p, to, 7.5, 179, 1.5, 0) && p.level() == to,
                 "Failed transfer to " + destination);
     }
 
@@ -373,14 +379,14 @@ final class DimensionPlaytest {
         for (var key : Set.of(Level.OVERWORLD, Level.NETHER)) {
             var world = level(p, key);
             int width = key == Level.OVERWORLD ? overworld : nether;
-            require(world.getBlockState(TARGET).is(Blocks.WHITE_WOOL), "Travel painted the support in " + key);
+            require(world.getBlockState(TARGET).is(PlaytestWorld.WHITE_WOOL), "Travel painted the support in " + key);
             for (int x = -2; x <= 2; x++) for (int y = 0; y < 4; y++) {
-                var expected = Math.abs(x) * 2 < width ? Blocks.RED_WOOL : Blocks.AIR;
+                var expected = Math.abs(x) * 2 < width ? PlaytestWorld.RED_WOOL : Blocks.AIR;
                 if (!world.getBlockState(WALL.offset(x, y, 0)).is(expected)) return false;
             }
         }
-        require(p.getInventory().countItem(Blocks.RED_WOOL.asItem()) == 64 - 4 * (overworld + nether)
-                        && p.getInventory().countItem(Blocks.WHITE_WOOL.asItem()) == 0,
+        require(p.getInventory().countItem(PlaytestWorld.RED_WOOL.asItem()) == 64 - 4 * (overworld + nether)
+                        && p.getInventory().countItem(PlaytestWorld.WHITE_WOOL.asItem()) == 0,
                 "Wrong Survival material balance after travel");
         return true;
     }
