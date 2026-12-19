@@ -48,7 +48,7 @@ final class BrushScreen extends Screen {
     private int[] slots;
     private String tab, tip;
     private int mouseX, mouseY, page, pickerPage, editing, shape = -1;
-    private boolean comparing, dragging, inventory, supplies, grayscale, replacing, showShapes;
+    private boolean comparing, dragging, inventory, materialsOpen, grayscale, replacing, showShapes;
     private int awaiting;
     private List<String> choices = List.of();
     private List<String> costs = List.of();
@@ -65,9 +65,8 @@ final class BrushScreen extends Screen {
         hover(null);
         preview = next;
         if (swatches == null || !swatches.matches(next)) swatches = new SwatchFace(next);
-        costs = preview.costs().keySet().stream()
-                .sorted(Comparator.<String>comparingInt(id -> BrushDraft.missing(preview, id)).reversed()
-                        .thenComparingInt(id -> -preview.costs().get(id)).thenComparing(id -> id)).toList();
+        if (next.creative() && materialsOpen) back();
+        costs = HudSupplies.orderedItems(next.creative(), next.costs(), next.stock()).toList();
         hits.clear();
         // Updates and replies are ordered. A -> B -> A must wait for the last A.
         if (awaiting > 0 && --awaiting > 0 && !next.open()) return;
@@ -107,7 +106,7 @@ final class BrushScreen extends Screen {
 
     private void open(String name) {
         hover(null);
-        supplies = false;
+        materialsOpen = false;
         tab = name;
         page = 0;
         shape = -1;
@@ -123,8 +122,8 @@ final class BrushScreen extends Screen {
     }
 
     private void back() {
-        if (supplies) {
-            supplies = false;
+        if (materialsOpen) {
+            materialsOpen = false;
             page = pickerPage;
         } else if (tab.equals("picker") && shape >= 0) open("overrides");
         else if (!TABS.contains(tab)) open(currentTab());
@@ -457,7 +456,7 @@ final class BrushScreen extends Screen {
     }
 
     boolean accepts(BrushPreview result) {
-        return "picker".equals(tab) && !supplies && !comparing && awaiting == 0
+        return "picker".equals(tab) && !materialsOpen && !comparing && awaiting == 0
                 && preview.id() == result.id() && result.settings().equals(trial);
     }
 
@@ -527,26 +526,22 @@ final class BrushScreen extends Screen {
     }
 
     private void costs(GuiGraphicsExtractor g, int contentEnd) {
-        int capacity = BrushLayout.costRows(panelHeight(), contentEnd, supplies);
-        if (supplies) heading(g, label("materials"));
+        int capacity = BrushLayout.costRows(panelHeight(), contentEnd, materialsOpen);
+        if (materialsOpen) heading(g, label("materials"));
         if (capacity == 0 || costs.isEmpty()) return;
-        int start = supplies ? paginate(g, costs.size(), capacity) : 0;
+        int start = materialsOpen ? paginate(g, costs.size(), capacity) : 0;
         int rows = Math.min(costs.size() - start, capacity);
-        int top = supplies ? 68 : panelHeight() - BrushLayout.FOOTER - 14 - rows * 18;
-        if (!supplies) g.fill(EDGE, top - 5, RIGHT, top - 4, LINE);
-        if (preview.creative()) text(g, label("creative"), EDGE, top, QUIET);
-        else {
-            text(g, label("material"), EDGE, top, QUIET);
-            String spend = label("spend");
-            text(g, spend, RIGHT - font.width(spend), top, QUIET);
-        }
+        int top = materialsOpen ? 68 : panelHeight() - BrushLayout.FOOTER - 14 - rows * 18;
+        if (!materialsOpen) g.fill(EDGE, top - 5, RIGHT, top - 4, LINE);
+        text(g, label("material"), EDGE, top, QUIET);
+        String spend = label("spend");
+        text(g, spend, RIGHT - font.width(spend), top, QUIET);
         for (int i = 0; i < rows; i++) {
             String id = costs.get(start + i);
             int y = top + 12 + i * 18;
             int amount = preview.costs().get(id);
             int missing = BrushDraft.missing(preview, id);
-            String number = preview.creative() ? Integer.toString(amount)
-                    : amount < 0 ? label("refund", -amount) : amount + "/" + preview.stock().getOrDefault(id, 0);
+            String number = amount < 0 ? label("refund", -amount) : amount + "/" + preview.stock().getOrDefault(id, 0);
             int numberWidth = font.width(number);
             String full = name(id);
             g.item(item(id), EDGE, y);
@@ -564,14 +559,17 @@ final class BrushScreen extends Screen {
         boolean ready = !pending && preview.message().isBlank() && missing == 0 && !preview.blocks().isEmpty();
         String message = pending ? label("pending") : !preview.message().isBlank() ? preview.message() :
                 missing != 0 ? label("missing", missing) : "";
-        if (!supplies) {
-            if (action(g, EDGE, y, 58, label("materials") + "  >", () -> {
-                supplies = true;
+        int space = WIDTH;
+        if (!preview.creative() && !materialsOpen) {
+            String title = label("materials") + "  >";
+            int buttonWidth = Math.min(WIDTH / 2, font.width(title) + 8);
+            if (action(g, EDGE, y, buttonWidth, title, () -> {
+                materialsOpen = true;
                 pickerPage = page;
                 page = 0;
-            })) tip = label("supplies_hint");
+            })) tip = label("materials_hint");
+            space -= buttonWidth + 4;
         }
-        int space = supplies ? WIDTH : WIDTH - 62;
         String status = fit(message, space);
         text(g, status, RIGHT - font.width(status), y + 4, pending ? QUIET : RED);
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
@@ -636,9 +634,9 @@ final class BrushScreen extends Screen {
         *///?}
         g.fill(0, 0, RIGHT + EDGE, panelHeight(), PANEL);
         g.fill(RIGHT + EDGE - 1, 0, RIGHT + EDGE, panelHeight(), LINE);
-        boolean inspect = !supplies && (tab.equals("paint") || tab.equals("picker") || tab.equals("advanced"));
+        boolean inspect = !materialsOpen && (tab.equals("paint") || tab.equals("picker") || tab.equals("advanced"));
         int titleWidth = WIDTH - (inspect ? 65 : 20);
-        String title = !supplies && tab.equals("picker") && shape < 0 ? name(sample()) : preview.label();
+        String title = !materialsOpen && tab.equals("picker") && shape < 0 ? name(sample()) : preview.label();
         text(g, fit(title, titleWidth), EDGE, 8, TEXT);
         if (region(EDGE, 4, titleWidth, 16, null)) tip = title + "\n" + label("scroll");
         if (inspect && checkbox(g, RIGHT - 62, 4, 42, 16, label("gray"), grayscale,
@@ -651,7 +649,7 @@ final class BrushScreen extends Screen {
             int left = EDGE + (tabWidth + 2) * i;
             tab(g, left, 23, tabWidth, 20, label(key), currentTab().equals(key), () -> open(key), null);
         }
-        if (supplies) costs(g, 0);
+        if (materialsOpen) costs(g, 0);
         else switch (tab) {
             case "paint" -> costs(g, paint(g));
             case "style" -> styles(g);
@@ -738,7 +736,7 @@ final class BrushScreen extends Screen {
         if (switchingMode()) return true;
         hover(null);
         int delta = vertical > 0 ? 1 : -1;
-        if (x / scale() < RIGHT + EDGE && (tab.equals("picker") || supplies)) page -= delta;
+        if (x / scale() < RIGHT + EDGE && (tab.equals("picker") || materialsOpen)) page -= delta;
         else if (tab.equals("advanced") && x / scale() < RIGHT + EDGE) {
             int row = (int)(y / scale());
             if (row >= 68 && row < 84 && draft.pattern.equals("patches")) draft.adjust("weight", delta);

@@ -70,7 +70,7 @@ class BrushLayoutTest {
     }
 
     @Test
-    void pickerAndSuppliesFitAbovePaginationAtEveryRowBoundary() {
+    void pickerAndMaterialsFitAbovePaginationAtEveryRowBoundary() {
         for (int height = 240; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
@@ -80,8 +80,8 @@ class BrushLayoutTest {
             assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager);
             int all = BrushLayout.pickerRows(height, BrushLayout.ALL_TOP);
             assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager);
-            int supplies = BrushLayout.costRows(height, 0, true);
-            assertTrue(supplies >= 1 && 80 + supplies * 18 <= pager);
+            int materials = BrushLayout.costRows(height, 0, true);
+            assertTrue(materials >= 1 && 80 + materials * 18 <= pager);
             for (int end : new int[] {113, 131, 135, 148, 165, 166}) {
                 int rows = BrushLayout.costRows(height, end, false);
                 assertTrue(rows >= 0);

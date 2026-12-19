@@ -276,7 +276,7 @@ public final class BrushPlaytest {
     }
 
     private void hoverSwatch() {
-        click("return from Supplies to Paint", Tab.PAINT.x, 32);
+        click("return from Materials to Paint", Tab.PAINT.x, 32);
         hoverBlue();
         click("choose the hovered blue wool", 41, FIRST_SHADE_Y);
         client("click changes the draft and its cost without applying", mc -> {
@@ -454,9 +454,9 @@ public final class BrushPlaytest {
         });
         click("open Depth at narrow width", Tab.DEPTH.x, 32);
         frame("09-narrow-depth", image -> sidebar(image, Tab.DEPTH));
-        click("inspect supplies from Depth", 35, -65);
-        frame("11-narrow-supplies", image -> details(image, Tab.DEPTH));
-        client("press Escape in supplies", mc -> editor(mc).keyPressed(ESCAPE));
+        click("inspect Materials from Depth", 35, -65);
+        frame("11-narrow-materials", image -> details(image, Tab.DEPTH));
+        client("press Escape in Materials", mc -> editor(mc).keyPressed(ESCAPE));
         frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 154));
     }
 

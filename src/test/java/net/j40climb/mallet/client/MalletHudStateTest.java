@@ -95,9 +95,12 @@ class MalletHudStateTest {
         assertEquals("35%", MalletHudState.brushValue(depth, "depth"));
     }
 
-    @Test void bothToolsPrioritizeShortagesAndHideAllSuppliesInCreative() {
+    @Test void paintEditorShowsAllMaterialsAndHudShowsThreeOnlyInSurvival() {
         var costs = Map.of("granite", 12, "stone", 2, "andesite", 2, "dirt", -10);
-        var stock = Map.of("granite", 12);
+        var stock = Map.of("granite", 12, "dirt", Integer.MAX_VALUE);
+        assertEquals(List.of("andesite", "stone", "granite", "dirt"),
+                HudSupplies.orderedItems(false, costs, stock).toList());
+        assertTrue(HudSupplies.orderedItems(true, costs, stock).toList().isEmpty());
         var survival = HudSupplies.of(false, costs, stock);
         assertEquals(List.of("andesite", "stone", "granite"), survival.items());
         assertEquals(1, survival.more());

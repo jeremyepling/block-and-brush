@@ -135,7 +135,7 @@ Click a swatch to open **Similar**. It shows the closest colors first and stays 
 - **Save mix** stores one preset per wheel mode on the held brush. To restore it, select the same mode with **C**, open the sidebar with **J** and choose **Load**. This replaces the current draft even on a previously painted face. If the palette is locked, the loaded colors travel to the next surface too.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block. **Reset** clears the current mode’s preset and lock.
 
-Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. Open **Supplies** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 ## Sculptor’s Chisel
 
