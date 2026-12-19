@@ -116,6 +116,109 @@ class EngineTest {
         assertTrue(pack.items.isEmpty());
     }
 
+    private Piece buildFlatRoof() {
+        bag.items.put(WHITE,9);
+        apply(new Roof(Roof.Style.FLAT,0,0,0,0).preview(START,START.offset(2,0,2),WHITE,
+                Tool.Tier.BASIC,world.blocks::containsKey).requirePlan());
+        assertEquals(0,bag.count(WHITE));
+        return engine.roofAt(world,START.offset(1,1,0));
+    }
+
+    @Test void breakAndReplayAroundAVanillaReplacementUseLiveRoofGeometry(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("roof.json"));
+        engine = new Engine(file);
+        var piece = buildFlatRoof();
+        var center = START.offset(1,1,1);
+        var edge = START.offset(1,1,0);
+        var stone = "minecraft:stone";
+        world.set(center,stone);
+        var original = Map.copyOf(world.blocks);
+        apply(MalletPlanner.box(edge,edge,Tool.Tier.BASIC,read).requirePlan());
+        assertEquals(1,bag.count(WHITE));
+        apply(MalletPlanner.box(center,center,Tool.Tier.BASIC,read).requirePlan());
+        assertEquals(1,bag.count(stone));
+        undo();
+        assertEquals(0,bag.count(stone));
+        engine = new Engine(file);
+        undo();
+        assertEquals(original,world.blocks);
+        assertEquals(piece,engine.roofAt(world,edge));
+        assertNull(engine.roofAt(world,center));
+        assertEquals(8,engine.members(world,piece).size());
+        assertEquals(Map.of(WHITE,0,stone,0),bag.items);
+        engine = new Engine(file);
+        redo();
+        assertEquals(AIR,world.block(edge));
+        assertEquals(stone,world.block(center));
+        redo();
+        assertEquals(AIR,world.block(center));
+        assertEquals(7,engine.members(world,piece).size());
+        assertEquals(Map.of(WHITE,1,stone,1),bag.items);
+        assertTrue(pack.items.isEmpty());
+    }
+
+    @Test void missingRoofBlocksBothReplayDirectionsUntilRestored() {
+        var piece = buildFlatRoof();
+        var edge = START.offset(1,1,0);
+        apply(MalletPlanner.box(edge,edge,Tool.Tier.BASIC,read).requirePlan());
+        var rest = Map.copyOf(world.blocks);
+        assertEquals(8,rest.size());
+        world.blocks.clear();
+        var saved = store.state;
+        engine = new Engine(store);
+        assertThrows(IllegalStateException.class,this::undo);
+        assertSame(saved,store.state);
+        assertTrue(world.blocks.isEmpty());
+        assertEquals(1,bag.count(WHITE));
+        world.blocks.putAll(rest);
+        undo();
+        assertEquals(9,engine.members(world,piece).size());
+        assertEquals(0,bag.count(WHITE));
+        rest.keySet().forEach(world.blocks::remove);
+        saved = store.state;
+        engine = new Engine(store);
+        assertThrows(IllegalStateException.class,this::redo);
+        assertSame(saved,store.state);
+        assertEquals(Map.of(edge,WHITE),world.blocks);
+        assertEquals(0,bag.count(WHITE));
+        world.blocks.putAll(rest);
+        redo();
+        assertEquals(rest,world.blocks);
+        assertEquals(1,bag.count(WHITE));
+        assertTrue(pack.items.isEmpty());
+    }
+
+    @Test void unloadedNeighborAndFailedSaveRetainRoofTagsAndRefundsForRetry() {
+        var piece = buildFlatRoof();
+        var center = START.offset(1,1,1);
+        var edge = START.offset(1,1,0);
+        var corner = START.offset(2,1,2);
+        world.set(center,GLASS);
+        var saved = store.state;
+        var cut = MalletPlanner.box(edge,edge,Tool.Tier.BASIC,read).requirePlan();
+        world.unloaded = corner;
+        assertThrows(IllegalStateException.class,() -> apply(cut));
+        world.unloaded = null;
+        store.failSave = true;
+        assertThrows(IllegalStateException.class,() -> apply(cut));
+        assertSame(saved,store.state);
+        assertEquals(9,engine.indexedMembers(piece).size());
+        assertEquals(WHITE,world.block(edge));
+        assertEquals(0,bag.count(WHITE));
+        store.failSave = false;
+        apply(cut);
+        assertEquals(7,engine.indexedMembers(piece).size());
+        assertEquals(7,store.state.members().size());
+        world.unloaded = corner;
+        assertThrows(IllegalStateException.class,this::undo);
+        assertEquals(AIR,world.block(edge));
+        assertEquals(1,bag.count(WHITE));
+        world.unloaded = null;
+        undo();
+        assertEquals(8,engine.indexedMembers(piece).size());
+        assertEquals(0,bag.count(WHITE));
+    }
+
     @Test void unloadedRoofMemberStopsSelectionAndUndoUntilLoaded() {
         var flat = new Roof(Roof.Style.FLAT,0,0,0,0);
         var edge = START.offset(0,1,0);
@@ -615,6 +718,93 @@ class EngineTest {
         assertEquals(value,engine.treatment(b));
         assertEquals(0,bag.count(RED));
         assertEquals(RED,world.block(second));
+    }
+
+    private void unrelatedEdits(UUID player, int count) {
+        var point = START.offset(20,0,20);
+        for (int i=0; i<count; i++) {
+            var before = read.apply(point);
+            var after = before.equals(EMPTY) ? new Cell(WHITE,null) : EMPTY;
+            engine.apply(player,true,world,materials,new Plan("single",List.of(new Change(point,before,after))));
+        }
+    }
+
+    @Test void roofTreatmentSurvivesLiveMembersAndOtherPlayersUndoAndRedoUntilLastReferenceExpires() {
+        var roof = buildFlatRoof();
+        var edge = START.offset(1,1,0);
+        var corner = START.offset(0,1,0);
+        var end = START.offset(2,1,2);
+        bag.items.put(RED,1);
+        var value = BrushSettings.defaults("texture",List.of(RED,WHITE),847362);
+        var paint = Planner.paint("texture",Map.of(edge,read.apply(edge)),Map.of(edge,RED)).orElseThrow();
+        engine.apply(OWNER,false,world,materials,paint,Map.of(roof.id(),value));
+        unrelatedEdits(OWNER,110);
+        assertEquals(value,engine.treatment(roof.id())); // Only live membership retains the treatment.
+
+        var remove = MalletPlanner.box(corner,end,Tool.Tier.BASIC,read).requirePlan();
+        engine.apply(GUEST,false,world,materials,remove);
+        assertTrue(store.state.members().isEmpty());
+        engine = new Engine(store);
+        assertEquals(value,engine.treatment(roof.id())); // Guest's undo contains only before tags.
+        engine.replay(GUEST,false,world,materials,false);
+        assertEquals(value,engine.treatment(roof.id()));
+        assertEquals(9,engine.members(world,roof).size());
+        apply(remove);
+        unrelatedEdits(OWNER,110);
+        engine = new Engine(store);
+        assertEquals(value,engine.treatment(roof.id())); // Guest's redo is now the sole reference.
+        var saved = store.state;
+        store.failSave = true;
+        assertThrows(IllegalStateException.class,() -> unrelatedEdits(GUEST,1));
+        assertSame(saved,store.state);
+        assertEquals(value,engine.treatment(roof.id()));
+        store.failSave = false;
+        unrelatedEdits(GUEST,1);
+        assertTrue(store.state.treatments().isEmpty());
+        assertNull(engine.treatment(roof.id()));
+        assertEquals(Map.of(WHITE,9,RED,1),bag.items);
+        assertTrue(pack.items.isEmpty());
+    }
+
+    @Test void lastRoofTreatmentExpiresWithTheDeletionAfterHistoryEviction(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("treatments.json"));
+        engine = new Engine(file);
+        var roof = buildFlatRoof();
+        var edge = START.offset(1,1,0);
+        bag.items.put(RED,1);
+        var paint = Planner.paint("texture",Map.of(edge,read.apply(edge)),Map.of(edge,RED)).orElseThrow();
+        engine.apply(OWNER,false,world,materials,paint,
+                Map.of(roof.id(),BrushSettings.defaults("texture",List.of(RED),123)));
+        apply(MalletPlanner.box(START.offset(0,1,0),START.offset(2,1,2),Tool.Tier.BASIC,read).requirePlan());
+        unrelatedEdits(OWNER,99);
+        assertNotNull(engine.treatment(roof.id()));
+        unrelatedEdits(OWNER,1);
+        assertNull(engine.treatment(roof.id()));
+        assertTrue(file.load().treatments().isEmpty());
+        assertEquals(Map.of(WHITE,9,RED,1),bag.items);
+    }
+
+    @Test void oldOrphansAndOverwrittenTagsExpireWithoutLosingRedoOrStrokeOnlyReferences() {
+        var live = Piece.create(Role.ROOF);
+        var placed = Piece.create(Role.ROOF);
+        var stroke = UUID.randomUUID();
+        var orphan = UUID.randomUUID();
+        var value = BrushSettings.defaults("texture",List.of(RED),123);
+        var build = new Plan("roof",List.of(new Change(START.offset(2,0,0),EMPTY,new Cell(WHITE,placed))));
+        var redo = new Journal.Entry(false,build,List.of(new Journal.Treatment(stroke,value,value)),null);
+        store.state = new Journal(1,List.of(new Journal.Member(START,new Cell(WHITE,live))),
+                Map.of(GUEST,new Journal.Timeline(List.of(),List.of(redo))),
+                Map.of(live.id(),value,placed.id(),value,stroke,value,orphan,value));
+        engine = new Engine(store);
+        assertNull(engine.treatment(orphan));
+        assertEquals(4,store.state.treatments().size()); // Opening a journal never rewrites it.
+        assertEquals(value,engine.treatment(live.id()));
+        world.set(START,RED);
+        apply(MalletPlanner.box(START,START,Tool.Tier.BASIC,read).requirePlan());
+        assertEquals(1,bag.count(RED));
+        assertEquals(Map.of(placed.id(),value,stroke,value),store.state.treatments());
+        unrelatedEdits(GUEST,1);
+        assertTrue(store.state.treatments().isEmpty());
     }
 
     @Test void previousJournalWithoutTreatmentFieldsIsStillReversible(@TempDir Path dir) throws Exception {

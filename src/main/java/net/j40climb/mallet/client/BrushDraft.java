@@ -84,15 +84,29 @@ final class BrushDraft {
         if (mix.size() > 1) mix.remove(index);
     }
 
+    int value(String key) {
+        return switch (key) {
+            case "intensity" -> intensity;
+            case "depth" -> depth;
+            case "size" -> size;
+            case "reach" -> reach;
+            case "weight" -> baseWeight();
+            case "range" -> range;
+            case "variation" -> variation;
+            default -> throw new IllegalArgumentException(key);
+        };
+    }
+
     void adjust(String key, int delta) {
+        int next = BrushSettings.Scale.of(key).adjust(value(key), delta);
         switch (key) {
-            case "intensity" -> intensity = Math.clamp(intensity + delta * 5,0,100);
-            case "depth" -> depth = Math.clamp(depth + delta * 5,0,100);
-            case "size" -> size = Math.clamp(size + delta,1,12);
-            case "reach" -> reach = Math.clamp(reach + delta,1,12);
-            case "weight" -> weight = Math.clamp(baseWeight() + delta * 5,0,100);
-            case "range" -> range = Math.clamp(range + delta,0,2);
-            case "variation" -> variation = Math.clamp(variation + delta,0,2);
+            case "intensity" -> intensity = next;
+            case "depth" -> depth = next;
+            case "size" -> size = next;
+            case "reach" -> reach = next;
+            case "weight" -> weight = next;
+            case "range" -> range = next;
+            case "variation" -> variation = next;
             default -> throw new IllegalArgumentException(key);
         }
     }

@@ -36,7 +36,7 @@ public final class BuildService {
         return WorkshopStates.material(block);
     }
 
-    static final class World implements Engine.World {
+    static final class World implements Engine.World, PreviewService.World {
         private final ServerLevel level;
         private final ServerPlayer player;
         World(ServerLevel level, ServerPlayer player) {
@@ -86,23 +86,24 @@ public final class BuildService {
             return WorkshopStates.supported(state) && WorkshopStates.encode(state).equals(expected);
         }
         public void validate(Plan plan) {
-            validateReach(plan);
-            if (!resolveConnections(plan).equals(plan))
-                throw new IllegalStateException("Connections changed. Preview again");
-            for (var change : plan.changes()) validateCell(change, true);
+            PreviewService.validateCommit(this,plan,false);
         }
 
-        Plan resolveConnections(Plan plan) {
+        @Override public void validateReplay(Plan plan) {
+            PreviewService.validateCommit(this,plan,true);
+        }
+
+        public Plan resolveConnections(Plan plan) {
             var resolved = BlockConnections.resolve(this,plan.changes());
             return resolved.equals(plan.changes()) ? plan : new Plan(plan.operation(),resolved);
         }
 
-        void validateReach(Plan plan) {
-            // Mallet anchors are ray-checked when acquired. The resulting geometry and its
-            // undo may extend across loaded chunks. validateCell still checks every position.
+        public void validateReach(Plan plan) {
+            // Fresh Mallet and Chisel anchors are checked by ray when acquired.
+            // The resulting geometry can extend across loaded chunks.
             if (Tool.CHISEL.modes.contains(plan.operation()) || Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
                     || plan.operation().equals("edit") || plan.operation().equals("floor") || plan.operation().equals("fill")
-                    || plan.operation().equals("single")) return; // Preserve replay of retired modes.
+                    || plan.operation().equals("single")) return;
             // Brush sources are acquired by a server ray per stroke. The connected surface may
             // extend beyond the cursor reach. Still validate every changed cell and its chunk.
             if (net.j40climb.mallet.brush.BrushSettings.MODES.contains(plan.operation())
@@ -128,9 +129,7 @@ public final class BuildService {
             }
         }
 
-        void validateCell(Change change) { validateCell(change, false); }
-
-        void validateCell(Change change, boolean resolveConnections) {
+        public void validateCell(Change change) {
             var p = pos(change.point());
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)
                     || !level.getWorldBorder().isWithinBounds(p) || !level.mayInteract(player,p)
@@ -169,7 +168,7 @@ public final class BuildService {
                 if (!level.getEntities(player, bounds).isEmpty()) throw new IllegalStateException("Occupied at " + p);
                 if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
             }
-            if (!stable(level, p, before, after, resolveConnections))
+            if (!stable(level, p, before, after, true))
                 throw new IllegalStateException("Check attachments, backing and nearby shapes at " + p);
         }
 
@@ -240,18 +239,25 @@ public final class BuildService {
         }
     }
 
+    static boolean canBuild(ServerPlayer player) {
+        return player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild;
+    }
+
     static String replay(ServerPlayer player, boolean redo) {
         try {
             ServerLevel level = player.level();
-            if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild)
+            if (!canBuild(player))
                 throw new IllegalStateException("Building unavailable");
             ToolItem.held(player);
             engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player),
                     PlayerMaterials.resolve(player),redo);
-            MalletService.reset(player);
-            return "OK";
         } catch (IllegalStateException error) {
             return error.getMessage();
         }
+        // Only a successful replay invalidates the displayed edit and its selection.
+        MalletService.reset(player);
+        BrushService.clear(player);
+        ChiselService.reset(player);
+        return "OK";
     }
 }

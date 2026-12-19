@@ -1,5 +1,6 @@
 package net.j40climb.mallet;
 
+import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 
@@ -7,13 +8,17 @@ import net.minecraft.world.phys.AABB;
 public enum ExtrudeStop {
     MANUAL, OBSTACLE, PLAYER;
 
+    // Absolute network choices are one-based and independent of declaration order.
+    private static final List<ExtrudeStop> CHOICES = List.of(MANUAL, OBSTACLE, PLAYER);
+
+    public static List<ExtrudeStop> choices() { return CHOICES; }
+    public int choice() { return CHOICES.indexOf(this) + 1; }
+    public boolean manualDistance() { return this == MANUAL; }
+    public static boolean hasRows(int maxRows) { return maxRows > 1; }
+
     static ExtrudeStop fromStep(int choice) {
-        return switch (choice) {
-            case 1 -> MANUAL;
-            case 2 -> OBSTACLE;
-            case 3 -> PLAYER;
-            default -> throw new IllegalArgumentException("Invalid extrusion stop");
-        };
+        if (choice < 1 || choice > CHOICES.size()) throw new IllegalArgumentException("Invalid extrusion stop");
+        return CHOICES.get(choice - 1);
     }
 
     /** First block occupied by the player along this axis. A block touching only the box edge is free. */

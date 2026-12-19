@@ -8,7 +8,11 @@ import static net.j40climb.mallet.edit.Plan.*;
 
 /** A shell above two wall-top clicks. Rotation runs clockwise from north along the ridge or uphill. */
 public record Roof(Style style, int rise, int overhang, int rotation, int elevation) {
-    public enum Style { GABLE, HIP, CONE, SHED, FLAT }
+    public enum Style {
+        GABLE, HIP, CONE, SHED, FLAT;
+
+        public boolean rotates() { return this == GABLE || this == SHED; }
+    }
     public record Footprint(Point first, Point second, Roof roof, boolean corners) {
         public Footprint(Point first, Point second, Roof roof) {
             this(first,second,roof,true);
@@ -50,7 +54,8 @@ public record Roof(Style style, int rise, int overhang, int rotation, int elevat
                     MAX_HEIGHT - 1),overhang,rotation,elevation);
             case "overhang" -> new Roof(style,rise,Math.clamp((long) overhang + steps,0,
                     (int) Math.sqrt(MAX_CELLS / Math.PI)),rotation,elevation);
-            case "rotation" -> new Roof(style,rise,overhang,Math.floorMod((long) rotation + steps,4),elevation);
+            case "rotation" -> style.rotates()
+                    ? new Roof(style,rise,overhang,Math.floorMod((long) rotation + steps,4),elevation) : this;
             case "elevation" -> new Roof(style,rise,overhang,rotation,
                     Math.clamp((long) elevation + steps,1 - MAX_HEIGHT,MAX_HEIGHT - 1));
             default -> throw new IllegalArgumentException("Unknown roof adjustment");

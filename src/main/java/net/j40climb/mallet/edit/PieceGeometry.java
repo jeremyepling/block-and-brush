@@ -5,25 +5,45 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** Changed cells are already checked exactly. The rest of each piece must match in either replay direction. */
 final class PieceGeometry {
-    private PieceGeometry() {}
+    private final Function<Piece,Set<Point>> indexed;
+    private final Predicate<Point> matches;
+    private final Set<Point> stale = new HashSet<>();
+
+    PieceGeometry(Function<Piece,Set<Point>> indexed, Predicate<Point> matches) {
+        this.indexed = indexed;
+        this.matches = matches;
+    }
+
+    /** Replacements observed while checking this transaction. Retire their tags only on commit. */
+    Set<Point> stale() { return Collections.unmodifiableSet(stale); }
+
+    String capture(Plan plan) {
+        return capture(plan, indexed, point -> {
+            // An unloaded member throws, so we can never mistake a missing chunk for a hole.
+            if (matches.test(point)) return true;
+            stale.add(point);
+            return false;
+        });
+    }
 
     private static final Comparator<Point> ORDER = Comparator.comparingInt(Point::x)
             .thenComparingInt(Point::y).thenComparingInt(Point::z);
 
-    static String capture(Plan plan, Function<Piece, Set<Point>> members) {
+    private static String capture(Plan plan, Function<Piece, Set<Point>> members, Predicate<Point> live) {
         var pieces = new LinkedHashSet<Piece>();
-        var changed = new HashSet<Point>();
         for (Change change : plan.changes()) {
-            changed.add(change.point());
             if (change.before().piece() != null) pieces.add(change.before().piece());
             if (change.after().piece() != null) pieces.add(change.after().piece());
         }
         if (pieces.isEmpty()) return null;
+        var changed = HashSet.<Point>newHashSet(plan.changes().size());
+        for (Change change : plan.changes()) changed.add(change.point());
 
         // Always use the original plan's piece order. Journal order can change after a paint or undo.
         MessageDigest hash;
@@ -34,7 +54,7 @@ final class PieceGeometry {
         }
         var buffer = ByteBuffer.allocate(12);
         for (Piece piece : pieces) {
-            var rest = members.apply(piece).stream().filter(p -> !changed.contains(p)).sorted(ORDER).toList();
+            var rest = members.apply(piece).stream().filter(p -> !changed.contains(p)).filter(live).sorted(ORDER).toList();
             hash.update(buffer.clear().putInt(rest.size()).flip());
             for (Point p : rest) {
                 hash.update(buffer.clear().putInt(p.x()).putInt(p.y()).putInt(p.z()).flip());
@@ -43,15 +63,15 @@ final class PieceGeometry {
         return HexFormat.of().formatHex(hash.digest());
     }
 
-    static void verify(Journal.Entry entry, Journal.Timeline timeline, Function<Piece, Set<Point>> members) {
+    void verify(Journal.Entry entry, Journal.Timeline timeline) {
         Plan plan = entry.plan();
         String expected = entry.geometry();
         if (expected == null) {
             // Older schema 1 entries have no geometry. Paint and untagged cells cannot split a piece.
             if (plan.changes().stream().allMatch(c -> Objects.equals(c.before().piece(), c.after().piece()))) return;
-            expected = capture(plan, piece -> legacyMembers(piece, entry, timeline));
+            expected = capture(plan, piece -> legacyMembers(piece, entry, timeline), ignored -> true);
         }
-        if (!expected.equals(capture(plan, members))) {
+        if (!expected.equals(capture(plan))) {
             throw new IllegalStateException("A later edit changed this piece");
         }
     }

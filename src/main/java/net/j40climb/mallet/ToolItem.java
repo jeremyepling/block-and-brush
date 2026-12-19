@@ -143,7 +143,7 @@ public final class ToolItem extends Item {
     }
 
     private void activate(ServerPlayer player, BlockPos hit, Direction face) {
-        if (!player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild
+        if (!BuildService.canBuild(player)
                 || !player.level().mayInteract(player,hit)) return;
         switch (tool) {
             case BRUSH -> BrushService.click(player,hit,face);
@@ -156,8 +156,6 @@ public final class ToolItem extends Item {
     }
 
     static int history(ServerPlayer player, String command) {
-        BrushService.clear(player);
-        ChiselService.reset(player);
         String result = BuildService.replay(player,command.equals("redo"));
         feedback(player,command+" · "+result);
         return "OK".equals(result) ? 1 : 0;

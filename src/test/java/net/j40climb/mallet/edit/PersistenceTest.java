@@ -23,7 +23,7 @@ class PersistenceTest {
         for (int i=0; i<300; i++) changes.add(new Change(new Point(-i,65,2),
                 before,new Cell("minecraft:spruce_log[axis=z]",line,i)));
         var journal = new Journal().advance(id,false,Journal.Action.APPLY,new Plan("paint",changes),
-                Map.of(),ignored -> Set.of());
+                Map.of(),new PieceGeometry(ignored -> Set.of(), ignored -> true));
         store.save(journal);
         assertEquals(new Gson().toJson(journal),Files.readString(store.path()));
         assertEquals(journal,store.load());

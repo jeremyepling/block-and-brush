@@ -21,7 +21,7 @@ record PreviewBinding<T>(long revision, UUID owner, String dimension, int slot, 
     }
 
     boolean valid(ServerPlayer player, long id) {
-        return matches(capture(player,id),player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild);
+        return matches(capture(player,id),BuildService.canBuild(player));
     }
 
     boolean matches(PreviewBinding<?> current, boolean permitted) {

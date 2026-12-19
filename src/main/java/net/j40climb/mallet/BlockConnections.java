@@ -29,8 +29,12 @@ final class BlockConnections {
     private static BlockState read(ServerLevel level, Map<BlockPos,Change> edits, BlockPos p) {
         var change = edits.get(p);
         if (change != null) return WorkshopStates.decode(change.after().block());
-        if (!level.hasChunkAt(p)) throw new IllegalStateException("Unloaded neighbor");
+        if (!level.hasChunkAt(p)) throw blocked(p,"Unloaded neighbor");
         return level.getBlockState(p);
+    }
+
+    private static PreviewService.BlockedCell blocked(BlockPos p, String message) {
+        return new PreviewService.BlockedCell(new Point(p.getX(),p.getY(),p.getZ()),message);
     }
 
     static List<Change> resolve(BuildService.World world, List<Change> changes) {
@@ -44,23 +48,23 @@ final class BlockConnections {
             if (connector(state)) pending.add(p);
             if (state.is(Blocks.DIRT_PATH)
                     && !read(level,edits,p.above()).isAir())
-                throw new IllegalStateException("Leave space above the path at " + p);
+                throw blocked(p,"Leave space above the path at " + p);
             // Check the complete post-edit column. A stack can move together, but the lowest
             // falling block (including an unchanged one above a cut) must keep its support.
             if (state.getBlock() instanceof FallingBlock && FallingBlock.isFree(read(level,edits,p.below())))
-                throw new IllegalStateException("Support the falling block at " + p);
+                throw blocked(p,"Support the falling block at " + p);
             if (FallingBlock.isFree(state) && read(level,edits,p.above()).getBlock() instanceof FallingBlock)
-                throw new IllegalStateException("Removing support would drop the block above " + p);
+                throw blocked(p,"Removing support would drop the block above " + p);
             if (state.getBlock() instanceof ConcretePowderBlock) {
                 for (var side : Direction.values())
                     if (!read(level,edits,p.relative(side)).getFluidState().isEmpty())
-                        throw new IllegalStateException("Keep concrete powder dry at " + p);
+                        throw blocked(p,"Keep concrete powder dry at " + p);
             }
             if (!state.isAir() && !WorkshopStates.buildingMaterial(state)
                     && !(state.getBlock() instanceof FallingBlock)) {
                 var support = WorkshopStates.supportDirection(state);
                 if (!state.canSurvive(level,p) || support != null && edits.containsKey(p.relative(support)))
-                    throw new IllegalStateException("Keep the attachment supported at " + p);
+                    throw blocked(p,"Keep the attachment supported at " + p);
             }
             for (var side : SIDES) {
                 var q = p.relative(side.getOpposite());
@@ -71,7 +75,7 @@ final class BlockConnections {
         while (!pending.isEmpty()) {
             var p = pending.pollFirst();
             var original = read(level,edits,p);
-            if (!original.getFluidState().isEmpty()) throw new IllegalStateException("Waterlogged connection at " + p);
+            if (!original.getFluidState().isEmpty()) throw blocked(p,"Waterlogged connection at " + p);
             var state = original;
             for (var side : SIDES) {
                 var q = p.relative(side);

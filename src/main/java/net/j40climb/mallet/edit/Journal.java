@@ -1,7 +1,6 @@
 package net.j40climb.mallet.edit;
 
 import java.util.*;
-import java.util.function.Function;
 import net.j40climb.mallet.brush.BrushSettings;
 import static net.j40climb.mallet.edit.Plan.*;
 
@@ -26,6 +25,7 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
     public record Timeline(List<Entry> undo, List<Entry> redo) {
         public Timeline { undo = List.copyOf(undo); redo = List.copyOf(redo); }
         public Timeline() { this(List.of(), List.of()); }
+        int size() { return undo.size() + redo.size(); }
 
         public Entry top(boolean forward) {
             var stack = forward ? redo : undo;
@@ -58,17 +58,18 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
     Timeline timeline(UUID player) { return timelines.getOrDefault(player,new Timeline()); }
 
     Journal advance(UUID player, boolean creative, Action action, Plan executed, Map<UUID,BrushSettings> updates,
-                    Function<Piece, Set<Point>> indexedMembers) {
+                    PieceGeometry geometry) {
         var edits = new HashMap<>(timelines);
         var memory = new HashMap<>(treatments);
+        Timeline previous = timeline(player);
         Entry entry;
         if (action == Action.APPLY) {
             var strokes = new ArrayList<Treatment>();
             updates.forEach((id,treatment) -> strokes.add(new Treatment(id,memory.get(id),treatment)));
-            entry = new Entry(creative, executed, strokes, PieceGeometry.capture(executed, indexedMembers));
+            entry = new Entry(creative, executed, strokes, geometry.capture(executed));
         } else {
-            entry = timeline(player).top(action == Action.REDO);
-            PieceGeometry.verify(entry, timeline(player), indexedMembers);
+            entry = previous.top(action == Action.REDO);
+            geometry.verify(entry, previous);
         }
         for (Treatment stroke : entry.strokes()) {
             boolean back = action == Action.UNDO;
@@ -79,14 +80,53 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
             if (next == null) memory.remove(stroke.id());
             else memory.put(stroke.id(),next);
         }
-        edits.put(player, timeline(player).advance(action, entry));
-        var changed = new HashSet<Point>();
-        var result = new ArrayList<Member>();
+        Timeline current = previous.advance(action, entry);
+        edits.put(player, current);
+        boolean discarded = current.size() < previous.size() + (action == Action.APPLY ? 1 : 0);
+        var changed = HashMap.<Point,Cell>newHashMap(executed.changes().size());
+        var stale = geometry.stale();
+        var result = new ArrayList<Member>(members.size());
         for (var c : executed.changes()) {
-            changed.add(c.point());
+            changed.put(c.point(),c.before());
             if (c.after().piece() != null) result.add(new Member(c.point(), c.after()));
         }
-        for (var m : members) if (!changed.contains(m.point())) result.add(m);
-        return new Journal(schema, result, edits, memory);
+        for (var m : members) {
+            Cell before = changed.get(m.point());
+            if (before == null) {
+                if (!stale.contains(m.point())) result.add(m);
+            } else if (before.piece() == null) {
+                // An external replacement lost its tag before the plan was captured. Other
+                // affected pieces are still referenced by this transaction's history entry.
+                discarded = true;
+            }
+        }
+        var next = new Journal(schema, result, edits, memory);
+        return discarded ? next.pruneTreatments() : next;
+    }
+
+    /** Also clean up orphans from older saves on open. Only a later successful edit persists cleanup. */
+    Journal pruneTreatments() {
+        if (treatments.isEmpty()) return this;
+        var orphans = new HashSet<>(treatments.keySet());
+        for (Member member : members) {
+            orphans.remove(member.cell().piece().id());
+            if (orphans.isEmpty()) return this;
+        }
+        // An offline player's undo or redo may still restore a removed roof or compare its settings.
+        for (Timeline timeline : timelines.values()) {
+            for (var stack : List.of(timeline.undo(),timeline.redo())) {
+                for (Entry entry : stack) {
+                    for (Treatment stroke : entry.strokes()) orphans.remove(stroke.id());
+                    for (Change change : entry.plan().changes()) {
+                        if (change.before().piece() != null) orphans.remove(change.before().piece().id());
+                        if (change.after().piece() != null) orphans.remove(change.after().piece().id());
+                    }
+                    if (orphans.isEmpty()) return this;
+                }
+            }
+        }
+        var retained = new HashMap<>(treatments);
+        retained.keySet().removeAll(orphans);
+        return new Journal(schema,members,timelines,retained);
     }
 }

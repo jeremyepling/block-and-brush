@@ -67,6 +67,11 @@ public record ChiselSettings(Mode mode, Form form, Trail trail, int width, int h
                 mode == Mode.BRANCH ? Profile.WALL : Profile.SOLID);
     }
 
+    public boolean usesOffhand() {
+        return !subtract && (mode != Mode.TRAIL || trail != Trail.CARVE
+                && (style == Style.CUSTOM || interior == Border.CUSTOM || edge == Border.CUSTOM));
+    }
+
     public List<String> axes() {
         return switch (mode) {
             case BRANCH -> List.of("width","endWidth","profile","taper","curvature","irregularity","seed");

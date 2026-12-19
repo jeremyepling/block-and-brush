@@ -36,13 +36,20 @@ public final class BrushPackets {
         }, b -> new Scoped<>(type,Identifier.STREAM_CODEC.decode(b),codec.decode(b)));
     }
 
-    public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face) {
+    /** id identifies the server revision (or hover). ticket correlates even a rejected first edit. */
+    public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face,
+                          long ticket) {
+        public Request(String action, long id, BrushSettings settings, BlockPos target, Direction face) {
+            this(action,id,settings,target,face,0);
+        }
+
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v8"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v9"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
                     b.writeLong(r.id);
+                    b.writeVarLong(r.ticket);
                     b.writeBoolean(r.settings != null);
                     if (r.settings != null) put(b,r.settings);
                     b.writeBoolean(r.target != null);
@@ -53,10 +60,11 @@ public final class BrushPackets {
                 }, b -> {
                     String action = b.readUtf(16);
                     long id = b.readLong();
+                    long ticket = b.readVarLong();
                     BrushSettings settings = b.readBoolean() ? get(b) : null;
                     boolean hit = b.readBoolean();
                     return new Request(action,id,settings,hit ? b.readBlockPos() : null,
-                            hit ? b.readEnum(Direction.class) : null);
+                            hit ? b.readEnum(Direction.class) : null,ticket);
                 }));
     }
 
@@ -64,16 +72,21 @@ public final class BrushPackets {
 
     /** Positive aim IDs are transient hover replies. A zero ID updates the edit session.
      * Outline membership includes unchanged cells in sparse patterns. */
-    public record Result(BrushPreview preview, long aim, List<BlockPos> outline, String hoverMode) {
+    public record Result(BrushPreview preview, long aim, List<BlockPos> outline, String hoverMode, long ticket) {
+        public Result(BrushPreview preview, long aim, List<BlockPos> outline, String hoverMode) {
+            this(preview,aim,outline,hoverMode,0);
+        }
+
         public Result(BrushPreview preview, long aim, List<BlockPos> outline) {
             this(preview,aim,outline,"");
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v12"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v13"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
+                    b.writeVarLong(r.ticket);
                     b.writeVarInt(r.outline.size());
                     for (var pos : r.outline) b.writeBlockPos(pos);
                     if (r.aim > 0) {
@@ -108,10 +121,11 @@ public final class BrushPackets {
                     b.writeByteArray(bits.toByteArray());
                 }, b -> {
                     long aim = b.readVarLong();
+                    long ticket = b.readVarLong();
                     List<BlockPos> outline = new ArrayList<>();
                     for (int i=count(b,MAX_CELLS); i>0; i--) outline.add(b.readBlockPos());
-                    if (aim > 0) return new Result(null,aim,outline,b.readUtf(16));
-                    if (!b.readBoolean()) return new Result(null,aim,outline);
+                    if (aim > 0) return new Result(null,aim,outline,b.readUtf(16),ticket);
+                    if (!b.readBoolean()) return new Result(null,aim,outline,"",ticket);
                     long id = b.readLong();
                     String label = b.readUtf(128);
                     var settings = get(b);
@@ -137,7 +151,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,locked,shapes,canLoad,face,source),aim,outline);
+                            creative,message,open,blocked,locked,shapes,canLoad,face,source),aim,outline,"",ticket);
                 }));
     }
 

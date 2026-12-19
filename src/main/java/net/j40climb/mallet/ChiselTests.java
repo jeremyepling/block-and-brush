@@ -19,6 +19,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -76,6 +77,7 @@ final class ChiselTests {
             test.branch();
             test.trail();
             test.form();
+            test.creativeForm();
             test.thinBranch(8, Blocks.SPRUCE_FENCE);
             test.thinBranch(10, Blocks.MUD_BRICK_WALL);
             test.taperedBranchAndPaint();
@@ -127,6 +129,9 @@ final class ChiselTests {
         act(2, Action.BUILD);
         untouched(false);
         display(3, END, STRAIGHT);
+        // Failed history must leave the displayed revision and the pinned start actionable.
+        helper.assertTrue(ToolItem.history(player, "undo") == 0, "Empty Undo succeeded");
+        untouched(false);
         act(3, Action.BUILD);
         act(3, Action.BUILD);
         for (var pos : ROW) assertState(pos,
@@ -136,10 +141,32 @@ final class ChiselTests {
         helper.assertTrue(history != null && history.undo().size() == 1 && history.redo().isEmpty()
                         && history.top(false).plan().operation().equals("branch"),
                 "Expected one branch transaction, got " + history);
+        // Reopen the saved timeline and replay with a different tool, beyond reach in the same chunk.
+        var chisel = player.getMainHandItem();
+        var brush = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(brush).orElseThrow()));
+        ToolItem.tick(player);
+        var stand = player.position();
+        player.setPos(stand.x, stand.y + 40, stand.z);
+        for (var pos : ROW) {
+            var hit = helper.absolutePos(pos);
+            helper.assertTrue(helper.getLevel().hasChunkAt(hit) && !ToolTarget.nearby(player, hit),
+                    "Expected a loaded branch beyond reach");
+        }
+        BuildService.unloadForTest(helper.getLevel());
+        undo();
+        for (var pos : ROW) helper.assertBlockPresent(Blocks.AIR, pos);
+        count(Items.OAK_LOG, 5);
+        helper.assertTrue(ToolItem.history(player, "redo") == 1, "Remote branch Redo with a brush failed");
+        for (var pos : ROW) assertState(pos,
+                Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
+        count(Items.OAK_LOG, 2);
         undo();
         for (var pos : ROW) helper.assertBlockPresent(Blocks.AIR, pos);
         count(Items.OAK_LOG, 5);
         helper.assertTrue(ItemStack.matches(reserve, player.getInventory().getItem(9)), "Spent the named log");
+        player.setPos(stand.x, stand.y, stand.z);
+        player.setItemInHand(InteractionHand.MAIN_HAND, chisel);
     }
 
     private void untouched(boolean obstructed) {
@@ -221,6 +248,33 @@ final class ChiselTests {
         helper.assertBlockPresent(Blocks.AIR, START.south());
         helper.assertBlockPresent(Blocks.STONE, START);
         count(Items.STONE, 1);
+    }
+
+    private void creativeForm() {
+        // Diameter five contains 81 cells. The clicked support occupies one of them.
+        var support = CENTER.above(2);
+        var center = support.south();
+        helper.setBlock(support, Blocks.COBBLESTONE);
+        player.setGameMode(GameType.CREATIVE);
+        var settings = ChiselSettings.defaults(ChiselSettings.Mode.FORM).adjust("width", 1);
+        var sphere = display(21, support, settings);
+        helper.assertTrue(sphere.creative() && sphere.footprint().size() == 80
+                        && sphere.costs().equals(Map.of("minecraft:stone", 80)),
+                "Basic Creative Chisel should exceed the Survival limit of 64: " + sphere);
+        act(21, Action.BUILD);
+        for (var pos : BlockPos.betweenClosed(center.offset(-2, -2, -2), center.offset(2, 2, 2))) {
+            if (pos.equals(support)) helper.assertBlockPresent(Blocks.COBBLESTONE, pos);
+            else if (pos.distSqr(center) <= 6) helper.assertBlockPresent(Blocks.STONE, pos);
+        }
+        count(Items.STONE, 1);
+        undo();
+        for (var pos : BlockPos.betweenClosed(center.offset(-2, -2, -2), center.offset(2, 2, 2))) {
+            if (pos.equals(support)) helper.assertBlockPresent(Blocks.COBBLESTONE, pos);
+            else if (pos.distSqr(center) <= 6) helper.assertBlockPresent(Blocks.AIR, pos);
+        }
+        count(Items.STONE, 1);
+        player.setGameMode(GameType.SURVIVAL);
+        helper.setBlock(support, Blocks.AIR);
     }
 
     private void thinBranch(long id, Block block) {
@@ -422,7 +476,21 @@ final class ChiselTests {
         selection.forEach((member, state) -> assertState(member, replacements.getOrDefault(member, state)));
         count(original, originalCount + amount);
         count(replacement, 0);
-        undo();
+        if (shape == Shape.FENCE) {
+            // Unlike the original branch, this single-cell Paint used to require a nearby changed block.
+            var brush = player.getMainHandItem();
+            var mallet = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet");
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(mallet).orElseThrow()));
+            ToolItem.tick(player);
+            var stand = player.position();
+            player.setPos(stand.x, stand.y + 40, stand.z);
+            var hit = helper.absolutePos(pos);
+            helper.assertTrue(helper.getLevel().hasChunkAt(hit) && !ToolTarget.nearby(player, hit),
+                    "Expected the painted fence loaded and beyond reach");
+            undo();
+            player.setPos(stand.x, stand.y, stand.z);
+            player.setItemInHand(InteractionHand.MAIN_HAND, brush);
+        } else undo();
         selection.forEach(this::assertState);
         count(original, originalCount);
         count(replacement, amount);

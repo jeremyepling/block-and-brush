@@ -11,38 +11,42 @@ import static net.j40climb.mallet.edit.Plan.*;
 public record FileStore(Path path) implements Engine.Store {
     private static final Gson JSON = new Gson();
 
-    /** The same schema 1 coordinates occur in both history and personal sample pages. */
-    public static final class PointAdapter extends TypeAdapter<Point> {
-        @Override public void write(JsonWriter out, Point p) throws IOException {
-            out.jsonValue("{\"x\":"+p.x()+",\"y\":"+p.y()+",\"z\":"+p.z()+"}");
+    // The same immutable cells often recur thousands of times, including entire roof footprints.
+    // Bound retained data independently of world size and let Gson escape all block state strings.
+    private static final Map<Cell,String> ENCODED = new LinkedHashMap<>(16,.75f,true) {
+        protected boolean removeEldestEntry(Map.Entry<Cell,String> entry) { return size() > 256; }
+    };
+
+    private static synchronized String cell(Cell value) {
+        return ENCODED.computeIfAbsent(value,JSON::toJson);
+    }
+
+    // Emit each repeated schema 1 record with one writer call. Only coordinates are raw numbers.
+    private static final class ChangeAdapter extends TypeAdapter<Change> {
+        @Override public void write(JsonWriter out, Change change) throws IOException {
+            Point p = change.point();
+            out.jsonValue("{\"point\":{\"x\":"+p.x()+",\"y\":"+p.y()+",\"z\":"+p.z()
+                    +"},\"before\":"+cell(change.before())+",\"after\":"+cell(change.after())+"}");
         }
-        @Override public Point read(JsonReader in) throws IOException {
-            return JSON.getAdapter(Point.class).read(in);
+        @Override public Change read(JsonReader in) throws IOException {
+            return JSON.getAdapter(Change.class).read(in);
         }
     }
 
-    // The same immutable cells often recur thousands of times, including entire roof footprints.
-    // Bound retained data independently of world size and let Gson escape all block state strings.
-    private static final class CellAdapter extends TypeAdapter<Cell> {
-        private final Map<Cell,String> encoded = new LinkedHashMap<>(16,.75f,true) {
-            protected boolean removeEldestEntry(Map.Entry<Cell,String> entry) { return size() > 256; }
-        };
-
-        @Override public void write(JsonWriter out, Cell cell) throws IOException {
-            String value;
-            synchronized (encoded) {
-                value = encoded.computeIfAbsent(cell,JSON::toJson);
-            }
-            out.jsonValue(value);
+    private static final class MemberAdapter extends TypeAdapter<Journal.Member> {
+        @Override public void write(JsonWriter out, Journal.Member member) throws IOException {
+            Point p = member.point();
+            out.jsonValue("{\"point\":{\"x\":"+p.x()+",\"y\":"+p.y()+",\"z\":"+p.z()
+                    +"},\"cell\":"+cell(member.cell())+"}");
         }
-        @Override public Cell read(JsonReader in) throws IOException {
-            return JSON.getAdapter(Cell.class).read(in);
+        @Override public Journal.Member read(JsonReader in) throws IOException {
+            return JSON.getAdapter(Journal.Member.class).read(in);
         }
     }
 
     private static final Gson WRITER = new GsonBuilder()
-            .registerTypeAdapter(Point.class,new PointAdapter().nullSafe())
-            .registerTypeAdapter(Cell.class,new CellAdapter().nullSafe())
+            .registerTypeAdapter(Change.class,new ChangeAdapter())
+            .registerTypeAdapter(Journal.Member.class,new MemberAdapter())
             .create();
 
     @Override public Journal load() {

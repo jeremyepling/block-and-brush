@@ -43,6 +43,14 @@ public enum Tool {
         String mode = selected != null ? selected : preset;
         return mode != null && BrushSettings.MODES.contains(mode) ? BrushSettings.wheelMode(mode) : "texture";
     }
+    /** Pinned Mallet selections own their geometry. Only new placements follow the held material. */
+    public static boolean usesOffhand(String mode) {
+        return switch (mode) {
+            case "line", "circle", "roof", "wall", "floor" -> true;
+            default -> false;
+        };
+    }
+
     public static boolean usesSurface(String mode) {
         return "extrude".equals(mode);
     }

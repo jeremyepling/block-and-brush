@@ -55,10 +55,10 @@ final class FillStrip {
     Adjustment adjust(FaceMotion motion, int rows, ExtrudeStop stop, List<BrushPackets.Step> steps, int limit) {
         for (var step : steps) {
             switch (step.axis()) {
-                case "rows" -> rows = lines.length == 1 ? 0 : Math.clamp(rows + step.steps(), 0, lines.length);
+                case "rows" -> rows = !ExtrudeStop.hasRows(lines.length) ? 0 : Math.clamp(rows + step.steps(), 0, lines.length);
                 case "stop" -> stop = ExtrudeStop.fromStep(step.steps());
                 default -> {
-                    if (step.axis().equals("height") && stop != ExtrudeStop.MANUAL)
+                    if (step.axis().equals("height") && !stop.manualDistance())
                         throw new IllegalArgumentException("Choose Manual to adjust distance");
                     motion = motion.adjust(List.of(step), limit);
                 }

@@ -15,6 +15,7 @@ public final class Engine {
         /** Compare the saved state without requiring an unrelated replacement to be editable. */
         default boolean matchesMember(Point point, String expected) { return block(point).equals(expected); }
         void validate(Plan plan);
+        default void validateReplay(Plan plan) { validate(plan); }
         void set(Point point, String block);
     }
 
@@ -34,7 +35,7 @@ public final class Engine {
 
     public Engine(Store store) {
         this.store = store;
-        state = store.load();
+        state = store.load().pruneTreatments();
         for (Member member : state.members()) {
             if (tags.put(member.point(), member.cell()) != null) {
                 throw new IllegalStateException("Conflicting structure records at " + member.point());
@@ -121,13 +122,16 @@ public final class Engine {
         busy = true;
         try {
             for (Change change : plan.changes()) check(world, change);
-            world.validate(plan);
-            Journal next = state.advance(player, creative, action, plan, treatments, this::indexedMembers);
+            if (action == Action.APPLY) world.validate(plan);
+            else world.validateReplay(plan);
+            var geometry = new PieceGeometry(this::indexedMembers, p -> world.matchesMember(p,tags.get(p).block()));
+            Journal next = state.advance(player, creative, action, plan, treatments, geometry);
+            Set<Point> stale = geometry.stale();
             // Only the engine decides whether to charge. A creative replay can never mint items.
             if (creative) {
-                commit(world, plan, next);
+                commit(world, plan, next, stale);
             } else {
-                stock.exchange(plan.costs(), () -> commit(world, plan, next));
+                stock.exchange(plan.costs(), () -> commit(world, plan, next, stale));
             }
         } catch (Materials.RollbackFailure failure) {
             faulted = true;
@@ -137,7 +141,7 @@ public final class Engine {
         }
     }
 
-    private void commit(World world, Plan plan, Journal next) {
+    private void commit(World world, Plan plan, Journal next, Set<Point> stale) {
         List<Change> attempted = new ArrayList<>();
         try {
             for (Change change : plan.changes()) {
@@ -171,21 +175,25 @@ public final class Engine {
             throw failure;
         }
         state = next;
+        stale.forEach(this::removeTag);
         // Journal.advance prepends changed cells in plan order. Preserve that order across reloads.
         for (Change change : attempted.reversed()) {
             Point point = change.point();
-            Cell old = tags.remove(point); // The saved tag can outlive an external block replacement.
-            if (old != null) {
-                var points = byPiece.get(old.piece());
-                points.remove(point);
-                if (points.isEmpty()) byPiece.remove(old.piece());
-            }
+            removeTag(point);
             Cell after = change.after();
             if (after.piece() != null) {
                 tags.put(point, after);
                 byPiece.computeIfAbsent(after.piece(), ignored -> new LinkedHashSet<>()).addFirst(point);
             }
         }
+    }
+
+    private void removeTag(Point point) {
+        Cell old = tags.remove(point);
+        if (old == null) return;
+        var points = byPiece.get(old.piece());
+        points.remove(point);
+        if (points.isEmpty()) byPiece.remove(old.piece());
     }
 
     private void check(World world, Change change) {

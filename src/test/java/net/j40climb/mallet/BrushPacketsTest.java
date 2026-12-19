@@ -17,6 +17,26 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
+    @Test void brushCanRejectTheFirstRequestBeforeAnyServerRevisionExists() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            var open = new BrushPackets.Scoped<>(BrushPackets.Request.TYPE,dimension,
+                    new BrushPackets.Request("open",0,null,BlockPos.ZERO,Direction.NORTH,101));
+            BrushPackets.Request.CODEC.encode(buffer,open);
+            var received = BrushPackets.Request.CODEC.decode(buffer).body();
+            assertEquals(101,received.ticket());
+            assertEquals(0,received.id());
+            var rejected = new BrushPackets.Scoped<>(Result.TYPE,dimension,
+                    new Result(null,0,List.of(),"",received.ticket()));
+            Result.CODEC.encode(buffer,rejected);
+            assertEquals(rejected,Result.CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void extrudeStopAndStripRoundTripIndependentlyOfSignedDistance() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
@@ -85,7 +105,7 @@ class BrushPacketsTest {
         var brush = new BrushSettings("gradient","vertical",List.of("minecraft:spruce_fence"),false,
                 100,3,4,9,0,7,false,"","","",BrushSettings.Shape.FENCE,new BrushSettings.Tuning(55,2,0,true));
         var request = new BrushPackets.Scoped<>(BrushPackets.Request.TYPE,dimension,
-                new BrushPackets.Request("preview",2,brush,BlockPos.ZERO,Direction.WEST));
+                new BrushPackets.Request("preview",2,brush,BlockPos.ZERO,Direction.WEST,19));
         var sculpt = new BrushPackets.Scoped<>(BrushPackets.Sculpt.TYPE,dimension,
                 new BrushPackets.Sculpt(3,BlockPos.ZERO,Direction.UP,ChiselSettings.DEFAULT.adjust("profile",2)));
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
@@ -121,7 +141,7 @@ class BrushPacketsTest {
                     Set.of(new Point(0,64,0),new Point(MAX_CELLS-stride,64,0)),true,
                     Set.of(BrushSettings.Shape.WALL, BrushSettings.Shape.FENCE, BrushSettings.Shape.SLAB, BrushSettings.Shape.TRAPDOOR),true,
                     Direction.DOWN, "minecraft:oak_log[axis=z]");
-            var packet = new BrushPackets.Scoped<>(Result.TYPE,dimension,new Result(view,0,outline));
+            var packet = new BrushPackets.Scoped<>(Result.TYPE,dimension,new Result(view,0,outline,"",54321));
             var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
             try {
                 Result.CODEC.encode(buffer,packet);

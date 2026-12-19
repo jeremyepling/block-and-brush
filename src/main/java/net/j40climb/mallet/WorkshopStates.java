@@ -38,7 +38,10 @@ public final class WorkshopStates {
                     || !BuiltInRegistries.ITEM.getKey(item).toString().equals(id)) continue;
             // Leaf distance follows nearby logs even on player-placed leaves.
             if (block instanceof LeavesBlock) {
-                if (!base.getProperties().equals(Blocks.OAK_LEAVES.defaultBlockState().getProperties())) continue;
+                // 1.21.1 returns a fresh collection wrapper with identity equality on each call.
+                var leafProperties = Blocks.OAK_LEAVES.defaultBlockState().getProperties();
+                if (base.getProperties().size() != leafProperties.size()
+                        || !leafProperties.stream().allMatch(base::hasProperty)) continue;
                 BlockState persistent = base.setValue(LeavesBlock.PERSISTENT, true);
                 register(persistent, id);
                 BLOCKS.put(id, block);

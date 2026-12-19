@@ -10,12 +10,7 @@ final class BrushControls {
     private BrushSettings desired, sent;
 
     static List<String> options(BrushSettings settings) {
-        return switch (settings.mode()) {
-            case "depth" -> List.of("depth");
-            case "paint", "single" -> List.of("intensity");
-            case "weather" -> List.of("intensity","size","reach");
-            default -> settings.pattern().equals("random") ? List.of("intensity") : List.of("intensity","size");
-        };
+        return BrushSettings.axes(settings.mode(), settings.pattern());
     }
 
     String field(BrushSettings settings) {
@@ -25,7 +20,7 @@ final class BrushControls {
 
     void cycle(BrushSettings settings) {
         var options = options(settings);
-        field = options.get((options.indexOf(field(settings))+1)%options.size());
+        field = SettingCycle.next(options, field(settings));
         wheel.reset();
     }
 

@@ -13,7 +13,7 @@ import net.j40climb.mallet.edit.Roof;
 final class MalletControls {
     private final WheelSteps wheel = new WheelSteps();
     private final ArrayDeque<Step> queue = new ArrayDeque<>();
-    private long pending;
+    private final PreviewRequests requests = new PreviewRequests();
     private int sent;
     private boolean retargeted;
 
@@ -41,7 +41,7 @@ final class MalletControls {
             case "line" -> points > 0;
             case "circle", "roof", "move" -> anchored;
             case "break" -> points == 0 || points == 1;
-            case "extrude" -> selected > 0 && (stop != ExtrudeStop.MANUAL || height != 0);
+            case "extrude" -> selected > 0 && (!stop.manualDistance() || height != 0);
             default -> true;
         };
     }
@@ -60,7 +60,7 @@ final class MalletControls {
         RoofAxis(String action) { this.action = action; }
 
         static boolean rotates(Roof.Style style) {
-            return style == Roof.Style.GABLE || style == Roof.Style.SHED;
+            return style.rotates();
         }
 
         private static final List<RoofAxis> ALL = List.of(values());
@@ -73,7 +73,7 @@ final class MalletControls {
         RoofAxis next(Roof.Style style) {
             var options = options(style);
             if (this == ROTATION && !rotates(style)) return ELEVATION;
-            return options.get((options.indexOf(this) + 1) % options.size());
+            return SettingCycle.next(options, this);
         }
     }
 
@@ -89,7 +89,7 @@ final class MalletControls {
 
         Axis next(String mode) {
             var options = options(mode);
-            return options.get((options.indexOf(this) + 1) % options.size());
+            return SettingCycle.next(options, this);
         }
 
         String action(String shape, boolean edit, boolean control, boolean alt) {
@@ -150,9 +150,9 @@ final class MalletControls {
         DISTANCE, ROWS, STOP, DIRECTION;
 
         static List<ExtrudeSetting> options(ExtrudeStop stop, int maxRows) {
-            if (stop == ExtrudeStop.MANUAL)
-                return maxRows > 1 ? List.of(DISTANCE, ROWS, STOP, DIRECTION) : List.of(DISTANCE, STOP, DIRECTION);
-            return maxRows > 1 ? List.of(ROWS, STOP, DIRECTION) : List.of(STOP, DIRECTION);
+            if (stop.manualDistance())
+                return ExtrudeStop.hasRows(maxRows) ? List.of(DISTANCE, ROWS, STOP, DIRECTION) : List.of(DISTANCE, STOP, DIRECTION);
+            return ExtrudeStop.hasRows(maxRows) ? List.of(ROWS, STOP, DIRECTION) : List.of(STOP, DIRECTION);
         }
 
         String scroll(int rows) {
@@ -169,7 +169,7 @@ final class MalletControls {
     static final class ExtrudeCycle {
         private static final List<Direction> FACES = List.of(Direction.UP, Direction.DOWN, Direction.EAST,
                 Direction.WEST, Direction.SOUTH, Direction.NORTH);
-        private static final List<ExtrudeStop> STOPS = List.of(ExtrudeStop.MANUAL, ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER);
+        private static final List<ExtrudeStop> STOPS = ExtrudeStop.choices();
         private ExtrudeStop stop = ExtrudeStop.MANUAL;
         private int maxRows;
         private ExtrudeSetting active = ExtrudeSetting.DISTANCE;
@@ -191,7 +191,7 @@ final class MalletControls {
 
         void cycle(MalletControls controls) {
             var options = options();
-            active = options.get((options.indexOf(active) + 1) % options.size());
+            active = SettingCycle.next(options, active);
             controls.reset();
         }
 
@@ -204,7 +204,7 @@ final class MalletControls {
                     int index = Math.floorMod(STOPS.indexOf(stop) + amount, STOPS.size());
                     if (STOPS.get(index) != stop) {
                         stop = STOPS.get(index);
-                        controls.queue.addLast(new Step("stop", index + 1));
+                        controls.queue.addLast(new Step("stop", stop.choice()));
                     }
                 }
                 case DIRECTION -> {
@@ -245,12 +245,11 @@ final class MalletControls {
     }
 
     boolean adjusting() { return !queue.isEmpty(); }
-    boolean pending() { return pending != 0; }
+    boolean pending() { return requests.pending(); }
 
     /** Retain the in-flight prefix until the server confirms it processed the batch. */
     List<Step> begin(long id) {
-        if (pending() || id <= 0) throw new IllegalStateException("Invalid Mallet request");
-        pending = id;
+        requests.begin(id);
         retargeted = false;
         sent = Math.min(queue.size(), Adjust.LIMIT);
         return queue.stream().limit(sent).toList();
@@ -259,19 +258,18 @@ final class MalletControls {
     /** Extrude keeps height changes across aims. Retire sent steps once, but ignore the old ray's ghost. */
     void retargetExtrude() {
         if (pending() && sent > 0) retargeted = true;
-        else pending = 0;
+        else requests.clear();
     }
 
     boolean complete(long id, boolean processed) {
-        if (!pending() || id != pending) return false;
+        if (!requests.complete(id)) return false;
         if (processed) for (int i = 0; i < sent; i++) queue.removeFirst();
-        pending = 0;
         return !retargeted;
     }
 
     void clear() {
         queue.clear();
-        pending = 0;
+        requests.clear();
         reset();
     }
 

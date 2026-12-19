@@ -55,6 +55,23 @@ class BrushControlsTest {
         assertFalse(controls.pending());
     }
 
+    @Test void editorWheelAndPresetBoundsAgreeEvenAtExtremeDeltas() {
+        var brush = new BrushDraft(mix("weather"));
+        for (String key : List.of("intensity","size","reach","depth","weight","range","variation")) {
+            var scale = BrushSettings.Scale.of(key);
+            brush.adjust(key, Integer.MIN_VALUE);
+            assertEquals(scale.min, brush.value(key));
+            assertEquals(scale.min, new BrushDraft(brush.settings()).value(key));
+            brush.adjust(key, Integer.MAX_VALUE);
+            assertEquals(scale.max, brush.value(key));
+            assertEquals(scale.max, new BrushDraft(brush.settings()).value(key));
+            assertFalse(scale.accepts(scale.max + 1));
+            assertFalse(scale.accepts(scale.min - 1));
+        }
+        assertEquals(List.of("intensity"), BrushSettings.axes("texture", "random"));
+        assertEquals(List.of("intensity","size","reach"), BrushSettings.axes("weather", "ground"));
+    }
+
     @Test void replacementReplyCannotResendAnOldModesSettings() {
         var controls = new BrushControls();
         var start = mix("texture");

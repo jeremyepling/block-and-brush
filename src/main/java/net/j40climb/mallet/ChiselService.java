@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import static net.j40climb.mallet.edit.Plan.*;
+import static net.j40climb.mallet.PreviewService.reason;
 import static net.j40climb.mallet.BuildService.World.pos;
 
 /** The server acquires each point and owns the resulting edit. A draft owns no blocks or materials. */
@@ -48,7 +49,7 @@ public final class ChiselService {
 
     private static final class Session {
         final PreviewBinding<ItemStack> owner;
-        final Item material;
+        Item material;
         final String mode;
         final List<Pin> pins = new ArrayList<>();
         final ChiselDraft<Offer> draft = new ChiselDraft<>();
@@ -58,7 +59,6 @@ public final class ChiselService {
 
         Session(ServerPlayer player, long id, String mode) {
             owner = PreviewBinding.capture(player,id);
-            material = player.getOffhandItem().getItem();
             this.mode = mode;
         }
 
@@ -96,7 +96,7 @@ public final class ChiselService {
         var session = SESSIONS.get(player);
         if (session == null) return;
         if (!session.owner.stillHeld(player)) leaveLevel(player);
-        else if (session.material != player.getOffhandItem().getItem()
+        else if (session.material != null && session.material != player.getOffhandItem().getItem()
                 || !session.mode.equals(ToolItem.held(player).mode(player))) reset(player);
     }
 
@@ -110,25 +110,34 @@ public final class ChiselService {
     }
 
     static void packet(ServerPlayer player, BrushPackets.Sculpt request) {
-        if (request.id() <= 0 || !(player.getMainHandItem().getItem() instanceof ToolItem item)
-                || item.tool != Tool.CHISEL || !player.isAlive() || player.isSpectator()
-                || !player.getAbilities().mayBuild) return;
+        if (request.id() <= 0) return;
+        if (!(player.getMainHandItem().getItem() instanceof ToolItem item)
+                || item.tool != Tool.CHISEL || !BuildService.canBuild(player)) {
+            BrushNetwork.reply(player,new BrushPackets.Ghost(request.id(),null));
+            return;
+        }
         tick(player);
         var session = SESSIONS.computeIfAbsent(player,p -> new Session(p,request.id(),item.mode(p)));
-        if (request.id() <= session.last) return;
+        if (request.id() <= session.last) {
+            BrushNetwork.reply(player,new BrushPackets.Ghost(request.id(),null));
+            return;
+        }
         session.last = request.id();
-        var offer = session.allow(player.tickCount) ? preview(player,session,item.tier,request) : null;
+        var offer = session.allow(player.tickCount) ? preview(player,session,item,request) : null;
         if (offer == null) session.draft.clear();
         else session.draft.offer(request.id(),offer);
         BrushNetwork.reply(player,new BrushPackets.Ghost(request.id(),offer == null ? null : offer.preview()));
     }
 
-    private static Offer preview(ServerPlayer player, Session session, Tool.Tier tier, BrushPackets.Sculpt request) {
+    private static Offer preview(ServerPlayer player, Session session, ToolItem item, BrushPackets.Sculpt request) {
         ServerLevel level = player.level();
         var ray = pick(player);
         var hit = ray.getBlockPos();
         var mode = Mode.valueOf(session.mode.toUpperCase(Locale.ROOT));
         var settings = request.settings().mode() == mode ? request.settings() : ChiselSettings.defaults(mode);
+        var displayed = session.draft.displayed();
+        if (displayed != null && !settings.equals(displayed.preview().chisel())) session.draft.withdrawDisplay();
+        session.material = settings.usesOffhand() ? player.getOffhandItem().getItem() : null;
         boolean air = ray.getType() == HitResult.Type.MISS;
         boolean fixed = ChiselDraft.fixed(mode,session.pins);
         boolean matched = aimed(ray,request.target(),request.face()) && accessible(level,player,hit);
@@ -142,9 +151,8 @@ public final class ChiselService {
         var world = new BuildService.World(level,player);
         var placing = new LinkedHashMap<Point,String>();
         var removed = new ArrayList<BlockPos>();
-        var blocked = new ArrayList<BlockPos>();
-        Map<String,Integer> costs = Map.of();
-        var stock = new HashMap<String,Integer>();
+        List<BlockPos> blocked = List.of();
+        Map<String,Integer> costs = Map.of(), stock = Map.of();
         Proposal proposal = null;
         String error = "";
         try {
@@ -152,23 +160,17 @@ public final class ChiselService {
             if (trailMiss) {
                 if (session.trailEnd != null && session.trailEnd.valid(level,player)) endpoint = session.trailEnd;
             } else if (!fixed && cursor == null) throw new IllegalStateException("Point outside the build area");
-            proposal = plan(world,session,tier,endpoint,settings);
-            var plan = proposal.plan();
-            for (var change : plan.changes()) {
+            var candidate = plan(world,session,item.tier,endpoint,settings);
+            var quote = PreviewService.prepare(world,item,new PreviewService.Proposal(candidate.plan()));
+            for (var change : quote.plan().changes()) {
                 if (change.after().equals(EMPTY)) removed.add(pos(change.point()));
                 else placing.put(change.point(),change.after().block());
-                try {
-                    world.validateCell(change, true);
-                } catch (IllegalStateException invalid) {
-                    blocked.add(pos(change.point()));
-                    if (error.isEmpty()) error = reason(invalid);
-                }
             }
-            costs = plan.costs();
-            var materials = PlayerMaterials.resolve(player);
-            stock.putAll(materials.stock());
-            stock.keySet().retainAll(costs.keySet());
-            if (error.isEmpty() && !player.isCreative()) materials.check(costs);
+            blocked = BuildService.World.positions(quote.blocked());
+            costs = quote.costs();
+            stock = quote.stock();
+            error = quote.message();
+            proposal = new Proposal(quote.plan(),candidate.supports());
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             error = reason(invalid);
         }
@@ -208,8 +210,12 @@ public final class ChiselService {
                     if (shown.proposal() == null) throw new IllegalStateException(shown.preview().message());
                     var world = new BuildService.World(level,player);
                     // Re-evaluate skipped cells and the terrain supporting a raised trail as well as the edits.
-                    if (!shown.proposal().equals(plan(world,session,ToolItem.held(player).tier,cursor,settings)))
+                    var tier = ToolItem.held(player).tier;
+                    var current = plan(world,session,tier,cursor,settings);
+                    if (!shown.proposal().supports().equals(current.supports())
+                            || !shown.proposal().plan().equals(world.resolveConnections(current.plan())))
                         throw new IllegalStateException("Shape changed. Preview again");
+                    PreviewService.checkSize(Tool.CHISEL,tier,player.isCreative(),shown.proposal().plan().changes().size());
                     BuildService.engine(level).apply(player.getUUID(),player.isCreative(),world,
                             PlayerMaterials.resolve(player),shown.proposal().plan());
                     reset(player);
@@ -259,11 +265,9 @@ public final class ChiselService {
             if (mode == Mode.TRAIL && settings.trail() == Trail.ABOVE)
                 supports.put(p, level.getBlockState(pos(p).below()));
             changes.add(new Change(p,before,remove ? EMPTY : new Cell(block,null)));
-            tier.check(changes.size());
+            PreviewService.checkSize(Tool.CHISEL,tier,player.isCreative(),changes.size());
         }
-        var resolved = BlockConnections.resolve(world, changes);
-        tier.check(resolved.size());
-        return new Proposal(new Plan(session.mode,resolved), Map.copyOf(supports));
+        return new Proposal(new Plan(session.mode,changes),Map.copyOf(supports));
     }
 
     /** Walk from the interpolated height to the first exposed surface. Never tunnel past a roof or plant. */
@@ -282,10 +286,5 @@ public final class ChiselService {
             return state.is(Blocks.DIRT_PATH) ? null : above;
         }
         return null;
-    }
-
-    private static String reason(RuntimeException error) {
-        String message = Objects.toString(error.getMessage(),"Invalid shape");
-        return message.substring(0,Math.min(512,message.length()));
     }
 }

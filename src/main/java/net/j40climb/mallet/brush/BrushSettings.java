@@ -8,13 +8,54 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         String stairs, String walls, String slabs, Shape shape, Tuning tuning, boolean preserveShape) {
     public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB, PANE, TRAPDOOR, GATE }
 
+    public static final int DEFAULT_DEPTH = 35;
+
+    /** The editor, wheel, HUD and saved-preset validator use these same bounds. */
+    public enum Scale {
+        PERCENT(0, 100, 5), BLOCKS(1, 12, 1), LEVEL(0, 2, 1);
+
+        public final int min, max;
+        private final int step;
+
+        Scale(int min, int max, int step) {
+            this.min = min;
+            this.max = max;
+            this.step = step;
+        }
+
+        public boolean accepts(int value) { return value >= min && value <= max; }
+
+        public int adjust(int value, int delta) {
+            return Math.clamp(value + (long) delta * step, min, max);
+        }
+
+        public static Scale of(String key) {
+            return switch (key) {
+                case "depth", "intensity", "weight" -> PERCENT;
+                case "size", "reach" -> BLOCKS;
+                case "range", "variation" -> LEVEL;
+                default -> throw new IllegalArgumentException("Unknown brush setting " + key);
+            };
+        }
+    }
+
+    public static List<String> axes(String mode, String pattern) {
+        return switch (mode) {
+            case "depth" -> List.of("depth");
+            case "paint", "single" -> List.of("intensity");
+            case "weather" -> List.of("intensity","size","reach");
+            default -> pattern.equals("random") ? List.of("intensity") : List.of("intensity","size");
+        };
+    }
+
     /** Range and variation are three-position controls. Old strokes retain their original distribution. */
     public record Tuning(int weight, int range, int variation, boolean reversed) {
         public static final Tuning DEFAULT = new Tuning(70,1,1,false);
         public static final Tuning LEGACY = new Tuning(-1,1,1,false);
 
         public Tuning {
-            if (weight < -1 || weight > 100 || range < 0 || range > 2 || variation < 0 || variation > 2)
+            if ((weight != -1 && !Scale.PERCENT.accepts(weight))
+                    || !Scale.LEVEL.accepts(range) || !Scale.LEVEL.accepts(variation))
                 throw new IllegalArgumentException("Invalid palette tuning");
         }
     }
@@ -63,8 +104,8 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         // Saved presets from before shape filters have no shape field.
         if (shape == null || mode.equals("depth")) shape = Shape.ALL;
         if (!MODES.contains(mode) || !PATTERNS.contains(pattern) || mix.isEmpty() || mix.size() > 5
-                || intensity < 0 || intensity > 100 || depth < 0 || depth > 100 || mask < 0 || mask > 7
-                || size < 1 || size > 12 || reach < 1 || reach > 12)
+                || !Scale.PERCENT.accepts(intensity) || !Scale.PERCENT.accepts(depth) || mask < 0 || mask > 7
+                || !Scale.BLOCKS.accepts(size) || !Scale.BLOCKS.accepts(reach))
             throw new IllegalArgumentException("Invalid brush settings");
         for (String block : mix) {
             if (block.indexOf('[') >= 0 && !Pigments.oriented(block))
@@ -138,6 +179,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
             default -> "patches";
         };
         return new BrushSettings(mode,pattern,mix,false,100,
-                3,4,seed,mode.equals("depth") ? 35 : 0,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
+                3,4,seed,mode.equals("depth") ? DEFAULT_DEPTH : 0,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
     }
 }

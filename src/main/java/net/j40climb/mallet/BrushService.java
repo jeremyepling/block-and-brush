@@ -28,14 +28,14 @@ final class BrushService {
         final String dimension;
         final ItemStack brush;
         final long start = ++sequence;
-        long revision, seen;
+        long revision;
         Point anchor;
         BrushSelection selection;
         Set<BrushSettings.Shape> shapes = Set.of();
         BrushSettings settings;
         final StrokePalettes palettes = new StrokePalettes();
         boolean automaticMix;
-        Plan plan;
+        final PreviewOffer<Plan> offers = new PreviewOffer<>();
         PreviewBinding<ItemStack> binding;
 
         Session(ServerLevel level, ItemStack brush) {
@@ -164,38 +164,44 @@ final class BrushService {
     }
 
     // A rejected click must retire the pending input while retaining any earlier selection.
-    private static void restore(ServerPlayer player) {
+    private static void restore(ServerPlayer player, long ticket) {
         var s = SESSIONS.get(player);
         if (s == null || s.selection == null || s.brush != player.getMainHandItem()
                 || !s.dimension.equals(player.level().dimension().identifier().toString())) {
-            BrushNetwork.preview(player,null);
+            BrushNetwork.preview(player,null,ticket);
             return;
         }
         ServerLevel level = player.level();
         var service = new BrushService(player,level,ToolItem.held(player),s);
-        BrushNetwork.preview(player,service.preview(false));
+        BrushNetwork.preview(player,service.preview(false),ticket);
     }
 
     static void packet(ServerPlayer player, Request request) {
-        if (request.action().equals("click")) return;
-        if (request.action().equals("toggle") && request.target() == null) return;
+        if (request.action().equals("click")
+                || request.action().equals("toggle") && request.target() == null) {
+            restore(player,request.ticket());
+            return;
+        }
         Session active = SESSIONS.get(player);
         if ((request.action().equals("confirm") || request.action().equals("apply"))
                 && (active == null || request.id() != active.revision || request.target() != null)) {
-            restore(player);
+            restore(player,request.ticket());
             return;
         }
         // An existing selection owns the editor even if the crosshair has moved to another face or air.
         if (request.action().equals("open") && active != null && active.selection != null
                 && active.brush == player.getMainHandItem()) {
-            handle(player,new Request("edit",request.id(),null,null,null));
+            handle(player,new Request("edit",request.id(),null,null,null,request.ticket()));
             return;
         }
-        if (request.action().equals("open") && request.target() == null) return;
+        if (request.action().equals("open") && request.target() == null) {
+            restore(player,request.ticket());
+            return;
+        }
         if (request.action().equals("cancel")) {
             Session current = SESSIONS.get(player);
             if (current == null || request.id() < current.start || request.id() > current.revision) {
-                if (current == null) BrushNetwork.preview(player,null);
+                if (current == null || request.ticket() != 0) restore(player,request.ticket());
                 return;
             }
         }
@@ -210,7 +216,7 @@ final class BrushService {
         if (request.target() != null) {
             var block = ToolTarget.pick(player);
             if (block == null || !block.getBlockPos().equals(request.target()) || block.getDirection() != request.face()) {
-                restore(player);
+                restore(player,request.ticket());
                 ToolItem.feedback(player, "Aim directly at the surface");
                 return;
             }
@@ -222,8 +228,7 @@ final class BrushService {
     private static void swatch(ServerPlayer player, Request request) {
         Session s = SESSIONS.get(player);
         if (s == null || s.revision != request.id() || s.selection == null
-                || request.settings() == null || request.target() != null || !player.isAlive() || player.isSpectator()
-                || !player.getAbilities().mayBuild || s.brush != player.getMainHandItem()
+                || request.settings() == null || request.target() != null || !BuildService.canBuild(player) || s.brush != player.getMainHandItem()
                 || !(s.brush.getItem() instanceof ToolItem item) || item.tool != Tool.BRUSH) return;
         ServerLevel level = player.level();
         if (!s.dimension.equals(level.dimension().identifier().toString())) return;
@@ -232,7 +237,8 @@ final class BrushService {
             var brush = new BrushService(player, level, item, s);
             var candidate = brush.editDraft(request.settings(),false).settings();
             var trial = brush.plan(candidate);
-            if (trial != null) for (var change : trial.changes()) blocks.put(change.point(), change.after().block());
+            if (trial != null) for (var change : brush.world.resolveConnections(trial).changes())
+                blocks.put(change.point(),change.after().block());
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             return;
         }
@@ -246,14 +252,17 @@ final class BrushService {
         try {
             if (request.action().equals("seen")) {
                 Session s = SESSIONS.get(player);
-                if (s != null && request.id() == s.revision) s.seen = request.id();
+                if (s != null && request.id() == s.revision) s.offers.display(request.id());
                 return;
             }
-            BrushNetwork.preview(player,respond(player,request));
+            BrushNetwork.preview(player,respond(player,request),request.ticket());
         } catch (IllegalStateException | IllegalArgumentException error) {
             // A failed pick (for example an unsupported sample) must not discard the selected surfaces.
-            if (request.action().equals("sample") || request.action().equals("toggle")) restore(player);
-            else clear(player);
+            if (request.action().equals("sample") || request.action().equals("toggle")) restore(player,request.ticket());
+            else {
+                leaveLevel(player);
+                BrushNetwork.preview(player,null,request.ticket());
+            }
             ToolItem.feedback(player, Objects.toString(error.getMessage(),"Invalid brush request"));
         }
     }
@@ -263,7 +272,7 @@ final class BrushService {
         try {
             return dispatch(player,request);
         } catch (Materials.Shortage shortage) {
-            return dispatch(player,new Request("edit",request.id(),null,null,null));
+            return dispatch(player,new Request("edit",request.id(),null,null,null,request.ticket()));
         }
     }
 
@@ -289,7 +298,8 @@ final class BrushService {
             return null;
         }
         var tool = ToolItem.held(player);
-        if (tool.tool != Tool.BRUSH || !player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild)
+        if (!BuildService.canBuild(player)) throw new IllegalStateException("Building unavailable");
+        if (tool.tool != Tool.BRUSH)
             throw new IllegalStateException("Hold a Paintbrush to paint");
         ServerLevel level = player.level();
         Session s = SESSIONS.get(player);
@@ -314,9 +324,10 @@ final class BrushService {
         }
         if (session.selection == null) throw new IllegalStateException("Select a surface first");
         switch (action) {
-            case "apply" -> { return apply(request.id()); }
-            case "confirm" -> {
-                if (session.seen != request.id()) throw new IllegalStateException("Inspect the latest preview before painting");
+            case "apply", "confirm" -> {
+                // The sidebar Apply button identifies the inspected offer directly.
+                // World confirmation requires the renderer's earlier acknowledgement.
+                if (action.equals("apply")) session.offers.display(request.id());
                 return apply(request.id());
             }
             case "edit" -> { return preview(true); }
@@ -449,12 +460,11 @@ final class BrushService {
             if (session.selection == null) {
                 // Keep the session range for another click already in transit. Retire the
                 // old plan immediately so its revision cannot paint the next selection.
-                session.plan = null;
+                session.offers.clear();
                 session.settings = null;
                 session.palettes.clear();
                 session.anchor = null;
                 session.automaticMix = false;
-                session.seen = 0;
                 session.revision = ++sequence;
                 return null;
             }
@@ -511,7 +521,7 @@ final class BrushService {
                 this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)),
                 (before,color) -> Pigments.variant(before,color,WorkshopStates::validSwatch));
         var proposed = DepthPlanner.apply(selection.cells(),selection.normals(),colors,settings,level);
-        return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).map(world::resolveConnections).orElse(null);
+        return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).orElse(null);
     }
 
     private String label() {
@@ -519,59 +529,42 @@ final class BrushService {
     }
 
     private BrushPreview preview(boolean open) {
-        var materials = PlayerMaterials.resolve(player);
-        Map<Point,String> blocks = new LinkedHashMap<>();
-        Map<String,Integer> costs = Map.of();
+        session.offers.clear();
+        Plan plan = null;
         String message = "";
-        var blocked = new HashSet<Point>();
-        session.plan = null;
         try {
-            session.plan = plan(session.settings);
-            if (session.plan == null) message = "No changes";
-            else {
-                costs = session.plan.costs();
-                for (var c : session.plan.changes()) blocks.put(c.point(),c.after().block());
-                if (!player.isCreative()) tool.tier.check(blocks.size());
-                world.validateReach(session.plan);
-                for (var change : session.plan.changes()) {
-                    try {
-                        world.validateCell(change,true);
-                    } catch (IllegalStateException error) {
-                        blocked.add(change.point());
-                        if (message.isEmpty()) message = Objects.toString(error.getMessage(),"Blocked");
-                    }
-                }
-                if (!blocked.isEmpty()) throw new IllegalStateException(message);
-                if (!player.isCreative()) materials.check(costs);
-            }
-        } catch (Materials.Shortage shortage) {
-            // Keep the exact plan and seed so freeing a slot doesn't require a new stroke.
-            message = shortage.getMessage();
-        } catch (IllegalStateException invalid) {
-            message = invalid.getMessage();
-            session.plan = null;
+            plan = plan(session.settings);
+            if (plan == null) message = "No changes";
+        } catch (IllegalStateException | IllegalArgumentException invalid) {
+            message = PreviewService.reason(invalid);
         }
+        var quote = PreviewService.prepare(world,tool,new PreviewService.Proposal(plan,Set.of(),Map.of(),message));
+        var blocks = new LinkedHashMap<Point,String>();
+        if (quote.plan() != null) for (var c : quote.plan().changes()) blocks.put(c.point(),c.after().block());
         session.revision = ++sequence;
+        if (quote.retryable() != null) session.offers.offer(session.revision,quote.retryable());
         session.binding = PreviewBinding.capture(player,session.revision);
         var selection = session.selection;
         var anchor = selection.cells().entrySet().stream()
                 .filter(e -> Pigments.matches(e.getValue().block(), session.settings.shape()))
                 .findFirst().orElseGet(() -> selection.cells().entrySet().iterator().next());
-        return new BrushPreview(session.revision,label(),session.settings,blocks,costs,
-                BrushStock.visible(materials.stock(),costs,player.isCreative(),WorkshopStates.materials()),
-                player.isCreative(),message,open,blocked,pinned(session.settings.wheelMode()) != null,
+        return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
+                BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
+                player.isCreative(),quote.message(),open,quote.blocked(),pinned(session.settings.wheelMode()) != null,
                 session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null,
                 DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
     }
 
     private BrushPreview apply(long id) {
-        if (session.plan == null || id == 0 || session.revision != id)
+        Plan confirmed = session.offers.take(id);
+        if (confirmed == null || session.revision != id)
             throw new IllegalStateException("Inspect the latest preview before painting");
         if (session.binding == null || !session.binding.valid(player,id))
             throw new IllegalStateException("Tool or game mode changed. Preview again");
-        Plan confirmed = session.plan;
-        if (!confirmed.equals(plan(session.settings))) throw new IllegalStateException("The surface changed. Select again");
-        if (!player.isCreative()) tool.tier.check(confirmed.changes().size());
+        Plan current = plan(session.settings);
+        if (current == null || !confirmed.equals(world.resolveConnections(current)))
+            throw new IllegalStateException("The surface changed. Select again");
+        PreviewService.checkSize(tool.tool,tool.tier,player.isCreative(),confirmed.changes().size());
         Map<UUID,BrushSettings> treatments = new HashMap<>();
         for (var change : confirmed.changes()) {
             var piece = change.after().piece();

@@ -54,7 +54,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
         boolean corner = MalletControls.usesCorners(mode) && points > 0;
         boolean cycle = anchored && adjustable;
         String scroll = moving && anchored ? "scroll_move"
-                : extruding ? (stop == ExtrudeStop.MANUAL ? "scroll_extrude" : "scroll_stop")
+                : extruding ? (stop.manualDistance() ? "scroll_extrude" : "scroll_stop")
                 : cycle ? "scroll_setting"
                 : anchored && mode.equals("circle") ? "scroll_circle" : "";
         String stage = moving && anchored ? "moving" : anchored ? scroll.isEmpty() ? "locked" : "adjusting"
@@ -62,7 +62,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
         String use = switch (mode) {
             case "line" -> "build_line";
             case "break" -> MalletControls.finishBreak(mode, anchored, points) ? "finish_break" : "break_blocks";
-            case "extrude" -> stop == ExtrudeStop.MANUAL && height < 0 ? "carve" : "extend";
+            case "extrude" -> stop.manualDistance() && height < 0 ? "carve" : "extend";
             case "move" -> "move_blocks";
             case "edit" -> "apply_edit";
             default -> "build";

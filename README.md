@@ -186,13 +186,15 @@ Roof dimensions come from your two corners and overhang on every tier. The world
 | Reinforced | 512 |
 | Masterwork | 4,096 |
 
+Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 32,768 changed blocks per operation.
+
 ## Survival and history
 
 The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. The Mallet, Paintbrush and Chisel use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
 
-History is shared across your tools within each dimension. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
+History is shared across your tools within each dimension. You can undo and redo from any distance while the affected chunks are loaded. A failed attempt keeps your current preview. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
 
 ## Development
 

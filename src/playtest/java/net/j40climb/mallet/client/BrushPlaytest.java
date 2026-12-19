@@ -77,6 +77,7 @@ public final class BrushPlaytest {
     private boolean finished;
     private BrushPreview sampled, lockedPaint;
     private Component lastFeedback;
+    private ItemStack firstBrush;
 
     private BrushPlaytest(Path game) {
         this.game = game;
@@ -113,7 +114,7 @@ public final class BrushPlaytest {
         }
         client("face the original wall before the first J press", mc -> mc.hitResult instanceof BlockHitResult hit
                 && hit.getBlockPos().equals(AIM) && wall(mc.level, Blocks.WHITE_WOOL));
-        openEditor();
+        retryFirstEdit();
         client("a fresh brush starts at full intensity with 70% offhand weight", mc -> {
             if (!(mc.screen instanceof BrushScreen screen)) return false;
             var settings = screen.preview().settings();
@@ -239,6 +240,41 @@ public final class BrushPlaytest {
     void openPreview() {
         openEditor();
         client("receive all 20 preview blocks and the Survival cost", BrushPlaytest::preview);
+    }
+
+    private void retryFirstEdit() {
+        server("deny building before the first brush request", p -> {
+            p.setGameMode(GameType.ADVENTURE);
+            require(!p.getAbilities().mayBuild && state(p, false), "Expected Adventure and an intact wall");
+            return true;
+        });
+        client("press J in Adventure with the fresh brush", mc -> {
+            if (mc.gameMode.getPlayerMode() != GameType.ADVENTURE || mc.screen != null
+                    || !BRUSH.equals(BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()))) return false;
+            firstBrush = mc.player.getMainHandItem();
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            return true;
+        });
+        feedback("Building unavailable");
+        client("refused J leaves no editor or selection", mc -> {
+            require(mc.screen == null && BrushClient.selection() == null && BrushTerrain.current() == null,
+                    "The refused request opened a brush draft");
+            return true;
+        });
+        server("restore permission without replacing the brush", p -> {
+            require(state(p, false), "The refused request changed the wall or stock");
+            p.setGameMode(GameType.SURVIVAL);
+            return true;
+        });
+        client("retry J with the same stack and aim", mc -> {
+            if (mc.gameMode.getPlayerMode() != GameType.SURVIVAL) return false;
+            var hit = ToolTarget.pick(mc.player);
+            require(mc.player.getMainHandItem() == firstBrush && hit != null && hit.getBlockPos().equals(AIM),
+                    "Changing stack or aim could mask a stuck first request");
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(InputConstants.KEY_J));
+            return true;
+        });
+        client("receive the original wall editor after retry", mc -> mc.screen instanceof BrushScreen);
     }
 
     void openEditor() {

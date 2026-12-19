@@ -63,11 +63,19 @@ public final class BrushNetwork {
     }
 
     public static void send(String action, long id, BrushSettings settings) {
-        send(Request.TYPE,new Request(action,id,settings,null,null));
+        send(action,id,settings,0);
+    }
+
+    public static void send(String action, long id, BrushSettings settings, long ticket) {
+        send(Request.TYPE,new Request(action,id,settings,null,null,ticket));
     }
 
     public static void target(String action, long id, BlockPos pos, Direction face) {
-        send(Request.TYPE,new Request(action,id,null,pos,face));
+        target(action,id,pos,face,0);
+    }
+
+    public static void target(String action, long id, BlockPos pos, Direction face, long ticket) {
+        send(Request.TYPE,new Request(action,id,null,pos,face,ticket));
     }
 
     public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps, long anchor) {
@@ -96,15 +104,15 @@ public final class BrushNetwork {
             net.j40climb.mallet.client.WorkshopTarget.receive(result.aim(),result.outline(),result.hoverMode());
             return;
         }
-        var preview = result.preview();
-        if (net.j40climb.mallet.client.BrushClient.superseded(preview)) return;
-        boolean accepted = net.j40climb.mallet.client.BrushClient.receive(preview);
-        net.j40climb.mallet.client.WorkshopTarget.lock(accepted ? result.outline() : java.util.List.of());
-        if (preview != null) send(accepted ? "seen" : "cancel",preview.id(),null);
+        net.j40climb.mallet.client.BrushClient.reply(result);
     }
 
     static void preview(ServerPlayer player, BrushPreview preview) {
-        reply(player,new Result(preview,0,BrushService.outline(player)));
+        preview(player,preview,0);
+    }
+
+    static void preview(ServerPlayer player, BrushPreview preview, long ticket) {
+        reply(player,new Result(preview,0,preview == null ? java.util.List.of() : BrushService.outline(player),"",ticket));
     }
 
     //? if fabric {

@@ -27,7 +27,7 @@ final class ChiselControls {
 
     void cycle() {
         var options = settings.axes();
-        axis = options.get((options.indexOf(axis) + 1) % options.size());
+        axis = SettingCycle.next(options, axis);
         wheel.reset();
     }
 

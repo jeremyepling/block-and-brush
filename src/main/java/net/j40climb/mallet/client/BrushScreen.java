@@ -2,7 +2,6 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
-import java.util.function.IntConsumer;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.WorkshopStates;
@@ -90,8 +89,7 @@ final class BrushScreen extends Screen {
         awaiting++;
         var settings = draft.settings();
         cacheSwatches(settings);
-        BrushClient.editorRequest(minecraft);
-        BrushNetwork.send("update", preview.id(), settings);
+        BrushNetwork.send("update", preview.id(), settings, BrushClient.editorRequest(minecraft));
     }
 
     private void command(String action) {
@@ -99,8 +97,8 @@ final class BrushScreen extends Screen {
         if (replacing) open(BrushLayout.initialTab(draft.mode));
         boolean refresh = replacing || action.equals("lock") || action.equals("unlock");
         if (refresh) awaiting++;
-        BrushClient.editorRequest(minecraft);
-        BrushNetwork.send(action, preview.id(), action.equals("remix") ? draft.settings() : null);
+        BrushNetwork.send(action, preview.id(), action.equals("remix") ? draft.settings() : null,
+                BrushClient.editorRequest(minecraft));
         if (!refresh) onClose();
     }
 
@@ -210,28 +208,34 @@ final class BrushScreen extends Screen {
         return button(g, x, y, w, 17, title, false, click);
     }
 
-    private void counter(GuiGraphicsExtractor g, int y, String key, int value, int min, int max,
-                         int step, IntConsumer set) {
-        button(g, EDGE, y, 19, 16, "−", false, value == min ? null : () -> {
-            set.accept(Math.max(min, value - step));
+    private void counter(GuiGraphicsExtractor g, int y, String field) {
+        var scale = BrushSettings.Scale.of(field);
+        int value = draft.value(field);
+        String key = switch (field) {
+            case "depth" -> "amount";
+            case "variation" -> "color_variation";
+            default -> field;
+        };
+        button(g, EDGE, y, 19, 16, "−", false, value == scale.min ? null : () -> {
+            draft.adjust(field, -1);
             update();
         });
-        button(g, RIGHT - 19, y, 19, 16, "+", false, value == max ? null : () -> {
-            set.accept(Math.min(max, value + step));
+        button(g, RIGHT - 19, y, 19, 16, "+", false, value == scale.max ? null : () -> {
+            draft.adjust(field, 1);
             update();
         });
         String number = switch (key) {
             case "range", "color_variation" -> label(key + "_" + value);
             case "weight" -> draft.weight < 0 ? label("legacy") : value + "%";
-            default -> value + (max == 100 ? "%" : "");
+            default -> value + (scale == BrushSettings.Scale.PERCENT ? "%" : "");
         };
         text(g, fit(label(key), WIDTH - 52 - font.width(number)), EDGE + 24, y + 2, QUIET);
         text(g, number, RIGHT - 24 - font.width(number), y + 2, TEXT);
         g.fill(EDGE + 24, y + 13, RIGHT - 24, y + 15, LINE);
-        g.fill(EDGE + 24, y + 13, EDGE + 24 + (WIDTH - 48) * value / max, y + 15, TEXT);
+        g.fill(EDGE + 24, y + 13, EDGE + 24 + (WIDTH - 48) * value / scale.max, y + 15, TEXT);
         if (region(EDGE + 19, y, WIDTH - 38, 16, null)) {
             if (tab.equals("advanced")) tip = label(key + "_hint");
-            else if (max == 100) tip = label("scroll");
+            else if (scale == BrushSettings.Scale.PERCENT) tip = label("scroll");
         }
     }
 
@@ -284,19 +288,13 @@ final class BrushScreen extends Screen {
         })) tip = label("shuffle_hint");
 
         if (draft.mode.equals("depth")) {
-            counter(g, 97, "amount", draft.depth, 0, 100, 5, n -> draft.depth = n);
+            counter(g, 97, "depth");
             button(g, EDGE, 117, WIDTH, 18, label("choose_shape"), false, () -> open("depth"));
             return 135;
         }
-        counter(g, 97, "intensity", draft.intensity, 0, 100, 5, n -> draft.intensity = n);
-        int y = 115;
-        boolean sized = !pattern.equals("flat") && !pattern.equals("random");
-        if (sized) {
-            counter(g, y, "size", draft.size, 1, 12, 1, n -> draft.size = n);
-            y += 18;
-        }
-        if (draft.mode.equals("weather")) {
-            counter(g, y, "reach", draft.reach, 1, 12, 1, n -> draft.reach = n);
+        int y = 97;
+        for (String field : BrushSettings.axes(draft.mode, draft.pattern)) {
+            counter(g, y, field);
             y += 18;
         }
         if (gradient && draft.mix.size() > 1) {
@@ -349,7 +347,7 @@ final class BrushScreen extends Screen {
                     default -> "texture";
                 };
                 draft.pattern = style.equals("flat") || style.equals("depth_only") ? "patches" : style;
-                if (draft.mode.equals("depth") && draft.depth == 0) draft.depth = 35;
+                if (draft.mode.equals("depth") && draft.depth == 0) draft.depth = BrushSettings.DEFAULT_DEPTH;
                 open(draft.mode.equals("depth") ? "depth" : "paint");
                 update();
             });
@@ -358,7 +356,7 @@ final class BrushScreen extends Screen {
 
     private void depth(GuiGraphicsExtractor g) {
         center(g, label("depth_hint"), EDGE + WIDTH / 2, 51, QUIET);
-        counter(g, 68, "amount", draft.depth, 0, 100, 5, n -> draft.depth = n);
+        counter(g, 68, "depth");
         for (int i = 0; i < SHAPES.length; i++) {
             int bit = 1 << i, x = EDGE + 56 * i;
             boolean enabled = (draft.mask & bit) != 0;
@@ -388,9 +386,9 @@ final class BrushScreen extends Screen {
     private void advanced(GuiGraphicsExtractor g) {
         heading(g, label("advanced"));
         if (draft.pattern.equals("patches"))
-            counter(g, 68, "weight", draft.baseWeight(), 0, 100, 5, n -> draft.weight = n);
-        counter(g, 88, "range", draft.range, 0, 2, 1, n -> draft.range = n);
-        counter(g, 108, "color_variation", draft.variation, 0, 2, 1, n -> draft.variation = n);
+            counter(g, 68, "weight");
+        counter(g, 88, "range");
+        counter(g, 108, "variation");
         String base = draft.mix.getFirst();
         swatch(g, base, EDGE, 133, 22, false, null);
         if (button(g, EDGE + 25, 133, WIDTH - 25, 22, label("remix"), false,

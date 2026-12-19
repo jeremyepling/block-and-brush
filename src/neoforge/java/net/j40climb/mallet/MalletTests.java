@@ -581,6 +581,9 @@ public final class MalletTests {
         String result = MalletService.use(player, anchor, Direction.SOUTH);
         helper.assertTrue("OK".equals(result), "Distant extension failed: " + result);
         checkFloor(helper, player, 5);
+        player.snapTo(stand.above(40), 180, 0);
+        helper.assertTrue(!ToolTarget.nearby(player, anchor) && helper.getLevel().hasChunkAt(anchor),
+                "Replay needs a loaded floor with even its nearest row out of reach");
         edit(helper, player, "undo", WALL);
         checkFloor(helper, player, 4);
         edit(helper, player, "redo", WALL);
@@ -634,6 +637,51 @@ public final class MalletTests {
         checkFill(helper, player, reserve, false, Blocks.STONE);
         edit(helper, player, "redo", WALL);
         checkFill(helper, player, reserve, true, Blocks.STONE);
+        edit(helper, player, "undo", WALL);
+        checkFill(helper, player, reserve, false, Blocks.STONE);
+        extrudeIntoSky(helper, player, reserve, hit);
+    }
+
+    private static void extrudeIntoSky(GameTestHelper helper, ServerPlayer player, ItemStack reserve, BlockPos hit) {
+        net.neoforged.neoforge.network.registration.NetworkRegistry.onMinecraftRegister(
+                player.connection.getConnection(), Set.of(BrushPackets.Ghost.TYPE.id()));
+        var ray = ToolTarget.pick(player);
+        helper.assertTrue(ray != null && ray.getBlockPos().equals(hit) && ray.getDirection() == Direction.UP,
+                "Expected the original wool face before looking away");
+        MalletService.offer(player, 5, hit, Direction.UP, List.of(), ray.getLocation());
+        helper.assertTrue(MalletService.accept(player, 5), "Missing Extrude selection");
+        seen(player, 5, BrushPackets.Action.SELECT);
+        player.lookAt(Anchor.EYES, player.getEyePosition().add(0, 10, 0));
+        helper.assertTrue(ToolTarget.pick(player) == null, "Expected unobstructed sky");
+        MalletService.packet(player, new BrushPackets.Adjust(6, hit, Direction.UP,
+                List.of(new BrushPackets.Step("height", 1)), 5));
+        helper.assertTrue(MalletService.accept(player, 6), "No fixed Extrude preview in open sky");
+        checkFill(helper, player, reserve, false, Blocks.STONE);
+
+        // Change the offhand after DISPLAY. Do not ask for another preview or aim back at the face.
+        var inventory = player.getInventory();
+        var white = player.getOffhandItem();
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem(), 3));
+        inventory.setItem(10, white);
+        ToolItem.tick(player);
+        seen(player, 6, BrushPackets.Action.BUILD);
+        seen(player, 6, BrushPackets.Action.BUILD);
+        for (var source : List.of(WALL.west(), WALL, WALL.east())) helper.assertBlockPresent(WHITE_WOOL, source.above());
+        helper.assertBlockPresent(Blocks.AIR, WALL.west().above(2));
+        helper.assertTrue(inventory.countItem(WHITE_WOOL.asItem()) == 2 + reserve.getCount()
+                        && ItemStack.matches(reserve, inventory.getItem(9))
+                        && ItemStack.matches(new ItemStack(RED_WOOL.asItem(), 3), player.getOffhandItem()),
+                "Fixed Extrude should spend exactly three ordinary white wool");
+        edit(helper, player, "undo", WALL);
+        for (var source : List.of(WALL.west(), WALL, WALL.east())) {
+            helper.assertBlockPresent(WHITE_WOOL, source);
+            helper.assertBlockPresent(Blocks.AIR, source.above());
+        }
+        helper.assertTrue(inventory.countItem(WHITE_WOOL.asItem()) == 5 + reserve.getCount()
+                        && ItemStack.matches(reserve, inventory.getItem(9))
+                        && ItemStack.matches(new ItemStack(RED_WOOL.asItem(), 3), player.getOffhandItem()),
+                "Undo did not restore the white wool while preserving the new offhand");
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:item")));
     }
 
     private static void selectFill(GameTestHelper helper, ServerPlayer player, BlockPos hit, long id) {
@@ -1101,19 +1149,29 @@ public final class MalletTests {
         edit(helper, player, "undo", WALL);
 
         var roof = test.toggleRoofRows(2);
-        var kept = test.change("keep", roof, depth(1));
+        // Like the sidebar, switch to Depth, adjust its own controls, then save the resulting draft.
+        var depthMode = test.change("update", roof, depth(1));
+        var adjusted = test.change("update", depthMode, depth(1));
+        var kept = test.change("keep", adjusted, null);
         helper.assertTrue(kept.stock().equals(stock), "Named stairs counted as stock: " + kept.stock());
-        test.refuse(kept, "Missing 1 " + STAIRS);
+        helper.assertTrue(kept.settings().equals(depth(1)) && kept.costs().equals(Map.of(STAIRS,12,COBBLE,-12))
+                        && kept.message().equals("Missing 1 " + STAIRS),
+                "Expected twelve stairs at full depth, one short: " + kept);
+        var retry = BrushService.respond(player, new Request("apply", kept.id(), null, null, null));
+        helper.assertTrue(retry != null && retry.open() && retry.id() > kept.id()
+                        && retry.blocks().equals(kept.blocks()) && retry.message().equals(kept.message()),
+                "A shortage should reopen the same roof on a fresh revision: " + retry);
+        test.refuse(kept, "Inspect the latest preview");
         test.checkStock(stock, "unpaid roof");
         for (var pos : both.keySet()) helper.assertBlockPresent(block(COBBLE), pos);
 
         // An intervening world edit must invalidate the preview, even outside its changed cells.
         inventory.setItem(9, new ItemStack(block(STAIRS).asItem(), 12));
         helper.setBlock(eave, RED_WOOL);
-        test.refuse(kept, "Surface changed");
+        test.refuse(retry, "Surface changed");
         helper.assertBlockPresent(RED_WOOL, eave);
         helper.setBlock(eave, block(COBBLE));
-        test.change("cancel", kept, null);
+        test.change("cancel", retry, null);
         player.setItemInHand(InteractionHand.MAIN_HAND, player.getMainHandItem().copy());
         var restored = test.toggleRoofRows(2);
         helper.assertTrue(depth(1).equals(restored.settings()), "Copied brush lost the saved settings");

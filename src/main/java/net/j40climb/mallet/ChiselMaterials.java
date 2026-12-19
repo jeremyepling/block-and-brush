@@ -22,9 +22,7 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
     static ChiselMaterials of(ServerPlayer player, ChiselSettings settings) {
         var held = player.getOffhandItem();
         var mode = settings.mode();
-        if (settings.subtract() || mode == Mode.TRAIL && (settings.trail() == Trail.CARVE
-                || settings.style() != Style.CUSTOM && settings.interior() != Border.CUSTOM
-                && settings.edge() != Border.CUSTOM)) return new ChiselMaterials(settings, Plan.AIR);
+        if (!settings.usesOffhand()) return new ChiselMaterials(settings, Plan.AIR);
         String id;
         if (held.isEmpty()) {
             id = switch (mode) {
