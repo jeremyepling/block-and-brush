@@ -97,12 +97,11 @@ A mismatched loaded member is retired only when its transaction succeeds. Unload
 
 ## Additional inventories
 
-The current runtime uses the player’s main inventory, hotbar and offhand. A future integration can register a `PlayerMaterials.Provider` at initialization. Each call to `PlayerMaterials.resolve(player)` gathers accessible `InventorySource` instances anew. The same deduplicated list powers `stock()`, `check(costs)` and `exchange(costs, edit)`. Stock counts are advisory. Both preflight and payment stage withdrawals and refunds on drafts. Only payment publishes them. These integrations are not bundled.
+PlayerMaterials resolves optional network links, equipped and carried backpacks, recovery credit and player slots afresh per operation. InventoryExchange deduplicates physical identities, stages debits before refunds and publishes only after complete preflight. InventoryDraft replaces a changed shulker’s container component in its original slot, preserving the rest of the stack. Loose spending uses the smallest stack within each priority tier. Toolkit StackInsertion still merges refunds before filling empty slots.
 
-- Use a stable identity per physical inventory or network. Two access points to one network count once. Player slots have priority, followed by additional sources in caller order.
-- Enforce access and isolate the draft from concurrent automation until close. Stage only default-component items and report exactly the amount accepted. Reject stale or partial commits.
-- Restore all changed slots or network counts on rollback, including writes made before a failed apply. Release reservations without throwing or changing counts on close. A provider that cannot guarantee reversible transfers needs a different transaction design before joining.
-- Exercise insufficient supply, full destinations, duplicate links, changed permissions, partial failures and component preservation with the real provider.
+Links stores two optional GlobalPos targets per player in the world under `data/builders_workshop/links`. Pairing replaces one target and unlink clears both. Links survive tool changes, dimension changes and reconnects. No link is written onto the held tool. The current player and provider must still have access at commit. Provider APIs stay behind loader and version checks. The provider owns coverage, power and permissions. Stock is advisory. WithdrawalSource rechecks live extraction during staging and execution. These sources never accept deposits, since insertion into a network or backpack can destroy or redirect items.
+
+On failure, the player draft restores original slots. A provider that already returned an actual debit credits those exact plain materials to the player’s world-local recovery file. Recovery applies after providers so reverse rollback restores pre-existing credit before recording new withdrawals. Collection stages the whole refund into loose inventory and clears the file only if its balance still matches. Back up `data/builders_workshop/recovery` with the journal and player saves. Independent Minecraft and provider saves cannot guarantee atomicity across a server crash.
 
 ## Boundaries with Hammer
 

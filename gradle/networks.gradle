@@ -1,0 +1,24 @@
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+def ae = ['1.21.1': '7Ac6mXbf', '26.1.2': 'mpyl4AMr', '26.3': 'KuBWeko9', '26.4.1': '4pgZQmq7']
+def rs = ['1.21.1': [neoforge: 'lHHiI26k', fabric: 'PMoDGaFz'],
+          '26.1.2': [neoforge: 'P12kjgPK', fabric: 'kRu67Bk2']]
+def providerScope = loader == 'neoforge' && minecraft_version == '1.21.1' &&
+            providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean() ? 'implementation' : 'compileOnly'
+dependencies {
+    if (providerScope == 'implementation') {
+        runtimeOnly("maven.modrinth:guideme:QeYKsstN") { transitive = false }
+    }
+    if (loader == 'neoforge' && ae[minecraft_version]) {
+        add(providerScope, "maven.modrinth:ae2:${ae[minecraft_version]}") { transitive = false }
+    }
+    def refined = rs[minecraft_version]?.get(loader)
+    if (refined) {
+        def scope = loader == 'fabric' && minecraft_version == '1.21.1' ? 'modCompileOnly' : providerScope
+        add(scope, "maven.modrinth:refined-storage:$refined") { transitive = false }
+    }
+}

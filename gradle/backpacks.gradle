@@ -1,0 +1,22 @@
+def providerFiles = [
+        '1.21.1': ['9524812', '9578162', '6529130'],
+        '26.1.2': ['9758638', '9907484', '8463519'],
+        '26.3'  : ['9759609', '9922511', '9822276']
+][minecraft_version]
+stonecutter.constants.put('has_sophisticated_backpacks', loader == 'neoforge' && providerFiles != null)
+
+if (loader == 'neoforge' && providerFiles != null) {
+    repositories {
+        maven {
+            url = 'https://cursemaven.com'
+            content { includeGroup('curse.maven') }
+        }
+    }
+    def providerScope = loader == 'neoforge' && minecraft_version == '1.21.1' &&
+            providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean() ? 'implementation' : 'compileOnly'
+    dependencies {
+        add(providerScope, "curse.maven:sophisticated-backpacks-422301:${providerFiles[0]}") { transitive = false }
+        add(providerScope, "curse.maven:sophisticated-core-618298:${providerFiles[1]}") { transitive = false }
+        add(providerScope, "curse.maven:curios-309927:${providerFiles[2]}") { transitive = false }
+    }
+}

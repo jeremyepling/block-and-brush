@@ -196,9 +196,30 @@ Roof dimensions come from your two corners and overhang on every tier. The world
 
 Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 32,768 changed blocks per operation.
 
+## Material sources
+
+In Survival, the Mallet, Paintbrush and Sculptor’s Chisel spend matching blocks in this order, including when you undo or redo an edit.
+
+1. Refined Storage, then Applied Energistics 2, when linked and in wireless range.
+2. Sophisticated Backpacks you carry or wear, including active Curios slots.
+3. Shulker boxes in your inventory, hotbar or offhand. Leave the boxes packed.
+4. Loose blocks in the main inventory, then the hotbar, then the offhand.
+
+One edit can draw from several places. If the network goes offline, the tools can still spend the blocks you carry. The offhand still picks your building material even when every block comes from storage. Keep an eye on the stock and refund counts in the preview.
+
+**Pair once for all your tools.** Hold any Workshop building tool, crouch and right-click a powered ME Wireless Access Point or a Refined Storage network device such as the Controller. For Refined Storage, stay in range of a powered Wireless Transmitter. Each player can link one network of each kind per world. Pair again to replace that link. Use `/mallet unlink` to clear both.
+
+Your links survive switching tools, upgrading and rejoining. Handing someone your Mallet leaves your links with you. The network checks your access when you spend blocks.
+
+No Workshop upgrade is required. A regular Sophisticated Backpack works without a special upgrade. Output filters still apply. Only the top-level contents of the backpack are eligible. Renamed building blocks remain untouched even inside a container.
+
+Broken blocks, replacements and Undo refunds go to your loose inventory. Make room there before you confirm. If an external withdrawal is interrupted after items have already left storage, Workshop keeps those items for you in this world. You can spend them automatically after backpacks or run `/mallet recover` to collect them once you have enough room.
+
+[Supported storage mods by version and loader](../INTEGRATIONS.md#material-sources)
+
 ## Survival and history
 
-The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. The Mallet, Paintbrush and Chisel use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
+The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools use the [material order below](#material-sources). They leave renamed and other customized stacks alone. The Mallet, Paintbrush and Chisel use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
 

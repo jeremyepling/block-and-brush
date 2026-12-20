@@ -32,7 +32,11 @@ final class RefinedTests {
     static void run(GameTestHelper helper) {
         helper.setBlock(CONTROLLER, block("creative_controller"));
         helper.setBlock(CONTROLLER.west(), block("1k_storage_block"));
-        helper.setBlock(CONTROLLER.east(), block("wireless_transmitter"));
+        // The transmitter only connects on its attachment face. Use that face in world coordinates.
+        var transmitter = block("wireless_transmitter").defaultBlockState();
+        var attachment = com.refinedmods.refinedstorage.common.support.AbstractDirectionalBlock.tryExtractDirection(transmitter);
+        var controller = helper.absolutePos(CONTROLLER);
+        helper.getLevel().setBlockAndUpdate(controller.relative(attachment.getOpposite()), transmitter);
         // Let RS discover the network and power its nodes before joining the player.
         helper.runAfterDelay(20, () -> {
             try (var fixture = SurvivalPlayer.join(helper, "workshop-rs", CONTROLLER.south(2))) {
@@ -63,15 +67,19 @@ final class RefinedTests {
         var inventory = player.getInventory();
         inventory.setItem(9, new ItemStack(Items.BRICKS, 2));
         helper.assertTrue(PlayerMaterials.resolve(player).stock().getOrDefault(BRICKS, 0) == 2,
-                "Unbound mallet saw wireless stock");
+                "Player saw wireless stock before pairing");
         var hit = new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0, 0.5), Direction.SOUTH, pos, false);
         player.setShiftKeyDown(true);
         tool.getItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
         player.setShiftKeyDown(false);
-        helper.assertTrue(RefinedStorageApi.INSTANCE.getNetworkItemHelper().isBound(tool),
-                "Shift-use did not set the native RS binding");
+        helper.assertTrue(!RefinedStorageApi.INSTANCE.getNetworkItemHelper().isBound(tool),
+                "Pairing stored the RS binding on the mallet");
 
+        var chisel = ResourceLocation.fromNamespaceAndPath(ToolItem.MOD_ID, "sculptors_chisel");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(chisel).orElseThrow()));
         var preview = PlayerMaterials.resolve(player);
+        helper.assertTrue(preview.stock(java.util.Set.of(BRICKS)).getOrDefault(BRICKS, 0) == 6,
+                "Chisel brick lookup missed the player's paired RS stock");
         helper.assertTrue(preview.stock().getOrDefault(BRICKS, 0) == 6, "Expected four wireless and two local bricks");
         var cost = Map.of(BRICKS, 3);
         preview.check(cost);

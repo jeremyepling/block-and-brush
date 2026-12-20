@@ -1,5 +1,6 @@
 package net.j40climb.mallet;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,6 +42,8 @@ final class MaterialFreedomTests {
     private static final Set<BlockPos> BOX = Set.of(FIRST, CENTER.below(), CENTER.east().below(),
             CENTER.west(), CENTER, CENTER.east(), FRONT);
     private static final String STONE = "minecraft:stone", ORE = "minecraft:diamond_ore";
+    private static final String BRICKS = "minecraft:bricks";
+    private static final int PAYMENT_BOX_SLOT = 12, PAYMENT_MAIN_SLOT = 35, PAYMENT_HOTBAR_SLOT = 4;
     //? if >=26.3 {
     /*private static final String LOG = "minecraft:stripped_poplar_log";
     *///?} else {
@@ -67,6 +73,7 @@ final class MaterialFreedomTests {
             test.moveAndExtrude();
             test.outlineBox();
             test.boxSelections();
+            test.shulkerPayment();
             test.protectContainer();
             test.moveCarpet();
             var checkCactus = test.protectCactus();
@@ -524,6 +531,135 @@ final class MaterialFreedomTests {
                         && ItemStack.matches(barrel.getItem(0), reserve) && before.equals(journal.load()),
                 "Rejected Break changed the barrel, its contents or history");
         balance(8, 8, 1);
+    }
+
+    private void shulkerPayment() {
+        var inventory = player.getInventory();
+        var saved = new ArrayList<ItemStack>();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) saved.add(inventory.getItem(slot));
+        try {
+            startBrickPayment(9, 0, 0, 0);
+            var full = brickQuote(9);
+            assertBrickStock(9, 0, 0, 0);
+            var journal = BuildService.journal(helper.getLevel());
+            var before = journal.load();
+
+            // Move the original box away after preview. Its replacement is one plain brick short.
+            var removedBox = inventory.getItem(PAYMENT_BOX_SLOT);
+            inventory.setItem(PAYMENT_BOX_SLOT, brickBox(8));
+            var retry = applyBrickQuote(full);
+            helper.assertTrue(retry != null && retry.open() && retry.id() > full.id()
+                            && retry.settings().equals(full.settings()) && retry.blocks().equals(full.blocks())
+                            && retry.message().equals("Missing 1 " + BRICKS) && retry.stock().getOrDefault(BRICKS, 0) == 8,
+                    "Apply after shulker removal should reopen the same draft with current stock: " + retry);
+            checkWall(0, PAINTED);
+            assertBrickStock(8, 0, 0, 0);
+            helper.assertTrue(ItemStack.matches(removedBox, brickBox(9)), "Unpaid paint mutated the removed shulker");
+            helper.assertTrue(before.equals(journal.load()), "Unpaid shulker paint changed history");
+
+            inventory.setItem(PAYMENT_BOX_SLOT, removedBox);
+            // Retry the reopened revision on the same brush without selecting or previewing again.
+            finishBrickPayment(retry, 0, 0, 0);
+
+            // A nine-brick edit makes a different slot the last payer in each mixed case.
+            checkMixedBrickPayment(6, 1, 3, 5);
+            checkMixedBrickPayment(3, 0, 1, 5);
+            checkMixedBrickPayment(1, 0, 0, 4);
+
+            player.setGameMode(GameType.CREATIVE);
+            startBrickPayment(1, 0, 0, 0);
+            var creative = paintWith(select(FIRST), BRICKS);
+            helper.assertTrue(creative.creative() && creative.message().isEmpty(), "Creative paint required materials: " + creative);
+            helper.assertTrue(applyBrickQuote(creative) == null, "Creative brick paint failed");
+            checkBrickWall();
+            assertBrickStock(1, 0, 0, 0);
+            helper.assertTrue(inventory.countItem(Blocks.STONE.asItem()) == 0 && inventory.countItem(TIMBER.asItem()) == 0,
+                    "Creative paint refunded its replaced blocks");
+            replay(false);
+            checkWall(0, PAINTED);
+            assertBrickStock(1, 0, 0, 0);
+            player.setGameMode(GameType.SURVIVAL);
+            net.j40climb.mallet.storage.RecoveryTests.run(helper, player);
+        } finally {
+            if (player.isCreative()) player.setGameMode(GameType.SURVIVAL);
+            inventory.clearContent();
+            for (int slot = 0; slot < saved.size(); slot++) inventory.setItem(slot, saved.get(slot));
+        }
+        balance(8, 8, 1);
+    }
+
+    private void checkMixedBrickPayment(int box, int mainLeft, int hotbarLeft, int offhandLeft) {
+        startBrickPayment(box, 4, 3, 5);
+        var quote = brickQuote(box + 12);
+        assertBrickStock(box, 4, 3, 5);
+        finishBrickPayment(quote, mainLeft, hotbarLeft, offhandLeft);
+    }
+
+    private void startBrickPayment(int box, int main, int hotbar, int offhand) {
+        var inventory = player.getInventory();
+        inventory.clearContent();
+        equip("paintbrush");
+        ToolItem.setMode(player, "paint");
+        inventory.setItem(PAYMENT_BOX_SLOT, brickBox(box));
+        inventory.setItem(PAYMENT_MAIN_SLOT, brickStack(main));
+        inventory.setItem(PAYMENT_HOTBAR_SLOT, brickStack(hotbar));
+        inventory.setItem(Inventory.SLOT_OFFHAND, brickStack(offhand));
+    }
+
+    private BrushPreview brickQuote(int stock) {
+        var quote = paintWith(select(FIRST), BRICKS);
+        helper.assertTrue(quote.message().isEmpty() && quote.blocks().size() == 9
+                        && quote.costs().equals(Map.of(BRICKS, 9, STONE, -8, LOG, -1))
+                        && quote.stock().getOrDefault(BRICKS, 0) == stock,
+                "Expected nine paid bricks and " + stock + " available: " + quote);
+        checkWall(0, PAINTED);
+        return quote;
+    }
+
+    private BrushPreview applyBrickQuote(BrushPreview quote) {
+        return BrushService.respond(player, new Request("apply", quote.id(), null, null, null));
+    }
+
+    private void finishBrickPayment(BrushPreview quote, int main, int hotbar, int offhand) {
+        helper.assertTrue(applyBrickQuote(quote) == null, "Funded brick paint failed");
+        checkBrickWall();
+        assertBrickStock(0, main, hotbar, offhand);
+        var inventory = player.getInventory();
+        helper.assertTrue(inventory.countItem(Blocks.STONE.asItem()) == 8 && inventory.countItem(TIMBER.asItem()) == 1,
+                "Survival paint should refund eight stone and one log as loose items");
+        replay(false);
+        checkWall(0, PAINTED);
+        helper.assertTrue(ItemStack.matches(inventory.getItem(PAYMENT_BOX_SLOT), brickBox(0))
+                        && inventory.countItem(Blocks.BRICKS.asItem()) == main + hotbar + offhand + 9
+                        && inventory.countItem(Blocks.STONE.asItem()) == 0 && inventory.countItem(TIMBER.asItem()) == 0,
+                "Undo should pay for the restored wall, refund nine loose bricks and leave the shulker intact");
+    }
+
+    private void checkBrickWall() {
+        for (var pos : BlockPos.betweenClosed(FIRST, LAST)) helper.assertBlockPresent(Blocks.BRICKS, pos);
+    }
+
+    private void assertBrickStock(int box, int main, int hotbar, int offhand) {
+        var inventory = player.getInventory();
+        helper.assertTrue(ItemStack.matches(inventory.getItem(PAYMENT_BOX_SLOT), brickBox(box)), "Unexpected shulker contents");
+        helper.assertTrue(ItemStack.matches(inventory.getItem(PAYMENT_MAIN_SLOT), brickStack(main)), "Unexpected main-slot bricks");
+        helper.assertTrue(ItemStack.matches(inventory.getItem(PAYMENT_HOTBAR_SLOT), brickStack(hotbar)), "Unexpected hotbar bricks");
+        helper.assertTrue(ItemStack.matches(inventory.getItem(Inventory.SLOT_OFFHAND), brickStack(offhand)), "Unexpected offhand bricks");
+        helper.assertTrue(inventory.countItem(Blocks.BRICKS.asItem()) == main + hotbar + offhand, "Unexpected loose bricks");
+    }
+
+    private static ItemStack brickStack(int count) {
+        return count == 0 ? ItemStack.EMPTY : new ItemStack(Blocks.BRICKS.asItem(), count);
+    }
+
+    private static ItemStack brickBox(int count) {
+        var box = new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("minecraft:cyan_shulker_box")).orElseThrow());
+        box.set(DataComponents.CUSTOM_NAME, Component.literal("Wall supplies"));
+        var reserve = brickStack(1);
+        reserve.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved brick"));
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(
+                List.of(ItemStack.EMPTY, brickStack(count), ItemStack.EMPTY, reserve)));
+        return box;
     }
 
     private void moveCarpet() {

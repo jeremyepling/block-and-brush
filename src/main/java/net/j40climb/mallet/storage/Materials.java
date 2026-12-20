@@ -15,6 +15,7 @@ public interface Materials {
     /** Each operation resolves one ordered source list for reporting, staging and payment. */
     interface Resolved extends Materials {
         Map<String,Integer> stock();
+        default Map<String,Integer> stock(java.util.Set<String> keys) { return stock(); }
         void check(Map<String,Integer> costs);
     }
 

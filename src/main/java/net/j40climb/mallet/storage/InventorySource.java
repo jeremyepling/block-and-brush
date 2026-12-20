@@ -12,6 +12,9 @@ public interface InventorySource {
     /** Spendable ordinary block items under the same access rules as begin(). */
     java.util.Map<String,Integer> stock();
 
+    /** Optional fast path for small previews. Callers filter any extra balances. */
+    default java.util.Map<String,Integer> stock(java.util.Set<String> keys) { return stock(); }
+
     /** Open a draft without changing live item counts. */
     Transaction begin();
 

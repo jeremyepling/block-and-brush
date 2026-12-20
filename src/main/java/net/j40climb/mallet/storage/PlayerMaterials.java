@@ -1,6 +1,9 @@
 package net.j40climb.mallet.storage;
 
 import net.j40climb.mallet.internal.toolkit.inventory.StackInsertion;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
 //? if >=26.1 {
 import net.minecraft.resources.Identifier;
@@ -36,9 +39,50 @@ public final class PlayerMaterials {
 
     public static Materials.Resolved resolve(ServerPlayer player) {
         var sources = new ArrayList<InventorySource>();
+        if (!player.isCreative()) {
+            for (var provider : PROVIDERS) sources.addAll(provider.sources(player));
+            sources.addAll(SophisticatedPacks.sources(player));
+            var recovered = Recovery.open(player);
+            if (!recovered.stock().isEmpty()) sources.add(recovered);
+        }
         sources.add(new PlayerInventory(player.getInventory()));
-        for (var provider : PROVIDERS) sources.addAll(provider.sources(player));
         return Materials.fromSources(sources);
+    }
+
+    /** Collect failed provider debits without depending on the original link or its filters. */
+    public static boolean recover(ServerPlayer player) {
+        var recovery = Recovery.open(player);
+        if (recovery.stock().isEmpty()) return false;
+        var refunds = new HashMap<String,Integer>();
+        recovery.stock().forEach((id, count) -> refunds.put(id, -count));
+        var local = Materials.fromSources(List.of(new PlayerInventory(player.getInventory())));
+        local.exchange(refunds, () -> {
+            if (!Recovery.read(recovery.identity()).equals(recovery.stock())) {
+                throw new IllegalStateException("Recovery inventory changed");
+            }
+            Recovery.save(recovery.identity(), Map.of());
+        });
+        return true;
+    }
+
+    private static ItemContainerContents shulker(ItemStack stack) {
+        return stack.getCount() == 1 && stack.getItem() instanceof BlockItem block
+                && block.getBlock() instanceof ShulkerBoxBlock ? stack.get(DataComponents.CONTAINER) : null;
+    }
+
+    private static java.util.stream.Stream<ItemStack> items(ItemContainerContents contents) {
+        var slots = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+        contents.copyInto(slots);
+        // Never truncate an extended container supplied by another mod.
+        if (!contents.equals(ItemContainerContents.fromItems(slots))) return java.util.stream.Stream.empty();
+        return slots.stream();
+    }
+
+    private static void count(Map<String,Integer> result, ItemStack stack) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem item)
+                || !ItemStack.isSameItemSameComponents(stack, new ItemStack(item))) return;
+        String id = BuiltInRegistries.ITEM.getKey(item).toString();
+        if (id.length() <= 80) result.merge(id, stack.getCount(), Integer::sum);
     }
 
     private record PlayerInventory(Inventory inventory) implements InventorySource {
@@ -47,12 +91,9 @@ public final class PlayerMaterials {
             Map<String,Integer> result = new HashMap<>();
             for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
                 var stack = inventory.getItem(InventoryDraft.slot(i));
-                if (!stack.isEmpty() && stack.getItem() instanceof BlockItem item
-                        && ItemStack.isSameItemSameComponents(stack,new ItemStack(item))) {
-                    String id = BuiltInRegistries.ITEM.getKey(item).toString();
-                    if (id.length() <= 80)
-                        result.merge(id,stack.getCount(),Integer::sum);
-                }
+                count(result, stack);
+                var contents = shulker(stack);
+                if (contents != null) items(contents).forEach(item -> count(result, item));
             }
             return result;
         }
@@ -76,6 +117,7 @@ public final class PlayerMaterials {
         private final ItemStack[] original = new ItemStack[Inventory.INVENTORY_SIZE + 1];
         private final ItemStack[] draft;
         private final Map<String, ItemStack> samples = new HashMap<>();
+        private final Map<Integer, ItemStack[]> boxes = new HashMap<>();
         private final List<Integer> written = new ArrayList<>();
 
         InventoryDraft(Inventory inventory) {
@@ -88,28 +130,47 @@ public final class PlayerMaterials {
 
         @Override
         public long extract(String itemId, long count) {
-            ItemStack sample = samples.computeIfAbsent(itemId, InventoryDraft::defaultBlockItem);
+            ItemStack sample = samples.computeIfAbsent(itemId, PlayerMaterials::defaultBlockItem);
             long remaining = count;
-            // Spend the smallest matching stacks first so an exchange can reuse freed slots.
-            var matches = new ArrayList<Integer>();
-            for (int index = 0; index < draft.length; index++) {
-                ItemStack current = draft[index];
-                if (!current.isEmpty() && ItemStack.isSameItemSameComponents(current, sample)) matches.add(index);
+            // Keep the box and its contents in one slot draft. A failed edit restores both.
+            for (int i = 0; i < draft.length && remaining > 0; i++) {
+                var contents = shulker(draft[i]);
+                if (contents == null) continue;
+                var items = boxes.computeIfAbsent(i, ignored -> items(contents).toArray(ItemStack[]::new));
+                long before = remaining;
+                remaining = spend(items, 0, items.length, sample, remaining);
+                if (remaining < before) {
+                    draft[i] = draft[i].copy();
+                    draft[i].set(DataComponents.CONTAINER, ItemContainerContents.fromItems(Arrays.asList(items)));
+                }
             }
-            matches.sort(java.util.Comparator.comparingInt(index -> draft[index].getCount()));
-            for (int index : matches) {
-                if (remaining == 0) break;
-                ItemStack current = draft[index];
-                int taken = (int) Math.min(remaining, current.getCount());
-                draft[index] = current.copyWithCount(current.getCount() - taken);
-                remaining -= taken;
-            }
+            remaining = spend(draft, 9, Inventory.INVENTORY_SIZE, sample, remaining);
+            remaining = spend(draft, 0, 9, sample, remaining);
+            remaining = spend(draft, Inventory.INVENTORY_SIZE, draft.length, sample, remaining);
             return count - remaining;
+        }
+
+        // Small stacks first within a tier so an exchange can reuse freed slots.
+        private static long spend(ItemStack[] slots, int start, int end, ItemStack sample, long left) {
+            if (left == 0) return 0;
+            var matches = new ArrayList<Integer>();
+            for (int i = start; i < end; i++) {
+                if (!slots[i].isEmpty() && ItemStack.isSameItemSameComponents(slots[i], sample)) matches.add(i);
+            }
+            matches.sort(java.util.Comparator.comparingInt(i -> slots[i].getCount()));
+            for (int i : matches) {
+                var current = slots[i];
+                int taken = (int) Math.min(left, current.getCount());
+                slots[i] = current.copyWithCount(current.getCount() - taken);
+                left -= taken;
+                if (left == 0) break;
+            }
+            return left;
         }
 
         @Override
         public long insert(String itemId, long count) {
-            ItemStack sample = samples.computeIfAbsent(itemId, InventoryDraft::defaultBlockItem);
+            ItemStack sample = samples.computeIfAbsent(itemId, PlayerMaterials::defaultBlockItem);
             int limit = Math.min(sample.getMaxStackSize(), inventory.getMaxStackSize());
             return INSERTION.mergeThenFill(Arrays.asList(draft), sample, count, limit,
                     (slot, amount) -> draft[slot] = draft[slot].copyWithCount(draft[slot].getCount() + amount),
@@ -163,17 +224,18 @@ public final class PlayerMaterials {
             return index == Inventory.INVENTORY_SIZE ? Inventory.SLOT_OFFHAND : index;
         }
 
-        private static ItemStack defaultBlockItem(String itemId) {
-            //? if >=26.1 {
-            var id = Identifier.parse(itemId);
-            //?} else {
-            /*var id = ResourceLocation.parse(itemId);
-            *///?}
-            var item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-            if (!(item instanceof BlockItem)) {
-                throw new IllegalStateException("Unknown block item " + itemId);
-            }
-            return new ItemStack(item);
+    }
+
+    static ItemStack defaultBlockItem(String itemId) {
+        //? if >=26.1 {
+        var id = Identifier.parse(itemId);
+        //?} else {
+        /*var id = ResourceLocation.parse(itemId);
+        *///?}
+        var item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        if (!(item instanceof BlockItem)) {
+            throw new IllegalStateException("Unknown block item " + itemId);
         }
+        return new ItemStack(item);
     }
 }

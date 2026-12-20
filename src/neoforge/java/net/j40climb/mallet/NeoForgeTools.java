@@ -46,6 +46,9 @@ public final class NeoForgeTools {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) ToolItem.leaveLevel(player);
         });
+        bus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+                event.enqueueWork(() -> net.j40climb.mallet.storage.Networks.initialize(
+                        net.neoforged.fml.ModList.get()::isLoaded)));
         BrushTransport.init(bus);
         MalletTests.register(bus);
         if (FMLLoader.getCurrent().getDist().isClient()) NeoForgeClient.init(bus);

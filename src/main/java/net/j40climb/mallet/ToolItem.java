@@ -88,7 +88,7 @@ public final class ToolItem extends Item {
     }
 
     /** Temporary tool feedback belongs above the hotbar, outside chat history. */
-    static void feedback(ServerPlayer player, String text) {
+    public static void feedback(ServerPlayer player, String text) {
         //? if >=26.1 {
         player.sendOverlayMessage(Component.literal(text));
         //?} else {
@@ -110,6 +110,7 @@ public final class ToolItem extends Item {
 
     @Override public InteractionResult useOn(UseOnContext ctx) {
         if (ctx.getHand() != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (net.j40climb.mallet.storage.Networks.bind(ctx)) return InteractionResult.SUCCESS;
         if (ctx.getPlayer() instanceof ServerPlayer player
                 && player.getEyePosition().distanceToSqr(ctx.getClickLocation()) <= ToolTarget.REACH * ToolTarget.REACH) {
             activate(player,ctx.getClickedPos(),ctx.getClickedFace());
@@ -168,6 +169,19 @@ public final class ToolItem extends Item {
             root.then(Commands.literal(command).executes(ctx ->
                     history(ctx.getSource().getPlayerOrException(),command)));
         }
+        root.then(Commands.literal("unlink").executes(ctx ->
+                net.j40climb.mallet.storage.Networks.unlink(ctx.getSource().getPlayerOrException())));
+        root.then(Commands.literal("recover").executes(ctx -> {
+            var player = ctx.getSource().getPlayerOrException();
+            try {
+                boolean recovered = net.j40climb.mallet.storage.PlayerMaterials.recover(player);
+                feedback(player, recovered ? "Recovered Workshop materials" : "No Workshop materials to recover");
+                return recovered ? 1 : 0;
+            } catch (IllegalStateException e) {
+                feedback(player, e.getMessage());
+                return 0;
+            }
+        }));
         var mode = Commands.literal("mode");
         var choices = new LinkedHashSet<>(List.of("next","outline","cluster"));
         for (var tool : AVAILABLE) choices.addAll(tool.modes);

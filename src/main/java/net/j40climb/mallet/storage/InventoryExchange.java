@@ -30,9 +30,15 @@ final class InventoryExchange implements Materials.Resolved {
 
     @Override
     public Map<String,Integer> stock() {
+        return stock(null);
+    }
+
+    @Override
+    public Map<String,Integer> stock(java.util.Set<String> keys) {
         var result = new TreeMap<String,Integer>();
         for (var source : sources) {
-            source.stock().forEach((id,n) -> {
+            var balances = keys == null ? source.stock() : source.stock(keys);
+            balances.forEach((id,n) -> {
                 if (n < 0 || !ITEM_ID.matcher(id).matches())
                     throw new IllegalStateException("Invalid material balance for " + id);
                 if (n > 0) result.merge(id,n,(a,b) -> (int) Math.min(Integer.MAX_VALUE,(long) a + b));

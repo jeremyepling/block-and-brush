@@ -21,6 +21,7 @@ import java.util.ArrayList;
 public final class FabricTools implements ModInitializer {
     @Override
     public void onInitialize() {
+        net.j40climb.mallet.storage.Networks.initialize(net.fabricmc.loader.api.FabricLoader.getInstance()::isModLoaded);
         BrushTransport.init();
         if (System.getProperty("fabric-api.gametest") != null) FabricChiselTests.register();
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
