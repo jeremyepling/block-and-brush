@@ -15,13 +15,14 @@ def selected = row.findAll { name, targets -> targets[loader] }
 ext.storageTests = providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean()
 stonecutter.constants.put('has_sophisticated_backpacks', selected.containsKey('sophisticatedbackpacks'))
 def legacyFabric = loader == 'fabric' && minecraft_version == '1.21.1'
-def scope = storageTests ? (legacyFabric ? 'modImplementation' : 'implementation')
+def withProviders = storageTests || lifecycleProviders
+def scope = withProviders ? (legacyFabric ? 'modImplementation' : 'implementation')
         : (legacyFabric ? 'modCompileOnly' : 'compileOnly')
 dependencies {
     selected.each { name, targets ->
         targets[loader].each { coordinate ->
             // GuideME is an AE2 runtime dependency only.
-            if (storageTests || !coordinate.startsWith('maven.modrinth:guideme:')) {
+            if (withProviders || !coordinate.startsWith('maven.modrinth:guideme:')) {
                 add(scope, coordinate) { transitive = false }
             }
         }
@@ -30,7 +31,7 @@ dependencies {
 
 // Remapping Loom strips nested jars. Use the official RS jar's bundled Cloth
 // Config, Basic Math and Energy API builds on the legacy GameTest classpath.
-if (legacyFabric && storageTests) {
+if (legacyFabric && withProviders) {
     def rs = dependencies.create(selected.refinedstorage.fabric.first()) { transitive = false }
     def pending = [configurations.detachedConfiguration(rs).singleFile]
     while (!pending.isEmpty()) {

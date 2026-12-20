@@ -35,6 +35,14 @@ loom {
                 vmArg "-Dbuilders_workshop.ecosystem=${brushEcosystem}"
             }
         }
+        if (lifecycleDir) {
+            lifecycleServer {
+                server()
+                runDir project.relativePath(lifecycleDir)
+                vmArg "-Dbuilders_workshop.lifecycle=${lifecycleDir.absolutePath}"
+                vmArg "-Dbuilders_workshop.lifecycleProviders=${lifecycleProviders}"
+            }
+        }
         gameTestServer {
             server()
             runDir 'run/gameTestServer'
@@ -52,5 +60,12 @@ loom {
 processResources {
     def metadata = [version: project.version, minecraft_version: findProperty('minecraft_version_range') ?: minecraft_version, fabric_loader_version: fabricLoader, fabric_api_version: fabric_api_version]
     inputs.properties metadata
-    filesMatching('fabric.mod.json') { expand metadata }
+    inputs.property 'lifecycle', lifecycleDir != null
+    filesMatching('fabric.mod.json') {
+        expand metadata
+        if (lifecycleDir) {
+            filter { line -> line.replace('"net.j40climb.mallet.FabricTools"',
+                    '"net.j40climb.mallet.FabricTools", "net.j40climb.mallet.LifecycleLoader"') }
+        }
+    }
 }

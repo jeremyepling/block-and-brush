@@ -9,6 +9,7 @@ repositories { mavenCentral() }
 def loaderSources = sourceSets.create(loader)
 stonecutter.constants.put('fabric', loader == 'fabric')
 stonecutter.constants.put('neoforge', loader == 'neoforge')
+apply from: rootProject.file('gradle/lifecycle.gradle')
 apply from: rootProject.file('gradle/providers.gradle')
 sourceSets.main.java.source(loaderSources.java)
 sourceSets.main.resources.source(loaderSources.resources)

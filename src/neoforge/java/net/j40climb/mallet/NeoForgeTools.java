@@ -17,6 +17,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 @Mod(ToolItem.MOD_ID)
 public final class NeoForgeTools {
     public NeoForgeTools(IEventBus bus) {
+        net.j40climb.mallet.storage.RecoveryReceipts.register(bus);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
+            if (event.getOriginal() instanceof ServerPlayer player) ToolItem.leaveLevel(player);
+        });
         var items = DeferredRegister.createItems(ToolItem.MOD_ID);
         ToolItem.register(items::registerItem);
         items.register(bus);
