@@ -15,16 +15,8 @@ public final class LegacyGameTests {
         var filter = System.getProperty("builders_workshop.gameTestFilter", "builders_workshop:*");
         var cases = Stream.of(test("survival_chisel", ChiselTests::run),
                          test("survival_material_freedom", MaterialFreedomTests::run));
-        //? if neoforge {
-        if (Boolean.getBoolean("builders_workshop.storageTests")) {
-            var mods = net.neoforged.fml.ModList.get();
-            if (!mods.isLoaded("refinedstorage") || !mods.isLoaded("ae2") || !mods.isLoaded("sophisticatedbackpacks")) {
-                throw new IllegalStateException("Missing storage test mods");
-            }
-            cases = Stream.concat(cases, Stream.of(test("survival_storage_providers", ProviderTests::run),
-                    test("survival_storage_refined", RefinedTests::run)));
-        }
-        //?}
+        cases = Stream.concat(cases, StorageCases.tests().entrySet().stream()
+                .map(entry -> test(entry.getKey(), entry.getValue())));
         return cases.filter(test -> FilenameUtils.wildcardMatch(test.testName(), filter))
                 .toList();
     }

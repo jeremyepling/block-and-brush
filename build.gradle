@@ -7,8 +7,6 @@ plugins {
 ext.loader = 'neoforge'
 apply from: rootProject.file('gradle/shared.gradle')
 
-def storageTests = minecraft_version == '1.21.1' && providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean()
-
 neoForge {
     version = neo_version
     runs {
@@ -35,8 +33,8 @@ neoForge {
             type = 'gameTestServer'
             gameDirectory = file('run/gameTestServer')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'builders_workshop'
+            systemProperty 'builders_workshop.storageTests', storageTests.toString()
             if (minecraft_version == '1.21.1') {
-                systemProperty 'builders_workshop.storageTests', storageTests.toString()
                 systemProperty 'builders_workshop.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')
             } else {
                 programArguments.addAll '--tests', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*'),

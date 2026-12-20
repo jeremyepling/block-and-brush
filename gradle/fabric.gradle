@@ -39,6 +39,7 @@ loom {
             server()
             runDir 'run/gameTestServer'
             vmArg '-Dfabric-api.gametest'
+            vmArg "-Dbuilders_workshop.storageTests=${storageTests}"
             if (minecraft_version == '1.21.1') {
                 vmArg "-Dbuilders_workshop.gameTestFilter=${providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')}"
             }

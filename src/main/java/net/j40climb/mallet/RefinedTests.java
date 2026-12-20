@@ -1,5 +1,5 @@
-//? if <=1.21.1 {
-/*package net.j40climb.mallet;
+//? if <=26.1.2 {
+package net.j40climb.mallet;
 
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
@@ -14,7 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -47,7 +47,7 @@ final class RefinedTests {
     }
 
     private static Block block(String path) {
-        return BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath("refinedstorage", path))
+        return BuiltInRegistries.BLOCK.getOptional(Identifier.fromNamespaceAndPath("refinedstorage", path))
                 .orElseThrow();
     }
 
@@ -62,7 +62,7 @@ final class RefinedTests {
                 && storage.get(key) == 4, "RS storage block did not accept four bricks");
 
         var tool = new ItemStack(BuiltInRegistries.ITEM.getOptional(
-                ResourceLocation.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet")).orElseThrow());
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet")).orElseThrow());
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var inventory = player.getInventory();
         inventory.setItem(9, new ItemStack(Items.BRICKS, 2));
@@ -75,7 +75,7 @@ final class RefinedTests {
         helper.assertTrue(!RefinedStorageApi.INSTANCE.getNetworkItemHelper().isBound(tool),
                 "Pairing stored the RS binding on the mallet");
 
-        var chisel = ResourceLocation.fromNamespaceAndPath(ToolItem.MOD_ID, "sculptors_chisel");
+        var chisel = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "sculptors_chisel");
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(chisel).orElseThrow()));
         var preview = PlayerMaterials.resolve(player);
         helper.assertTrue(preview.stock(java.util.Set.of(BRICKS)).getOrDefault(BRICKS, 0) == 6,
@@ -109,4 +109,4 @@ final class RefinedTests {
                 "Returning to coverage must spend three wireless bricks before local stock");
     }
 }
-*///?}
+//?}

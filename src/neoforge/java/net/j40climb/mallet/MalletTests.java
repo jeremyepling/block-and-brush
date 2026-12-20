@@ -83,6 +83,8 @@ public final class MalletTests {
 
     private static void registerTests(RegisterGameTestsEvent event) {
         var environment = event.registerEnvironment(id("default"), new TestEnvironmentDefinition.AllOf());
+        StorageCases.tests().forEach((name, run) -> event.registerTest(id(name),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 200, 0, true), name, run)));
         event.registerTest(id("survival_chisel"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-chisel", ChiselTests::run));

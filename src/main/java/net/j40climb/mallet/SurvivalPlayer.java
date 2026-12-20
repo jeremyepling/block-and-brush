@@ -23,12 +23,12 @@ record SurvivalPlayer(ServerPlayer player, EmbeddedChannel channel) implements A
         var connection = new Connection(PacketFlow.SERVERBOUND);
         var fixture = new SurvivalPlayer(player, new EmbeddedChannel(connection));
         try {
-            //? if neoforge && <=1.21.1 {
-            /*if (Boolean.getBoolean("builders_workshop.storageTests")) {
+            //? if neoforge {
+            if (Boolean.getBoolean("builders_workshop.storageTests")) {
                 // Providers including Curios sync their data during login, before the player joins.
                 net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(connection);
             }
-            *///?}
+            //?}
             level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
             player.setGameMode(GameType.SURVIVAL);
             helper.assertTrue(!player.isCreative() && !player.isSpectator(), "Expected a Survival player");

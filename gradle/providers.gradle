@@ -1,0 +1,43 @@
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+def matrix = new groovy.json.JsonSlurper().parse(rootProject.file('gradle/providers.json'))
+def row = matrix.versions[minecraft_version]
+def selected = row.findAll { name, targets -> targets[loader] }
+ext.storageTests = providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean()
+stonecutter.constants.put('has_sophisticated_backpacks', selected.containsKey('sophisticatedbackpacks'))
+def legacyFabric = loader == 'fabric' && minecraft_version == '1.21.1'
+def scope = storageTests ? (legacyFabric ? 'modImplementation' : 'implementation')
+        : (legacyFabric ? 'modCompileOnly' : 'compileOnly')
+dependencies {
+    selected.each { name, targets ->
+        targets[loader].each { coordinate ->
+            // GuideME is an AE2 runtime dependency only.
+            if (storageTests || !coordinate.startsWith('maven.modrinth:guideme:')) {
+                add(scope, coordinate) { transitive = false }
+            }
+        }
+    }
+}
+
+// Remapping Loom strips nested jars. Use the official RS jar's bundled Cloth
+// Config, Basic Math and Energy API builds on the legacy GameTest classpath.
+if (legacyFabric && storageTests) {
+    def rs = dependencies.create(selected.refinedstorage.fabric.first()) { transitive = false }
+    def pending = [configurations.detachedConfiguration(rs).singleFile]
+    while (!pending.isEmpty()) {
+        def nested = zipTree(pending.remove(0)).matching { include 'META-INF/jars/*.jar' }.files
+        if (!nested.isEmpty()) {
+            dependencies.add('modRuntimeOnly', files(nested))
+            pending.addAll(nested)
+        }
+    }
+}

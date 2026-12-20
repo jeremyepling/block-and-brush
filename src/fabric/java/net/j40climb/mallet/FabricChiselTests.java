@@ -20,13 +20,19 @@ final class FabricChiselTests {
         Registry.register(BuiltInRegistries.TEST_FUNCTION, id, ChiselTests::run);
         var materials = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_material_freedom");
         Registry.register(BuiltInRegistries.TEST_FUNCTION, materials, MaterialFreedomTests::run);
+        var cases = new java.util.ArrayList<>(java.util.List.of(id, materials));
+        StorageCases.tests().forEach((name, run) -> {
+            var test = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, name);
+            Registry.register(BuiltInRegistries.TEST_FUNCTION, test, run);
+            cases.add(test);
+        });
         DynamicRegistrySetupCallback.EVENT.register(registries ->
                 registries.getOptional(Registries.TEST_INSTANCE).ifPresent(instances -> {
                     Holder<TestEnvironmentDefinition<?>> environment = Registry.registerForHolder(
                             registries.getOptional(Registries.TEST_ENVIRONMENT).orElseThrow(), id,
                             (TestEnvironmentDefinition<?>) new TestEnvironmentDefinition.AllOf());
                     var plot = Identifier.fromNamespaceAndPath("fabric-gametest-api-v1", "empty");
-                    for (var test : java.util.List.of(id, materials))
+                    for (var test : cases)
                         Registry.register(instances, test, new FunctionGameTestInstance(
                                 ResourceKey.create(Registries.TEST_FUNCTION, test),
                                 new TestData<>(environment, plot, 100, 0, true)));

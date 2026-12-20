@@ -176,4 +176,20 @@ Use `-MaterialPreviewOnly -MaterialPreview4K` for a fixed-camera comparison of a
 
 Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative and a simulated partial withdrawal followed by collection.
 
-On 1.21.1 NeoForge run the guarded headless task `:1.21.1-neoforge:runGameTestServer -PworkshopStorageTests=true -PgameTestFilter=builders_workshop:survival_storage_* -PskipPlaytestSync`. Confirm the log lists AE2, GuideME, Refined Storage, Sophisticated Backpacks, Core and Curios and that both `survival_storage_providers` and `survival_storage_refined` run. Require two passing cases. A zero exit status can also occur on mod loading failure. Keep the option off for standalone and package builds.
+Use `python -B scripts/provider_matrix.py plan` to list the supported GameTest targets. [The storage matrix](../gradle/providers.json) supplies the same optional dependencies to Gradle and the Workbench runner. Standalone builds keep the adapters compile-only. These scenarios construct isolated networks and inventories in the GameTest world.
+
+Run the following from the checkout in this workspace. Use a new evidence directory for each target and attempt. Add `--offline` once the pinned dependencies are cached.
+
+```powershell
+../../../workspace/Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -Run {
+    python -B scripts/provider_matrix.py run 26.1.2-fabric --evidence .tmp/storage-26.1.2-fabric
+}
+```
+
+With `--evidence`, the runner first verifies `survival_material_freedom` without any storage providers. It then runs the pinned set and checks each loaded mod ID, including GuideME and Sophisticated Core where required. Inspect `result.json` for the loaded versions and passing cases. The runner saves fresh server logs and XML reports for both runs. On 1.21.1 NeoForge it checks the named batches and required pass count in the log because this loader omits XML. Without `--evidence` it only runs the provider cases.
+
+| Case | Setup and required outcome |
+| --- | --- |
+| `survival_storage_refined` | On 1.21.1 and 26.1.2, both loaders, pair a Mallet with Refined Storage and switch to the Chisel. Leaving wireless range invalidates the previous quote. A local payment succeeds, then returning spends three wireless bricks. |
+| `survival_storage_providers` | On each NeoForge target, link AE2 and switch tools. A second player cannot reuse the link. Paint three blocks using one ME brick and two carried backpack bricks, leaving named stock, shulker and loose stock untouched. On 26.4.1 all three come from AE2. Undo restores stone and refunds loose bricks. |
+| `survival_storage_curios` | On 1.21.1, 26.1.2 and 26.3 NeoForge remove an equipped Sophisticated Backpack after preview. The stale exchange must change neither inventory nor world. Re-equip and retry to spend two plain bricks, preserving one plain brick and a named reserve. |
