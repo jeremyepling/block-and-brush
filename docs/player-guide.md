@@ -1,0 +1,205 @@
+# Builder’s Workshop player guide
+
+## Try a wall and roof
+
+1. Hold a **Mallet** in your main hand and 55 white wool in your offhand. Face the direction you want the roof to run.
+2. In **Outline**, left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
+3. Face along the planned ridge. Select **Roof** and left-click each end of the top row. The default gable extends one block beyond the wall on each side. Right-click to build.
+4. With a Paintbrush and 20 red wool in your offhand, choose **Paint**. Aim at the broad face of the wall and press **J**. Check that all 20 blocks preview red, then click **Apply** to receive 20 white wool back.
+5. Press **U** to turn the entire wall white again. **Redo** repeats the same edit.
+
+Aim to preview a Mallet edit, then right-click once to build. You can use the Paintbrush entirely in the world or open the sidebar with **J**.
+
+The inventory and hotbar use 16×16 icons for each Mallet, Paintbrush and Chisel tier. Held tools, dropped items and item frames use that same artwork on a thin model with flat faces, like a vanilla pickaxe.
+
+## Build your first hut
+
+Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
+
+1. In **Outline**, left-click the four corners of a 5×5 square on the ground. Right-click the first point to close and build the perimeter.
+2. Choose **Extrude**. Left-click a top face on the perimeter, scroll to **+3** and right-click to build all four walls together.
+3. Face the front wall. Choose **Break**. Left-click the bottom center block, then the block directly above it. Check the two red X marks and right-click to cut the doorway.
+4. From above the front wall, face toward the back. Choose **Roof** and left-click opposite top corners of the hut. Check the 7×7 gable, including its one-block overhang, then right-click.
+5. Double-tap **C** for **Outline**. Fill the triangular gaps under each end of the roof one row at a time. Use **U** to undo a misplaced piece.
+
+## Controls
+
+Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Once you pin a Circle, select faces in Extrude, or lock a Roof or Move preview, you can look into open sky, scroll to adjust and right-click to apply. Aim at a block to add a face or change a corner. An unfinished Outline still needs an endpoint. With a Paintbrush, aim at a connected face to see its outer edges. Moving across the same surface keeps the outline steady. A locked preview keeps the whole selection outlined, including unchanged blocks.
+
+Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline**, Paintbrush **Paint** or Chisel **Branch**. You can rebind the wheel in Controls. Mode choices last for the player session.
+
+The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
+
+Press **U** or **Ctrl+Z** with a Mallet, Paintbrush or Chisel in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet or Chisel wheel or `/mallet redo` for Redo.
+
+Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
+
+Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a Mallet, Paintbrush or Chisel in your main hand. Both `/mallet mode outline` and the older `/mallet mode line` select Outline.
+
+| Tool | Modes |
+| --- | --- |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected faces by a distance, or builds up to an obstacle or your position. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
+| Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
+| Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Cluster** grows tufts of leaves or solid blocks and **Trail** follows the ground. |
+
+### Choosing a selection
+
+Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint**, **Texture** and **Depth** start on Surface. **Break** and **Move** always use Box for two-corner selections.
+
+With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. Once the selection is locked, middle-click and Backtick cycle the available settings. Right-click to apply the preview.
+
+* **Outline** draws the twelve edges of a hollow frame. Flat corners draw a perimeter. Left-click again to change the second corner.
+* **Extrude** takes the outermost occupied block in each column facing the direction of your first click. A stepped wall keeps its different depths. Scroll to adjust the extrusion as usual.
+* **Paintbrush** includes eligible blocks throughout the box, even behind other blocks. The first face sets the orientation. Start another box outside the selection to add it, or left-click a selected block to remove its group. Escape while picking the second corner cancels just that box.
+
+## Mallet
+
+In any Mallet mode, aim at a straight row of exposed blocks. **Measuring** shows its length and whether it’s odd or even. Guides cross at the center of a wall or floor. They switch between dark teal on bright surfaces and pale mint on dark surfaces based on the block you aim at and the light on its face. They span the full width and height measured through your target. For odd counts the guide passes through the middle block, and for even counts it follows the seam between the middle blocks. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
+
+Each axis counts exposed blocks of any material touching face to face in a straight line through your target. Side connections leave the count and center unchanged, so a pillar under a beam won’t split the beam’s measurement. The Mallet shows runs of 2 to 256 blocks when both ends are loaded. Look into the sky to clear the markers.
+
+**Outline** is the default. Hold building blocks in your offhand. In **Path**, left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
+
+* The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
+* Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
+* Press Escape to discard an unfinished outline. Switching tools or dimensions also clears it.
+In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
+
+Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
+
+After you select a surface, **Total height** shows the projected vertical size, including existing blocks. For example, raising a three-block wall by **Distance +2** gives **5 odd**. Carving one layer off the original wall gives **2 even**. If the columns differ, the HUD shows the shortest and tallest results. The center guides keep following the blocks under your crosshair.
+
+1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. Each click selects connected exposed faces on that plane across all materials. Faces can touch along an edge or diagonally at a corner. Selection stops at covered faces and never wraps around a corner or climbs a step.
+2. Left-click more groups to add them. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
+3. Start on **Distance** with **Stop** set to **Manual**. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward your side of the selection and up to push away. For example, scroll down to extend a wall toward you or extend a ceiling downward. The arrow indicates positive extrusion distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks. At deeper settings, a purple wireframe shows empty space on the final layer. Only red Xs mark removals.
+4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
+
+### Extrude settings
+
+Middle-click or tap Backtick to cycle through **Distance**, **Rows**, **Stop** and **Direction**. Scroll to change the highlighted setting. The cycle skips hidden settings. Every new Extrude selection starts on **Distance 0**, with **All** rows, **Manual** stop and the direction of the first face you clicked.
+
+- **Rows** starts on **All** and appears when you can narrow the selection. Aim near an edge of the first block’s face when selecting it. Scroll up once on Rows for a strip through that block parallel to the edge. Scroll up again to widen the strip away from the edge. Scroll down to narrow it, then down from **1** to restore **All**. Adding another surface keeps the original row and width.
+- **Stop** starts on **Manual**. Scroll up once for **Obstacle** or twice for **Player**. Both build without carving. They hide Distance until you switch back to Manual, which restores your signed distance for the current selection.
+- **Obstacle** fills each column up to the first occupied block, leaving that block intact. Amber marks columns that reach the edge of loaded terrain or the world without a stop. Those columns cost nothing and stay empty.
+- **Player** stops just before the nearest side of your character along the extrusion axis. You can stand off to one side. For example, when building east, walk east to extend the preview or west to shorten it. Earlier obstacles still stop their own columns. Wait for the updated preview before applying.
+- **Direction** starts on the face you clicked. Scroll through Up, Down, East, West, South and North. The arrow shows the direction you chose.
+
+### Move
+
+1. Left-click the first corner, then the opposite corner, just as in Break. The purple outline marks the original selection and stays in place as you move the preview. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
+2. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to switch axes. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
+3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
+4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. Moved fragments become ordinary blocks.
+
+### Roof
+
+1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
+2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. Cone fits the same opposite corners and overhang as the other styles. It’s round on a square and oval on a rectangle. Left-click again to change the end point.
+3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. The highlighted row shows what scrolling will change. For example, when it shows **Style Flat**, scroll to choose another roof style. Switch to **Rise** to adjust the rim of a flat roof. Only Gable and Shed offer rotation. Elevation moves the entire roof vertically. Scroll up to raise it and down to lower it.
+4. Right-click to build or press Escape to cancel. In **Roof**, hover over a saved roof before picking a start. The purple outline shows the blocks that still belong to it. Left-click to adjust the roof. Scroll to adjust, then right-click to apply. If you already picked a start, the next click always sets the opposite corner. Older roofs without saved settings cannot be reopened.
+
+### Other Mallet controls
+
+Aim at a surface with your building material in the offhand. The Mallet previews blocks at 80% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Red shading and an X on each exposed face mark removals. A plain red outline marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
+
+**To build a floor**, use Outline to draw one straight row along an edge. In Extrude, left-click the side facing into the room, scroll to extend the row across the room and right-click. For a 5×5 floor, draw five blocks and extend by four. Matching blocks touching the row can join the selection, so check the preview. Extruding a closed outline upward makes walls and leaves the center open.
+
+Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor.
+
+In **Break**, right-click a block to remove just that block. For a larger cut, left-click the start, aim at the end and right-click to break the previewed box. To inspect it first, left-click the end to lock it. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. From a locked preview, left-click again to change the end, right-click to remove the marked blocks together, or press Escape to cancel. After a cut, the box and its counts clear and the next target is a single block. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
+
+The HUD shows the active mode and status above the controls. While you scroll, the controls describe the preview still on screen. Wait for the updated shape before clicking to apply it. At zero distance, **No changes** takes the place of Apply or Carve. Each available setting occupies one row, with its name on the left and value on the right. The gold highlight moves down the list as you cycle. Scroll to adjust the highlighted setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
+
+## Paintbrush
+
+A fresh Paintbrush starts in **Texture** with **Patches**. Intensity starts at 100% so the whole surface receives the mix. The first swatch covers about 70% on a large wall. With three colors the other two cover roughly 20% and 10%. Smaller surfaces vary. Choose **Paint** for a solid fill.
+
+In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
+
+With a selection locked, **middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
+
+The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your mix. Click any purple block to remove the group that first added it.
+
+The first left-click samples the current build. **Paint** and **Depth** start with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. If you change blocks by hand, the next selection reads the new materials.
+
+Switching modes with the wheel or sidebar keeps a separate draft for each mode during your stroke. Cancelling discards the current selection. Use **Lock** in the sidebar to carry a palette to other surfaces with this brush. **Unlock** resumes sampling on the next stroke. **Reset** also clears the mode’s lock. Saving a mix alone leaves automatic sampling on.
+
+Choose **Sample** on the wheel to pick a block. Automatic mixes use up to two swatches for 1–16 blocks, three for 17–64, four for 65–143 and five for larger surfaces. Adding or removing surfaces keeps the mix. In Creative, replacing the base of an automatic mix suggests new colors. Changing a companion swatch keeps your choices.
+
+In **Paint** or **Texture**, **Target** appears when your selection includes more than one shape. Cycle between **All** and the shapes you selected. The brush uses the block you choose, so painting a stair with stone replaces it with a full block. Enable **Preserve shape** to use the matching variant and skip blocks without a match. Repainting two blocks of the same shape keeps their orientation.
+
+For a custom tree, select the limbs and canopy in one stroke. Choose **Fence** and try a spruce and dark oak gradient, then use **Leaves** in a new stroke to mix oak and birch. The preview quotes the actual items you need.
+
+Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
+
+Click a swatch to open **Similar**. It shows the closest colors first and stays within eight lightness points of the selected swatch. **Shades** follows related hues from dark to light. **Value** shows different hues at about the same lightness. **All** lists blocks and leaves from light to dark. Check **Show shapes** to include stairs, slabs, walls, fences, panes, gates and trapdoors for this editor session. An explicit shape target always shows its matching items. The views overlap, and a mint outline marks the swatch you’re editing. Palette suggestions compare perceived lightness, tint and texture detail across materials. Choose **Gray** to see swatch lightness from 0 to 100, including when shaders are active. For full blocks, the picker compares the visible texture in your resource pack before world lighting. Leaf and shape colors are estimates.
+
+See [palette exclusions](palette-exclusions.md) for blocks the picker omits and which ones you can use from your offhand.
+
+- In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. For each full block, the picker shows each distinct texture that can face the first selected surface matching your target. For example, choosing the end of a quartz pillar on a wall turns it toward the wall face. A fixed block only offers the face visible there. Looking away keeps the selection. New logs and stems point their cut ends out of each surface. Repainting an existing log or stem keeps its axis. Wood shows bark. Hover for the exact item name. Smithing tables show their underside on ceilings and are available for manual painting. Underlined tabs switch views, checkboxes toggle settings and buttons perform actions. **Inventory** starts enabled in Survival. Automatic mixes use the vanilla color catalog.
+- Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Shuffle** changes the pattern while keeping the mix.
+- **Advanced** lets you adjust **Base weight** for Patches. Choose a **Lightness** range and **Color shift**, then **Remix from base** to replace the companion colors. New gradients run from dark to light. **Reverse** flips their direction. Older saved gradients keep their original order.
+- In **Depth**, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
+- **Save mix** stores one preset per wheel mode on the held brush. To restore it, select the same mode with **C**, open the sidebar with **J** and choose **Load**. This replaces the current draft even on a previously painted face. If the palette is locked, the loaded colors travel to the next surface too.
+- **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block. **Reset** clears the current mode’s preset and lock.
+
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+
+## Sculptor’s Chisel
+
+**Try a tree.** Start in Creative with a Chisel and an empty offhand. Choose **Branch** with **C**. Left-click the top of the ground, set **Profile** to Solid, look up into clear air, left-click to bend the trunk, then aim a little higher and right-click. Start a branch on the side of a log and choose **Tapered**. Clear your offhand before adding oak leaves. Switch to **Cluster**, left-click two branch tips, adjust Density and right-click to place both clusters together. **U** removes the leaves in one step and leaves the trunk in place.
+
+Left-click to pin a point. After pinning, middle-click or tap **Backtick** to cycle the highlighted setting and scroll to change it, even while looking at the sky. A new Seed changes the variation. Right-click applies the preview, **Esc** cancels. Changing tools, offhand material, modes or dimensions clears the selection. Use up to 32 points. A missed ray gives you an air point eight blocks from your eyes except in Trail, which needs a surface.
+
+You can right-click anywhere to apply a pinned **Form** or **Cluster**. **Branch** keeps following your aim through the air. In **Trail**, looking into the sky keeps the last ground route visible while you adjust it. Aim at the ground again to add a point or finish.
+
+- **Branch** follows your pinned points through the current aim. Both ends start one block wide. The default **Wall** profile uses mud brick walls or the wall in your offhand. Switch to **Fence** for oak fences or hold a fence to choose its material. Choose **Solid** for oak logs or the supported block in your offhand. Tapered starts with a log, narrows to mud brick wall and finishes in fence. Hold a log to match the fence species, or hold a wall or fence to change that section. A short wood joint connects horizontal wall and fence sections. The preview includes changes to nearby fence and wall connections. Adjust the starting and tip widths, taper, curve and variation. Logs follow the local direction of the branch. Existing blocks stay in place.
+- **Form** centers a shape beside the face you hit, or in the air. Left-click again to move the center. Choose Sphere, Ellipsoid, Cylinder, Cone or Irregular. For a boulder, use Irregular and change the seed to vary the angle of the cut faces. Adjust the diameter for a sphere or set each dimension and rotate the other shapes. Choose Hollow for a shell or Subtract to cut into supported blocks. The default material is stone. Mixed materials adds patches of andesite, or stone with an andesite base.
+- **Cluster** centers a cluster on each pinned block. Density starts at 55%. Each cluster grows in uneven tufts with gaps through the middle. Adjust width, height, depth, density, droop and variation. Leave your offhand empty for oak leaves, or hold a supported block to use that material, including fences, walls, stairs and slabs. Try white wool for clouds. With non-leaf materials, Mix adds andesite or stone. Mixed materials adds oak to other leaves or birch to oak. Subtract removes only dry persistent leaves. Logs and naturally decaying leaves stay in place.
+- **Trail** draws a route through the pinned points to your current aim. Width, curve and variation shape the strip. It follows exposed dirt, grass blocks, moss and supported stone within five blocks vertically, skipping unsuitable columns. Replace changes the surface, Above adds a layer and Carve removes one layer. Footpath mixes dirt paths, dirt and coarse dirt. Stone mixes stone, andesite and cobblestone. Wear favors the center of the path. Custom uses your offhand material. Inner and Edge match the center by default. Set them independently to another mix, moss or Keep to leave gaps. Try width 5 with a stone center, footpath inside and moss edges. Clear plants from the route first.
+
+An empty offhand selects the default material. In Survival you still need the listed supplies. Paths use and refund dirt. A change to a support or the proposed edit requires a new preview. As with other Workshop edits, natural changes to the recorded blocks can block undo.
+
+## Architect’s Camera
+
+Frame a build from the same spot as it changes. In Survival or Creative, hold the camera in your main hand to make a new view.
+
+1. **Left-click** to start flying the camera from eye level. You can be looking at a block or into open air.
+2. Look around and fly with your movement keys. Jump to rise, sneak to descend and scroll to change speed. Hold **C** to switch lenses.
+3. **Right-click** to save the position, direction and lens and return to your player. **Esc** returns without saving.
+
+Press **]** to cycle through saved views in slot order with a camera anywhere in your inventory, including your offhand. After the last view, press **]** to return to your character and press it again to open the first view. Rebind **Cycle Cameras** in Controls. While viewing, press **F1** to hide the HUD and **F2** to take a screenshot. **Left-click** to fly from that view, then **right-click** to update the same slot or press **Esc** to keep the original. **Esc** also exits a saved view.
+
+While holding the camera or looking through a saved view, hold **C** to choose a numbered view or switch between Clear and Grayscale. Tap **C** to follow the same cycle as **]** or double-tap to open the first view. A lens change from a saved view takes effect immediately and stays with that view. **Delete** removes the selected view, even if a block now obstructs it.
+
+Save up to **six views per dimension**. While you hold the camera, a tripod marks a point within 2.4 blocks of support below, and a balloon marks a floating camera. Only you see the markers. The camera uses chunks loaded around your character and stops at solid surfaces. Your character stays behind, subject to gravity and mobs. Taking damage ends the view.
+
+The camera has a built-in Clear Lens. Carry a Grayscale Lens in Survival to use it repeatedly. Creative players can use both lenses with the camera alone. Active Iris shader packs use Clear.
+
+**Multiplayer** requires the server owner to set `allow_architects_camera_multiplayer=true` in `<world>/serverconfig/builders-workshop.properties`. The first remote join creates the file with the setting off. Rejoin after changing it. This applies to LAN guests too. The singleplayer owner always has access. Saved views live on your client under `config/builders_workshop/cameras`, grouped by world, player and dimension.
+
+## Crafting and progression
+
+For a **Mallet**, place three planks across the top, a plank on either side of an iron ingot in the middle, and a stick in the bottom center. For a **Paintbrush**, stack wool, a copper ingot and a stick vertically. For a **Sculptor’s Chisel**, stack an iron ingot, a copper ingot and a stick vertically.
+
+For a **Clear Lens**, put a glass pane between copper ingots. To craft the **Architect’s Camera**, put a Clear Lens between copper ingots in the top row, leather between any two planks in the middle and sticks in the bottom corners. Combine another Clear Lens with gray dye and an amethyst shard in any arrangement for a **Grayscale Lens**.
+
+Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
+
+Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
+
+| Tier | Survival Paintbrush and Chisel change limit |
+| --- | --- |
+| Basic | 64 |
+| Reinforced | 512 |
+| Masterwork | 4,096 |
+
+Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 32,768 changed blocks per operation.
+
+## Survival and history
+
+The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. The Mallet, Paintbrush and Chisel use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
+
+Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
+
+History is shared across your tools within each dimension. You can undo and redo from any distance while the affected chunks are loaded. A failed attempt keeps your current preview. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.

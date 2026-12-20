@@ -158,3 +158,16 @@ Run `PreviewServiceTest` for the shared quote, all blocked cells, connection cha
 PreviewBindingTest changes one part of a quote at a time, including replacement with an equal but distinct stack. StrokePalettesTest checks lock priority and per-mode drafts. JournalAccessTest verifies corrupt history preservation, backoff and recovery. EngineTest covers a skylight, a missing chunk and replay. See [persistence benchmarks](persistence-performance.md) for the opt-in timing run.
 
 FillTest covers all six directions, multiple runs, open columns and adjacent stops. The survival_mallet_fill server case removes a stop after preview and verifies refusal before a paid retry, undo and redo. The scripted brush check exercises Space, V and a remapped comparison key.
+
+## Development
+
+Read [the edit engine design](../ARCHITECTURE.md) for the storage contract and failure boundaries. Run the Gradle wrapper with JDK 25 and a Java 21 toolchain for 1.21.1.
+
+```powershell
+./gradlew.bat test assemble -PskipPlaytestSync
+./gradlew.bat :26.1.2-neoforge:runGameTestServer "-PgameTestFilter=builders_workshop:survival_*"
+```
+
+The JUnit suite runs without a game window. The 26.x NeoForge server tests exercise the edit service and brush request handler with a Survival player. Run the server cases with `-PgameTestFilter=builders_workshop:survival_*`. For any supported client, use the Minecraft workspace launcher with `-Kind ScriptedClient` and `-Run { ./scripts/test_brush.ps1 -Target 26.3 -Loader Fabric }`. Change the target and loader to match the client. Add `-TravelOnly` to isolate travel and reconnect checks. The standalone run transfers a Survival player between the Overworld and Nether at identical coordinates, checks that selections expire, then builds and undoes a different wall in each dimension. It creates a disposable world and saves framebuffer captures under `.tmp/brush-studio`. Pass `-SodiumJar <path>` to the same script to test a 26.1.2 NeoForge Sodium jar. The script copies it into the disposable instance and checks the loaded version.
+
+Use `-MaterialPreviewOnly -MaterialPreview4K` for a fixed-camera comparison of an empty hand and a Mallet preview against white wool. Repeat with `-Shaders` to copy Iris, Sodium and Complementary Reimagined from the matching profile into the disposable instance. The test checks the active shader pipeline and checks for red wool color and texture inside the outline. At 3840 by 2160 it also checks that the edge is within one pixel of the five-pixel vanilla stroke. Omit `-MaterialPreview4K` for 1280 by 720. The previous `-WashOnly` and `-Wash4K` names remain aliases.
