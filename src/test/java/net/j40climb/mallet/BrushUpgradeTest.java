@@ -152,6 +152,25 @@ class BrushUpgradeTest {
         assertNull(BrushMemory.decode(legacy.toString()));
     }
 
+    @Test void orderedNineStopPalettesSurviveSaveAndLockWhileOlderGradientsRemainAutomatic() {
+        var tag = new CompoundTag();
+        var colors = List.of("minecraft:calcite","minecraft:birch_wood","minecraft:diorite",
+                "minecraft:smooth_stone","minecraft:andesite","minecraft:stone",
+                "minecraft:mossy_cobblestone","minecraft:tuff","minecraft:deepslate");
+        var ramp = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,0,7,false,
+                "","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(70,1,1,true,true));
+        BrushMemory.save(tag,ramp);
+        BrushMemory.lock(tag,ramp,true);
+        assertEquals(ramp,BrushMemory.read(tag,"texture"));
+        assertEquals(ramp,BrushMemory.locked(tag,"texture"));
+
+        var old = new Gson().toJsonTree(ramp).getAsJsonObject();
+        old.getAsJsonObject("tuning").remove("ordered");
+        var restored = BrushMemory.decode(old.toString());
+        assertFalse(restored.tuning().ordered());
+        assertTrue(restored.tuning().reversed());
+    }
+
     @Test void savedDarkerMixKeepsItsPaletteAndModeWithoutRestoringTheBias() {
         var tag = new CompoundTag();
         var preset = BrushSettings.defaults("weather", List.of("minecraft:white_wool", "minecraft:blue_wool"), 137)

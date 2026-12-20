@@ -8,6 +8,7 @@ public final class StrokePalettes {
     public record Draft(BrushSettings settings, boolean automatic) {
         /** The hover trial and committed picker choice must resolve to the same palette. */
         public Draft edit(BrushSettings requested, int cells, boolean creative, boolean remix) {
+            if (requested.tuning().ordered() && !remix) return new Draft(requested,false);
             boolean same = settings.mix().equals(requested.mix());
             boolean anchorOnly = !same && settings.mix().size() == requested.mix().size()
                     && settings.mix().subList(1,settings.mix().size()).equals(requested.mix().subList(1,requested.mix().size()));

@@ -99,6 +99,35 @@ class PatternsTest {
         assertEquals(Set.of(DARK, BASE), boundary);
     }
 
+    @Test void orderedGradientsBlendAcrossIntegerRowsAndScatterHighDetailAccents() {
+        var mix = PaletteBuilder.generate("minecraft:calcite", "minecraft:tuff", 7,
+                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+        var cells = wall(256, 19);
+        for (boolean reverse : List.of(false, true)) {
+            var style = new BrushSettings("gradient", "vertical", mix, false, 100, 3, 4, 29, 0, 7, false,
+                    "", "", "", BrushSettings.Shape.ALL, new Tuning(70, 1, 1, reverse, true));
+            var ramp = reverse ? mix.reversed() : mix;
+            assertEquals(ramp, Pigments.orderedGradient(style));
+            var painted = paint(cells, style);
+            assertEquals(painted, paint(cells.reversed(), style));
+            for (int y = 0; y <= 18; y++) {
+                var row = new ArrayList<String>();
+                for (int x = -128; x < 128; x++) {
+                    String color = painted.get(new Point(x, y, 0));
+                    row.add(color);
+                    int index = ramp.indexOf(color);
+                    assertTrue(index >= 0 && Math.abs(index - y / 3.0) <= 1.5);
+                }
+                if (y == 0 || y == 18) assertEquals(Set.of(ramp.get(y / 3)), Set.copyOf(row));
+                else if (y % 3 == 0) assertTrue(Set.copyOf(row).size() > 1);
+                if (y == 3 || y == 15) {
+                    int accents = Collections.frequency(row, ramp.get(y / 3));
+                    assertTrue(accents > 20 && accents < row.size() / 2);
+                }
+            }
+        }
+    }
+
     @Test void blendClustersMoreThanRandomAndUsesEveryShade() {
         var cells = wall(64, 32);
         var mix = Pigments.mix(BASE, Set.of(), cells.size());

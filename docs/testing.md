@@ -14,6 +14,10 @@ Run `:26.3-fabric:test --tests '*BrushSequenceTest' -PskipPlaytestSync` to repla
 
 ExtrusionTest checks that oversized hovers reject only known members for fewer than ten ticks and that the optimized Extrude plan preserves costs, refunds and exact block states. With the Paintbrush or Mallet, move across a connected face to check that its outline stays steady. The server reuses the ordered positions for hover. Change a neighboring block before selecting and verify that the click scans the live surface. A stale Mallet candidate must be rejected. The Paintbrush builds its stroke from the new surface.
 
+### Palette Builder walls
+
+Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. This focused scenario creates its own Creative canvas. The client opens Palette, chooses two endpoints through All, generates seven Textured swatches, and applies the preview. The server checks the untouched canvas before Apply and all 527 blocks afterward. Check for `Palette Builder complete`, the Palette tab capture and all four applied walls. The log records the actual swatches and stroke seed. Interior rows may vary with the seed. The endpoint rows must stay exact.
+
 ### Survival Box and camera scenarios
 
 The full Brush Studio client exercises Box and the Architect’s Camera after the editor, reach, and dimension checks. For a focused rerun, start in the installed workspace with JDK 25 and point the guard at the checkout being tested.

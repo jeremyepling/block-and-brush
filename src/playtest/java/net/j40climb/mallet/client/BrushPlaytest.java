@@ -58,7 +58,7 @@ public final class BrushPlaytest {
     private static BrushPlaytest active;
 
     private enum Tab {
-        PAINT(47), DEPTH(131);
+        PAINT(33), PALETTE(89), DEPTH(145);
 
         final int x;
         Tab(int x) { this.x = x; }
@@ -83,6 +83,10 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
+        if (Files.exists(game.resolve("palette-only"))) {
+            new PalettePlaytest(this).steps();
+            return;
+        }
         if (Files.exists(game.resolve("camera-only"))) {
             new CameraPlaytest(this).steps();
             return;
@@ -653,13 +657,13 @@ public final class BrushPlaytest {
         }));
     }
 
-    // Both ends of each underline must reach across its half of the sidebar.
+    // Check both ends of each tab underline.
     private static boolean sidebar(NativeImage image, Tab selected) {
         for (int y = 24; y < 230; y += 30)
             if (!gray(image, 3, y, 0x20)) return false;
         for (var tab : Tab.values()) {
             boolean active = tab == selected;
-            if (!tabIndicator(image, tab.x - 32, 42, active) || !tabIndicator(image, tab.x + 32, 42, active)) return false;
+            if (!tabIndicator(image, tab.x - 20, 42, active) || !tabIndicator(image, tab.x + 20, 42, active)) return false;
         }
         return true;
     }

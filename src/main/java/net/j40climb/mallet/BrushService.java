@@ -393,14 +393,15 @@ final class BrushService {
                     String mode = requested.wheelMode();
                     boolean switching = !mode.equals(before.wheelMode());
                     var lock = pinned(mode);
-                    if (switching && (lock != null || requested.samePalette(before))) {
+                    if (switching && !requested.tuning().ordered()
+                            && (mode.equals("depth") || lock != null || requested.samePalette(before))) {
                         // The style picker sends the old mode's swatches. Resolve the destination first.
                         resolveMode(mode,true);
                         setDraft(editDraft(session.settings.withStyle(requested),false));
                     } else {
                         var draft = editDraft(requested,action.equals("remix"));
                         setDraft(draft);
-                        if (lock != null && !session.settings.samePalette(before)) refreshLock(mode);
+                        if (lock != null && !session.settings.samePalette(lock)) refreshLock(mode);
                     }
                     ToolItem.rememberMode(player,mode);
                 }

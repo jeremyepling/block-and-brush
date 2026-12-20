@@ -8,6 +8,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         String stairs, String walls, String slabs, Shape shape, Tuning tuning, boolean preserveShape) {
     public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB, PANE, TRAPDOOR, GATE }
 
+    public static final int MAX_MIX = 9;
     public static final int DEFAULT_DEPTH = 35;
 
     /** The editor, wheel, HUD and saved-preset validator use these same bounds. */
@@ -49,7 +50,16 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     }
 
     /** Range and variation are three-position controls. Old strokes retain their original distribution. */
-    public record Tuning(int weight, int range, int variation, boolean reversed) {
+    public record Tuning(int weight, int range, int variation, boolean reversed, boolean ordered) {
+        public Tuning(int weight, int range, int variation, boolean reversed) {
+            this(weight,range,variation,reversed,false);
+        }
+
+        // Builder stops have an explicit order. Fresh surface samples use the ordinary lightness sort.
+        Tuning sampled() {
+            return ordered ? new Tuning(weight,range,variation,false) : this;
+        }
+
         public static final Tuning DEFAULT = new Tuning(70,1,1,false);
         public static final Tuning LEGACY = new Tuning(-1,1,1,false);
 
@@ -103,7 +113,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         mix = List.copyOf(mix);
         // Saved presets from before shape filters have no shape field.
         if (shape == null || mode.equals("depth")) shape = Shape.ALL;
-        if (!MODES.contains(mode) || !PATTERNS.contains(pattern) || mix.isEmpty() || mix.size() > 5
+        if (!MODES.contains(mode) || !PATTERNS.contains(pattern) || mix.isEmpty() || mix.size() > MAX_MIX
                 || !Scale.PERCENT.accepts(intensity) || !Scale.PERCENT.accepts(depth) || mask < 0 || mask > 7
                 || !Scale.BLOCKS.accepts(size) || !Scale.BLOCKS.accepts(reach))
             throw new IllegalArgumentException("Invalid brush settings");
@@ -139,17 +149,22 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     }
 
     public boolean samePalette(BrushSettings other) {
-        return mix.equals(other.mix) && stairs.equals(other.stairs)
+        return mix.equals(other.mix) && tuning.ordered() == other.tuning.ordered()
+                && (!tuning.ordered() || tuning.reversed() == other.tuning.reversed())
+                && stairs.equals(other.stairs)
                 && walls.equals(other.walls) && slabs.equals(other.slabs);
     }
 
     BrushSettings withPalette(BrushSettings palette) {
+        var locked = palette.tuning.ordered()
+                ? new Tuning(tuning.weight(),tuning.range(),tuning.variation(),palette.tuning.reversed(),true)
+                : tuning.sampled();
         return new BrushSettings(mode,pattern,palette.mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,palette.stairs,palette.walls,palette.slabs,shape,tuning,preserveShape);
+                similar,palette.stairs,palette.walls,palette.slabs,shape,locked,preserveShape);
     }
 
     BrushSettings sampled(List<String> colors) {
-        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape,tuning,preserveShape);
+        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape,tuning.sampled(),preserveShape);
     }
 
     /** Keep the visible target filter when the sidebar changes pattern or mode. */
@@ -165,7 +180,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public BrushSettings resample(int cells, boolean creative) {
         // Generating a new palette opts into current weighting and gradient ordering.
         // Simply opening, applying or saving an older treatment still uses its original settings.
-        var active = tuning.weight() >= 0 ? tuning
+        var active = tuning.weight() >= 0 ? tuning.sampled()
                 : new Tuning(Tuning.DEFAULT.weight(),tuning.range(),tuning.variation(),tuning.reversed());
         var colors = Pigments.mix(mix.getFirst(),Set.of(),cells,creative,active,gradient());
         return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,depth,mask,

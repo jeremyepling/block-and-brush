@@ -403,7 +403,7 @@ public final class Pigments {
 
     // Measured on 26.3 vanilla side sprites. Mean adjacent-pixel luma difference over 20/255
     // (including tile seams and a quarter-weight alpha edge). Resource packs can differ.
-    private static boolean busy(String id) {
+    static boolean busy(String id) {
         String family = base(id);
         if (!family.startsWith("minecraft:")) return false;
         return switch (family.substring("minecraft:".length())) {
@@ -447,7 +447,7 @@ public final class Pigments {
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
 
-    private static final Faces CATALOG_FACES = new Faces() {};
+    static final Faces CATALOG_FACES = new Faces() {};
 
     private static List<Choice> choices(String sample, Set<String> available, Shape filter,
                                         boolean creative, Faces faces) {
@@ -490,7 +490,7 @@ public final class Pigments {
     /** Retain slot zero for editing and resampling. Only the displayed gradient follows lightness. */
     public static List<String> orderedGradient(BrushSettings settings) {
         var ramp = settings.mix();
-        if (settings.tuning().weight() >= 0)
+        if (settings.tuning().weight() >= 0 && !settings.tuning().ordered())
             ramp = ramp.stream().sorted(Comparator.comparingDouble(Pigments::lightness)).toList();
         return settings.tuning().reversed() ? ramp.reversed() : ramp;
     }

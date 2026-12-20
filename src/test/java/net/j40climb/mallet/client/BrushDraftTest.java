@@ -90,9 +90,10 @@ class BrushDraftTest {
     @Test
     void maximumMixAndDepthOverridesSurviveAShuffle() {
         var draft = new BrushDraft(START);
-        for (var id : List.of("stone", "andesite", "granite", "diorite"))
+        for (var id : List.of("stone", "andesite", "granite", "diorite", "calcite", "tuff", "birch_wood", "dirt"))
             draft.choose(draft.mix.size(), "minecraft:" + id);
-        assertEquals(5, draft.settings().mix().size());
+        assertEquals(BrushSettings.MAX_MIX, draft.settings().mix().size());
+        assertFalse(draft.mix.contains("minecraft:dirt"));
         draft.depth = 35;
         draft.mask = 3;
         draft.overrides[0] = "minecraft:stone_stairs";

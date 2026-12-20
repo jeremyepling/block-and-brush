@@ -215,7 +215,7 @@ class BrushSelectionTest {
 
     @Test void brushLimitsAreCheckedBeforePlanning() {
         assertThrows(IllegalArgumentException.class,
-                () -> BrushSettings.defaults("paint", Collections.nCopies(6,WOOL.block()), 0));
+                () -> BrushSettings.defaults("paint", Collections.nCopies(BrushSettings.MAX_MIX + 1,WOOL.block()), 0));
         assertThrows(IllegalArgumentException.class,
                 () -> BrushSettings.defaults("paint",List.of("minecraft:oak_slab[type=double]"),0));
         assertThrows(IllegalArgumentException.class,

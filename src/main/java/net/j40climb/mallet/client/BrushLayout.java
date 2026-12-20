@@ -32,6 +32,11 @@ final class BrushLayout {
         return (height - PAGER - top) / 23;
     }
 
+    // Preserve familiar spacing for small mixes and keep even nine shades on a single row.
+    static int paintStride(int slots) {
+        return Math.min(31, (WIDTH - 12) / slots);
+    }
+
     static List<String> visibleBlocks(List<String> matches, boolean showShapes) {
         if (showShapes) return matches;
         return matches.stream().filter(id -> switch (Pigments.shape(id)) {

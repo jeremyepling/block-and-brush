@@ -18,7 +18,7 @@ final class BrushDraft {
     long seed;
     final String[] overrides;
     int weight, range, variation;
-    boolean reversed;
+    boolean reversed, ordered;
 
     BrushDraft(BrushSettings value) {
         mode = value.mode();
@@ -39,12 +39,13 @@ final class BrushDraft {
         range = tuning.range();
         variation = tuning.variation();
         reversed = tuning.reversed();
+        ordered = tuning.ordered();
     }
 
     BrushSettings settings() {
         return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed, depth, mask,
                 similar, overrides[0], overrides[1], overrides[2], shape,
-                new BrushSettings.Tuning(weight, range, variation, reversed), preserveShape);
+                new BrushSettings.Tuning(weight, range, variation, reversed, ordered), preserveShape);
     }
 
     void cycleShape(Set<BrushSettings.Shape> present) {
@@ -75,7 +76,7 @@ final class BrushDraft {
     void choose(int index, String material) {
         int existing = mix.indexOf(material);
         if (index == mix.size()) {
-            if (existing < 0 && index < 5) mix.add(material);
+            if (existing < 0 && index < BrushSettings.MAX_MIX) mix.add(material);
         } else if (existing >= 0) Collections.swap(mix, index, existing);
         else mix.set(index, material);
     }

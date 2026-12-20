@@ -8,6 +8,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StrokePalettesTest {
+    @Test void explicitStopsSurviveAutomaticDraftAndRemixReturnsToOrdinarySampling() {
+        var colors = List.of(RED,WHITE,BLUE);
+        var automatic = new Draft(BrushSettings.defaults("texture",colors,1),true);
+        var gradient = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,0,7,false,
+                "","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(70,1,1,true,true));
+        var built = automatic.edit(gradient,144,true,false);
+        assertEquals(new Draft(gradient,false),built);
+        assertEquals(gradient,automatic.edit(gradient,144,false,false).settings());
+        var remixed = built.edit(gradient,144,true,true);
+        assertTrue(remixed.automatic());
+        assertFalse(remixed.settings().tuning().ordered());
+        assertEquals(5,remixed.settings().mix().size());
+        var sample = new StrokePalettes().resolve(built,null,WHITE,wall(20),true);
+        assertFalse(sample.settings().tuning().ordered());
+        assertFalse(sample.settings().tuning().reversed());
+    }
+
     @Test void switchingToGradientKeepsTheActiveFilterAndOlderPresetsStartUnfiltered() {
         var preset = BrushSettings.defaults("texture",List.of("minecraft:oak_fence"),42);
         var style = BrushSettings.defaults("gradient",List.of("minecraft:birch_fence"),1)

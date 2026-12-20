@@ -36,6 +36,7 @@ public final class Patterns {
         boolean gradient = pattern.equals("vertical") || pattern.equals("horizontal");
         boolean tuned = settings.tuning().weight() >= 0;
         var mix = gradient ? Pigments.orderedGradient(settings) : settings.mix();
+        double[] weights = gradient && settings.tuning().ordered() ? gradientWeights(mix) : null;
         // Patch tones follow lightness even when the user rearranges the variation slots.
         var shades = mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
                 .thenComparing(Comparator.naturalOrder())).toList();
@@ -73,7 +74,9 @@ public final class Patterns {
                 double width = span.getMax() - (double) span.getMin();
                 double t = width == 0 ? .5 : (coordinate(p, axis) - span.getMin()) / width;
                 // Dither only the adjacent stops and keep the endpoint rows exact.
-                if (tuned) {
+                if (weights != null) {
+                    color = mix.get(gradientStop(weights, t, p, seed, settings.size()));
+                } else if (tuned) {
                     double jitter = .65 * (field(p, seed + 1, settings.size()) - .5)
                             + .35 * (random(p, seed + 2) - .5);
                     int index = (int)Math.round(t * (mix.size() - 1) + jitter);
@@ -117,6 +120,40 @@ public final class Patterns {
             }
         }
         return result;
+    }
+
+    private static double[] gradientWeights(List<String> mix) {
+        double[] weights = new double[mix.size()];
+        Arrays.fill(weights, 1);
+        // When bark or another highly detailed texture shares a shade with a quiet
+        // neighbor, scatter it as an accent rather than giving it a whole stripe.
+        for (int i = 1; i < mix.size(); i++) {
+            String a = mix.get(i - 1), b = mix.get(i);
+            if (Math.abs(Pigments.lightness(a) - Pigments.lightness(b)) <= .05
+                    && Pigments.busy(a) != Pigments.busy(b))
+                weights[Pigments.busy(a) ? i - 1 : i] = .35;
+        }
+        return weights;
+    }
+
+    private static int gradientStop(double[] weights, double t, Point p, long seed, int size) {
+        int last = weights.length - 1;
+        if (t == 0 || last == 0) return 0;
+        if (t == 1) return last;
+        // Each row blends the nearest stop with its two neighbors. Their influence
+        // fades to zero at 1.5 stops, so the blend stays continuous across rows.
+        double stop = t * last;
+        int mid = (int) Math.round(stop);
+        double offset = stop - mid;
+        double lower = mid == 0 ? 0 : weights[mid - 1] * (.5 - offset);
+        double center = weights[mid] * (1.5 - Math.abs(offset));
+        double upper = mid == last ? 0 : weights[mid + 1] * (.5 + offset);
+        double value = .6 * field(p, seed + 1, size) + .4 * random(p, seed + 2);
+        // Flatten the central peak of the combined noise without losing its clusters.
+        value += value * (1 - value) * (2 * value - 1);
+        double sample = value * (lower + center + upper);
+        if (sample < lower) return mid - 1;
+        return upper > 0 && sample >= lower + center ? mid + 1 : mid;
     }
 
     private static String patch(List<String> mix, int weight, Point p, long seed, int size) {

@@ -58,6 +58,16 @@ class BrushLayoutTest {
     }
 
     @Test
+    void largestPaintMixAndAddButtonFitOneRow() {
+        for (int size = 1; size <= BrushSettings.MAX_MIX; size++) {
+            int count = Math.min(size + 1, BrushSettings.MAX_MIX);
+            int stride = BrushLayout.paintStride(count);
+            assertTrue(stride >= 18);
+            assertTrue(count * stride <= BrushLayout.WIDTH - 12);
+        }
+    }
+
+    @Test
     void narrowWindowsLeaveTheCrosshairClearAndFitTheFullPanel() {
         for (int width : new int[] {320, 371, 372, 640, 960}) {
             for (int height : new int[] {200, 240, 270, 360, 540}) {
