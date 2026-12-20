@@ -65,7 +65,39 @@ final class MaterialFreedomTests {
     private final ItemStack reserve = new ItemStack(TIMBER.asItem());
     private long id;
 
+    static void checkCommands(GameTestHelper helper, boolean network) {
+        var server = helper.getLevel().getServer();
+        //? if >=26.4 {
+        /*var source = net.minecraft.commands.ParseContext.of(server.createCommandSourceStack(helper.getLevel()));
+        var dispatcher = server.getCommands().parseBox().parse("", source).getParseResults().getContext().getDispatcher();
+        *///?} else {
+        var source = server.createCommandSourceStack();
+        var dispatcher = server.getCommands().getDispatcher();
+        //?}
+        var mallet = dispatcher.getRoot().getChild("mallet");
+        helper.assertTrue(mallet != null && mallet.canUse(source), "Workshop did not expose /mallet");
+        var recover = mallet.getChild("recover");
+        helper.assertTrue(recover != null && recover.canUse(source) && recover.getCommand() != null,
+                "/mallet recover must always be available");
+        var unlink = mallet.getChild("unlink");
+        helper.assertTrue(network ? unlink != null && unlink.canUse(source) && unlink.getCommand() != null : unlink == null,
+                network ? "Missing /mallet unlink with network storage" : "/mallet unlink visible without network storage");
+    }
+
     static void run(GameTestHelper helper) {
+        // This control can also be selected manually in a server with providers installed.
+        boolean network = false;
+        //? if neoforge {
+        network = net.neoforged.fml.ModList.get().isLoaded("ae2");
+        //?}
+        //? if <=26.1.2 {
+        //? if neoforge {
+        network |= net.neoforged.fml.ModList.get().isLoaded("refinedstorage");
+        //?} else {
+        /*network = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("refinedstorage");
+        *///?}
+        //?}
+        checkCommands(helper, network);
         var fixture = SurvivalPlayer.join(helper, "workshop-mixed", CENTER.south(4).below());
         try {
             //? if neoforge {

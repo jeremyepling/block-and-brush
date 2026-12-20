@@ -207,7 +207,7 @@ In Survival, the Mallet, Paintbrush and Sculptor’s Chisel spend matching block
 
 One edit can draw from several places. If the network goes offline, the tools can still spend the blocks you carry. The offhand still picks your building material even when every block comes from storage. Keep an eye on the stock and refund counts in the preview.
 
-**Pair once for all your tools.** Hold any Workshop building tool, crouch and right-click a powered ME Wireless Access Point or a Refined Storage network device such as the Controller. For Refined Storage, stay in range of a powered Wireless Transmitter. Each player can link one network of each kind per world. Pair again to replace that link. Use `/mallet unlink` to clear both.
+**Pair once for all your tools.** Hold any Workshop building tool, crouch and right-click a powered ME Wireless Access Point or a Refined Storage network device such as the Controller. For Refined Storage, stay in range of a powered Wireless Transmitter. Each player can link one network of each kind per world. Pair again to replace that link. Use `/mallet unlink` to clear both. This command appears only when a supported storage network mod is loaded.
 
 Your links survive switching tools, upgrading and rejoining. Handing someone your Mallet leaves your links with you. The network checks your access when you spend blocks.
 

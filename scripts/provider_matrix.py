@@ -1,5 +1,6 @@
 """Run the pinned Workshop storage integrations under the workspace headless guard."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -76,6 +77,20 @@ def run_mode(target, selected, evidence, offline):
     return versions, verify(text, report, expected)
 
 
+def build_hash(target):
+    """Fingerprint the standalone classes and resources used by the development server."""
+    build = ROOT / "versions" / target / "build"
+    digest = hashlib.sha256()
+    for source in ("classes/java/main", "resources/main"):
+        files = sorted(p for p in (build / source).rglob("*") if p.is_file())
+        if not files:
+            raise ValueError(f"Missing {target} build output: {source}")
+        for path in files:
+            digest.update(path.relative_to(build).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def run(target, evidence, offline):
     selected = supported(target)
     if not selected:
@@ -84,9 +99,14 @@ def run(target, evidence, offline):
     if evidence:
         evidence.mkdir(parents=True, exist_ok=False)
         _, absent = run_mode(target, set(), evidence, offline)
+        before = build_hash(target)
     versions, tests = run_mode(target, selected, evidence, offline)
     result = dict(target=target, providers=versions, tests=tests, absentTests=absent, status="passed")
     if evidence:
+        after = build_hash(target)
+        if before != after:
+            raise ValueError("Adding a storage provider changed the Workshop build")
+        result.update(order=["absent", "present"], builds={"absent": before, "present": after})
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
     print(json.dumps(result), flush=True)
 

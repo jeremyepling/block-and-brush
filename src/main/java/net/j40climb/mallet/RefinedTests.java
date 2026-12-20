@@ -30,6 +30,7 @@ final class RefinedTests {
     private static final String BRICKS = "minecraft:bricks";
 
     static void run(GameTestHelper helper) {
+        MaterialFreedomTests.checkCommands(helper, true);
         helper.setBlock(CONTROLLER, block("creative_controller"));
         helper.setBlock(CONTROLLER.west(), block("1k_storage_block"));
         // The transmitter only connects on its attachment face. Use that face in world coordinates.

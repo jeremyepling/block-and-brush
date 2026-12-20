@@ -169,8 +169,10 @@ public final class ToolItem extends Item {
             root.then(Commands.literal(command).executes(ctx ->
                     history(ctx.getSource().getPlayerOrException(),command)));
         }
-        root.then(Commands.literal("unlink").executes(ctx ->
-                net.j40climb.mallet.storage.Networks.unlink(ctx.getSource().getPlayerOrException())));
+        if (net.j40climb.mallet.storage.Networks.available()) {
+            root.then(Commands.literal("unlink").executes(ctx ->
+                    net.j40climb.mallet.storage.Networks.unlink(ctx.getSource().getPlayerOrException())));
+        }
         root.then(Commands.literal("recover").executes(ctx -> {
             var player = ctx.getSource().getPlayerOrException();
             try {

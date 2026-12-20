@@ -24,8 +24,10 @@ public final class Networks {
         //? if <=26.1.2 {
         refined = loaded.test("refinedstorage");
         //?}
-        if (refined || applied) PlayerMaterials.register(Networks::sources);
+        if (available()) PlayerMaterials.register(Networks::sources);
     }
+
+    public static boolean available() { return refined || applied; }
 
     static List<InventorySource> sources(ServerPlayer player) {
         var sources = new ArrayList<InventorySource>();

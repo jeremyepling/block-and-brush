@@ -47,6 +47,7 @@ final class ProviderTests {
     private ProviderTests() {}
 
     static void run(GameTestHelper helper) {
+        MaterialFreedomTests.checkCommands(helper, true);
         for (var pos : List.of(WALL.west(), WALL, WALL.east())) helper.setBlock(pos, Blocks.STONE);
         helper.setBlock(ACCESS, AEBlocks.WIRELESS_ACCESS_POINT.block());
         var access = (WirelessAccessPointBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(ACCESS));
