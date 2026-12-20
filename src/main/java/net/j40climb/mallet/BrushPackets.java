@@ -84,13 +84,13 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v14"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v16"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
                     b.writeVarLong(r.ticket);
-                    b.writeVarInt(r.outline.size());
-                    for (var pos : r.outline) b.writeBlockPos(pos);
+                    // Blocked bits index this order, including unchanged cells in sparse strokes.
+                    positions(b,r.outline);
                     if (r.aim > 0 || r.aim == TOOL_MODE) {
                         b.writeUtf(r.hoverMode,16);
                         return;
@@ -124,8 +124,7 @@ public final class BrushPackets {
                 }, b -> {
                     long aim = b.readVarLong();
                     long ticket = b.readVarLong();
-                    List<BlockPos> outline = new ArrayList<>();
-                    for (int i=count(b,MAX_CELLS); i>0; i--) outline.add(b.readBlockPos());
+                    List<BlockPos> outline = positions(b);
                     if (aim > 0 || aim == TOOL_MODE) return new Result(null,aim,outline,b.readUtf(16),ticket);
                     if (!b.readBoolean()) return new Result(null,aim,outline,"",ticket);
                     long id = b.readLong();
