@@ -10,6 +10,8 @@ Run `./Invoke-MinecraftParity.ps1 -Checkout <workshop-checkout>` from the Minecr
 
 MoveBoxTest covers signed offsets, air, overlap, displaced blocks and refunds, layers, saved roofs and inverse plans. MalletControlsTest checks player-relative horizontal signs, world-up vertical movement, axis switching, fractional inputs and retry ordering. EngineTest checks stale sources, inventory neutrality, metadata, reload and undo at the maximum transaction size. BrushSelectionTest checks that a wall’s layers stay in the same surface.
 
+Run `:26.3-fabric:test --tests '*BrushSequenceTest' -PskipPlaytestSync` to replay the Paintbrush request regression. `USE,ACCEPT,ESCAPE,USE` must pass with the Escape reply still in flight. The late-reply control then delivers that empty reply and accepts the new selection. The fixture uses the real request tracker with one held stack and models inputs and replies. The Brush Studio case below exercises the in-game controls and preview.
+
 ExtrusionTest checks that oversized hovers reject only known members for fewer than ten ticks and that the optimized Extrude plan preserves costs, refunds and exact block states. With the Paintbrush or Mallet, move across a connected face to check that its outline stays steady. The server reuses the ordered positions for hover. Change a neighboring block before selecting and verify that the click scans the live surface. A stale Mallet candidate must be rejected. The Paintbrush builds its stroke from the new surface.
 
 ### Survival Box and camera scenarios
