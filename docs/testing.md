@@ -174,6 +174,6 @@ Use `-MaterialPreviewOnly -MaterialPreview4K` for a fixed-camera comparison of a
 
 ## Optional storage
 
-Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative and a simulated partial withdrawal followed by collection.
+Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative, full-inventory refusal and retry on payment and Undo. Check that interrupted backpack batches restore only the completed withdrawals, oversized recovery pays in installments and missing mod items retain their credit. The same case protects hanging spore blossoms during ceiling removal and two-cell painting, and exercises a ladder backing swap and Undo.
 
 On 1.21.1 NeoForge run the guarded headless task `:1.21.1-neoforge:runGameTestServer -PworkshopStorageTests=true -PgameTestFilter=builders_workshop:survival_storage_* -PskipPlaytestSync`. Confirm the log lists AE2, GuideME, Refined Storage, Sophisticated Backpacks, Core and Curios and that both `survival_storage_providers` and `survival_storage_refined` run. Require two passing cases. A zero exit status can also occur on mod loading failure. Keep the option off for standalone and package builds.

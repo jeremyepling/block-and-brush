@@ -98,7 +98,7 @@ public final class WorkshopStates {
     static Direction supportDirection(BlockState state) {
         var block = state.getBlock();
         if (block instanceof ChainBlock || block instanceof EndRodBlock) return null;
-        if (block instanceof HangingRootsBlock
+        if (block instanceof HangingRootsBlock || block == Blocks.SPORE_BLOSSOM
                 || state.hasProperty(BlockStateProperties.HANGING) && state.getValue(BlockStateProperties.HANGING))
             return Direction.UP;
         if (block instanceof LadderBlock) return state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();

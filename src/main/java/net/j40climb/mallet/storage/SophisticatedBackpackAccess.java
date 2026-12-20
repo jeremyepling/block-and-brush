@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 final class SophisticatedBackpackAccess {
@@ -68,13 +69,13 @@ final class SophisticatedBackpackAccess {
             var storage = open(backpack);
             if (storage == null) return;
 
-            sources.add(new WithdrawalSource(player, identity, () -> stock(storage), (sample, count, simulate) -> {
+            sources.add(new WithdrawalSource(player, identity, () -> stock(storage), (sample, count, simulate, progress) -> {
                 if (slot.get() != backpack || backpack.isEmpty() || isLinked(backpack, linkedType)
                         || !contents.equals(backpack.get(ModCoreDataComponents.STORAGE_UUID))) {
                     return 0;
                 }
                 var current = open(backpack);
-                return current == null ? 0 : current.take(sample, count, simulate);
+                return current == null ? 0 : current.take(sample, count, simulate, progress);
             }));
         };
 
@@ -159,7 +160,7 @@ final class SophisticatedBackpackAccess {
             return extracted.getCount();
         }
 
-        long take(ItemStack sample, long amount, boolean simulate) {
+        long take(ItemStack sample, long amount, boolean simulate, IntConsumer progress) {
             long remaining = amount;
             for (int slot = 0; slot < slots() && remaining > 0; slot++) {
                 var available = stack(slot);
@@ -173,6 +174,8 @@ final class SophisticatedBackpackAccess {
                             .getCount();
                     if (taken == 0) break;
                     remaining -= taken;
+                    // Legacy handlers commit each call independently, even when the next slot throws.
+                    progress.accept(Math.toIntExact(amount - remaining));
                 }
             }
             return amount - remaining;
@@ -202,7 +205,7 @@ final class SophisticatedBackpackAccess {
             }
         }
 
-        long take(ItemStack sample, long amount, boolean simulate) {
+        long take(ItemStack sample, long amount, boolean simulate, IntConsumer progress) {
             var resource = ItemResource.of(sample);
             long remaining = amount;
             try (var transaction = Transaction.openRoot()) {

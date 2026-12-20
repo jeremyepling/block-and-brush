@@ -2,16 +2,21 @@ package net.j40climb.mallet;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import net.j40climb.mallet.BrushPackets.Action;
 import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.BrushPackets.Step;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.j40climb.mallet.edit.Planner;
+import net.j40climb.mallet.storage.PlayerMaterials;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -26,6 +31,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -76,10 +82,13 @@ final class MaterialFreedomTests {
             test.shulkerPayment();
             test.protectContainer();
             test.moveCarpet();
+            test.protectPlannedBlossom();
+            var checkAttachments = test.protectAttachments();
             var checkCactus = test.protectCactus();
             helper.runAfterDelay(3, () -> {
                 try (fixture) {
                     checkCactus.run();
+                    checkAttachments.run();
                     helper.succeed();
                 }
             });
@@ -565,6 +574,7 @@ final class MaterialFreedomTests {
             checkMixedBrickPayment(6, 1, 3, 5);
             checkMixedBrickPayment(3, 0, 1, 5);
             checkMixedBrickPayment(1, 0, 0, 4);
+            retryFullRefunds();
 
             player.setGameMode(GameType.CREATIVE);
             startBrickPayment(1, 0, 0, 0);
@@ -586,6 +596,69 @@ final class MaterialFreedomTests {
             for (int slot = 0; slot < saved.size(); slot++) inventory.setItem(slot, saved.get(slot));
         }
         balance(8, 8, 1);
+    }
+
+    private void retryFullRefunds() {
+        startBrickPayment(9, 0, 0, 0);
+        var quote = brickQuote(9);
+        var journal = BuildService.journal(helper.getLevel());
+        var before = journal.load();
+        var inventory = player.getInventory();
+        // Fill after preview. Paying from the box cannot free a loose slot for the eighth stone.
+        for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+            if (inventory.getItem(slot).isEmpty()) inventory.setItem(slot, new ItemStack(Items.STICK, 64));
+        }
+        inventory.setItem(PAYMENT_MAIN_SLOT, new ItemStack(Blocks.STONE.asItem(), 57));
+        inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(TIMBER.asItem()));
+        var retry = applyBrickQuote(quote);
+        helper.assertTrue(retry != null && retry.open() && retry.id() > quote.id()
+                        && retry.settings().equals(quote.settings()) && retry.blocks().equals(quote.blocks())
+                        && retry.message().equals("No storage space for 1 " + STONE),
+                "Expected the same draft one stone over capacity: " + retry);
+        checkRefundStock(9, 57, 1, 0);
+        checkWall(0, PAINTED);
+        helper.assertTrue(before.equals(journal.load()), "Blocked refund changed paint history");
+
+        inventory.removeItem(PAYMENT_MAIN_SLOT, 1);
+        helper.assertTrue(applyBrickQuote(retry) == null, "Paint failed with exact refund space");
+        checkBrickWall();
+        checkRefundStock(0, 64, 2, 0);
+        var painted = journal.load();
+        var history = painted.timelines().get(player.getUUID());
+        helper.assertTrue(history.undo().size() == before.timelines().get(player.getUUID()).undo().size() + 1
+                        && history.redo().isEmpty(), "Retry should record exactly one paint");
+
+        // Both stacks survive the reverse payment, leaving nowhere to return the nine bricks.
+        var refusal = BuildService.replay(player, false);
+        helper.assertTrue(refusal.equals("No storage space for 9 " + BRICKS), "Expected blocked Undo: " + refusal);
+        checkRefundStock(0, 64, 2, 0);
+        checkBrickWall();
+        helper.assertTrue(painted.equals(journal.load()), "Blocked refund consumed Undo");
+
+        inventory.setItem(PAYMENT_HOTBAR_SLOT, ItemStack.EMPTY);
+        replay(false);
+        checkWall(0, PAINTED);
+        checkRefundStock(0, 56, 1, 9);
+        var restored = journal.load().timelines().get(player.getUUID());
+        helper.assertTrue(restored.undo().equals(before.timelines().get(player.getUUID()).undo())
+                        && restored.redo().equals(List.of(history.top(false))), "Retry should move only the paint to Redo");
+    }
+
+    private void checkRefundStock(int boxed, int stone, int logs, int loose) {
+        var inventory = player.getInventory();
+        helper.assertTrue(ItemStack.matches(inventory.getItem(PAYMENT_BOX_SLOT), brickBox(boxed)),
+                "Expected named shulker with reserve and " + boxed + " ordinary bricks");
+        var hotbar = loose == 0 ? new ItemStack(Items.STICK, 64) : brickStack(loose);
+        helper.assertTrue(ItemStack.matches(inventory.getItem(PAYMENT_HOTBAR_SLOT), hotbar)
+                        && ItemStack.matches(inventory.getItem(PAYMENT_MAIN_SLOT), new ItemStack(Blocks.STONE.asItem(), stone))
+                        && ItemStack.matches(inventory.getItem(Inventory.SLOT_OFFHAND), new ItemStack(TIMBER.asItem(), logs))
+                        && inventory.countItem(Blocks.BRICKS.asItem()) == loose
+                        && inventory.countItem(Blocks.STONE.asItem()) == stone && inventory.countItem(TIMBER.asItem()) == logs,
+                "Expected " + loose + " loose bricks, " + stone + " stone and " + logs + " offhand logs");
+        var stock = PlayerMaterials.resolve(player).stock();
+        helper.assertTrue(stock.getOrDefault(BRICKS, 0) == boxed + loose && stock.getOrDefault(STONE, 0) == stone
+                        && stock.getOrDefault(LOG, 0) == logs, "Unexpected spendable stock after refund: " + stock);
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse("minecraft:item")).orElseThrow());
     }
 
     private void checkMixedBrickPayment(int box, int mainLeft, int hotbarLeft, int offhandLeft) {
@@ -695,6 +768,119 @@ final class MaterialFreedomTests {
         balance(8, 8, 1);
     }
 
+    private void protectPlannedBlossom() {
+        var base = CENTER.west(2).south(3).above();
+        helper.assertBlockPresent(Blocks.AIR, base.below());
+        helper.setBlock(base, Blocks.STONE);
+        helper.setBlock(base.above(), Blocks.STONE);
+        var inventory = player.getInventory();
+        helper.assertTrue(inventory.add(new ItemStack(Blocks.SPORE_BLOSSOM.asItem()))
+                        && inventory.add(new ItemStack(Items.OAK_LEAVES)), "Could not fund blossom paint");
+        // Bottom first: the blossom can survive under the original stone, but not the new leaves.
+        var pos = helper.absolutePos(base);
+        var lower = new Point(pos.getX(), pos.getY(), pos.getZ());
+        var upper = lower.offset(0, 1, 0);
+        var cells = new LinkedHashMap<Point, Cell>();
+        cells.put(lower, new Cell(STONE, null));
+        cells.put(upper, new Cell(STONE, null));
+        var plan = Planner.paint("paint", cells, Map.of(lower, WorkshopStates.material(Blocks.SPORE_BLOSSOM),
+                upper, WorkshopStates.material(Blocks.OAK_LEAVES))).orElseThrow();
+        helper.assertTrue(plan.changes().getFirst().point().equals(lower)
+                        && plan.costs().equals(Map.of(STONE, -2, "minecraft:spore_blossom", 1, "minecraft:oak_leaves", 1)),
+                "Expected bottom-first blossom and leaves paint: " + plan);
+        var level = helper.getLevel();
+        var journal = BuildService.journal(level);
+        var before = journal.load();
+        var stock = PlayerMaterials.resolve(player);
+        var balances = stock.stock();
+        var paymentStarted = new AtomicBoolean();
+        try {
+            BuildService.engine(level).apply(player.getUUID(), player.isCreative(), new BuildService.World(level, player),
+                    (costs, edit) -> {
+                        paymentStarted.set(true);
+                        stock.exchange(costs, edit);
+                    }, plan);
+            helper.fail("Paint replaced a planned blossom's support with leaves");
+        } catch (PreviewService.BlockedCell blocked) {
+            helper.assertTrue(!paymentStarted.get() && blocked.point.equals(lower) && blocked.getMessage().contains("attachment"),
+                    "Expected preflight refusal at the blossom: " + blocked);
+        }
+        helper.assertBlockPresent(Blocks.STONE, base);
+        helper.assertBlockPresent(Blocks.STONE, base.above());
+        helper.assertTrue(before.equals(journal.load()) && PlayerMaterials.resolve(player).stock().equals(balances)
+                        && inventory.countItem(Blocks.SPORE_BLOSSOM.asItem()) == 1 && inventory.countItem(Items.OAK_LEAVES) == 1,
+                "Refused blossom paint changed history or materials");
+        balance(8, 8, 1);
+    }
+
+    private Runnable protectAttachments() {
+        var ceiling = CENTER.west(2).south();
+        helper.setBlock(ceiling, Blocks.STONE);
+        helper.setBlock(ceiling.below(), Blocks.SPORE_BLOSSOM);
+        helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
+        var journal = BuildService.journal(helper.getLevel());
+        var before = journal.load();
+        ToolItem.setMode(player, "break");
+        var cut = offer(ceiling);
+        var result = MalletService.click(player, helper.absolutePos(ceiling), Direction.SOUTH);
+        helper.assertTrue(!cut.message().isEmpty() && cut.blocked().contains(helper.absolutePos(ceiling))
+                        && result.equals(cut.message()), "Break accepted a hanging blossom's ceiling: " + cut + " / " + result);
+        helper.assertBlockPresent(Blocks.STONE, ceiling);
+        helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
+        helper.assertTrue(before.equals(journal.load()), "Refused ceiling Break changed history");
+        balance(8, 8, 1);
+
+        // The ladder is behind the backing stone, outside the selected south face.
+        var backing = CENTER.south(3).above();
+        var ladder = Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        helper.setBlock(backing, Blocks.STONE);
+        helper.setBlock(backing.north(), ladder);
+        var inventory = player.getInventory();
+        equip("paintbrush");
+        helper.assertTrue(inventory.add(brickStack(1)), "Could not supply bricks for ladder exchange");
+        var leaves = "minecraft:oak_leaves";
+        var hit = helper.absolutePos(backing);
+        var blocked = paintWith(select(backing), leaves);
+        helper.assertTrue(BrushService.outline(player).equals(List.of(hit))
+                        && blocked.costs().equals(Map.of(leaves, 1, STONE, -1)) && blocked.stock().getOrDefault(leaves, 0) == 1
+                        && blocked.blocked().equals(Set.of(new Point(hit.getX(), hit.getY(), hit.getZ()))),
+                "Expected ladder to block repainting its backing with leaves: " + blocked);
+        try {
+            change(blocked, "apply");
+            helper.fail("Paint replaced ladder backing with leaves");
+        } catch (IllegalStateException expected) {
+            helper.assertTrue(expected.getMessage().startsWith("Inspect the latest preview"), "Wrong refusal: " + expected);
+        }
+        Runnable intact = () -> {
+            helper.assertBlockPresent(Blocks.STONE, ceiling);
+            helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
+            helper.assertBlockPresent(Blocks.STONE, backing);
+            helper.assertTrue(helper.getBlockState(backing.north()) == ladder && before.equals(journal.load())
+                            && inventory.countItem(Items.OAK_LEAVES) == 1 && inventory.countItem(Items.BRICKS) == 1
+                            && inventory.countItem(Blocks.LADDER.asItem()) == 0 && inventory.countItem(Blocks.SPORE_BLOSSOM.asItem()) == 1,
+                    "Attachment refusal changed ladder, materials or history");
+            balance(8, 8, 1);
+        };
+        intact.run();
+        change(blocked, "cancel");
+        return () -> {
+            intact.run();
+            equip("paintbrush");
+            var control = paintWith(select(backing), BRICKS);
+            helper.assertTrue(control.message().isEmpty() && control.costs().equals(Map.of(BRICKS, 1, STONE, -1))
+                            && change(control, "apply") == null, "Solid ladder backing should remain replaceable: " + control);
+            helper.assertBlockPresent(Blocks.BRICKS, backing);
+            helper.assertTrue(helper.getBlockState(backing.north()) == ladder && inventory.countItem(Items.BRICKS) == 0,
+                    "Solid backing exchange dislodged ladder or skipped payment");
+            balance(9, 8, 1);
+            replay(false);
+            helper.assertBlockPresent(Blocks.STONE, backing);
+            helper.assertTrue(helper.getBlockState(backing.north()) == ladder && inventory.countItem(Items.BRICKS) == 1,
+                    "Undo did not preserve the ladder and return one brick");
+            balance(8, 8, 1);
+        };
+    }
+
     private Runnable protectCactus() {
         var sand = CENTER.east(2).south(2);
         helper.setBlock(sand.below(), Blocks.STONE);
@@ -732,7 +918,10 @@ final class MaterialFreedomTests {
             balance(8, 8, 1);
         };
         intact.run();
-        return intact;
+        return () -> {
+            intact.run();
+            change(blocked, "cancel");
+        };
     }
 
     private void replay(boolean redo) {

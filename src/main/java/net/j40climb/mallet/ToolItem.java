@@ -175,7 +175,7 @@ public final class ToolItem extends Item {
             var player = ctx.getSource().getPlayerOrException();
             try {
                 boolean recovered = net.j40climb.mallet.storage.PlayerMaterials.recover(player);
-                feedback(player, recovered ? "Recovered Workshop materials" : "No Workshop materials to recover");
+                if (!recovered) feedback(player, "No Workshop materials to recover");
                 return recovered ? 1 : 0;
             } catch (IllegalStateException e) {
                 feedback(player, e.getMessage());
