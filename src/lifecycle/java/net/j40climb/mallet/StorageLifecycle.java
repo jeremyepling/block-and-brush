@@ -50,7 +50,8 @@ final class StorageLifecycle {
     private int ticks;
     private long quote;
     private int drainedTicks;
-    private enum Step { LOGIN, READY, LEAVE, DEPARTED, REJOIN, RELOAD, AWAY, RETURN, POWER, GUEST, CLAIMED, DEATH, DRAIN, DONE }
+    private int deathTick;
+    private enum Step { LOGIN, READY, LEAVE, DEPARTED, REJOIN, RELOAD, AWAY, RETURN, POWER, GUEST, CLAIMED, DEATH, DROPS, DRAIN, DONE }
     private Step step = Step.LOGIN;
     //? if >=26.1 {
     private PrepareSpawnTask login;
@@ -223,17 +224,26 @@ final class StorageLifecycle {
                 step = Step.DEATH;
             }
             case DEATH -> {
-                // A loaded block chunk can still hide newly spawned drops from entity queries.
-                // Wait for entity tracking before killing the player, then count immediately.
-                if (!level.isPositionEntityTicking(FEET)) return;
+                if (!trackingDrops()) return;
                 require(player.blockPosition().equals(FEET), "Unexpected death position");
                 LifecycleCredit.check(player, 0, 4);
                 keepInventory(false);
-                var area = player.getBoundingBox().inflate(4);
-                require(diamonds(area) == 0, "Existing drops at death site");
+                for (var floor : BlockPos.betweenClosed(FEET.offset(-6, -1, -6), FEET.offset(6, -1, 6))) {
+                    level.setBlockAndUpdate(floor, Blocks.OBSIDIAN.defaultBlockState());
+                }
+                require(diamonds() == 0, "Existing drops at death site");
                 respawn(false);
                 LifecycleCredit.check(player, 0, 0);
-                int drops = diamonds(area);
+                // Respawn removes the only player's tickets. Re-establish tracking from
+                // outside pickup range and give the entity manager a full tick to publish drops.
+                travel(level, FEET.west(6));
+                deathTick = ticks;
+                step = Step.DROPS;
+            }
+            case DROPS -> {
+                if (ticks < deathTick + 2 || !trackingDrops()) return;
+                LifecycleCredit.check(player, 0, 0);
+                int drops = diamonds();
                 require(drops == 4, "Expected exactly four recovered blocks dropped on death, got " + drops);
                 require(!PlayerMaterials.recover(player), "Claim resurrected after respawn");
                 logout(player);
@@ -264,7 +274,17 @@ final class StorageLifecycle {
         }
     }
 
-    private int diamonds(net.minecraft.world.phys.AABB area) {
+    private boolean trackingDrops() {
+        //? if >=26.1 {
+        long chunk = net.minecraft.world.level.ChunkPos.pack(FEET);
+        //?} else {
+        /*long chunk = net.minecraft.world.level.ChunkPos.asLong(FEET);
+        *///?}
+        return level.areEntitiesLoaded(chunk) && level.isPositionEntityTicking(FEET);
+    }
+
+    private int diamonds() {
+        var area = new net.minecraft.world.phys.AABB(FEET).inflate(6);
         return level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).stream()
                 .map(entity -> entity.getItem()).filter(stack -> stack.is(Blocks.DIAMOND_BLOCK.asItem()))
                 .mapToInt(stack -> stack.getCount()).sum();
