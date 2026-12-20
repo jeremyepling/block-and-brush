@@ -6,8 +6,9 @@ import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
-    static final int WIDTH = 178, MIN_HEIGHT = 260, FOOTER = 74, PAGER = FOOTER + 20;
+    static final int WIDTH = 178, MIN_HEIGHT = 308, FOOTER = 74, PAGER = FOOTER + 20;
 
+    static final int TABS_TOP = 87, PICKER_CONTROLS = 20;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
@@ -29,7 +30,7 @@ final class BrushLayout {
     }
 
     static int pickerRows(int height, int top) {
-        return (height - PAGER - top) / 23;
+        return (height - PAGER - PICKER_CONTROLS - top) / 23;
     }
 
     // Preserve familiar spacing for small mixes and keep even nine shades on a single row.
@@ -59,6 +60,13 @@ final class BrushLayout {
         // The full list starts below Back and ends above the pager. Inline rows
         // grow up from the footer, leaving a rule and heading below the controls.
         return paged ? (height - PAGER - 80) / 18 : Math.max(0, (height - FOOTER - contentEnd - 23) / 18);
+    }
+
+    static boolean canShuffleColors(BrushPalette palette) {
+        // The start and optional end are fixed even when their slots have no pin.
+        int limit = palette.end == null ? palette.steps : palette.steps - 1;
+        for (int i = 1; i < limit; i++) if (!palette.locked.containsKey(i)) return true;
+        return false;
     }
 
     static boolean canShuffle(BrushDraft draft) {

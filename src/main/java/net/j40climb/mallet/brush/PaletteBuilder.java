@@ -9,6 +9,20 @@ public final class PaletteBuilder {
 
     public enum Style { SMOOTH, TEXTURED, BOLD }
 
+    /** Start the server preview and the editor from the same deterministic suggestions. */
+    public static List<String> automatic(String start, int steps, boolean creative) {
+        return generate(start, null, steps, Style.TEXTURED, 0, Map.of(), Set.of(), creative);
+    }
+
+    /** Match a color chip to an eligible block in the current material family. */
+    public static String nearest(String start, int rgb, Set<String> available, boolean creative) {
+        Tone target = Tone.of(rgb);
+        return candidates(start, available, creative).stream().min(Comparator.comparingDouble(id -> {
+            Tone c = Pigments.CATALOG_FACES.tone(id);
+            return Math.hypot(c.l() - target.l(), Math.hypot(c.a() - target.a(), c.b() - target.b()));
+        })).orElse(start);
+    }
+
     public static List<String> generate(String start, String end, int steps, Style style, int seed,
                                          Map<Integer,String> locked, Set<String> available, boolean creative) {
         return generate(start, end, steps, style, seed, locked, available, creative, 1, 1, 1);
@@ -26,7 +40,16 @@ public final class PaletteBuilder {
     public static List<String> generate(String start, String end, int steps, Style style, int seed,
                                          Map<Integer,String> locked, Set<String> available, boolean creative,
                                          int range, int colorShift, int texture, Pigments.Faces faces) {
+        return generate(start, end, steps, style, seed, locked, available, creative,
+                range, colorShift, texture, faces, 0, 1);
+    }
+
+    public static List<String> generate(String start, String end, int steps, Style style, int seed,
+                                         Map<Integer,String> locked, Set<String> available, boolean creative,
+                                         int range, int colorShift, int texture, Pigments.Faces faces,
+                                         int light, int variation) {
         if (steps < 2 || steps > BrushSettings.MAX_MIX || !BrushSettings.Scale.LEVEL.accepts(range)
+                || light < -1 || light > 1 || !BrushSettings.Scale.LEVEL.accepts(variation)
                 || !BrushSettings.Scale.LEVEL.accepts(colorShift) || !BrushSettings.Scale.LEVEL.accepts(texture))
             throw new IllegalArgumentException("Invalid palette controls");
 
@@ -42,14 +65,15 @@ public final class PaletteBuilder {
             used.add(tone(id, faces).rgb());
         }
 
-        var controls = new Controls(style, colorShift, texture, seed);
+        var controls = new Controls(style, colorShift, texture, seed, variation);
         int left = 0;
         for (int right = 1; right < steps; right++) {
             if (ramp[right] == null && right < steps - 1) continue;
             Tone from = tone(ramp[left], faces);
             if (ramp[right] == null) {
-                double span = .16 + .16 * range;
-                double target = from.l() > .55 ? from.l() - span : from.l() + span;
+                double span = (.16 + .16 * range) * (.65 + .35 * variation);
+                int direction = light != 0 ? light : from.l() > .55 ? -1 : 1;
+                double target = from.l() + direction * span;
                 Tone aim = new Tone(0, target, from.a(), from.b());
                 ramp[right] = controls.closest(candidates, used, aim, ramp[left], false);
             }
@@ -62,7 +86,9 @@ public final class PaletteBuilder {
                 // Ease toward the anchors to give detailed textures room beside a similar shade.
                 double ease = (range - 1) * .7 + (accent ? controls.detail() : 0);
                 t = Math.clamp(t + ease * t * (1 - t) * (2 * t - 1), 0, 1);
-                Tone aim = new Tone(0, from.l() + t * (to.l() - from.l()),
+                // Bias only the interior. Explicit endpoints and pins stay exact.
+                double bias = light * .28 * t * (1 - t);
+                Tone aim = new Tone(0, from.l() + t * (to.l() - from.l()) + bias,
                         from.a() + t * (to.a() - from.a()), from.b() + t * (to.b() - from.b()));
                 ramp[i] = controls.closest(candidates, used, aim, ramp[i - step], accent);
             }
@@ -109,7 +135,7 @@ public final class PaletteBuilder {
                 || block.endsWith("_concrete") || block.endsWith("_wool") || block.endsWith("_terracotta");
     }
 
-    private record Controls(Style style, int colorShift, int texture, int seed) {
+    private record Controls(Style style, int colorShift, int texture, int seed, int variation) {
         double detail() {
             return switch (style) {
                 case SMOOTH -> .25 * texture;
@@ -122,7 +148,7 @@ public final class PaletteBuilder {
             String best = previous;
             double score = Double.POSITIVE_INFINITY;
 
-            double shift = colorShift * switch (style) {
+            double shift = colorShift * variation * switch (style) {
                 case SMOOTH -> .005;
                 case TEXTURED -> .012;
                 case BOLD -> .06;
@@ -141,7 +167,7 @@ public final class PaletteBuilder {
                 if (Pigments.busy(id)) cost += .035 - (accent ? .07 : 0) * detail();
                 // Seed zero gives the closest mix. Rerolling ranks close alternatives
                 // consistently even when the player's stock changes order.
-                if (seed != 0) cost += new SplittableRandom(seed ^ id.hashCode()).nextDouble() * .065;
+                if (seed != 0) cost += new SplittableRandom(seed ^ id.hashCode()).nextDouble() * (.025 + .04 * variation);
                 if (cost < score) {
                     score = cost;
                     best = id;

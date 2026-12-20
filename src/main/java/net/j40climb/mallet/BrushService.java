@@ -255,14 +255,13 @@ final class BrushService {
         var blocks = new LinkedHashMap<Point,String>();
         try {
             var brush = new BrushService(player, level, item, s);
-            var candidate = brush.editDraft(request.settings(),false).settings();
-            var trial = brush.plan(candidate);
+            var trial = brush.plan(request.settings());
             if (trial != null) for (var change : brush.world.resolveConnections(trial).changes())
                 blocks.put(change.point(),change.after().block());
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             return;
         }
-        // Echo the requested settings so the client can match the pointer even after automatic resampling.
+        // Echo the requested settings so the client can match the pointer without committing the edit.
         var view = new BrushPreview(s.revision, "", request.settings(), blocks, Map.of(), Map.of(),
                 player.isCreative(), "", false);
         BrushNetwork.reply(player, new BrushPackets.Result(view, BrushPackets.SWATCH, List.of()));
@@ -371,6 +370,22 @@ final class BrushService {
                 return apply(request.id());
             }
             case "edit" -> { return preview(true); }
+            case "save_colors", "load_colors" -> {
+                if (request.id() != session.revision) return preview(false);
+                if (action.equals("save_colors")) {
+                    BrushMemory.saveColors(session.brush,session.settings);
+                    player.inventoryMenu.broadcastChanges();
+                } else {
+                    var colors = savedColors();
+                    if (colors.isEmpty() || colors.equals(session.settings.paletteStrip())) return preview(false);
+                    replaceSidebarDraft(session.settings.withColors(colors));
+                }
+            }
+            case "sidebar" -> {
+                // The editor sends an explicit snapshot. Only the wheel resolves a different mode's draft.
+                if (request.settings() == null) throw new IllegalArgumentException("Missing paint settings");
+                replaceSidebarDraft(request.settings());
+            }
             case "load" -> {
                 // Bypass the last-used mix, automatic sample on explicit recall.
                 String mode = session.settings.wheelMode();
@@ -426,6 +441,20 @@ final class BrushService {
         return preview(false);
     }
 
+    private List<String> savedColors() {
+        var palette = BrushMemory.colors(session.brush);
+        return palette.stream().allMatch(WorkshopStates::validSwatch) ? palette : List.of();
+    }
+
+    private void replaceSidebarDraft(BrushSettings next) {
+        validate(next);
+        String mode = next.wheelMode();
+        boolean edited = next.editsPaletteOf(session.settings);
+        setDraft(new Draft(next,false));
+        if (edited) refreshLock(mode);
+        ToolItem.rememberMode(player,mode);
+    }
+
     private void refreshLock(String mode) {
         if (pinned(mode) == null) return;
         BrushMemory.lock(session.brush,session.settings,true);
@@ -478,7 +507,7 @@ final class BrushService {
         }
         var settings = BrushSettings.defaults(mode,List.of(base),level.getGameTime());
         return settings.wheelMode().equals("texture")
-                ? new Draft(settings.resample(session.selection.cells().size(),player.isCreative()),true)
+                ? new Draft(settings.automaticPalette(session.selection.cells().size(),player.isCreative()),true)
                 : new Draft(settings,false);
     }
 
@@ -608,6 +637,7 @@ final class BrushService {
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),pinned(session.settings.wheelMode()) != null,
                 session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null,
+                !savedColors().isEmpty(),
                 DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
     }
 

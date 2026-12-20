@@ -16,7 +16,7 @@ ExtrusionTest checks that oversized hovers reject only known members for fewer t
 
 ### Palette Builder walls
 
-Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. This focused scenario creates its own Creative canvas. The client opens Palette, chooses two endpoints through All, generates seven Textured swatches, and applies the preview. The server checks the untouched canvas before Apply and all 527 blocks afterward. Check for `Palette Builder complete`, the Palette tab capture and all four applied walls. The log records the actual swatches and stroke seed. Interior rows may vary with the seed. The endpoint rows must stay exact.
+Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. The client chooses Calcite and Tuff through the picker and saves seven Textured colors. The fixture checks independent shuffles, Previous, loading colors into other patterns and the cells before and after Apply. Compare Gradient, Patches, Scatter and Blend on the same 31 × 17 canvas. Each wall must match its own preview. Previous and Clear after the final wall must leave that edit available to world Undo. Require `Palette Builder complete` and the guarded screenshots.
 
 ### Survival Box and camera scenarios
 

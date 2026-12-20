@@ -6,13 +6,16 @@ import static net.j40climb.mallet.client.MalletWheelInput.screen;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
+import net.j40climb.mallet.client.BrushPlaytest.Tab;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -28,8 +31,12 @@ final class PalettePlaytest {
     private static final BlockPos CENTER = new BlockPos(7, 156, 14);
     private static final int HALF_WIDTH = 15, HALF_HEIGHT = 8, CELLS = 31 * 17;
     private static final BlockState BLANK = WorkshopStates.decode("minecraft:magenta_concrete");
+    private static final List<String> STONE = List.of("minecraft:calcite", "minecraft:birch_wood",
+            "minecraft:diorite", "minecraft:andesite", "minecraft:stone", "minecraft:mossy_cobblestone", "minecraft:tuff");
     private final BrushPlaytest test;
-    private BrushPreview preview;
+    private final Set<Map<Point, String>> layouts = new HashSet<>();
+    private BrushPreview preview, original, shuffled, committed;
+    private long stoneSeed;
 
     PalettePlaytest(BrushPlaytest test) {
         this.test = test;
@@ -54,10 +61,14 @@ final class PalettePlaytest {
             mc.options.fov().set(54);
             return true;
         });
-        wall("stone", "calcite", "tuff", true);
-        wall("brown", "birch_planks", "dark_oak_wood", false);
-        wall("red", "red_wool", "nether_bricks", false);
-        wall("teal", "light_blue_concrete", "dark_prismarine", false);
+        gradient("stone", "calcite", "tuff");
+        patternWall("stone-patches", "patches", 131, 72);
+        patternWall("stone-scatter", "random", 47, 93);
+        patternWall("stone-blend", "blend", 131, 93);
+        gradient("brown", "birch_planks", "dark_oak_wood");
+        gradient("red", "red_wool", "nether_bricks");
+        gradient("teal", "light_blue_concrete", "dark_prismarine");
+        worldHistory();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
 
@@ -65,7 +76,7 @@ final class PalettePlaytest {
         return BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT, 0), CENTER.offset(HALF_WIDTH, HALF_HEIGHT, 0));
     }
 
-    private void wall(String name, String start, String end, boolean captureTab) {
+    private void canvas(String name) {
         test.server("reset the blank canvas for " + name, p -> {
             for (var pos : wall()) p.level().setBlock(pos, BLANK, Block.UPDATE_CLIENTS);
             return true;
@@ -78,79 +89,255 @@ final class PalettePlaytest {
             return true;
         });
         test.openEditor();
-        test.click("open Palette", 89, 32);
-        endpoint("minecraft:" + start, 28);
-        endpoint("minecraft:" + end, 112);
-        test.click("generate seven Textured stops for " + name, 45, 151);
-        test.client("receive the complete ordered " + name + " preview", mc -> {
-            var next = ((BrushScreen) screen(mc)).preview();
-            var settings = next.settings();
-            if (!settings.tuning().ordered() || !settings.mix().getFirst().equals("minecraft:" + start)) return false;
-            var expected = PaletteBuilder.generate("minecraft:" + start, "minecraft:" + end, 7,
-                    PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
-            require(next.creative() && next.message().isBlank() && next.blocked().isEmpty(),
-                    "Invalid Creative preview: " + next.message());
-            require(settings.pattern().equals("vertical") && settings.mix().equals(expected)
-                    && expected.size() == 7 && expected.getLast().equals("minecraft:" + end),
-                    "Wrong Textured settings: " + settings);
-            var terrain = BrushTerrain.current();
-            require(next.blocks().size() == CELLS && terrain != null && terrain.size() == CELLS,
-                    "Expected a full preview of " + CELLS + " blocks");
-            var used = new HashSet<String>();
-            var centerRow = new HashSet<String>();
-            for (var pos : wall()) {
-                var state = proposed(next, pos);
-                require(terrain.get(pos.asLong()) == state, "Wrong rendered block at " + pos);
-                var id = Pigments.swatch(next.blocks().get(point(pos)));
-                int row = CENTER.getY() + HALF_HEIGHT - pos.getY();
-                int stop = expected.indexOf(id);
-                // Interior rows can blend past an integer stop. The outer rows stay exact.
-                double index = row * 6.0 / (2 * HALF_HEIGHT);
-                double tolerance = row == 0 || row == 2 * HALF_HEIGHT ? 0 : 1.5;
-                require(stop >= 0 && Math.abs(stop - index) <= tolerance, "Wrong gradient stop at " + pos + ": " + id);
-                used.add(id);
-                if (row == HALF_HEIGHT) centerRow.add(id);
-            }
-            require(used.size() == 7, "Missing gradient stops: " + used);
-            if (name.equals("stone"))
-                require(centerRow.size() > 1, "Unmixed center stripe: " + centerRow + " at seed " + settings.seed());
-            LogUtils.getLogger().info("Palette Builder {} stops {} stroke seed {}", name, settings.mix(), settings.seed());
-            preview = next;
+        test.client("remember the initial " + name + " draft", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
-        test.server("Generate left the " + name + " wall unpainted", p -> {
+    }
+
+    // Consume only a fresh server answer. Reusing the previous frame could make Previous appear to work.
+    private void revision(String name, Consumer<BrushPreview> check) {
+        test.client(name, mc -> {
+            var next = ((BrushScreen) screen(mc)).preview();
+            if (next.id() == preview.id()) return false;
+            check.accept(next);
+            preview = next;
+            return true;
+        });
+    }
+
+    private void gradient(String name, String start, String end) {
+        boolean first = name.equals("stone");
+        String from = "minecraft:" + start, to = "minecraft:" + end;
+        var expected = first ? STONE : PaletteBuilder.generate(from, to, 7,
+                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+        canvas(name);
+        test.click("open Palette", Tab.PALETTE.x, 98);
+        endpoint(from, 122);
+        revision("generate from " + start, next -> require(next.settings().mix().getFirst().equals(from)
+                && next.settings().pattern().equals(preview.settings().pattern()), "Start changed the pattern or anchor"));
+        test.click("open advanced palette controls", 130, 202);
+        // A fresh large selection suggests five colors. Subsequent strokes keep the last applied seven.
+        if (first) for (int size : new int[]{6, 7}) {
+            test.click("increase to " + size + " swatches", 162, 104);
+            revision("receive " + size + " swatches", next -> require(next.settings().mix().size() == size,
+                    "Wrong palette length: " + next.settings().mix()));
+        }
+        endpoint(to, 78);
+        revision("receive seven Textured stops for " + name, next -> {
+            var settings = next.settings();
+            require(settings.tuning().ordered() && settings.mix().equals(expected) && expected.size() == 7
+                    && expected.getLast().equals(to) && settings.pattern().equals(preview.settings().pattern()),
+                    "Wrong Textured settings: " + settings);
+        });
+        test.click("return to Palette", 25, 53);
+        if (first) {
+            test.click("save colors on the brush", 44, 222);
+            revision("save colors without changing Patches", next -> {
+                require(next.canLoadColors() && next.settings().pattern().equals("patches"), "Missing saved colors");
+                samePreview(preview, next);
+            });
+        }
+        pattern("vertical", 47, 114);
+        if (first) {
+            captureSidebar();
+            checkHistory();
+        }
+        apply(name, expected, true);
+    }
+
+    private void pattern(String pattern, int x, int y) {
+        test.patterns("open the pattern picker");
+        test.click("choose " + pattern, x, y);
+        revision("switch to " + pattern + " without changing colors or seed", next -> {
+            var settings = next.settings();
+            require(settings.pattern().equals(pattern) && settings.mix().equals(preview.settings().mix())
+                    && settings.seed() == preview.settings().seed(), "Pattern changed the palette or seed: " + settings);
+        });
+    }
+
+    private void captureSidebar() {
+        test.client("clear initial recipe toasts before capturing Palette", mc -> {
+            //? if >=26.3 {
+            /*mc.gui.toastManager().clear();
+            *///?} else {
+            mc.getToastManager().clear();
+            //?}
+            return true;
+        });
+        test.frame("palette-paint", image -> BrushPlaytest.sidebar(image, Tab.PAINT) && painted(image, true));
+        test.click("inspect Palette with the same gradient", Tab.PALETTE.x, 98);
+        test.frame("palette-tab", image -> BrushPlaytest.sidebar(image, Tab.PALETTE) && painted(image, true));
+        test.click("inspect both endpoints and step controls", 130, 202);
+        test.frame("palette-advanced", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42) && painted(image, true));
+        test.click("return to the palette strip", 25, 53);
+        test.swatch("inspect the middle swatch", 3);
+        test.frame("palette-picker", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
+                && BrushPlaytest.tabIndicator(image, 30, 83, true) && painted(image, true));
+        test.click("return without replacing the swatch", 25, 53);
+    }
+
+    private static void samePreview(BrushPreview expected, BrushPreview actual) {
+        require(actual.settings().equals(expected.settings()) && actual.blocks().equals(expected.blocks()),
+                "Wrong restored preview: " + actual.settings());
+        verifyTerrain(actual);
+    }
+
+    private void checkHistory() {
+        test.shuffleLayout();
+        revision("layout shuffle moves blocks while preserving all colors", next -> {
+            original = preview;
+            shuffled = next;
+            var layout = new BrushDraft(original.settings());
+            layout.seed++;
+            require(next.settings().equals(layout.settings()) && !next.blocks().equals(original.blocks()),
+                    "Layout shuffle changed colors or left the layout unchanged");
+            verifyTerrain(next);
+        });
+        shuffleColors();
+        test.click("Previous after Shuffle colors", 72, -14);
+        revision("restore the shuffled layout and original colors", next -> samePreview(shuffled, next));
+        test.click("Previous after Shuffle layout", 72, -14);
+        revision("restore the original settings and all preview cells", next -> samePreview(original, next));
+        unpainted("Previous");
+        // Repeat and recover with Load colors. The save predates both the gradient and the new seed.
+        test.shuffleLayout();
+        revision("replay the shuffled layout", next -> samePreview(shuffled, next));
+        shuffleColors();
+        test.click("load the colors saved under Patches", 130, 222);
+        revision("load colors without restoring the saved pattern or seed", next -> samePreview(shuffled, next));
+    }
+
+    private void shuffleColors() {
+        test.click("shuffle colors", 130, 32);
+        revision("color shuffle preserves the layout settings and both anchors", next -> {
+            var mix = next.settings().mix();
+            require(!mix.equals(STONE) && mix.size() == 7 && mix.getFirst().equals(STONE.getFirst())
+                    && mix.getLast().equals(STONE.getLast()) && next.settings().equals(shuffled.settings().withMix(mix))
+                    && !next.blocks().equals(shuffled.blocks()), "Color shuffle failed: " + next.settings());
+            shuffled.blocks().forEach((pos, before) -> {
+                int slot = STONE.indexOf(Pigments.swatch(before));
+                String after = next.blocks().get(pos);
+                require(slot >= 0 && after != null && mix.get(slot).equals(Pigments.swatch(after)),
+                        "Shuffle colors moved slot " + slot + " at " + pos + " from " + before + " to " + after);
+            });
+            verifyTerrain(next);
+        });
+    }
+
+    private void worldHistory() {
+        // Do not call canvas() here. Its fixture reset would erase the last committed wall.
+        test.select(0);
+        test.client("keep the committed teal wall for Undo", mc -> {
+            committed = preview;
+            PlaytestFrame.hideGui(mc, false);
+            return matches(mc.level, committed);
+        });
+        test.openEditor();
+        test.client("inspect a new stroke over the committed paint", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
+            return true;
+        });
+        pattern("random", 47, 93);
+        test.shuffleLayout();
+        revision("shuffle a second stroke without applying it", next -> {
+            original = preview;
+            require(!original.blocks().isEmpty() && !next.blocks().equals(original.blocks()), "Expected a new layout");
+        });
+        test.click("Previous over committed paint", 72, -14);
+        revision("restore the second stroke preview", next -> samePreview(original, next));
+        test.server("Previous left all committed teal blocks in place", p -> {
+            require(matches(p.level(), committed), "Previous changed the committed world");
+            return true;
+        });
+        test.clear("clear the second stroke");
+        test.client("release the second preview", mc -> screen(mc) == null
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+        test.server("Clear left committed paint intact", p -> {
+            require(matches(p.level(), committed), "Clear changed the committed world");
+            return true;
+        });
+        test.client("undo the last real paint once", mc -> {
+            mc.getConnection().sendCommand("mallet undo");
+            return true;
+        });
+        test.feedback("undo · OK");
+        test.server("one world Undo restored the entire blank canvas", p -> {
+            require(matches(p.level(), null), "Preview history displaced the last world edit");
+            return true;
+        });
+        test.client("receive all restored magenta blocks", mc -> matches(mc.level, null));
+    }
+
+    private void patternWall(String name, String pattern, int x, int y) {
+        canvas(name);
+        pattern(pattern, x, y);
+        apply(name, STONE, false);
+    }
+
+    private static void verifyTerrain(BrushPreview next) {
+        var terrain = BrushTerrain.current();
+        require(terrain != null && terrain.size() == next.blocks().size(), "Missing preview cells");
+        next.blocks().forEach((point, id) -> require(
+                terrain.get(BlockPos.asLong(point.x(), point.y(), point.z())) == WorkshopStates.decode(id),
+                "Wrong rendered block at " + point));
+    }
+
+    private void unpainted(String action) {
+        test.server(action + " left the canvas untouched", p -> {
             require(matches(p.level(), null), "Palette preview changed the server world before Apply");
             return true;
         });
-        if (captureTab) {
-            test.client("clear initial recipe toasts before capturing Palette", mc -> {
-                //? if >=26.3 {
-                /*mc.gui.toastManager().clear();
-                *///?} else {
-                mc.getToastManager().clear();
-                //?}
-                return true;
-            });
-            test.frame("palette-tab", image -> BrushPlaytest.tabIndicator(image, 69, 42, true)
-                    && BrushPlaytest.tabIndicator(image, 109, 42, true) && painted(image, true));
-        }
-        test.click("apply the " + name + " palette", 120, -15);
+    }
+
+    private void apply(String name, List<String> expected, boolean gradient) {
+        test.client("check every proposed block for " + name, mc -> {
+            var settings = preview.settings();
+            require(preview.creative() && preview.message().isBlank() && preview.blocked().isEmpty(),
+                    "Invalid Creative preview: " + preview.message());
+            require(settings.mix().equals(expected), "Changed swatches for " + name + ": " + settings.mix());
+            require(preview.blocks().size() == CELLS, "Expected a full preview of " + CELLS + " blocks");
+            verifyTerrain(preview);
+            if (name.equals("stone")) stoneSeed = settings.seed();
+            if (expected.equals(STONE)) require(settings.seed() == stoneSeed && layouts.add(preview.blocks()),
+                    "The comparison changed the seed or repeated a layout for " + name);
+            var used = new HashSet<String>();
+            var centerRow = new HashSet<String>();
+            for (var pos : wall()) {
+                var id = Pigments.swatch(preview.blocks().get(point(pos)));
+                require(expected.contains(id), "Unexpected block at " + pos + ": " + id);
+                used.add(id);
+                if (!gradient) continue;
+                int row = CENTER.getY() + HALF_HEIGHT - pos.getY();
+                double index = row * 6.0 / (2 * HALF_HEIGHT);
+                double tolerance = row == 0 || row == 2 * HALF_HEIGHT ? 0 : 1.5;
+                require(Math.abs(expected.indexOf(id) - index) <= tolerance, "Wrong gradient stop at " + pos + ": " + id);
+                if (row == HALF_HEIGHT) centerRow.add(id);
+            }
+            require(used.size() >= (gradient || settings.pattern().equals("random") ? 7 : 2), "Missing colors: " + used);
+            if (name.equals("stone"))
+                require(centerRow.size() > 1, "Unmixed center stripe: " + centerRow + " at seed " + settings.seed());
+            LogUtils.getLogger().info("Palette Builder {} stops {} stroke seed {}", name, settings.mix(), settings.seed());
+            return true;
+        });
+        unpainted(name);
+        test.apply("apply the " + name + " palette");
         test.server("verify every applied " + name + " block against the preview", p -> matches(p.level(), preview));
         test.client("receive the applied " + name + " wall with no preview", mc -> screen(mc) == null
                 && BrushClient.selection() == null && BrushTerrain.current() == null && matches(mc.level, preview));
         test.select(1);
         test.client("hide HUD and brush outlines for " + name, mc -> {
             PlaytestFrame.hideGui(mc, true);
-            if (captureTab) PlaytestFrame.resize(mc, 1920, 1080);
+            if (name.equals("stone")) PlaytestFrame.resize(mc, 1920, 1080);
             return true;
         });
         test.frame("palette-" + name + "-applied", image -> image.getWidth() == 1920 && image.getHeight() == 1080
-                && painted(image, false));
+                && (gradient ? painted(image, false) : stoneRendered(image)));
     }
 
-    private void endpoint(String id, int x) {
-        test.click("open endpoint picker for " + id, x, 59);
+    private void endpoint(String id, int y) {
+        test.click("open endpoint picker for " + id, 50, y);
         test.click("show all endpoint materials", 156, 75);
         int[] page = {0};
         test.client("choose " + id, mc -> {
@@ -194,6 +381,17 @@ final class PalettePlaytest {
                 bottom += brightness(PlaytestFrame.pixel(image, x, h * 93 / 100));
             }
             if (top - bottom < 21 * 40) return false;
+        }
+        return true;
+    }
+
+    // Non-gradient stone walls have no preferred brightness direction. Reject the magenta blank
+    // canvas even if just one render section is still waiting on a mesh.
+    private static boolean stoneRendered(NativeImage image) {
+        for (int x = 8; x <= 92; x += 3) for (int y = 8; y <= 92; y += 3) {
+            int rgb = PlaytestFrame.pixel(image, image.getWidth() * x / 100, image.getHeight() * y / 100);
+            int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+            if (r > 2 * g && b > 2 * g || brightness(rgb) < 40) return false;
         }
         return true;
     }

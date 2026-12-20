@@ -110,19 +110,25 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         // Preserve the old preset and packet field without restoring a hidden shade preference.
         darker = false;
         if (tuning == null) tuning = Tuning.LEGACY;
-        mix = List.copyOf(mix);
+        mix = checkedMix(mix);
         // Saved presets from before shape filters have no shape field.
         if (shape == null || mode.equals("depth")) shape = Shape.ALL;
-        if (!MODES.contains(mode) || !PATTERNS.contains(pattern) || mix.isEmpty() || mix.size() > MAX_MIX
+        if (!MODES.contains(mode) || !PATTERNS.contains(pattern)
                 || !Scale.PERCENT.accepts(intensity) || !Scale.PERCENT.accepts(depth) || mask < 0 || mask > 7
                 || !Scale.BLOCKS.accepts(size) || !Scale.BLOCKS.accepts(reach))
             throw new IllegalArgumentException("Invalid brush settings");
+        for (String block : List.of(stairs,walls,slabs)) if (!block.isEmpty()) checkId(block);
+    }
+
+    public static List<String> checkedMix(List<String> mix) {
+        if (mix.isEmpty() || mix.size() > MAX_MIX) throw new IllegalArgumentException("Invalid palette size");
+        mix = List.copyOf(mix);
         for (String block : mix) {
             if (block.indexOf('[') >= 0 && !Pigments.oriented(block))
                 throw new IllegalArgumentException("Invalid paint orientation");
             checkId(Pigments.swatch(block));
         }
-        for (String block : List.of(stairs,walls,slabs)) if (!block.isEmpty()) checkId(block);
+        return mix;
     }
 
     private static void checkId(String id) {
@@ -146,6 +152,34 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public BrushSettings withMix(List<String> colors) {
         return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,
                 similar,stairs,walls,slabs,shape,tuning,preserveShape);
+    }
+
+    /** Older gradients store an unsorted anchor. Display and save the same top-first strip. */
+    public List<String> paletteStrip() {
+        if (!gradient() || tuning.ordered()) return mix;
+        var ramp = Pigments.orderedGradient(this);
+        return tuning.reversed() ? ramp : ramp.reversed();
+    }
+
+    /** A sidebar pattern switch carries the preview across modes without editing their locks. */
+    public boolean editsPaletteOf(BrushSettings previous) {
+        return wheelMode().equals(previous.wheelMode())
+                && (!paletteStrip().equals(previous.paletteStrip()) || !stairs.equals(previous.stairs)
+                || !walls.equals(previous.walls) || !slabs.equals(previous.slabs));
+    }
+
+    /** Replace only colors. Keep placement, depth overrides, and the user's direction. */
+    public BrushSettings withColors(List<String> colors) {
+        var ordered = new Tuning(tuning.weight(), tuning.range(), tuning.variation(),
+                tuning.ordered() ? tuning.reversed() : !tuning.reversed(), true);
+        return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,depth,mask,
+                similar,stairs,walls,slabs,shape,ordered,preserveShape);
+    }
+
+    public BrushSettings automaticPalette(int cells, boolean creative) {
+        var anchor = mix.getFirst();
+        if (!Pigments.paintable(anchor,creative)) return this;
+        return withColors(PaletteBuilder.automatic(anchor, Pigments.automaticSize(cells), creative));
     }
 
     public boolean samePalette(BrushSettings other) {

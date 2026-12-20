@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
-import net.j40climb.mallet.brush.Pigments;
 
 /** Mutable only inside one editor. A server revision must match the draft before confirmation. */
 final class BrushDraft {
@@ -55,22 +54,12 @@ final class BrushDraft {
         } while (shape != BrushSettings.Shape.ALL && !present.contains(shape));
     }
 
-    // The first stored swatch remains the remix anchor, even when it appears halfway along a gradient.
-    static int[] swatchSlots(BrushSettings value) {
-        var mix = value.mix();
-        var shades = value.gradient() ? Pigments.orderedGradient(value) : mix;
-        int[] slots = new int[shades.size()];
-        int used = 0;
-        for (int i = 0; i < shades.size(); i++) {
-            for (int j = 0; j < mix.size(); j++) {
-                if ((used & 1 << j) == 0 && mix.get(j).equals(shades.get(i))) {
-                    slots[i] = j;
-                    used |= 1 << j;
-                    break;
-                }
-            }
-        }
-        return slots;
+    void colors(List<String> colors) {
+        var treatment = settings().withColors(colors);
+        mix.clear();
+        mix.addAll(treatment.mix());
+        reversed = treatment.tuning().reversed();
+        ordered = true;
     }
 
     void choose(int index, String material) {

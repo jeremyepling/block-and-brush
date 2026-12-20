@@ -457,7 +457,7 @@ final class ControlsPlaytest {
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
         paletteLock(false);
-        test.click("open the red swatch", 20, 59);
+        test.swatch("open the red swatch", 0);
         test.allStockedShades();
         test.click("choose blue for both selected cells", 41, BrushPlaytest.FIRST_SHADE_Y);
         test.client("receive a payable blue pair", mc -> screen(mc) instanceof BrushScreen editor

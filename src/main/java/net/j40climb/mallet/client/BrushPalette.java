@@ -1,5 +1,7 @@
 package net.j40climb.mallet.client;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,14 +13,60 @@ import net.j40climb.mallet.brush.Pigments;
 /** Builder controls live only for this editor. Only a generated mix reaches the brush. */
 final class BrushPalette {
     String start, end;
-    int steps = 7, seed, range = 1, shift = 1, texture = 1;
+    int steps = 7, seed, light, variation = 1, range = 1, shift = 1, texture = 1;
     PaletteBuilder.Style style = PaletteBuilder.Style.TEXTURED;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
-    boolean dirty = true;
+    boolean inventory;
 
     BrushPalette(String start) {
         this.start = start;
+    }
+
+    BrushPalette(BrushDraft draft) {
+        this(draft, draft.mix.getFirst());
+    }
+
+    BrushPalette(BrushDraft draft, String source) {
+        this(draft.ordered ? draft.mix.getFirst() : source);
+        sync(draft);
+    }
+
+    BrushPalette copy() {
+        var result = new BrushPalette(start);
+        result.end = end;
+        result.steps = steps;
+        result.seed = seed;
+        result.light = light;
+        result.variation = variation;
+        result.range = range;
+        result.shift = shift;
+        result.texture = texture;
+        result.style = style;
+        result.locked.putAll(locked);
+        result.colors = colors;
+        result.inventory = inventory;
+        return result;
+    }
+
+    /** Adopt a preview without generating anything. All editor indices use the displayed order. */
+    void sync(BrushDraft draft) {
+        var displayed = draft.settings().paletteStrip();
+        if (displayed.equals(colors)) return;
+        if (!locked.isEmpty()) {
+            var pins = List.copyOf(locked.values());
+            locked.clear();
+            for (String pin : pins) {
+                int index = displayed.indexOf(pin);
+                if (index >= 0) locked.put(index, pin);
+            }
+        }
+        colors = List.copyOf(displayed);
+        if (colors.size() > 1) steps = colors.size();
+    }
+
+    void color(int rgb, Set<String> available, boolean creative) {
+        anchor(true, PaletteBuilder.nearest(start, rgb, available, creative));
     }
 
     void anchor(boolean first, String id) {
@@ -26,36 +74,71 @@ final class BrushPalette {
         else end = id;
         // Choosing an endpoint explicitly replaces a lock in that slot.
         locked.remove(first ? 0 : steps - 1);
-        dirty = true;
+    }
+
+    boolean canResize(int delta) {
+        int next = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
+        return steps != next && locked.keySet().stream().noneMatch(i -> i >= next
+                || i == next - 1 && end != null && !end.equals(locked.get(i)));
     }
 
     void resize(int delta) {
-        int next = Math.clamp(steps + delta, 2, BrushSettings.MAX_MIX);
-        if (steps == next) return;
-        steps = next;
-        locked.keySet().removeIf(i -> i >= steps || end != null && i == steps - 1);
-        dirty = true;
+        if (canResize(delta)) steps = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
     }
 
     void toggle(int index) {
         if (locked.remove(index) == null) locked.put(index, colors.get(index));
     }
 
+    void replace(BrushDraft draft, int index, String id) {
+        if (index == colors.size() && (colors.contains(id) || index == BrushSettings.MAX_MIX)) return;
+        var pins = pinSlots();
+        int existing = colors.indexOf(id);
+        if (index == colors.size()) pins.add(null);
+        else if (existing >= 0) Collections.swap(pins, existing, index);
+        pins.set(index, id);
+        draft.colors(colors);
+        draft.choose(index, id);
+        finishEdit(draft, pins);
+    }
+
+    void move(BrushDraft draft, int from, int to) {
+        if (from == to) return;
+        var pins = pinSlots();
+        pins.add(to, pins.remove(from));
+        draft.colors(colors);
+        draft.mix.add(to, draft.mix.remove(from));
+        finishEdit(draft, pins);
+    }
+
+    void remove(BrushDraft draft, int index) {
+        if (colors.size() == 1) return;
+        var pins = pinSlots();
+        pins.remove(index);
+        draft.colors(colors);
+        draft.remove(index);
+        finishEdit(draft, pins);
+    }
+
+    // Sparse inventories can repeat a material. A pin belongs to one particular occurrence.
+    private List<String> pinSlots() {
+        var pins = new ArrayList<String>(Collections.nCopies(colors.size(), null));
+        locked.forEach(pins::set);
+        return pins;
+    }
+
+    private void finishEdit(BrushDraft draft, List<String> pins) {
+        colors = List.copyOf(draft.mix);
+        steps = Math.max(2, colors.size());
+        locked.clear();
+        for (int i = 0; i < pins.size(); i++) if (pins.get(i) != null) locked.put(i, pins.get(i));
+        start = colors.getFirst();
+        if (end != null) end = colors.size() > 1 ? colors.getLast() : null;
+    }
+
     void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
-        colors = PaletteBuilder.generate(start, end, steps, style, seed, locked, available, creative,
-                range, shift, texture, faces);
-        draft.mix.clear();
-        draft.mix.addAll(colors);
-        if (draft.mode.equals("depth")) {
-            draft.depth = 0;
-            draft.similar = false;
-            java.util.Arrays.fill(draft.overrides, "");
-        }
-        draft.mode = "gradient";
-        draft.pattern = "vertical";
-        draft.weight = draft.baseWeight();
-        draft.ordered = true;
-        draft.reversed = PaletteBuilder.lightness(colors.getFirst(),faces) > PaletteBuilder.lightness(colors.getLast(),faces);
-        dirty = false;
+        colors = PaletteBuilder.generate(locked.getOrDefault(0, start), end, steps, style, seed, locked,
+                available, creative, range, shift, texture, faces, light, variation);
+        draft.colors(colors);
     }
 }

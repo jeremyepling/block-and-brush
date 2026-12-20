@@ -24,15 +24,28 @@ class BrushDraftTest {
     }
 
     @Test
-    void reversedGradientEditsDisplayedStopAndKeepsTheBaseForRemix() {
-        var draft = new BrushDraft(BrushSettings.defaults("gradient", List.of(RED, WOOL, "minecraft:black_wool"), 9));
-        assertArrayEquals(new int[] {2, 0, 1}, BrushDraft.swatchSlots(draft.settings()));
-        draft.reversed = true;
-        int[] slots = BrushDraft.swatchSlots(draft.settings());
-        assertArrayEquals(new int[] {1, 0, 2}, slots);
-        draft.choose(slots[0], "minecraft:yellow_wool");
-        assertEquals(List.of(RED, "minecraft:yellow_wool", "minecraft:black_wool"), draft.settings().mix());
-        assertTrue(new BrushDraft(draft.settings()).reversed);
+    void editingLegacyGradientsUsesTheSameVisibleStopsInEitherDirection() {
+        var legacy = BrushSettings.defaults("gradient", List.of(RED, WOOL, "minecraft:black_wool"), 9);
+        for (boolean reverse : List.of(true, false)) {
+            var draft = new BrushDraft(legacy);
+            draft.reversed = reverse;
+            var palette = new BrushPalette(draft);
+            assertEquals(List.of(WOOL, RED, "minecraft:black_wool"), palette.colors);
+            palette.replace(draft, 0, "minecraft:yellow_wool");
+            assertEquals(List.of("minecraft:yellow_wool", RED, "minecraft:black_wool"), draft.settings().mix());
+            assertEquals(!reverse, draft.reversed);
+            draft.reversed = !draft.reversed;
+            assertEquals(palette.colors, draft.settings().paletteStrip());
+        }
+    }
+
+    @Test
+    void onlyPaletteEditsInTheCurrentWheelModeRefreshItsLock() {
+        var paint = BrushSettings.defaults("paint", List.of(RED), 9);
+        assertFalse(paint.editsPaletteOf(START));
+        var layout = BrushSettings.defaults("paint", List.of(RED), 21);
+        assertFalse(layout.editsPaletteOf(paint));
+        assertTrue(layout.withColors(List.of(WOOL)).editsPaletteOf(layout));
     }
 
     @Test

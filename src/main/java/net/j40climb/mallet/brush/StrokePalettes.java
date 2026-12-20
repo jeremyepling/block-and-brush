@@ -12,8 +12,7 @@ public final class StrokePalettes {
             boolean same = settings.mix().equals(requested.mix());
             boolean anchorOnly = !same && settings.mix().size() == requested.mix().size()
                     && settings.mix().subList(1,settings.mix().size()).equals(requested.mix().subList(1,requested.mix().size()));
-            boolean regenerate = remix || automatic && (creative && anchorOnly
-                    || same && settings.gradient() != requested.gradient());
+            boolean regenerate = remix || automatic && creative && anchorOnly;
             if (regenerate && requested.wheelMode().equals("texture"))
                 return new Draft(requested.resample(cells,creative),true);
             return new Draft(requested,automatic && same);
@@ -53,7 +52,7 @@ public final class StrokePalettes {
             var mix = palette(cells,clicked);
             var sampled = controls.sampled(mix);
             return mix.size() > 1 ? new Draft(sampled,false)
-                    : new Draft(sampled.resample(cells.size(),creative),true);
+                    : new Draft(sampled.automaticPalette(cells.size(),creative),true);
         }
         String base = mode.equals("depth") ? Pigments.base(clicked) : Pigments.swatch(clicked);
         return new Draft(controls.sampled(List.of(base)),false);

@@ -81,23 +81,38 @@ class BrushLayoutTest {
 
     @Test
     void pickerAndMaterialsFitAbovePaginationAtEveryRowBoundary() {
-        for (int height = 240; height <= 600; height++) {
+        for (int height = BrushLayout.MIN_HEIGHT; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
-            assertTrue(footer >= 166); // Longest Paint view includes weather reach and the shape filter.
+            assertTrue(footer > 230); // Save and load colors and depth overrides end here.
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
-            assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager);
+            assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager - BrushLayout.PICKER_CONTROLS);
             int all = BrushLayout.pickerRows(height, BrushLayout.ALL_TOP);
-            assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager);
+            assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager - BrushLayout.PICKER_CONTROLS);
             int materials = BrushLayout.costRows(height, 0, true);
             assertTrue(materials >= 1 && 80 + materials * 18 <= pager);
-            for (int end : new int[] {113, 131, 135, 148, 165, 166}) {
+            for (int end : new int[] {149, 150, 155, 183, 199, 216, 230}) {
                 int rows = BrushLayout.costRows(height, end, false);
                 assertTrue(rows >= 0);
                 if (rows > 0) assertTrue(footer - 14 - rows * 18 - 5 > end);
             }
         }
+    }
+
+    @Test
+    void colorShuffleNeedsAFreeShadeBetweenAnchorsAndPins() {
+        var palette = new BrushPalette(new BrushDraft(BrushSettings.defaults("texture", List.of(
+                "minecraft:stone", "minecraft:andesite", "minecraft:diorite"), 1)));
+        assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.toggle(1);
+        assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.anchor(false, "minecraft:diorite");
+        assertFalse(BrushLayout.canShuffleColors(palette));
+        palette.toggle(1);
+        assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.resize(-1);
+        assertFalse(BrushLayout.canShuffleColors(palette));
     }
 
     @Test

@@ -386,6 +386,10 @@ public final class Pigments {
         return Math.hypot(x.l - y.l, Math.hypot(x.a - y.a, x.b - y.b));
     }
 
+    static int automaticSize(int cells) {
+        return cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
+    }
+
     public static List<String> mix(String sample, Set<String> available) {
         return mix(sample, available, 1);
     }
@@ -501,7 +505,7 @@ public final class Pigments {
         if (reference.equals(Plan.AIR)) return List.of();
         // Manual choices come from the registry. A color without a measured tone stays a single swatch.
         if (!paintable(reference, creative)) return List.of(oriented(sample) ? sample : reference);
-        int size = cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
+        int size = automaticSize(cells);
         var options = choices(reference, available, shape(reference), creative, CATALOG_FACES);
         options.removeIf(c -> c.id.equals("minecraft:smithing_table"));
         var result = new ArrayList<String>(size);

@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import com.google.gson.Gson;
+import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -11,6 +12,33 @@ import net.minecraft.world.item.component.CustomData;
 final class BrushMemory {
     private static final Gson JSON = new Gson();
     private static final String KEY = "builders_workshop:brush";
+
+    // A single color strip belongs to the brush, independently of mode presets and locks.
+    private static final String COLORS = KEY + "_colors";
+
+    static void saveColors(ItemStack brush, BrushSettings settings) {
+        var data = data(brush);
+        saveColors(data,settings);
+        write(brush,data);
+    }
+
+    static void saveColors(CompoundTag data, BrushSettings settings) {
+        data.putString(COLORS, JSON.toJson(settings.paletteStrip()));
+    }
+
+    static List<String> colors(ItemStack brush) {
+        return colors(data(brush));
+    }
+
+    static List<String> colors(CompoundTag data) {
+        String encoded = string(data,COLORS);
+        if (encoded.isEmpty() || encoded.length() > 2048) return List.of();
+        try {
+            return BrushSettings.checkedMix(List.of(JSON.fromJson(encoded,String[].class)));
+        } catch (RuntimeException invalidPalette) {
+            return List.of();
+        }
+    }
 
     static void save(ItemStack brush, BrushSettings settings) {
         var data = data(brush);
@@ -54,6 +82,8 @@ final class BrushMemory {
             var preset = read(from,mode);
             if (preset != null) to.putString(KEY + "_" + mode,JSON.toJson(preset));
         }
+        var colors = colors(from);
+        if (!colors.isEmpty()) to.putString(COLORS,JSON.toJson(colors));
         var active = read(from,null);
         if (active != null) to.putString(KEY,active.wheelMode());
         write(result,to);
@@ -89,6 +119,7 @@ final class BrushMemory {
     static void save(CompoundTag data, BrushSettings settings) {
         if (settings == null) {
             data.remove(KEY);
+            data.remove(COLORS);
             for (String mode : Tool.BRUSH.modes) reset(data,mode);
             return;
         }

@@ -21,8 +21,8 @@ class StrokePalettesTest {
         assertFalse(remixed.settings().tuning().ordered());
         assertEquals(5,remixed.settings().mix().size());
         var sample = new StrokePalettes().resolve(built,null,WHITE,wall(20),true);
-        assertFalse(sample.settings().tuning().ordered());
-        assertFalse(sample.settings().tuning().reversed());
+        assertEquals(PaletteBuilder.automatic(WHITE,3,true),sample.settings().mix());
+        assertTrue(sample.settings().tuning().ordered());
     }
 
     @Test void switchingToGradientKeepsTheActiveFilterAndOlderPresetsStartUnfiltered() {
@@ -104,17 +104,17 @@ class StrokePalettesTest {
         assertEquals(wheel.settings(),sidebar);
     }
 
-    @Test void onlyAutomaticSwatchesRegenerateWhenSelectingGradient() {
+    @Test void selectingGradientKeepsAllSwatchesUntilExplicitRemix() {
         var start = BrushSettings.defaults("texture",List.of("minecraft:stone","minecraft:cobblestone"),7);
         var gradient = start.withStyle(BrushSettings.defaults("gradient",start.mix(),9));
         for (boolean creative : List.of(false,true)) {
             var auto = new Draft(start,true).edit(gradient,150,creative,false);
             assertTrue(auto.automatic());
-            assertEquals(gradient.resample(150,creative),auto.settings());
-            assertEquals(5,auto.settings().mix().size());
+            assertEquals(gradient,auto.settings());
+            assertEquals(start.mix(),auto.settings().mix());
             var saved = new Draft(start,false);
             assertEquals(gradient,saved.edit(gradient,150,creative,false).settings());
-            assertEquals(auto,saved.edit(gradient,150,creative,true));
+            assertEquals(gradient.resample(150,creative),saved.edit(gradient,150,creative,true).settings());
             var custom = gradient.withMix(List.of("minecraft:stone","minecraft:andesite"));
             assertEquals(new Draft(custom,false),new Draft(start,true).edit(custom,150,creative,false));
         }

@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Patterns;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.nbt.CompoundTag;
@@ -13,6 +14,41 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushUpgradeTest {
+    @Test void colorsTravelIndependentlyOfTheSavedTreatmentAndCurrentPattern() {
+        var data = new CompoundTag();
+        var saved = BrushSettings.defaults("gradient",List.of("minecraft:stone"),72);
+        BrushMemory.save(data,saved);
+        var colors = List.of("minecraft:quartz_pillar[axis=x]","minecraft:tuff","minecraft:red_wool");
+        BrushMemory.saveColors(data,BrushSettings.defaults("paint",colors,34));
+        assertEquals(saved,BrushMemory.read(data,null));
+        BrushMemory.reset(data,"texture");
+        assertEquals(colors,BrushMemory.colors(data));
+        var current = new BrushSettings("weather","runoff",List.of("minecraft:dirt"),false,45,5,7,81,
+                30,2,false,"","minecraft:stone_brick_wall","",BrushSettings.Shape.FULL,
+                new BrushSettings.Tuning(50,1,1,false,true),true);
+        assertEquals(current.withMix(colors),current.withColors(BrushMemory.colors(data)));
+        data.putString("builders_workshop:brush_colors","[\"minecraft:bad[axis=w]\"]");
+        assertTrue(BrushMemory.colors(data).isEmpty());
+        BrushMemory.saveColors(data,current);
+        BrushMemory.save(data,null);
+        assertTrue(BrushMemory.colors(data).isEmpty());
+    }
+
+    @Test void savedLegacyColorsRetainVisibleOrderAndGradientEndpoints() {
+        var data = new CompoundTag();
+        var mix = List.of("minecraft:red_wool","minecraft:white_wool","minecraft:black_wool");
+        for (boolean reverse : List.of(true,false)) {
+            var original = new BrushSettings("gradient","vertical",mix,false,100,3,4,23,0,7,true,"","","",
+                    BrushSettings.Shape.ALL,new BrushSettings.Tuning(50,1,1,reverse),false);
+            BrushMemory.saveColors(data,original);
+            var colors = BrushMemory.colors(data);
+            assertEquals(List.of(mix.get(1),mix.get(0),mix.get(2)),colors);
+            var restored = original.withColors(colors);
+            assertEquals(Pigments.orderedGradient(original),Pigments.orderedGradient(restored));
+            assertFalse(restored.editsPaletteOf(original));
+        }
+    }
+
     @Test void chosenFaceSurvivesSavingLoadingAndRemixing() {
         var data = new CompoundTag();
         String end = "minecraft:quartz_pillar[axis=z]";

@@ -117,7 +117,7 @@ final class EcosystemPlaytest {
         test.server("simulate an external replacement in the locked wall", p ->
                 p.level().setBlockAndUpdate(AIM, PlaytestWorld.BLUE_WOOL.defaultBlockState()));
         test.client("receive the external replacement", mc -> mc.level.getBlockState(AIM).is(PlaytestWorld.BLUE_WOOL));
-        test.click("attempt Apply on the old preview", 120, -15);
+        test.apply("attempt Apply on the old preview");
         test.feedback("Surface changed. Select it again");
         test.client("discard the rejected preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
         test.server("preserve the replacement, 19 white blocks and all 20 red wool", p -> {

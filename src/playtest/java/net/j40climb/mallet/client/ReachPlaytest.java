@@ -189,7 +189,7 @@ final class ReachPlaytest {
                         && BrushTerrain.current().size() == 20);
         test.openEditor();
         test.client("preview all 20 distant blocks and their Survival costs", BrushPlaytest::preview);
-        test.click("clear the distant preview", 36, -15);
+        test.clear("clear the distant preview");
         test.client("wait for the server to release the preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
 
         test.server("enter Creative with all 20 red wool still available", p -> {
@@ -253,7 +253,7 @@ final class ReachPlaytest {
                     "Unexpected Creative sample: " + preview);
             return true;
         });
-        test.click("inspect the default Similar suggestions for red wool", 20, 59);
+        test.swatch("inspect the default Similar suggestions for red wool", 0);
         int[] wool = new int[256], concrete = new int[256], terracotta = new int[256];
         test.client("read the current block and two nearby red textures", mc -> {
             readFace(mc, "red_wool", wool);
@@ -271,7 +271,7 @@ final class ReachPlaytest {
                 if (matchesFace(image, slot, concrete) || matchesFace(image, slot, terracotta)) return true;
             return false;
         });
-        test.click("clear the Creative sample", 36, -15);
+        test.clear("clear the Creative sample");
         test.client("release the Creative sample", mc -> screen(mc) == null && BrushTerrain.current() == null);
         editWall();
         distantRoof();

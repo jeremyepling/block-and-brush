@@ -99,6 +99,22 @@ class PatternsTest {
         assertEquals(Set.of(DARK, BASE), boundary);
     }
 
+    @Test void colorShufflePreservesSlotAtEveryCoordinate() {
+        var wall = wall(31,17);
+        var a = PaletteBuilder.generate("minecraft:calcite","minecraft:tuff",7,
+                PaletteBuilder.Style.TEXTURED,0,Map.of(),Set.of(),true);
+        var b = List.of("minecraft:spruce_planks","minecraft:red_wool","minecraft:oak_planks",
+                "minecraft:quartz_block","minecraft:granite","minecraft:deepslate","minecraft:birch_planks");
+        for (String pattern : List.of("vertical","horizontal","patches","blend","random","ground","shadow","runoff")) {
+            var style = new BrushSettings("texture",pattern,a,false,100,3,5,29,0,7,false,
+                    "","","",BrushSettings.Shape.ALL,new Tuning(35,1,1,true,true));
+            var before = paint(wall,style);
+            var after = paint(wall,style.withMix(b));
+            before.forEach((p,id) -> assertEquals(id.equals(BASE) ? BASE : b.get(a.indexOf(id)),
+                    after.get(p), () -> pattern + " at " + p));
+        }
+    }
+
     @Test void orderedGradientsBlendAcrossIntegerRowsAndScatterHighDetailAccents() {
         var mix = PaletteBuilder.generate("minecraft:calcite", "minecraft:tuff", 7,
                 PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);

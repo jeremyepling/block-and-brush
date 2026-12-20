@@ -36,9 +36,10 @@ public final class Patterns {
         boolean gradient = pattern.equals("vertical") || pattern.equals("horizontal");
         boolean tuned = settings.tuning().weight() >= 0;
         var mix = gradient ? Pigments.orderedGradient(settings) : settings.mix();
-        double[] weights = gradient && settings.tuning().ordered() ? gradientWeights(mix) : null;
-        // Patch tones follow lightness even when the user rearranges the variation slots.
-        var shades = mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
+        boolean ordered = settings.tuning().ordered();
+        double[] weights = gradient && ordered ? gradientWeights(mix.size()) : null;
+        // Explicit swatches retain their slots. Legacy treatments infer dark-to-light order.
+        var shades = ordered ? mix.reversed() : mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
                 .thenComparing(Comparator.naturalOrder())).toList();
         var variations = shades.stream().filter(id -> !id.equals(mix.getFirst())).toList();
         var spans = new HashMap<Point, IntSummaryStatistics>();
@@ -65,7 +66,7 @@ public final class Patterns {
             long seed = settings.seed();
             double amount = settings.intensity() / 100.0;
             String source = Pigments.swatch(original);
-            var alternatives = source.equals(settings.preserveShape() ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
+
             String color;
             if (gradient) {
                 if (random(p, seed) >= amount) continue;
@@ -99,6 +100,8 @@ public final class Patterns {
                     value += (random(p, seed + 2) - .5) * .42 / shades.size();
                     color = tone(shades, value);
                 } else {
+                    var alternatives = !ordered && source.equals(settings.preserveShape()
+                            ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
                     if (alternatives.isEmpty()) continue;
                     double mask = field(p, seed, settings.size());
                     if (pattern.equals("patches")) {
@@ -122,17 +125,12 @@ public final class Patterns {
         return result;
     }
 
-    private static double[] gradientWeights(List<String> mix) {
-        double[] weights = new double[mix.size()];
+    // The two inner edge slots carry accents. Their footprint must survive a color shuffle,
+    // even when an accent block is replaced with a visually quiet block.
+    private static double[] gradientWeights(int count) {
+        var weights = new double[count];
         Arrays.fill(weights, 1);
-        // When bark or another highly detailed texture shares a shade with a quiet
-        // neighbor, scatter it as an accent rather than giving it a whole stripe.
-        for (int i = 1; i < mix.size(); i++) {
-            String a = mix.get(i - 1), b = mix.get(i);
-            if (Math.abs(Pigments.lightness(a) - Pigments.lightness(b)) <= .05
-                    && Pigments.busy(a) != Pigments.busy(b))
-                weights[Pigments.busy(a) ? i - 1 : i] = .35;
-        }
+        if (count >= 5) weights[1] = weights[count - 2] = .35;
         return weights;
     }
 

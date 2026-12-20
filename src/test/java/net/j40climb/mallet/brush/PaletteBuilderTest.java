@@ -9,6 +9,35 @@ import static org.junit.jupiter.api.Assertions.*;
 class PaletteBuilderTest {
     private static final String START = "minecraft:calcite", END = "minecraft:tuff";
 
+    @Test void aColorChipUsesTheNearestEligibleShadeAndRespectsStockAndShape() {
+        var stock = Set.of("minecraft:stone", START, "minecraft:tuff_stairs");
+        assertEquals(START, PaletteBuilder.nearest(END, 0xffffff, stock, true));
+        assertEquals("minecraft:stone", PaletteBuilder.nearest(END, 0x000000, stock, true));
+        assertEquals("minecraft:tuff_stairs", PaletteBuilder.nearest("minecraft:oak_stairs", 0xffffff, stock, false));
+        assertEquals("minecraft:oak_fence", PaletteBuilder.nearest("minecraft:oak_fence", 0xffffff, stock, false));
+    }
+
+    @Test void lightAndVariationChangeSuggestionsWithoutLosingTheAnchorOrPinnedStops() {
+        String anchor = "minecraft:stone";
+        var stock = Set.<String>of();
+        var dark = generate(anchor, null, 5, Style.TEXTURED, 0, Map.of(), stock, true, 1, 1, 1,
+                Pigments.CATALOG_FACES, -1, 1);
+        var light = generate(anchor, null, 5, Style.TEXTURED, 0, Map.of(), stock, true, 1, 1, 1,
+                Pigments.CATALOG_FACES, 1, 1);
+        assertEquals(anchor, dark.getFirst());
+        assertEquals(anchor, light.getFirst());
+        assertTrue(Pigments.lightness(dark.getLast()) < Pigments.lightness(anchor));
+        assertTrue(Pigments.lightness(light.getLast()) > Pigments.lightness(anchor));
+        var pins = Map.of(2, END);
+        var narrow = generate(anchor, null, 5, Style.TEXTURED, 0, pins, stock, true, 1, 1, 1,
+                Pigments.CATALOG_FACES, 1, 0);
+        var wide = generate(anchor, null, 5, Style.TEXTURED, 0, pins, stock, true, 1, 1, 1,
+                Pigments.CATALOG_FACES, 1, 2);
+        assertEquals(END, narrow.get(2));
+        assertEquals(END, wide.get(2));
+        assertTrue(Pigments.lightness(narrow.getLast()) < Pigments.lightness(wide.getLast()));
+    }
+
     @Test void texturedRampBalancesDetailedAccentsWithNaturalStoneAndCanBeRerolled() {
         var expected = List.of(START, "minecraft:birch_wood", "minecraft:diorite", "minecraft:andesite",
                 "minecraft:stone", "minecraft:mossy_cobblestone", END);
