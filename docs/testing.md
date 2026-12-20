@@ -16,7 +16,7 @@ ExtrusionTest checks that oversized hovers reject only known members for fewer t
 
 ### Palette Builder walls
 
-Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. The client chooses Calcite and Tuff through the picker and saves seven Textured colors. The fixture checks independent shuffles, Previous, loading colors into other patterns and the cells before and after Apply. Compare Gradient, Patches, Scatter and Blend on the same 31 × 17 canvas. Each wall must match its own preview. Previous and Clear after the final wall must leave that edit available to world Undo. Require `Palette Builder complete` and the guarded screenshots.
+Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. The client chooses Calcite and Tuff through the picker and saves seven Textured colors. The fixture captures both shuffle tooltips and checks independent shuffles, Previous, reloading unchanged colors, loading colors into other patterns and the cells before and after Apply. Compare Gradient, Patches, Scatter and Blend on the same 31 × 17 canvas. Each wall must match its own preview. Previous and Clear after the final wall must leave that edit available to world Undo. Require `Palette Builder complete` and the guarded screenshots.
 
 ### Survival Box and camera scenarios
 

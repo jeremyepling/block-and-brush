@@ -1,5 +1,8 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_COLORS_Y;
+import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_LAYOUT_Y;
+import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_X;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
@@ -113,11 +116,11 @@ final class PalettePlaytest {
         var expected = first ? STONE : PaletteBuilder.generate(from, to, 7,
                 PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
         canvas(name);
-        test.click("open Palette", Tab.PALETTE.x, 98);
-        endpoint(from, 122);
+        test.click("open Palette", Tab.PALETTE.x, BrushLayout.TABS_TOP + 10);
+        endpoint(from, 145);
         revision("generate from " + start, next -> require(next.settings().mix().getFirst().equals(from)
                 && next.settings().pattern().equals(preview.settings().pattern()), "Start changed the pattern or anchor"));
-        test.click("open advanced palette controls", 130, 202);
+        test.click("open advanced palette controls", 130, 229);
         // A fresh large selection suggests five colors. Subsequent strokes keep the last applied seven.
         if (first) for (int size : new int[]{6, 7}) {
             test.click("increase to " + size + " swatches", 162, 104);
@@ -133,7 +136,7 @@ final class PalettePlaytest {
         });
         test.click("return to Palette", 25, 53);
         if (first) {
-            test.click("save colors on the brush", 44, 222);
+            test.click("save colors on the brush", 44, 252);
             revision("save colors without changing Patches", next -> {
                 require(next.canLoadColors() && next.settings().pattern().equals("patches"), "Missing saved colors");
                 samePreview(preview, next);
@@ -167,15 +170,44 @@ final class PalettePlaytest {
             return true;
         });
         test.frame("palette-paint", image -> BrushPlaytest.sidebar(image, Tab.PAINT) && painted(image, true));
-        test.click("inspect Palette with the same gradient", Tab.PALETTE.x, 98);
+        test.click("inspect Palette with the same gradient", Tab.PALETTE.x, BrushLayout.TABS_TOP + 10);
         test.frame("palette-tab", image -> BrushPlaytest.sidebar(image, Tab.PALETTE) && painted(image, true));
-        test.click("inspect both endpoints and step controls", 130, 202);
+        hoverShuffle("colors", SHUFFLE_COLORS_Y);
+        hoverShuffle("layout", SHUFFLE_LAYOUT_Y);
+        test.client("leave both shuffle icons without editing the gradient", mc -> {
+            PlaytestInput.move(mc, 300, 150);
+            require(((BrushScreen) screen(mc)).preview().equals(preview), "Hover changed the preview");
+            return true;
+        });
+        test.click("inspect both endpoints and step controls", 130, 229);
         test.frame("palette-advanced", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42) && painted(image, true));
         test.click("return to the palette strip", 25, 53);
         test.swatch("inspect the middle swatch", 3);
         test.frame("palette-picker", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
                 && BrushPlaytest.tabIndicator(image, 30, 83, true) && painted(image, true));
         test.click("return without replacing the swatch", 25, 53);
+    }
+
+    private void hoverShuffle(String name, int y) {
+        test.client("hover Shuffle " + name, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            PlaytestInput.move(mc, SHUFFLE_X * editor.scale(), y * editor.scale());
+            return true;
+        });
+        test.frame("palette-shuffle-" + name, image -> BrushPlaytest.sidebar(image, Tab.PALETTE)
+                && shuffleHint(image, y));
+    }
+
+    // At GUI scale two the hint starts six units beyond the sidebar, beside the hovered icon.
+    // Require its dark inset and bright text to avoid capturing the previous frame.
+    private static boolean shuffleHint(NativeImage image, int y) {
+        int left = BrushLayout.WIDTH + 6;
+        if (brightness(PlaytestFrame.pixel(image, 2 * (left + 1), 2 * (y + 3))) > 120) return false;
+        int text = 0;
+        for (int x = left + 4; x < left + 60; x++)
+            for (int row = y; row < y + 8; row++)
+                if (brightness(PlaytestFrame.pixel(image, 2 * x, 2 * row)) > 660) text++;
+        return text > 20;
     }
 
     private static void samePreview(BrushPreview expected, BrushPreview actual) {
@@ -195,6 +227,8 @@ final class PalettePlaytest {
                     "Layout shuffle changed colors or left the layout unchanged");
             verifyTerrain(next);
         });
+        test.click("load the same seven colors after Shuffle layout", 130, 252);
+        revision("loading identical colors preserves the shuffled preview", next -> samePreview(shuffled, next));
         shuffleColors();
         test.click("Previous after Shuffle colors", 72, -14);
         revision("restore the shuffled layout and original colors", next -> samePreview(shuffled, next));
@@ -205,12 +239,12 @@ final class PalettePlaytest {
         test.shuffleLayout();
         revision("replay the shuffled layout", next -> samePreview(shuffled, next));
         shuffleColors();
-        test.click("load the colors saved under Patches", 130, 222);
+        test.click("load the colors saved under Patches", 130, 252);
         revision("load colors without restoring the saved pattern or seed", next -> samePreview(shuffled, next));
     }
 
     private void shuffleColors() {
-        test.click("shuffle colors", 130, 32);
+        test.click("shuffle colors", SHUFFLE_X, SHUFFLE_COLORS_Y);
         revision("color shuffle preserves the layout settings and both anchors", next -> {
             var mix = next.settings().mix();
             require(!mix.equals(STONE) && mix.size() == 7 && mix.getFirst().equals(STONE.getFirst())

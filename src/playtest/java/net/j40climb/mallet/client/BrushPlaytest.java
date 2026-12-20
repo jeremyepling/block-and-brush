@@ -55,6 +55,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
+    static final int SHUFFLE_X = 162, SHUFFLE_COLORS_Y = 33, SHUFFLE_LAYOUT_Y = 79;
     static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
@@ -149,9 +150,9 @@ public final class BrushPlaytest {
         openPreview();
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && sidebar(image, Tab.PAINT) && wallRendered(image, true, 40, 60));
-        click("decrease intensity", 15, 119);
+        click("decrease intensity", 15, 148);
         client("receive 95% from the server", mc -> editor(mc).preview().settings().intensity() == 95);
-        click("increase intensity", 161, 119);
+        click("increase intensity", 161, 148);
         client("restore the full preview", BrushPlaytest::preview);
         client("Space leaves the sidebar preview visible", mc -> {
             PlaytestInput.press(editor(mc), InputConstants.KEY_SPACE);
@@ -194,12 +195,12 @@ public final class BrushPlaytest {
             KeyMapping.resetMapping();
             return true;
         });
-        click("open Depth", Tab.DEPTH.x, 98);
-        click("increase depth", 161, 140);
+        click("open Depth", Tab.DEPTH.x, BrushLayout.TABS_TOP + 10);
+        click("increase depth", 161, 169);
         client("receive 5% depth", mc -> editor(mc).preview().settings().depth() == 5);
         frame("02-depth", image -> sidebar(image, Tab.DEPTH)
-                && mint(image, 10, 161) && mint(image, 66, 161) && mint(image, 122, 161));
-        click("restore flat depth", 15, 140);
+                && mint(image, 10, 190) && mint(image, 66, 190) && mint(image, 122, 190));
+        click("restore flat depth", 15, 169);
         client("restore the flat preview", mc -> editor(mc).preview().settings().depth() == 0 && preview(mc));
         click("inspect the material list", 35, -65);
         frame("03-materials", image -> details(image, Tab.DEPTH) && wallRendered(image, true, 40, 60));
@@ -450,7 +451,7 @@ public final class BrushPlaytest {
             return true;
         });
         frame("06-gradient", image -> wallRendered(image, true, 8, 16) && wallRendered(image, false, 68, 75));
-        click("reverse the gradient", 88, 155);
+        click("reverse the gradient", 88, 184);
         client("flip both endpoints while preserving the stored swatches", mc -> {
             var result = editor(mc).preview();
             if (result.settings().tuning().reversed()) return false;
@@ -488,17 +489,17 @@ public final class BrushPlaytest {
         patterns("inspect patterns at narrow width");
         frame("08-narrow-patterns", image -> details(image, Tab.PAINT));
         click("go back to Paint", 25, 53);
-        click("decrease the gradient intensity after Back", 15, 119);
+        click("decrease the gradient intensity after Back", 15, 148);
         client("receive 95% on the same gradient", mc -> {
             var settings = editor(mc).preview().settings();
             return settings.pattern().equals("vertical") && settings.intensity() == 95;
         });
-        click("open Depth at narrow width", Tab.DEPTH.x, 98);
+        click("open Depth at narrow width", Tab.DEPTH.x, BrushLayout.TABS_TOP + 10);
         frame("09-narrow-depth", image -> sidebar(image, Tab.DEPTH));
         click("inspect Materials from Depth", 35, -65);
         frame("11-narrow-materials", image -> details(image, Tab.DEPTH));
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
-        frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 218));
+        frame("12-narrow-depth-restored", image -> sidebar(image, Tab.DEPTH) && buttonFace(image, 168, 247));
     }
 
     static Iterable<BlockPos> positions() {
@@ -568,8 +569,8 @@ public final class BrushPlaytest {
         });
     }
 
-    void patterns(String name) { click(name, 35, 78); }
-    void shuffleLayout() { click("shuffle layout", 130, 78); }
+    void patterns(String name) { click(name, 35, 99); }
+    void shuffleLayout() { click("shuffle layout", SHUFFLE_X, SHUFFLE_LAYOUT_Y); }
     void clear(String name) { click(name, 22, -14); }
     void apply(String name) { click(name, 137, -14); }
 
@@ -674,7 +675,7 @@ public final class BrushPlaytest {
 
     // Check both ends of each tab underline.
     static boolean sidebar(NativeImage image, Tab selected) {
-        return sidebar(image, selected, 106);
+        return sidebar(image, selected, BrushLayout.TABS_TOP + 19);
     }
 
     static boolean sidebar(NativeImage image, Tab selected, int underline) {
