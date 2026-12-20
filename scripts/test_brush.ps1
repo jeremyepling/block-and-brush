@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
-    [ValidateSet('1.21.1', '26.1.2', '26.3', '26.4', '26.4.1')][string]$Target = '26.3',
+    [ValidateSet('1.21.1', '26.1.2', '26.3', '26.4.1')][string]$Target = '26.3',
     [ValidateSet('NeoForge','Fabric')][string]$Loader = 'Fabric',
     [switch]$Ecosystem,
     [switch]$TravelOnly,
@@ -107,7 +107,6 @@ $optionsVersion = @{
     '1.21.1' = 3955
     '26.1.2' = 4790
     '26.3' = 5023
-    '26.4' = 5136
     '26.4.1' = 5141
 }[$Target]
 # Keep the preview edge against clear sky. The 26.x Fancy preset overrides individual video options.
