@@ -78,6 +78,9 @@ final class StorageLifecycle {
                 && server.isDedicatedServer() && server.getPlayerCount() == 0, "Not a private lifecycle run");
         phase = Files.readString(directory.resolve("phase.txt")).trim();
         require(Set.of("seed","reopen","verify").contains(phase), "Unknown phase");
+        //? if <26.1 {
+        /*level.getGameRules().getRule(GameRules.RULE_SPAWN_CHUNK_RADIUS).set(0, server);
+        *///?}
         keepInventory(true);
         com.mojang.logging.LogUtils.getLogger().info("Workshop lifecycle {} providers={}", phase, providers);
     }
@@ -237,6 +240,17 @@ final class StorageLifecycle {
                     drainedTicks = 0;
                     return;
                 }
+                //? if <26.1 {
+                /*for (ServerLevel dimension : server.getAllLevels()) {
+                    int chunks = dimension.getChunkSource().getLoadedChunksCount();
+                    if (chunks != 0) {
+                        if (ticks % 200 == 0) com.mojang.logging.LogUtils.getLogger()
+                                .info("Waiting for {} chunks in {}", chunks, dimension.dimension());
+                        drainedTicks = 0;
+                        return;
+                    }
+                }
+                *///?}
                 if (++drainedTicks >= 40) finish(false);
             }
             case DONE -> {}
