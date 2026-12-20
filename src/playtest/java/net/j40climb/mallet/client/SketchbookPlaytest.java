@@ -5,8 +5,10 @@ import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Map;
+import net.j40climb.mallet.BoxOrientation;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
+import net.j40climb.mallet.edit.BoxTransform;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.Button;
@@ -25,6 +27,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 /** Real corner, middle-click, scroll and Use actions in a private Survival world. */
@@ -96,6 +100,7 @@ final class SketchbookPlaytest {
         ledger("Loaded Tower reproduced the saved asymmetry and original cost", ORIGINAL, CUT_SAMPLE, COPY_PASTE, STOCK - 1);
         undo();
         flipY();
+        nativeOrientation();
         ledger("Sketchbook scenario restored every block and Survival material", ORIGINAL, CUT_SAMPLE, Map.of(), STOCK);
         anotherWorld();
     }
@@ -134,7 +139,7 @@ final class SketchbookPlaytest {
             if (!matches(p.level(), DESTINATION, 1, Map.of(DESTINATION.above(), RED, DESTINATION, SLAB,
                     DESTINATION.offset(1, 0, 1), WHITE))) return false;
             require(p.level().getBlockState(DESTINATION).equals(slab(SlabType.TOP)), "Pasted slab is not top-half");
-            require(p.level().getBlockState(VERTICAL.above()).equals(slab(SlabType.BOTTOM)), "Copy mutated the original slab");
+            require(verticalSourceIntact(p.level()), "Copy Paste changed the original slab sample");
             var stock = p.getInventory();
             require(stock.countItem(RED.asItem()) == STOCK - 1 && stock.countItem(WHITE.asItem()) == STOCK - 1
                     && stock.countItem(SLAB.asItem()) == STOCK - 1 && stock.countItem(BLUE.asItem()) == STOCK,
@@ -142,10 +147,38 @@ final class SketchbookPlaytest {
             return true;
         });
         undo();
-        test.server("Flip Y Undo restored the slab stock and preserved the bottom-half source", p -> {
+        test.server("Flip Y Undo restored the slab stock and preserved every source block", p -> {
             require(p.getInventory().countItem(SLAB.asItem()) == STOCK, "Undo lost or duplicated slabs");
-            require(p.level().getBlockState(VERTICAL.above()).equals(slab(SlabType.BOTTOM)), "Undo changed the original slab");
+            require(verticalSourceIntact(p.level()), "Undo changed the original slab sample");
             return true;
+        });
+    }
+
+    private static boolean verticalSourceIntact(Level level) {
+        return matches(level, VERTICAL, 1, Map.of(VERTICAL, RED, VERTICAL.above(), SLAB,
+                VERTICAL.offset(1, 1, 1), WHITE)) && level.getBlockState(VERTICAL.above()).equals(slab(SlabType.BOTTOM));
+    }
+
+    private void nativeOrientation() {
+        test.server("native Flip Y preserves stair facing and refuses floor snow", p -> {
+            var flip = BoxOrientation.forTransform(new BoxTransform(0, 3));
+            var stair = Blocks.STONE_STAIRS.defaultBlockState()
+                    .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST)
+                    .setValue(BlockStateProperties.HALF, Half.BOTTOM);
+            String stairId = "minecraft:stone_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]";
+            var flipped = WorkshopStates.decode(flip.apply(stairId));
+            require(flipped.equals(stair.setValue(BlockStateProperties.HALF, Half.TOP)),
+                    "Flip Y must set stairs to top-half and retain facing and shape");
+
+            String snow = "minecraft:snow";
+            try {
+                flip.apply(snow);
+            } catch (IllegalStateException expected) {
+                require(expected.getMessage().equals("Cannot turn " + snow + " upside down"),
+                        "Unexpected reason for rejecting floor snow: " + expected.getMessage());
+                return true;
+            }
+            throw new AssertionError("Flip Y accepted a floor snow layer");
         });
     }
 
