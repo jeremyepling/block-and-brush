@@ -49,7 +49,8 @@ final class StorageLifecycle {
     private ServerPlayer player;
     private int ticks;
     private long quote;
-    private enum Step { LOGIN, READY, LEAVE, DEPARTED, REJOIN, RELOAD, AWAY, RETURN, POWER, GUEST, CLAIMED, DONE }
+    private int drainedTicks;
+    private enum Step { LOGIN, READY, LEAVE, DEPARTED, REJOIN, RELOAD, AWAY, RETURN, POWER, GUEST, CLAIMED, DRAIN, DONE }
     private Step step = Step.LOGIN;
     //? if >=26.1 {
     private PrepareSpawnTask login;
@@ -159,7 +160,7 @@ final class StorageLifecycle {
                 long id = LifecycleEdits.pending(player, WALL);
                 Files.writeString(directory.resolve("quote.txt"), Long.toString(id));
                 logout(player);
-                finish(false);
+                step = Step.DRAIN;
             }
             case RELOAD -> {
                 require(!level.hasChunkAt(HUB), "Restart loaded remote storage");
@@ -226,7 +227,17 @@ final class StorageLifecycle {
                 require(drops == 4, "Expected exactly four recovered blocks dropped on death, got " + drops);
                 require(!PlayerMaterials.recover(player), "Claim resurrected after respawn");
                 logout(player);
-                finish(false);
+                step = Step.DRAIN;
+            }
+            case DRAIN -> {
+                // Let the final teleports, logout tickets and lighting work settle before
+                // 1.21.1 enters the synchronous chunk-unload loop in stopServer.
+                require(server.getPlayerCount() == 0, "Unexpected player at shutdown");
+                if (level.hasChunkAt(WALL) || level.hasChunkAt(HUB) || level.hasChunkAt(AWAY)) {
+                    drainedTicks = 0;
+                    return;
+                }
+                if (++drainedTicks >= 40) finish(false);
             }
             case DONE -> {}
         }
@@ -289,6 +300,8 @@ final class StorageLifecycle {
         //?} else {
         /*var result = new ServerPlayer(server, level, profile, cookie.clientInformation());
         server.getPlayerList().placeNewPlayer(connection, result, cookie);
+        // Legacy login returns before the saved player's current chunk is available.
+        level.getChunkAt(result.blockPosition());
         *///?}
         require(server.getPlayerList().getPlayer(id) == result && !result.isCreative() && !result.isSpectator()
                 && result.isAlive(), "Expected live Survival login");

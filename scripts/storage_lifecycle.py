@@ -101,6 +101,11 @@ def finish(server, phase, providers):
         raise ValueError(f"Unexpected receipt: {result[:500]}")
     lines = log.read_text(encoding="utf8", errors="replace")
     versions = re.findall(r"Starting minecraft server version (\S+)", lines)
+    if phase != "reopen":
+        shutdown = lines.partition("Stopping server")[2]
+        if "Saving chunks for level" not in shutdown or (
+                server.name.startswith("1.21.1-") and "All dimensions are saved" not in shutdown):
+            raise ValueError(f"Incomplete server shutdown in {log}")
     loaded = provider_versions(server.name, lines, providers)
     expected = bool(loaded)
     observed = re.findall(r"Workshop lifecycle (\w+) providers=(true|false)", lines)
