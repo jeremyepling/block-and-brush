@@ -1,31 +1,56 @@
 # Builder’s Workshop
 
-**Builder’s Workshop** gives you four tools for building and landscaping in Minecraft Survival and Creative. Sketch a house, try out materials right on the walls, and shape the land around it. You can come back tomorrow and change the roof pitch in a single edit.
+**Builder’s Workshop** gives you four tools for building and landscaping in Minecraft Survival and Creative. Turn a clearing into a cottage, try a few roofs on it, and bend a cherry tree over the garden path. Come back tomorrow and you can still change the pitch of the roof.
 
-- **Build in whole sections.** Pull an outline into walls and reshape a finished roof with the Mallet.
-- **Paint with real blocks.** Sample a wall’s palette and turn it into gradients, weathering, or patches of color.
-- **Sculpt the landscape.** Bend branches through the air, carve cliffs, and draw paths that follow the terrain.
-- **Save the perfect angle.** Return to the same camera view for matching progress shots, even in Survival.
+- **Build in whole sections.** Draw a footprint with the Mallet, pull it up into walls, and fit a roof over the top.
+- **Paint with real blocks.** Sample a palette from a village wall and use it to blend colors, add patches of stone, or weather a foundation.
+- **Shape the landscape.** Use the Sculptor’s Chisel to taper branches, carve cliffs, and lay trails that follow the ground.
+- **Save the perfect angle.** Return to the same view with the Architect’s Camera for a series of progress shots.
+- **Change your mind.** Preview the work and its material cost, then undo or redo whole edits across your building tools.
 
-## Mallet
+## It started with a little hut
 
-Draw the footprint of a house and pull it up into walls. Try a steep gable, a low hip roof, or a cone on a round tower. The Mallet remembers the roofs you build with it, so you can come back later, stretch the eaves over a new porch, or swap the whole roof style in one edit.
+You only needed a place to put a bed. Then you added flower boxes. And a porch light. And now there’s a cherry tree growing over the eaves.
 
-## Paintbrush
+![A timber cottage with a green roof, lanterns and flower boxes beside a hand-shaped cherry tree.](docs/images/cherry-tree-cottage.jpg)
 
-Pick up a mix of blocks from an old stone wall and carry it across the village. Blend up to five materials into patches or gradients, add streaks of runoff, or let weathering follow the ground as it climbs a hill. Preview the pattern right on the wall and shuffle it until the stones fall where you want them.
+## From a clearing to a cottage
 
-## Sculptor’s Chisel
+Mark out the corners with the **Mallet**. Pull the outline up into walls, leave room for windows, and pick a roof that gives the porch a little shelter.
 
-Bend a trunk out over the water. Taper its branches from logs to fences, then grow loose clusters of leaves around the tips. Use the Chisel to cut a hollow into a cliff, shape faceted boulders along the bank, or lay a winding trail with a worn center and mossy edges.
+![A stone foundation, timber frame, walls, windows and brick roof appear in stages in a woodland clearing.](docs/media/instant-cottage.gif)
 
-## Architect’s Camera
+[Watch the build in MP4](docs/media/instant-cottage.mp4?raw=true) · [Build your first hut](docs/player-guide.md#build-your-first-hut)
 
-Save a view from the far bank before you lay the first block. Return to that exact angle as the village grows for a series of progress shots. Switch to grayscale to see whether the roof still stands out against the trees.
+## Try it with a steeper roof
 
-## Build in Survival or Creative
+The Mallet remembers roofs you build with it. Swap a hip roof for a gable or stretch the eaves over a new porch. You can keep the house right where it is.
 
-Preview edits in the world before you commit. In Survival, Workshop shows what you’ll spend, uses blocks from your inventory, and returns the ones you replace. Undo and redo work across your building tools, so you can undo a paint job and then reshape the roof underneath it.
+Now try the **Paintbrush** on that blank side wall. Blend up to five block types, shuffle the pattern until it looks right, or let moss creep up from the ground.
+
+| Same cottage, different roofs · [MP4](docs/media/roof-styles.mp4?raw=true) | One wall, four palettes · [MP4](docs/media/paint-with-blocks.mp4?raw=true) |
+| --- | --- |
+| ![The cottage changes from a brick hip roof to flat, shed, gable and green hip roofs.](docs/media/roof-styles.gif) | ![A wall changes from sandstone patches to warm bands of color, gray stone and a mossy foundation.](docs/media/paint-with-blocks.gif) |
+
+## Take the long way home
+
+Draw a curve through the air with the **Sculptor’s Chisel**. Let the trunk lean a little, taper the branches, then fill the canopy with clusters of cherry leaves.
+
+Down on the ground, draw a trail around the flower beds. Give it a worn center and rough edges, then add a few steps where the garden climbs the hill.
+
+| A cherry tree, branch by branch · [MP4](docs/media/cherry-tree.mp4?raw=true) | A winding garden path · [MP4](docs/media/garden-path.mp4?raw=true) |
+| --- | --- |
+| ![A curved trunk grows beside the cottage, branches spread out and pink cherry leaves fill the canopy.](docs/media/cherry-tree.gif) | ![A winding dirt trail takes shape in sections between flower beds leading up to the cottage.](docs/media/garden-path.gif) |
+
+## Save the view
+
+Before you lay the first block, find a spot you like and save the view with the **Architect’s Camera**. Return to that exact angle after each day’s work. Switch to grayscale to see how well the roof stands out against the trees.
+
+In Survival, Workshop uses blocks from your inventory and gives back the ones you replace. If yesterday’s roof looked better, you can undo the paint job and then the roof change, even though you used different tools.
+
+[Crafting and progression](docs/player-guide.md#crafting-and-progression) · [Controls](docs/player-guide.md#controls) · [Palette exclusions](docs/palette-exclusions.md)
+
+*Captured with Builder’s Workshop 0.0.70 on Minecraft 26.3 Fabric. The clips show staged edits. The timber infill and garden steps were added separately.*
 
 ## Installation
 
@@ -33,4 +58,4 @@ Preview edits in the world before you commit. In Survival, Workshop shows what y
 
 Builder’s Workshop is a standalone mod. Install the matching version on the client and server. Fabric also requires Fabric API.
 
-[Build your first hut](docs/player-guide.md#build-your-first-hut) · [Player guide](docs/player-guide.md) · [Crafting and progression](docs/player-guide.md#crafting-and-progression) · [Palette exclusions](docs/palette-exclusions.md)
+[Player guide](docs/player-guide.md)
