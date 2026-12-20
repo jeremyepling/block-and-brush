@@ -382,14 +382,14 @@ final class BrushService {
                     }
                     return preview(false);
                 }
-                if (!BrushMemory.mixes(session.brush).contains(selected) || usable(selected) == null)
-                    return preview(false);
-                if (action.equals("load_colors")) {
+                boolean colorsOnly = action.equals("load_colors");
+                if (!BrushMemory.mixes(session.brush).contains(selected)
+                        || WorkshopStates.unavailable(selected,colorsOnly) != null) return preview(false);
+                if (colorsOnly) {
                     var colors = selected.paletteStrip();
                     if (!colors.equals(session.settings.paletteStrip()))
                         replaceSidebarDraft(session.settings.withColors(colors),true);
                 } else {
-                    validate(selected);
                     setDraft(new Draft(selected,false));
                     refreshLock(selected.wheelMode());
                     ToolItem.rememberMode(player,selected.wheelMode());
@@ -456,26 +456,16 @@ final class BrushService {
         setDraft(new Draft(session.settings,false));
     }
 
-    private void validate(BrushSettings s) {
-        for (String id : s.mix()) {
-            if (!WorkshopStates.validSwatch(id))
-                throw new IllegalStateException("Unavailable material " + id);
-        }
-        checkOverride(s.stairs(),1);
-        checkOverride(s.walls(),2);
-        checkOverride(s.slabs(),4);
-    }
-
-    private static void checkOverride(String id, int kind) {
-        if (!id.isEmpty() && WorkshopStates.shape(id,kind) == null)
-            throw new IllegalStateException("Unsupported depth material " + id);
+    private void validate(BrushSettings settings) {
+        String missing = WorkshopStates.unavailable(settings,false);
+        if (missing != null) throw new IllegalStateException("Unavailable material " + missing);
     }
 
     // A preset may reference a material from an unavailable mod. Leave it
     // stored, but never open an uneditable preview with unavailable materials.
     private BrushSettings usable(BrushSettings stored) {
         if (stored == null) return null;
-        return stored.mix().stream().allMatch(WorkshopStates::validSwatch) ? stored : null;
+        return WorkshopStates.unavailable(stored,false) == null ? stored : null;
     }
 
     private BrushSettings recall(Cell c) {

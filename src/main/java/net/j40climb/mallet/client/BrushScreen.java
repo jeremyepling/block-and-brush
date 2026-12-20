@@ -807,17 +807,29 @@ final class BrushScreen extends Screen {
             }
             var colors = saved.paletteStrip();
             String pattern = label(style(saved.mode(), saved.pattern()));
-            text(g, fit(name(colors.getFirst()), WIDTH - font.width(pattern) - 8), EDGE, 90, TEXT);
+            String first = colors.getFirst();
+            String title = WorkshopStates.validSwatch(first) ? name(first) : label("missing_block");
+            text(g, fit(title, WIDTH - font.width(pattern) - 8), EDGE, 90, TEXT);
             text(g, pattern, RIGHT - font.width(pattern), 90, QUIET);
             int stride = BrushLayout.paintStride(colors.size());
-            for (int i = 0; i < colors.size(); i++)
-                swatch(g, colors.get(i), EDGE + i * stride, 103, Math.min(28, stride - 1), false, null);
+            int width = Math.min(28, stride - 1);
+            for (int i = 0; i < colors.size(); i++) {
+                String id = colors.get(i);
+                int x = EDGE + i * stride;
+                if (WorkshopStates.validSwatch(id)) swatch(g, id, x, 103, width, false, null);
+                else {
+                    if (button(g, x, 103, width, 22, "?", false, null)) tip = label("missing_mix", id);
+                }
+            }
 
-            boolean usable = ready && colors.stream().allMatch(WorkshopStates::validSwatch);
-            if (action(g, EDGE, 132, WIDTH, label("load"), usable ? () -> command("load",saved) : null))
-                tip = label("load_hint");
-            if (action(g, EDGE, 155, WIDTH, label("load_colors"), usable ? () -> command("load_colors",saved) : null))
-                tip = label("load_colors_hint");
+            String missing = WorkshopStates.unavailable(saved,false);
+            String missingColor = WorkshopStates.unavailable(saved,true);
+            if (action(g, EDGE, 132, WIDTH, label("load"),
+                    ready && missing == null ? () -> command("load",saved) : null))
+                tip = missing == null ? label("load_hint") : label("missing_mix", missing);
+            if (action(g, EDGE, 155, WIDTH, label("load_colors"),
+                    ready && missingColor == null ? () -> command("load_colors",saved) : null))
+                tip = missingColor == null ? label("load_colors_hint") : label("missing_mix", missingColor);
         } else {
             center(g, label("empty_mix"), EDGE + WIDTH / 2, 105, TEXT);
             center(g, label("save_first"), EDGE + WIDTH / 2, 122, QUIET);

@@ -285,6 +285,8 @@
   "brush.builders_workshop.keep": "Save current mix",
   "brush.builders_workshop.mixes": "Saved mixes",
   "brush.builders_workshop.mixes_hint": "Browse mixes saved on this brush",
+  "brush.builders_workshop.missing_block": "Missing block",
+  "brush.builders_workshop.missing_mix": "Unavailable block: %s",
   "brush.builders_workshop.empty_mix": "No saved mixes",
   "brush.builders_workshop.save_first": "Save your colors and pattern",
   "brush.builders_workshop.saved": "Current mix saved",

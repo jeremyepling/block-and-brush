@@ -34,6 +34,13 @@ public final class DimensionProbe {
         return mixes.size() == 1 && mixes.getFirst().seed() == seed;
     }
 
+    /** Simulate a brush saved while another mod's materials were installed. */
+    public static void saveMixes(ServerPlayer player, BrushSettings... entries) {
+        for (var entry : entries)
+            if (!BrushMemory.save(player.getMainHandItem(), entry)) throw new AssertionError("Cannot seed " + entry);
+        player.inventoryMenu.broadcastChanges();
+    }
+
     /** Configure actual brush locks before the player selects any cells. */
     public static void lockPalette(net.minecraft.world.item.ItemStack brush,
                                    net.j40climb.mallet.brush.BrushSettings settings) {

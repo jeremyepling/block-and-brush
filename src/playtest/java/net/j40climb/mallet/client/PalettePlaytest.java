@@ -14,10 +14,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.j40climb.mallet.BrushMemory;
 import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.client.BrushPlaytest.Tab;
@@ -76,6 +78,7 @@ final class PalettePlaytest {
         gradient("red", "red_wool", "nether_bricks");
         gradient("teal", "light_blue_concrete", "dark_prismarine");
         worldHistory();
+        missingMixes();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
 
@@ -431,6 +434,58 @@ final class PalettePlaytest {
             return true;
         });
         test.client("receive all restored magenta blocks", mc -> matches(mc.level, null));
+    }
+
+    private void missingMixes() {
+        var colors = List.of("minecraft:gold_block", "minecraft:blue_wool");
+        var override = new BrushSettings("depth", "patches", colors, false, 100, 3, 4, 73,
+                BrushSettings.DEFAULT_DEPTH, 7, false, "othermod:marble_stairs", "", "");
+        var missing = BrushSettings.defaults("paint", List.of("othermod:marble"), 74);
+        test.server("add saved materials from an absent mod to this brush", p -> {
+            require(!WorkshopStates.validSwatch("othermod:marble"), "Expected an unavailable swatch");
+            DimensionProbe.saveMixes(p, override, missing);
+            return true;
+        });
+        test.client("receive both unavailable mixes and the original Patches", mc ->
+                BrushMemory.mixes(mc.player.getMainHandItem()).equals(List.of(missing, override, patches.settings())));
+        test.openEditor();
+        test.client("remember the live draft before browsing unavailable materials", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
+            require(!preview.settings().paletteStrip().equals(colors) && !preview.blocks().isEmpty(),
+                    "Expected a different live palette");
+            verifyTerrain(preview);
+            return true;
+        });
+        test.palette();
+        openMixes();
+        test.frame("palette-missing-swatch", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
+                && BrushPlaytest.gray(image, 10, 140, 0x30) && BrushPlaytest.gray(image, 10, 163, 0x30)
+                && BrushPlaytest.buttonFace(image, 10, 238));
+        test.click("browse past the unavailable swatch", 164, 78);
+        test.click("browse past the unavailable stairs", 164, 78);
+        test.frame("palette-available-patches", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
+                && BrushPlaytest.buttonFace(image, 10, 140) && BrushPlaytest.buttonFace(image, 10, 163)
+                && BrushPlaytest.gray(image, 158, 78, 0x30));
+        test.click("return to the mix with unavailable stairs", 14, 78);
+        test.click("return to the unavailable swatch", 14, 78);
+        test.click("delete the unusable mix", 85, 238);
+        test.click("confirm deletion of the unusable mix", 130, 238);
+        revision("browsing and deleting unavailable colors preserved the draft", next -> samePreview(preview, next));
+        test.frame("palette-missing-override", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
+                && BrushPlaytest.gray(image, 10, 140, 0x30) && BrushPlaytest.buttonFace(image, 10, 163));
+        test.click("use the available colors without the missing stairs", 85, 163);
+        revision("only the live strip changed", next -> {
+            require(next.settings().equals(preview.settings().withColors(colors)) && !next.blocks().equals(preview.blocks()),
+                    "Failed to recover colors independently of the missing override");
+            verifyTerrain(next);
+        });
+        test.server("only the missing swatch was deleted and the blank wall is intact", p -> {
+            require(BrushMemory.mixes(p.getMainHandItem()).equals(List.of(override, patches.settings())),
+                    "Deletion damaged the other mixes");
+            require(matches(p.level(), null), "Recovering colors changed the world");
+            return true;
+        });
+        test.cancelPreview("discard the recovered preview");
     }
 
     private void patternWall(String name, String pattern, int x, int y) {

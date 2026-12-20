@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import java.util.*;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.edit.Plan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -162,6 +163,17 @@ public final class WorkshopStates {
 
     public static boolean validSwatch(String choice) {
         return choice.indexOf('[') < 0 ? BLOCKS.containsKey(choice) : rotations(Plan.item(choice)).containsKey(choice);
+    }
+
+    /** A saved treatment can outlive the mod that supplied one of its blocks. */
+    public static String unavailable(BrushSettings settings, boolean colorsOnly) {
+        for (String id : settings.mix()) if (!validSwatch(id)) return id;
+        if (!colorsOnly) {
+            if (!settings.stairs().isEmpty() && shape(settings.stairs(),1) == null) return settings.stairs();
+            if (!settings.walls().isEmpty() && shape(settings.walls(),2) == null) return settings.walls();
+            if (!settings.slabs().isEmpty() && shape(settings.slabs(),4) == null) return settings.slabs();
+        }
+        return null;
     }
 
     /** Resolve the same legal state for the swatch, hover preview and committed stroke. */
