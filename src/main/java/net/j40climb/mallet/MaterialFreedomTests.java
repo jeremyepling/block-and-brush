@@ -851,20 +851,26 @@ final class MaterialFreedomTests {
         } catch (IllegalStateException expected) {
             helper.assertTrue(expected.getMessage().startsWith("Inspect the latest preview"), "Wrong refusal: " + expected);
         }
+        helper.assertTrue(before.equals(journal.load()), "Refused ladder paint changed the journal");
         Runnable intact = () -> {
             helper.assertBlockPresent(Blocks.STONE, ceiling);
             helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
             helper.assertBlockPresent(Blocks.STONE, backing);
-            helper.assertTrue(helper.getBlockState(backing.north()) == ladder && before.equals(journal.load())
-                            && inventory.countItem(Items.OAK_LEAVES) == 1 && inventory.countItem(Items.BRICKS) == 1
-                            && inventory.countItem(Blocks.LADDER.asItem()) == 0 && inventory.countItem(Blocks.SPORE_BLOSSOM.asItem()) == 1,
-                    "Attachment refusal changed ladder, materials or history");
+            helper.assertTrue(helper.getBlockState(backing.north()) == ladder, "Refused paint changed the ladder state");
+            helper.assertTrue(inventory.countItem(Items.OAK_LEAVES) == 1 && inventory.countItem(Items.BRICKS) == 1,
+                    "Refused paint changed the supply of leaves or bricks");
+            helper.assertTrue(inventory.countItem(Blocks.LADDER.asItem()) == 0 && inventory.countItem(Blocks.SPORE_BLOSSOM.asItem()) == 1,
+                    "Attachment refusal changed loose ladder or blossom counts");
             balance(8, 8, 1);
         };
         intact.run();
         change(blocked, "cancel");
         return () -> {
             intact.run();
+            // Other GameTests can commit to the same dimension journal while this test waits for neighbor updates.
+            var owner = player.getUUID();
+            helper.assertTrue(before.timelines().get(owner).equals(journal.load().timelines().get(owner)),
+                    "Attachment refusal changed this player's history after neighbor updates");
             equip("paintbrush");
             var control = paintWith(select(backing), BRICKS);
             helper.assertTrue(control.message().isEmpty() && control.costs().equals(Map.of(BRICKS, 1, STONE, -1))
