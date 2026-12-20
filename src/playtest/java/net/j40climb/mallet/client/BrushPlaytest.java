@@ -600,6 +600,18 @@ public final class BrushPlaytest {
     private static Gui hud(Minecraft mc) { return mc.gui; }
     //?}
 
+    void waitForActionBar() {
+        client("let feedback clear before the screenshot", mc -> {
+            try {
+                var time = hud(mc).getClass().getDeclaredField("overlayMessageTime");
+                time.setAccessible(true);
+                return time.getInt(hud(mc)) <= 0;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("Cannot inspect the action bar", e);
+            }
+        });
+    }
+
     void feedback(String expected) {
         client("show only in the action bar: " + expected, mc -> {
             try {
@@ -723,7 +735,7 @@ public final class BrushPlaytest {
         return true;
     }
 
-    private static boolean mint(NativeImage image, int x, int y) {
+    static boolean mint(NativeImage image, int x, int y) {
         return color(image, x, y, 0x8d, 0xe3, 0xcc);
     }
 

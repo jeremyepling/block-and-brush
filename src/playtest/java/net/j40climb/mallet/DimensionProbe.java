@@ -35,7 +35,7 @@ public final class DimensionProbe {
     }
 
     /** Simulate a brush saved while another mod's materials were installed. */
-    public static void saveMixes(ServerPlayer player, BrushSettings... entries) {
+    public static void savePalettes(ServerPlayer player, BrushSettings... entries) {
         for (var entry : entries)
             if (!BrushMemory.save(player.getMainHandItem(), entry)) throw new AssertionError("Cannot seed " + entry);
         player.inventoryMenu.broadcastChanges();
@@ -52,7 +52,7 @@ public final class DimensionProbe {
         if (!Objects.equals(texture, BrushMemory.locked(brush, "texture"))) throw new AssertionError("Changed Texture lock");
         if (!Objects.equals(paint, BrushMemory.locked(brush, "paint"))) throw new AssertionError("Changed Paint lock");
         var actual = BrushMemory.mixes(brush);
-        if (!expected.equals(actual)) throw new AssertionError("Wrong saved mixes or order: " + actual);
+        if (!expected.equals(actual)) throw new AssertionError("Wrong saved palettes or order: " + actual);
     }
 
     public static void delayedNetherUndo(ServerPlayer player) {

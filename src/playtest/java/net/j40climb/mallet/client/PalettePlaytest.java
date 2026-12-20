@@ -78,7 +78,7 @@ final class PalettePlaytest {
         gradient("red", "red_wool", "nether_bricks");
         gradient("teal", "light_blue_concrete", "dark_prismarine");
         worldHistory();
-        missingMixes();
+        missingPalettes();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
 
@@ -144,15 +144,15 @@ final class PalettePlaytest {
         });
         test.back("return to Palette");
         if (first) {
-            openMixes();
-            test.click("save the original Patches mix", 85, 198);
+            openPalettes();
+            test.click("save the original Patches palette", 85, 198);
             revision("save Patches without editing the preview", next -> {
                 patches = preview;
                 require(next.settings().pattern().equals("patches"), "Expected the opening Patches pattern");
                 samePreview(patches, next);
             });
-            test.server("the brush carries one complete Patches mix", p -> checkMemory(p, null, null, patches));
-            test.back("return from the first saved mix");
+            test.server("the brush carries one complete Patches palette", p -> checkMemory(p, null, null, patches));
+            test.back("return from the first saved palette");
         }
         pattern("vertical", 47, 114);
         if (first) {
@@ -182,7 +182,9 @@ final class PalettePlaytest {
             //?}
             return true;
         });
-        test.frame("palette-paint", image -> BrushPlaytest.sidebar(image, Tab.PAINT) && painted(image, true));
+        test.waitForActionBar();
+        test.frame("palette-paint", image -> BrushPlaytest.sidebar(image, Tab.PAINT)
+                && BrushPlaytest.buttonFace(image, 88, 6) && painted(image, true));
         test.palette();
         test.frame("palette-tab", image -> BrushPlaytest.sidebar(image, Tab.PALETTE) && painted(image, true));
         hoverShuffle("colors", SHUFFLE_COLORS_Y);
@@ -240,7 +242,7 @@ final class PalettePlaytest {
                     "Layout shuffle changed colors or left the layout unchanged");
             verifyTerrain(next);
         });
-        openMixes();
+        openPalettes();
         test.click("use the same seven colors after Shuffle layout", 85, 163);
         revision("loading identical colors preserves the shuffled preview", next -> samePreview(shuffled, next));
         shuffleColors();
@@ -249,45 +251,65 @@ final class PalettePlaytest {
         test.previous("Previous after Shuffle layout");
         revision("restore the original settings and all preview cells", next -> samePreview(original, next));
         unpainted("Previous");
-        // Repeat and recover with Use colors only. Patches predates the gradient and the new seed.
+        // Repeat and recover by loading just the colors. Patches predates the gradient and the new seed.
         test.shuffleLayout();
         revision("replay the shuffled layout", next -> samePreview(shuffled, next));
         shuffleColors();
-        savedMixes();
+        savedPalettes();
         test.palette();
-        openMixes();
+        openPalettes();
         test.click("use the remaining Patches colors on the Gradient", 85, 163);
         revision("use colors without restoring the saved pattern or seed", next -> samePreview(shuffled, next));
         test.server("only the Texture lock follows this palette edit", p -> checkMemory(p, shuffled, flat, patches));
     }
 
-    private void openMixes() {
-        test.click("open Saved mixes", 113, 12);
+    private void openPalettes() {
+        test.click("open Saved palettes", 113, 12);
     }
 
-    private void menuFrame(String name, boolean newest) {
-        test.frame(name, image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
-                && BrushPlaytest.buttonFace(image, 10, 140)
+    private enum Include { OFF, ON, DISABLED }
+
+    // Check the checkbox border and interior separately. An unavailable override disables
+    // the checkbox while leaving the Load palette button active for its usable colors.
+    private static boolean includeSettings(NativeImage image, Include state) {
+        if (state == Include.ON) return BrushPlaytest.mint(image, 8, 140)
+                && BrushPlaytest.mint(image, 10, 137) && BrushPlaytest.gray(image, 11, 141, 0x20);
+        return BrushPlaytest.gray(image, 8, 140, state == Include.DISABLED ? 0x99 : 0xbc)
+                && BrushPlaytest.gray(image, 10, 137, 0x20);
+    }
+
+    private void menuFrame(String name, Tab origin, boolean newest, Include state) {
+        test.frame(name, image -> BrushPlaytest.sidebar(image, origin, 42)
+                && includeSettings(image, state) && BrushPlaytest.buttonFace(image, 10, 163)
                 && BrushPlaytest.buttonFace(image, newest ? 158 : 8, 78)
-                && BrushPlaytest.gray(image, newest ? 8 : 158, 78, 0x30) && painted(image, true));
+                && BrushPlaytest.gray(image, newest ? 8 : 158, 78, 0x30)
+                && (origin != Tab.PALETTE || painted(image, true)));
+        test.client("browsing and toggling leave the preview untouched", mc -> {
+            require(((BrushScreen) screen(mc)).preview().equals(preview), "Preview changed before Load palette");
+            verifyTerrain(preview);
+            return true;
+        });
     }
 
-    private void savedMixes() {
-        openMixes();
-        test.click("save the shuffled Gradient mix", 85, 198);
-        revision("save the current mix without leaving the editor", next -> {
+    private void savedPalettes() {
+        openPalettes();
+        test.click("save the shuffled Gradient palette", 85, 198);
+        revision("save the current palette without leaving the editor", next -> {
             saved = preview;
             samePreview(saved, next);
             require(!saved.settings().mix().equals(patches.settings().mix()), "Use distinct saved strips");
         });
-        test.server("both Texture mixes are saved newest first", p -> checkMemory(p, null, null, saved, patches));
-        menuFrame("palette-saved-mixes", true);
-        test.click("browse to the older Patches mix", 164, 78);
-        menuFrame("palette-saved-patches", false);
-        test.click("browse back to the newest Gradient mix", 14, 78);
+        test.server("both Texture palettes are saved newest first", p -> checkMemory(p, null, null, saved, patches));
+        test.waitForActionBar();
+        menuFrame("palette-saved-palettes", Tab.PALETTE, true, Include.OFF);
+        test.click("include paint settings without loading", 13, 140);
+        menuFrame("palette-saved-settings", Tab.PALETTE, true, Include.ON);
+        test.click("browse to the older Patches palette", 164, 78);
+        menuFrame("palette-saved-patches", Tab.PALETTE, false, Include.OFF);
+        test.click("browse back to the newest Gradient palette", 14, 78);
         test.client("browsing left the preview revision alone", mc ->
                 ((BrushScreen) screen(mc)).preview().equals(preview));
-        test.back("return to Palette from Saved mixes");
+        test.back("return to Palette from Saved palettes");
 
         // Keep a different palette so a Reset that silently rewrites the lock is observable.
         shuffleColors();
@@ -320,16 +342,17 @@ final class PalettePlaytest {
             return true;
         });
         crossModeLoad();
-        openMixes();
-        test.click("request deletion of the newest Gradient mix", 85, 238);
-        test.server("the mix remains until confirmation", p -> checkMemory(p, saved, flat, saved, patches));
-        test.click("confirm deletion of the Gradient mix", 130, 238);
+        openPalettes();
+        menuFrame("palette-load-reopened", Tab.PAINT, true, Include.OFF);
+        test.click("request deletion of the newest Gradient palette", 85, 238);
+        test.server("the palette remains until confirmation", p -> checkMemory(p, saved, flat, saved, patches));
+        test.click("confirm deletion of the Gradient palette", 130, 238);
         revision("delete the saved Gradient while preserving its live preview", next -> {
             samePreview(saved, next);
             require(next.paletteLocked(), "Delete lost the palette lock");
         });
         test.server("Delete removed only the Gradient", p -> checkMemory(p, saved, flat, patches));
-        test.back("return from Saved mixes after Delete");
+        test.back("return from Saved palettes after Delete");
     }
 
     private void crossModeLoad() {
@@ -339,7 +362,7 @@ final class PalettePlaytest {
             require(next.settings().intensity() == 95 && !next.paletteLocked(), "Flat inherited the Texture lock");
         });
         test.shuffleLayout();
-        revision("give Flat a seed distinct from both saved mixes", next -> {
+        revision("give Flat a seed distinct from both saved palettes", next -> {
             long seed = next.settings().seed();
             require(seed != saved.settings().seed() && seed != patches.settings().seed(), "Expected a new Flat seed");
         });
@@ -349,8 +372,11 @@ final class PalettePlaytest {
             require(next.paletteLocked(), "Paint lock did not engage");
         });
         test.server("each mode has its own lock", p -> checkMemory(p, kept, preview, saved, patches));
-        openMixes();
+        openPalettes();
+        test.click("include Gradient paint settings before browsing", 13, 140);
+        menuFrame("palette-before-browse", Tab.PAINT, true, Include.ON);
         test.click("select older Patches from Flat", 164, 78);
+        menuFrame("palette-after-browse", Tab.PAINT, false, Include.OFF);
         test.click("use only the selected Patches colors", 85, 163);
         revision("keep Flat intensity and seed while replacing its strip", next -> {
             require(next.settings().equals(preview.settings().withMix(STONE)) && next.paletteLocked(),
@@ -359,9 +385,13 @@ final class PalettePlaytest {
             flat = next;
         });
         test.server("only the Paint lock received Patches colors", p -> checkMemory(p, kept, flat, saved, patches));
-        openMixes();
-        test.click("load the newest Gradient from Flat", 85, 140);
-        revision("Load mix restores the complete Gradient across modes", next -> {
+        openPalettes();
+        menuFrame("palette-load-colors", Tab.PAINT, true, Include.OFF);
+        test.click("include paint settings for the newest Gradient", 13, 140);
+        menuFrame("palette-load-settings", Tab.PAINT, true, Include.ON);
+        test.server("checking Include did not change either lock", p -> checkMemory(p, kept, flat, saved, patches));
+        test.click("load the newest Gradient from Flat", 85, 163);
+        revision("Load palette restores the complete Gradient across modes", next -> {
             samePreview(saved, next);
             require(next.paletteLocked(), "Load lost the Texture lock");
         });
@@ -371,7 +401,7 @@ final class PalettePlaytest {
     private static boolean checkMemory(ServerPlayer player, BrushPreview texture, BrushPreview paint, BrushPreview... mixes) {
         DimensionProbe.brushMemory(player.getMainHandItem(), texture == null ? null : texture.settings(),
                 paint == null ? null : paint.settings(), Arrays.stream(mixes).map(BrushPreview::settings).toList());
-        require(matches(player.level(), null), "Editing a saved mix modified the world");
+        require(matches(player.level(), null), "Editing a saved palette modified the world");
         return true;
     }
 
@@ -436,17 +466,17 @@ final class PalettePlaytest {
         test.client("receive all restored magenta blocks", mc -> matches(mc.level, null));
     }
 
-    private void missingMixes() {
+    private void missingPalettes() {
         var colors = List.of("minecraft:gold_block", "minecraft:blue_wool");
         var override = new BrushSettings("depth", "patches", colors, false, 100, 3, 4, 73,
                 BrushSettings.DEFAULT_DEPTH, 7, false, "othermod:marble_stairs", "", "");
         var missing = BrushSettings.defaults("paint", List.of("othermod:marble"), 74);
         test.server("add saved materials from an absent mod to this brush", p -> {
             require(!WorkshopStates.validSwatch("othermod:marble"), "Expected an unavailable swatch");
-            DimensionProbe.saveMixes(p, override, missing);
+            DimensionProbe.savePalettes(p, override, missing);
             return true;
         });
-        test.client("receive both unavailable mixes and the original Patches", mc ->
+        test.client("receive both unavailable palettes and the original Patches", mc ->
                 BrushMemory.mixes(mc.player.getMainHandItem()).equals(List.of(missing, override, patches.settings())));
         test.openEditor();
         test.client("remember the live draft before browsing unavailable materials", mc -> {
@@ -457,22 +487,22 @@ final class PalettePlaytest {
             return true;
         });
         test.palette();
-        openMixes();
+        openPalettes();
         test.frame("palette-missing-swatch", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
-                && BrushPlaytest.gray(image, 10, 140, 0x30) && BrushPlaytest.gray(image, 10, 163, 0x30)
+                && includeSettings(image, Include.DISABLED) && BrushPlaytest.gray(image, 10, 163, 0x30)
                 && BrushPlaytest.buttonFace(image, 10, 238));
         test.click("browse past the unavailable swatch", 164, 78);
         test.click("browse past the unavailable stairs", 164, 78);
         test.frame("palette-available-patches", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
-                && BrushPlaytest.buttonFace(image, 10, 140) && BrushPlaytest.buttonFace(image, 10, 163)
+                && includeSettings(image, Include.OFF) && BrushPlaytest.buttonFace(image, 10, 163)
                 && BrushPlaytest.gray(image, 158, 78, 0x30));
-        test.click("return to the mix with unavailable stairs", 14, 78);
+        test.click("return to the palette with unavailable stairs", 14, 78);
         test.click("return to the unavailable swatch", 14, 78);
-        test.click("delete the unusable mix", 85, 238);
-        test.click("confirm deletion of the unusable mix", 130, 238);
+        test.click("delete the unusable palette", 85, 238);
+        test.click("confirm deletion of the unusable palette", 130, 238);
         revision("browsing and deleting unavailable colors preserved the draft", next -> samePreview(preview, next));
         test.frame("palette-missing-override", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
-                && BrushPlaytest.gray(image, 10, 140, 0x30) && BrushPlaytest.buttonFace(image, 10, 163));
+                && includeSettings(image, Include.DISABLED) && BrushPlaytest.buttonFace(image, 10, 163));
         test.click("use the available colors without the missing stairs", 85, 163);
         revision("only the live strip changed", next -> {
             require(next.settings().equals(preview.settings().withColors(colors)) && !next.blocks().equals(preview.blocks()),
@@ -481,7 +511,7 @@ final class PalettePlaytest {
         });
         test.server("only the missing swatch was deleted and the blank wall is intact", p -> {
             require(BrushMemory.mixes(p.getMainHandItem()).equals(List.of(override, patches.settings())),
-                    "Deletion damaged the other mixes");
+                    "Deletion damaged the other palettes");
             require(matches(p.level(), null), "Recovering colors changed the world");
             return true;
         });
