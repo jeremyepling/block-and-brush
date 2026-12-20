@@ -60,8 +60,9 @@ class ToolModelTest {
             }
         }
         var icons = new HashSet<List<Integer>>();
-        var actions = List.of(Tool.values()).stream()
-                .flatMap(tool -> WheelAction.forTool(tool).stream()).distinct().toList();
+        var actions = java.util.stream.Stream.concat(java.util.stream.Stream.of(WheelAction.UNDO, WheelAction.REDO),
+                List.of(Tool.values()).stream()
+                .flatMap(tool -> WheelAction.forTool(tool).stream())).distinct().toList();
         for (var action : actions) {
             var pixels = sprite(action.iconPath());
             assertTrue(pixels.contains(0) && pixels.stream().anyMatch(pixel -> pixel != 0), action.id());

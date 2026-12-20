@@ -26,11 +26,11 @@ Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your off
 
 Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Once you pin a Circle, select faces in Extrude, or lock a Roof or Move preview, you can look into open sky, scroll to adjust and right-click to apply. Aim at a block to add a face or change a corner. An unfinished Outline still needs an endpoint. With a Paintbrush, aim at a connected face to see its outer edges. Moving across the same surface keeps the outline steady. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
-Hold **C**, point at a wedge and release **C** to choose it. Release over the center or outside the wheel to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline**, Paintbrush **Paint** or Chisel **Branch**. You can rebind the wheel in Controls. Mode choices last for the player session.
+Hold **C**, point at a wedge and release **C** to choose it. Release over the center to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline**, Paintbrush **Paint** or Chisel **Branch**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
-Press **U** or **Ctrl+Z** with a Mallet, Paintbrush or Chisel in your main hand to undo one complete edit. You can rebind **U** in Controls. Use the Mallet or Chisel wheel or `/mallet redo` for Redo.
+Press **U** or **Ctrl+Z** with a Mallet, Paintbrush or Chisel in your main hand to undo one complete edit. You can rebind **U** in Controls. Hold **C** with any of these tools to see **Undo** and **Redo** to the left of the wheel. Click a button or flick past the rim toward the upper left for Undo or lower left for Redo, then release **C**. You can overshoot the button all the way to the screen edge. Check the highlight before releasing. The gap between the buttons and the rest of the space outside the wheel cancel the gesture.
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
 

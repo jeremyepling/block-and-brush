@@ -39,7 +39,7 @@ final class MalletWheelScreen extends Screen {
 
     @Override
     protected void init() {
-        outer = RadialWheel.fitRadius(width - 48, height - 48);
+        outer = RadialWheel.fitRadius(width - (context.camera() ? 48 : 128), height - 48);
         var wheel = new RadialWheel(width / 2, height / 2, outer);
         var actions = context.camera()
                 ? ArchitectsCamera.choices().stream().map(WheelAction::camera).toList()
@@ -51,6 +51,13 @@ final class MalletWheelScreen extends Screen {
                     ? Component.translatable("wheel.builders_workshop.camera_" + action.id(), action.choice().id())
                     : Component.translatable("wheel.builders_workshop." + action.id());
             addRenderableWidget(new RadialButton(wedge, label, action, palette, ignored -> choose(action)));
+        }
+        if (!context.camera()) {
+            for (var action : java.util.List.of(WheelAction.UNDO, WheelAction.REDO)) {
+                var target = new HistoryTarget(wheel, action == WheelAction.UNDO);
+                var label = Component.translatable("wheel.builders_workshop." + action.id());
+                addRenderableWidget(new HistoryButton(target, label, action, palette, ignored -> choose(action)));
+            }
         }
     }
 
@@ -81,7 +88,7 @@ final class MalletWheelScreen extends Screen {
         if (!chosen && valid()) {
             // Use the same hit test and GUI pixels as the rendered highlight, even between frames.
             for (var child : children()) {
-                if (child instanceof RadialButton button && button.isMouseOver((int)x, (int)y)) {
+                if (child instanceof WheelButton button && button.isMouseOver((int)x, (int)y)) {
                     choose(button.action());
                     break;
                 }
@@ -100,9 +107,9 @@ final class MalletWheelScreen extends Screen {
         super.extractRenderState(g);
     *///?}
         int cx = width / 2, cy = height / 2;
-        RadialButton.push(g, cx, cy, outer >= 120 ? 2 : 1.5f);
+        WheelButton.push(g, cx, cy, outer >= 120 ? 2 : 1.5f);
         g.item(held, -8, -8);
-        RadialButton.pop(g);
+        WheelButton.pop(g);
         g.centeredText(font, getTitle(), cx, cy - outer - 16, palette.metal());
         g.centeredText(font, hint, cx, cy + outer + 8, WheelPalette.LABEL);
     }

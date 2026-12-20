@@ -62,12 +62,8 @@ final class ControlsPlaytest {
         });
         *///?}
         hover("paint");
-        test.client("check the four Paintbrush wedges in order", mc -> {
-            var ids = screen(mc).children().stream().filter(RadialButton.class::isInstance)
-                    .map(RadialButton.class::cast).map(button -> button.action().id()).toList();
-            require(ids.equals(List.of("paint", "texture", "depth", "sample")), "Wrong brush wheel " + ids);
-            return true;
-        });
+        checkWedges("Paintbrush", List.of("paint", "texture", "depth", "sample"));
+        checkHistoryButtons("Paintbrush");
         test.frame("controls-brush-wheel", image -> image.getWidth() == 1280);
         release("choose Paint without clicking");
         test.feedback("paintbrush · paint");
@@ -120,25 +116,14 @@ final class ControlsPlaytest {
             return true;
         });
         unchanged("empty hand cannot undo", 2);
-        test.server("equip a Mallet in slot eight", p -> {
-            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
-            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(mallet));
-            p.inventoryMenu.broadcastChanges();
-            return true;
-        });
-        test.client("receive the Mallet", mc -> !mc.player.getMainHandItem().isEmpty());
+        equip("mallet");
         shortcut("Ctrl-Z with Mallet", InputConstants.KEY_Z, InputConstants.MOD_CONTROL, 1);
 
         hover("undo");
-        test.client("verify the Mallet wheel shows Outline and omits Wall and Single", mc -> {
-            if (!(screen(mc) instanceof MalletWheelScreen wheel)) return false;
-            var wedges = wheel.children().stream().filter(RadialButton.class::isInstance)
-                    .map(RadialButton.class::cast).toList();
-            require(wedges.stream().noneMatch(wedge -> List.of("wall", "single").contains(wedge.action().id())),
-                    "The Mallet wheel still contains Wall or Single");
-            require(wedges.stream().anyMatch(wedge -> wedge.action().id().equals("line")
-                            && wedge.getMessage().getString().equals("Outline")),
-                    "The Mallet wheel is missing the Outline label");
+        checkWedges("Mallet", List.of("line", "circle", "extrude", "roof", "break", "move"));
+        checkHistoryButtons("Mallet");
+        test.client("verify the Mallet wheel shows Outline", mc -> {
+            require(button(mc, "line").getMessage().getString().equals("Outline"), "Missing Outline label");
             return true;
         });
         test.frame("controls-mallet-wheel", image -> image.getWidth() == 1280);
@@ -149,15 +134,31 @@ final class ControlsPlaytest {
         });
         test.server("click acted before release", p -> ledger(p, 0));
         test.feedback("undo · OK");
+        test.client("render hovered Redo before releasing C", mc -> button(mc, "redo").isHovered());
         release("consume release after an explicit click");
         unchanged("release after click did not redo", 0);
+
+        flingHistory("redo", 50, 1);
+        flingHistory("undo", -50, 0);
         test.client("request Undo with empty history", mc -> {
             MalletWheelInput.send(mc, "mallet undo");
             return true;
         });
         test.feedback("undo · Nothing to undo");
+
+        equip("sculptors_chisel");
+        holdWheel("Sculptor's Chisel");
+        checkWedges("Sculptor's Chisel", List.of("branch", "form", "foliage", "trail"));
+        checkHistoryButtons("Sculptor's Chisel");
+        test.client("center the pointer on the Chisel wheel", mc -> {
+            move(mc, screen(mc).width / 2, screen(mc).height / 2);
+            return true;
+        });
+        release("close the Chisel wheel without changing history");
+        unchanged("Chisel center release kept the four refunds", 0);
+
         test.select(0);
-        test.server("return the temporary Mallet and restore the original hotbar", p -> {
+        test.server("return the temporary tool and restore the original hotbar", p -> {
             require(ledger(p, 0), "Undo did not restore the four wool samples");
             for (var pos : STROKES) p.level().removeBlock(pos, false);
             p.getInventory().setItem(8, ItemStack.EMPTY);
@@ -589,10 +590,73 @@ final class ControlsPlaytest {
         test.client("render hovered " + action, mc -> button(mc, action).isHovered());
     }
 
+    private void equip(String id) {
+        var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:" + id)).orElseThrow();
+        test.server("equip " + id + " in slot eight", p -> {
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        test.client("receive " + id, mc -> mc.player.getMainHandItem().is(item));
+    }
+
+    private void holdWheel(String name) {
+        test.client("hold C for " + name, mc -> key(mc, InputConstants.KEY_C, 0, InputConstants.PRESS));
+        test.client("open wheel for " + name, mc -> screen(mc) instanceof MalletWheelScreen);
+    }
+
+    private void checkWedges(String name, List<String> expected) {
+        test.client("check the " + name + " wedges in order", mc -> {
+            var ids = screen(mc).children().stream().filter(RadialButton.class::isInstance)
+                    .map(RadialButton.class::cast).map(button -> button.action().id()).toList();
+            require(ids.equals(expected), "Wrong " + name + " wedges " + ids);
+            return true;
+        });
+    }
+
+    private void checkHistoryButtons(String name) {
+        test.client("check the separate left-side history buttons on " + name, mc -> {
+            var wheel = screen(mc);
+            var undo = button(mc, "undo");
+            var redo = button(mc, "redo");
+            int cx = wheel.width / 2, cy = wheel.height / 2;
+            require(!(undo instanceof RadialButton) && !(redo instanceof RadialButton)
+                    && undo.getX() + undo.getWidth() < cx && redo.getX() + redo.getWidth() < cx
+                    && undo.getY() + undo.getHeight() / 2 < cy && redo.getY() + redo.getHeight() / 2 > cy,
+                    "History targets are not split on the left of " + name);
+
+            boolean focusedUndo = false, focusedRedo = false;
+            for (int i = 0; i < wheel.children().size(); i++) {
+                PlaytestInput.press(wheel, InputConstants.KEY_TAB);
+                focusedUndo |= wheel.getFocused() == undo;
+                focusedRedo |= wheel.getFocused() == redo;
+            }
+            require(focusedUndo && focusedRedo, "Tab did not reach both history buttons on " + name);
+            return true;
+        });
+    }
+
+    private void flingHistory(String action, int offsetY, int remaining) {
+        holdWheel(action);
+        test.client("fling toward " + action + " past the button to the screen edge", mc -> {
+            int x = 2, y = screen(mc).height / 2 + offsetY;
+            require(x < button(mc, action).getX(), "Fling must land beyond the visible " + action + " button");
+            move(mc, x, y);
+            return true;
+        });
+        test.client("render hovered " + action + " at the screen edge", mc -> button(mc, action).isHovered());
+        test.frame("controls-mallet-" + action + "-fling", image -> image.getWidth() == 1280);
+        release("release C to " + action + " from the screen edge");
+        test.server("edge release applied " + action + " once", p -> ledger(p, remaining));
+        test.feedback(action + " · OK");
+        unchanged("edge release did not repeat " + action, remaining);
+    }
+
     private static Button button(Minecraft mc, String action) {
         var label = Component.translatable("wheel.builders_workshop." + action).getString();
         return screen(mc).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                .filter(b -> b.getMessage().getString().equals(label)).findFirst().orElseThrow();
+                .filter(b -> b.getMessage().getString().equals(label)).findFirst()
+                .orElseThrow(() -> new AssertionError("Wheel is missing " + label));
     }
 
     private static void pointAt(Minecraft mc, String action) {

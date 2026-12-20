@@ -53,8 +53,12 @@ final class PlaytestInput {
     //? if >=26.1 {
     private static KeyEvent event(int key, int mods, int action) {
         //? if >=26.3 {
-        /*// SDL identifies Ctrl+Z by its logical keycode separately from the physical binding.
-        int code = key == InputConstants.KEY_Z ? InputConstants.KEYCODE_Z : 0;
+        /*// SDL uses logical keycodes for shortcuts and focus navigation.
+        int code = switch (key) {
+            case InputConstants.KEY_Z -> InputConstants.KEYCODE_Z;
+            case InputConstants.KEY_TAB -> InputConstants.KEYCODE_TAB;
+            default -> 0;
+        };
         *///?} else {
         int code = 0;
         //?}

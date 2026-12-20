@@ -10,9 +10,11 @@ import org.junit.jupiter.api.Test;
 class WheelActionTest {
     @Test
     void malletModesAndHistoryUseDistinctServerCommands() {
+        assertEquals("mallet undo", WheelAction.UNDO.command());
+        assertEquals("mallet redo", WheelAction.REDO.command());
         assertEquals(List.of("mallet mode outline", "mallet mode circle", "mallet mode extrude",
                         "mallet mode roof",
-                        "mallet mode break", "mallet mode move", "mallet undo", "mallet redo"),
+                        "mallet mode break", "mallet mode move"),
                 WheelAction.forTool(Tool.MALLET).stream().map(WheelAction::command).toList());
     }
 
@@ -28,16 +30,40 @@ class WheelActionTest {
     }
 
     @Test
-    void chiselHasFourModesAndSharedHistory() {
-        assertEquals(List.of("mallet mode branch", "mallet mode form", "mallet mode cluster", "mallet mode trail",
-                        "mallet undo", "mallet redo"),
+    void chiselHasFourModes() {
+        assertEquals(List.of("mallet mode branch", "mallet mode form", "mallet mode cluster", "mallet mode trail"),
                 WheelAction.forTool(Tool.CHISEL).stream().map(WheelAction::command).toList());
+    }
+
+    @Test
+    void historyTilesAndWideFlicksStaySeparateFromTheRingAndCancelZones() {
+        for (int radius = 96; radius <= 138; radius++) {
+            var wheel = new RadialWheel(radius + 64, radius + 24, radius);
+            for (boolean undo : new boolean[]{true, false}) {
+                var target = new HistoryTarget(wheel, undo);
+                int half = target.size() / 2;
+                assertTrue(target.centerX() - half >= 0);
+                for (int x = -half; x < half; x++) {
+                    for (int y = -half; y < half; y++) {
+                        assertTrue(target.contains(target.centerX() + x, target.centerY() + y));
+                    }
+                }
+                int dy = undo ? -50 : 50;
+                assertTrue(target.contains(0, wheel.cy() + dy));
+                assertFalse(target.contains(0, wheel.cy() - dy));
+                assertFalse(target.contains(0, wheel.cy()));
+                assertFalse(target.contains(wheel.cx() * 2, wheel.cy() + dy));
+                assertFalse(target.contains(wheel.cx() - 20, wheel.cy() + dy * 2));
+                assertFalse(target.contains(wheel.cx() - radius, wheel.cy() + (undo ? -6 : 6)));
+                assertFalse(target.contains(wheel.cx(), wheel.cy()));
+            }
+        }
     }
 
     @Test
     void malletLabelsFitTheAngledWedgesBelowTheirIcons() {
         var actions = WheelAction.forTool(Tool.MALLET);
-        int[] widths = {36, 30, 42, 24, 30, 24, 24, 24};
+        int[] widths = {36, 30, 42, 24, 30, 24};
         assertEquals(actions.size(), widths.length);
         for (int radius = 96; radius <= 138; radius++) {
             for (int i = 0; i < actions.size(); i++) {
