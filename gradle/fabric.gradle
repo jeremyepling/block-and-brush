@@ -60,10 +60,11 @@ loom {
 processResources {
     def metadata = [version: project.version, minecraft_version: findProperty('minecraft_version_range') ?: minecraft_version, fabric_loader_version: fabricLoader, fabric_api_version: fabric_api_version]
     inputs.properties metadata
-    inputs.property 'lifecycle', lifecycleDir != null
+    def includeLifecycle = lifecycleDir != null
+    inputs.property 'lifecycle', includeLifecycle
     filesMatching('fabric.mod.json') {
         expand metadata
-        if (lifecycleDir) {
+        if (includeLifecycle) {
             filter { line -> line.replace('"net.j40climb.mallet.FabricTools"',
                     '"net.j40climb.mallet.FabricTools", "net.j40climb.mallet.LifecycleLoader"') }
         }
