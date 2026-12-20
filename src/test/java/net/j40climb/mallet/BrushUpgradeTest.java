@@ -71,6 +71,23 @@ class BrushUpgradeTest {
                 Patterns.paint(cells,Map.of(),paint.withPreserveShape(true),p -> false));
     }
 
+    @Test void deletingOnlyTheCurrentPresetKeepsItsLockAndSeparateStrip() {
+        var data = new CompoundTag();
+        var saved = BrushSettings.defaults("gradient",List.of("minecraft:tuff","minecraft:stone"),1);
+        var other = BrushSettings.defaults("paint",List.of("minecraft:calcite"),2);
+        var kept = BrushSettings.defaults("texture",List.of("minecraft:dirt"),3);
+        BrushMemory.save(data,other);
+        BrushMemory.save(data,saved);
+        BrushMemory.lock(data,kept,true);
+        BrushMemory.saveColors(data,other);
+        BrushMemory.deleteMix(data,"texture");
+        assertNull(BrushMemory.read(data,"texture"));
+        assertNull(BrushMemory.read(data,null));
+        assertEquals(other,BrushMemory.read(data,"paint"));
+        assertEquals(kept,BrushMemory.locked(data,"texture"));
+        assertEquals(other.mix(),BrushMemory.colors(data));
+    }
+
     @Test void locksAreIndependentOfPresetsAndResetPerMode() {
         var data = new CompoundTag();
         var paint = BrushSettings.defaults("paint",List.of("minecraft:red_wool"),1);

@@ -129,6 +129,32 @@ class BrushPaletteTest {
     }
 
     @Test
+    void resetSurvivesHistoryEvictionAndCanItselfBeUndone() {
+        var history = new BrushHistory();
+        var original = BrushSettings.defaults("texture", List.of(LIGHT, DARK), 10);
+        var draft = new BrushDraft(original);
+        var palette = new BrushPalette(draft);
+        palette.toggle(0);
+        history.begin(draft, palette);
+        for (int i = 0; i < 70; i++) {
+            history.remember(draft, palette);
+            draft.seed++;
+            palette.seed++;
+        }
+        var opened = history.reset(draft, palette);
+        assertFalse(history.canReset());
+        assertEquals(original, opened.settings());
+        assertEquals(0, opened.palette().seed);
+        opened.palette().toggle(0);
+        var previous = history.previous();
+        assertEquals(draft.settings(), previous.settings());
+        assertEquals(70, previous.palette().seed);
+        assertEquals(LIGHT, history.reset(draft, palette).palette().locked.get(0));
+        history.begin(draft, palette);
+        assertFalse(history.hasPrevious());
+    }
+
+    @Test
     void previousRestoresEachPreviewIncludingLocalGeneratorStateAndPins() {
         var history = new BrushHistory();
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK), 10));
@@ -173,7 +199,7 @@ class BrushPaletteTest {
         assertEquals(initial, history.previous().settings());
         assertFalse(history.hasPrevious());
         history.remember(draft, palette);
-        history.clear();
+        history.begin(draft, palette);
         assertFalse(history.hasPrevious());
     }
 }

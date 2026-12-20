@@ -44,7 +44,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v11"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v12"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
@@ -84,7 +84,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v18"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v19"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -109,6 +109,7 @@ public final class BrushPackets {
                     b.writeBoolean(v.open());
                     b.writeBoolean(v.paletteLocked());
                     b.writeBoolean(v.canLoad());
+                    if (v.canLoad()) put(b,v.savedMix());
                     b.writeBoolean(v.canLoadColors());
                     b.writeEnum(v.face());
                     b.writeUtf(v.source(),256);
@@ -138,7 +139,7 @@ public final class BrushPackets {
                     String message = b.readUtf(1024);
                     boolean open = b.readBoolean();
                     boolean locked = b.readBoolean();
-                    boolean canLoad = b.readBoolean();
+                    BrushSettings savedMix = b.readBoolean() ? get(b) : null;
                     boolean canLoadColors = b.readBoolean();
                     Direction face = b.readEnum(Direction.class);
                     String source = b.readUtf(256);
@@ -154,7 +155,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,locked,shapes,canLoad,canLoadColors,face,source),aim,outline,"",ticket);
+                            creative,message,open,blocked,locked,shapes,savedMix,canLoadColors,face,source),aim,outline,"",ticket);
                 }));
     }
 

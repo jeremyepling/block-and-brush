@@ -128,7 +128,7 @@ public final class BrushPlaytest {
                     && settings.mix().getFirst().equals(RED), "Wrong initial brush settings: " + settings);
             return true;
         });
-        clear("clear the initial Patches preview");
+        cancelPreview("cancel the initial Patches preview");
         client("release the initial selection", mc -> screen(mc) == null && BrushTerrain.current() == null);
         new ControlsPlaytest(this).steps();
         if (Files.exists(game.resolve("controls-only"))) return;
@@ -463,10 +463,10 @@ public final class BrushPlaytest {
             return true;
         });
         narrowSidebar();
-        clear("clear the gradient without spending");
+        cancelPreview("cancel the gradient without spending");
         client("close the sidebar and remove the preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
-        server("clear preserved all materials", p -> {
-            require(state(p, false), "Clear spent materials or changed blocks");
+        server("cancelling preserved all materials", p -> {
+            require(state(p, false), "Escape spent materials or changed blocks");
             return true;
         });
         client("ignore a delayed sample after switching away from the brush", mc -> {
@@ -488,7 +488,7 @@ public final class BrushPlaytest {
                 && sidebar(image, Tab.PAINT));
         patterns("inspect patterns at narrow width");
         frame("08-narrow-patterns", image -> details(image, Tab.PAINT));
-        click("go back to Paint", 25, 53);
+        back("go back to Paint");
         click("decrease the gradient intensity after Back", 15, 148);
         client("receive 95% on the same gradient", mc -> {
             var settings = editor(mc).preview().settings();
@@ -571,8 +571,19 @@ public final class BrushPlaytest {
 
     void patterns(String name) { click(name, 35, 99); }
     void shuffleLayout() { click("shuffle layout", SHUFFLE_X, SHUFFLE_LAYOUT_Y); }
-    void clear(String name) { click(name, 22, -14); }
-    void apply(String name) { click(name, 137, -14); }
+    void back(String name) { click(name, 13, 54); }
+    void palette() { click("open Palette", Tab.PALETTE.x, BrushLayout.TABS_TOP + 10); }
+    void keepColors() { click("toggle Keep colors", 48, 277); }
+    void previous(String name) { click(name, 45, -34); }
+    void apply(String name) { click(name, 89, -14); }
+
+    void cancelPreview(String name) {
+        minimize();
+        client(name, mc -> ControlsPlaytest.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS));
+        client("release Escape in the world", mc -> ControlsPlaytest.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE));
+        client("release the selection and its preview", mc -> screen(mc) == null && !BrushClient.busySelecting()
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+    }
 
     void click(String name, int x, int y) {
         client(name, mc -> {
@@ -690,11 +701,11 @@ public final class BrushPlaytest {
 
     private static boolean details(NativeImage image, Tab origin) {
         // Both subpages replace the first row with Back. Patterns also has a two-column grid.
-        return sidebar(image, origin, 42) && buttonFace(image, 10, 51) && gray(image, 168, 51, 0x20)
+        return sidebar(image, origin, 42) && buttonFace(image, 7, 47) && gray(image, 168, 51, 0x20)
                 && (origin != Tab.PAINT || buttonFace(image, 168, 94));
     }
 
-    private static boolean buttonFace(NativeImage image, int x, int y) {
+    static boolean buttonFace(NativeImage image, int x, int y) {
         return gray(image, x, y, 0x39) || gray(image, x, y, 0x52);
     }
 

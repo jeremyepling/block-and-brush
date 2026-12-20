@@ -378,13 +378,14 @@ final class BrushService {
                 } else {
                     var colors = savedColors();
                     if (colors.isEmpty() || colors.equals(session.settings.paletteStrip())) return preview(false);
-                    replaceSidebarDraft(session.settings.withColors(colors));
+                    replaceSidebarDraft(session.settings.withColors(colors),true);
                 }
             }
-            case "sidebar" -> {
+            case "sidebar", "restore_preview" -> {
                 // The editor sends an explicit snapshot. Only the wheel resolves a different mode's draft.
                 if (request.settings() == null) throw new IllegalArgumentException("Missing paint settings");
-                replaceSidebarDraft(request.settings());
+                if (action.equals("restore_preview") && request.id() != session.revision) return preview(false);
+                replaceSidebarDraft(request.settings(),action.equals("sidebar"));
             }
             case "load" -> {
                 // Bypass the last-used mix, automatic sample on explicit recall.
@@ -402,6 +403,7 @@ final class BrushService {
                 setDraft(new Draft(session.settings,false));
             }
             case "update", "keep", "remix" -> {
+                if (action.equals("keep") && request.id() != session.revision) return preview(false);
                 if (request.settings() != null) {
                     var requested = request.settings();
                     var before = session.settings;
@@ -428,13 +430,15 @@ final class BrushService {
                     ToolItem.feedback(player, "Saved to this Paintbrush");
                 }
             }
-            case "reset" -> {
+            case "delete_mix" -> {
+                if (request.id() != session.revision) return preview(false);
                 String mode = session.settings.wheelMode();
-                BrushMemory.reset(session.brush,mode);
-                player.inventoryMenu.broadcastChanges();
+                var saved = BrushMemory.read(session.brush,mode);
+                if (saved == null) return preview(false);
+                BrushMemory.deleteMix(session.brush,mode);
                 var recent = MIXES.get(session.brush);
-                if (recent != null) recent.remove(mode);
-                setDraft(defaults(first(),mode,false));
+                if (recent != null) recent.remove(mode,saved);
+                player.inventoryMenu.broadcastChanges();
             }
             default -> throw new IllegalStateException("Unknown Paintbrush action");
         }
@@ -446,10 +450,10 @@ final class BrushService {
         return palette.stream().allMatch(WorkshopStates::validSwatch) ? palette : List.of();
     }
 
-    private void replaceSidebarDraft(BrushSettings next) {
+    private void replaceSidebarDraft(BrushSettings next, boolean updateLock) {
         validate(next);
         String mode = next.wheelMode();
-        boolean edited = next.editsPaletteOf(session.settings);
+        boolean edited = updateLock && next.editsPaletteOf(session.settings);
         setDraft(new Draft(next,false));
         if (edited) refreshLock(mode);
         ToolItem.rememberMode(player,mode);
@@ -476,8 +480,6 @@ final class BrushService {
         if (!id.isEmpty() && WorkshopStates.shape(id,kind) == null)
             throw new IllegalStateException("Unsupported depth material " + id);
     }
-
-    private Cell first() { return session.selection.cells().values().iterator().next(); }
 
     // A preset may reference a material from an unavailable mod. Leave it
     // stored, but never open an uneditable preview with unavailable materials.
@@ -636,7 +638,7 @@ final class BrushService {
         return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),pinned(session.settings.wheelMode()) != null,
-                session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())) != null,
+                session.shapes,usable(BrushMemory.read(session.brush,session.settings.wheelMode())),
                 !savedColors().isEmpty(),
                 DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
     }

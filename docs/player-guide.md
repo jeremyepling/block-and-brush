@@ -122,7 +122,7 @@ The brush selects connected surfaces automatically. Exposed faces may touch at e
 
 The first left-click samples the current build. **Paint** and **Depth** start with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. If you change blocks by hand, the next selection reads the new materials.
 
-Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Use **Lock** in the sidebar to carry a palette to other surfaces with this brush. **Unlock** resumes sampling on the next stroke. **Reset** also clears the mode’s lock. Saving a mix alone leaves automatic sampling on.
+Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Enable **Keep colors** on the **Palette** tab to use those colors on the next surface in this mode. Turn it off to resume sampling. Saving a mix alone leaves automatic sampling on.
 
 Choose **Sample** on the wheel to pick a block. Automatic mixes use up to two swatches for 1–16 blocks, three for 17–64, four for 65–143 and five for larger surfaces. Adding or removing surfaces keeps the mix. Choose **Texture** to preview a mix right away. **Paint** starts with a solid color and uses only the first swatch until you choose a different pattern.
 
@@ -136,7 +136,7 @@ Open **J** and choose **Palette**. Pick a base block or a color chip. A chip fin
 
 For a stone wall, choose **Calcite** as the base. In **Palette → Advanced**, choose seven steps, **Textured** and **Tuff** as the end block. Select **Gradient**, **Patches**, **Scatter** or **Blend** from the pattern selector. Hover the crossed arrows beside **Palette** for **Shuffle color** or beside **Pattern** for **Shuffle layout**. Shuffle color keeps the layout and pinned blocks. Shuffle layout keeps your colors. Enable **Grayscale swatches** under **Palette → Advanced** to compare lightness.
 
-Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Save colors** stores one strip on the brush. **Load colors** reuses it with your current pattern. **Previous** steps back through previews in the open editor and leaves completed edits and saved presets alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
+Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Save colors** stores one strip on the brush. **Load colors** reuses it with your current pattern. **Previous** steps back one preview. **Reset preview** restores the colors, pattern and settings you opened the editor with. You can undo that reset with **Previous**. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
 
@@ -148,10 +148,10 @@ See [palette exclusions](palette-exclusions.md) for blocks the picker omits and 
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Shuffle layout** redistributes the pattern while keeping the mix.
 - **Base weight** sets how much of a Patches treatment uses the first swatch. **Reverse** flips a gradient’s direction without rearranging your palette.
 - In **Depth**, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
-- **Save mix** stores one preset per wheel mode on the held brush. To restore it, select the same mode with **C**, open the sidebar with **J** and choose **Load**. This replaces the current draft even on a previously painted face. If the palette is locked, the loaded colors travel to the next surface too.
-- **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block. **Reset** clears the current mode’s preset and lock.
+- Open **Saved mixes** at the top of the sidebar. **Save mix** stores the colors and painting settings for the current wheel mode on this brush. **Load mix** previews that preset and updates **Keep colors** if enabled. **Delete saved mix** asks for confirmation and keeps your preview, kept colors and separately saved color strip.
+- **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
-Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 ## Sculptor’s Chisel
 

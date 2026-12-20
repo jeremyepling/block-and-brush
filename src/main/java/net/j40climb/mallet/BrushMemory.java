@@ -46,9 +46,9 @@ final class BrushMemory {
         write(brush,data);
     }
 
-    static void reset(ItemStack brush, String mode) {
+    static void deleteMix(ItemStack brush, String mode) {
         var data = data(brush);
-        reset(data,mode);
+        deleteMix(data,mode);
         write(brush,data);
     }
 
@@ -130,10 +130,15 @@ final class BrushMemory {
     }
 
     static void reset(CompoundTag data, String mode) {
+        deleteMix(data,mode);
+        data.remove(KEY + "_lock_" + BrushSettings.wheelMode(mode));
+    }
+
+    // A preset, the kept palette and the saved color strip are independent item data.
+    static void deleteMix(CompoundTag data, String mode) {
         String wheel = BrushSettings.wheelMode(mode);
         var active = read(data,null);
         data.remove(KEY + "_" + wheel);
-        data.remove(KEY + "_lock_" + wheel);
         if (active != null && active.wheelMode().equals(wheel)) data.remove(KEY);
     }
 

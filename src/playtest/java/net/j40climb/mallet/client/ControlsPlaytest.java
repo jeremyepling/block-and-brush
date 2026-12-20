@@ -246,7 +246,7 @@ final class ControlsPlaytest {
             return true;
         });
         test.openEditor();
-        test.click("reset the sampled white to the red offhand", 22, -35);
+        chooseStockedRed();
         test.client("receive the payable red wall", mc ->
                 BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool"))
                         && BrushPlaytest.preview(mc));
@@ -430,8 +430,15 @@ final class ControlsPlaytest {
         });
     }
 
+    private void chooseStockedRed() {
+        test.swatch("edit the current Paint swatch", 0);
+        test.allStockedShades();
+        test.click("choose the stocked red offhand wool", 17, BrushPlaytest.FIRST_SHADE_Y);
+    }
+
     private void paletteLock(boolean lock) {
-        test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 67, -35);
+        test.palette();
+        test.keepColors();
         test.client("receive palette lock " + lock, mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().paletteLocked() == lock
                 && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
@@ -523,7 +530,7 @@ final class ControlsPlaytest {
             test.openEditor();
             test.client("remember blue Paint after Undo despite the red offhand", mc ->
                     BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
-            test.click("reset Paint to the red offhand", 22, -35);
+            chooseStockedRed();
             test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
             paletteLock(true);
             test.minimize();

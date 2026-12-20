@@ -113,7 +113,7 @@ final class DimensionPlaytest {
         });
         test.client("the current revision remains visible after stale cancel", mc ->
                 screen(mc) instanceof BrushScreen screen && screen.preview().id() == revision && BrushTerrain.current() != null);
-        test.clear("clear the fresh Overworld selection");
+        test.cancelPreview("cancel the fresh Overworld selection");
         test.client("release the brush selection", mc -> screen(mc) == null && BrushTerrain.current() == null);
         replaceWhileHoldingWheel();
         test.server("hold the same Mallet through the remaining crossings", p -> {

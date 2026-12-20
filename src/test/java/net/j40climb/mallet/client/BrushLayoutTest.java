@@ -84,7 +84,7 @@ class BrushLayoutTest {
         for (int height = BrushLayout.MIN_HEIGHT; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
-            assertTrue(footer > 269); // Save and load colors and depth overrides end here.
+            assertTrue(footer > 284); // Save and load colors and depth overrides end here.
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
             assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager - BrushLayout.PICKER_CONTROLS);
@@ -92,7 +92,7 @@ class BrushLayoutTest {
             assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager - BrushLayout.PICKER_CONTROLS);
             int materials = BrushLayout.costRows(height, 0, true);
             assertTrue(materials >= 1 && 80 + materials * 18 <= pager);
-            for (int end : new int[] {149, 150, 155, 183, 199, 247, 259, 269}) {
+            for (int end : new int[] {149, 150, 155, 183, 199, 247, 259, 284}) {
                 int rows = BrushLayout.costRows(height, end, false);
                 assertTrue(rows >= 0);
                 if (rows > 0) assertTrue(footer - 14 - rows * 18 - 5 > end);

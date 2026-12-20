@@ -1,10 +1,13 @@
 package net.j40climb.mallet;
 
 import java.util.List;
+import java.util.Objects;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 /** Server-only probes in the scripted client. Run before any destination hover can replace the old session. */
 public final class DimensionProbe {
@@ -35,6 +38,13 @@ public final class DimensionProbe {
     public static void lockPalette(net.minecraft.world.item.ItemStack brush,
                                    net.j40climb.mallet.brush.BrushSettings settings) {
         BrushMemory.lock(brush, settings, true);
+    }
+
+    /** Read the real item before any further editor action can repair a lost or overwritten lock. */
+    public static void textureMemory(ItemStack brush, BrushSettings locked, BrushSettings mix, List<String> strip) {
+        if (!locked.equals(BrushMemory.locked(brush, "texture"))) throw new AssertionError("Changed Keep colors payload");
+        if (!Objects.equals(mix, BrushMemory.read(brush, "texture"))) throw new AssertionError("Wrong saved Texture mix");
+        if (!strip.equals(BrushMemory.colors(brush))) throw new AssertionError("Changed saved colors");
     }
 
     public static void delayedNetherUndo(ServerPlayer player) {

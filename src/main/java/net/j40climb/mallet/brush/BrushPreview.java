@@ -7,11 +7,11 @@ import net.minecraft.core.Direction;
 public record BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                            Map<String,Integer> costs, Map<String,Integer> stock,
                            boolean creative, String message, boolean open, Set<Point> blocked, boolean paletteLocked,
-                           Set<BrushSettings.Shape> shapes, boolean canLoad, boolean canLoadColors, Direction face, String source) {
+                           Set<BrushSettings.Shape> shapes, BrushSettings savedMix, boolean canLoadColors, Direction face, String source) {
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                         Map<String,Integer> costs, Map<String,Integer> stock,
                         boolean creative, String message, boolean open, Set<Point> blocked) {
-        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,false,Set.of(),false,false,
+        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,false,Set.of(),null,false,
                 Direction.NORTH, "minecraft:air");
     }
 
@@ -19,6 +19,10 @@ public record BrushPreview(long id, String label, BrushSettings settings, Map<Po
                         Map<String,Integer> costs, Map<String,Integer> stock,
                         boolean creative, String message, boolean open) {
         this(id,label,settings,blocks,costs,stock,creative,message,open,Set.of());
+    }
+
+    public boolean canLoad() {
+        return savedMix != null;
     }
 
     public BrushPreview {
