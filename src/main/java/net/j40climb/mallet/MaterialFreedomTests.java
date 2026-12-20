@@ -69,17 +69,16 @@ final class MaterialFreedomTests {
         var server = helper.getLevel().getServer();
         //? if >=26.4 {
         /*var source = net.minecraft.commands.ParseContext.of(server.createCommandSourceStack(helper.getLevel()));
-        var dispatcher = server.getCommands().parseBox().parse("", source).getParseResults().getContext().getDispatcher();
+        var box = server.getCommands().parseBox();
+        var children = box.getSmartUsage(box.parse("mallet", source), source).keySet();
         *///?} else {
         var source = server.createCommandSourceStack();
-        var dispatcher = server.getCommands().getDispatcher();
+        var children = server.getCommands().getDispatcher().getRoot().getChild("mallet").getChildren();
         //?}
-        var mallet = dispatcher.getRoot().getChild("mallet");
-        helper.assertTrue(mallet != null && mallet.canUse(source), "Workshop did not expose /mallet");
-        var recover = mallet.getChild("recover");
+        var recover = children.stream().filter(node -> node.getName().equals("recover")).findFirst().orElse(null);
         helper.assertTrue(recover != null && recover.canUse(source) && recover.getCommand() != null,
                 "/mallet recover must always be available");
-        var unlink = mallet.getChild("unlink");
+        var unlink = children.stream().filter(node -> node.getName().equals("unlink")).findFirst().orElse(null);
         helper.assertTrue(network ? unlink != null && unlink.canUse(source) && unlink.getCommand() != null : unlink == null,
                 network ? "Missing /mallet unlink with network storage" : "/mallet unlink visible without network storage");
     }
