@@ -15,6 +15,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletGhostTest {
+    @Test void rotatedOrPastedHandlesStayOnTheServerDestination() {
+        var source = BlockPos.ZERO;
+        var near = source.south();
+        var far = source.south(3);
+        for (var mode : List.of("move", "paste")) {
+            var preview = new MalletPreview(mode,mode,Direction.NORTH,1,1,4,1,0,0,0,
+                    List.of(far,near),List.of(),List.of(),Map.of(),Map.of(),Map.of(),true,"",
+                    List.of(),List.of(far),false,List.of(),List.of(),Map.of(source,Direction.EAST),null);
+            assertEquals(near,MalletGhost.destination(preview,source));
+            assertEquals(List.of(far),preview.moveReplacements());
+            var mesh = new MalletGhost.Mesh();
+            var rotating = MalletGhost.build(preview,null,mesh,true);
+            var moving = MalletGhost.build(preview,Direction.EAST,mesh,true);
+            assertEquals(10,moving.lines().size()-rotating.lines().size());
+            assertTrue(rotating.lines().stream().anyMatch(line -> line.color() == MalletGhost.CUT));
+        }
+    }
+
+
     @Test void lookingAwayDropsOnlyTheHoverBoundary() {
         var source = BlockPos.ZERO;
         var hover = source.east(5);

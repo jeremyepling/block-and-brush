@@ -12,7 +12,7 @@ class SelectionChoiceTest {
         assertFalse(choice.cycle());
         for (var tool : Tool.values()) for (String mode : tool.modes) {
             choice.mode(mode);
-            boolean fixedBox = mode.equals("break") || mode.equals("move");
+            boolean fixedBox = List.of("break","move","copy","cut").contains(mode);
             boolean canSwitch = List.of("line","extrude","paint","texture","depth").contains(mode);
             assertEquals(fixedBox,choice.box(),mode);
             assertEquals(canSwitch,choice.cycle(),mode);

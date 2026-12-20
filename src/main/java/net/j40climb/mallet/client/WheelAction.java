@@ -17,6 +17,7 @@ record WheelAction(String id, String command, Choice choice) {
 
     static final WheelAction UNDO = new WheelAction("undo", "mallet undo");
     static final WheelAction REDO = new WheelAction("redo", "mallet redo");
+    static final WheelAction LIBRARY = new WheelAction("library", "");
     static final WheelAction SAMPLE = new WheelAction("sample", "");
 
     String iconPath() {
@@ -31,6 +32,7 @@ record WheelAction(String id, String command, Choice choice) {
         var actions = new ArrayList<WheelAction>();
         for (String mode : tool.modes) actions.add(mode(mode));
         if (tool == Tool.BRUSH) actions.add(SAMPLE);
+        if (tool == Tool.SKETCHBOOK) actions.add(LIBRARY);
         return List.copyOf(actions);
     }
 }

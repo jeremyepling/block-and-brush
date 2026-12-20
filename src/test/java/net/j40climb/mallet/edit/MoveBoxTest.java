@@ -180,6 +180,80 @@ class MoveBoxTest {
         assertEquals(before, world);
     }
 
+    @Test
+    void quarterTurnSwapsDimensionsAndOverlappingMoveRefundsOnlyExternalBlock() {
+        Point second = ORIGIN.offset(2,0,1);
+        Point east = ORIGIN.offset(1,0,0);
+        Point south = ORIGIN.offset(0,0,2);
+        var before = Map.of(ORIGIN,LOG,east,RED,second,WHITE,south,RED);
+        world.putAll(before);
+        var box = MalletPlanner.moveBox(second,ORIGIN,new Point(0,0,0),this::read,this::members,
+                new BoxTransform(1,0),state -> state.replace("axis=z","axis=x"));
+        assertEquals(new MalletPlanner.Settings(2,1,3,0,0,0,0),box.preview().resolved());
+        assertEquals(Set.of(south),box.replacements());
+        assertEquals(Map.of(RED.block(),-1),box.preview().costs());
+        Plan plan = box.preview().requirePlan();
+        apply(plan);
+        assertEquals(Map.of(east,new Cell("minecraft:oak_log[axis=x]",null),east.offset(0,0,1),RED,south,WHITE),world);
+        apply(plan.inverse());
+        assertEquals(before,world);
+    }
+
+    @Test
+    void pasteMirrorsAfterRotationAndDoesNotReadOriginalOrClearAirGaps() {
+        var end = ORIGIN.offset(2,0,1);
+        var snapshot = Map.of(ORIGIN,LOG,end,WHITE);
+        var start = ORIGIN.offset(10,1,0);
+        var gap = start.offset(0,0,1);
+        var last = start.offset(1,0,2);
+        var before = Map.of(ORIGIN,RED,gap,RED,last,RED);
+        world.putAll(before);
+        var box = MalletPlanner.pasteBox(ORIGIN,end,snapshot,new Point(10,1,0),p -> {
+            assertTrue(p.equals(start) || p.equals(last));
+            return read(p);
+        },new BoxTransform(1,1),state -> state.replace("axis=z","axis=x"));
+        assertTrue(box.sources().isEmpty());
+        assertEquals(Set.of(last),box.replacements());
+        Plan plan = box.preview().requirePlan();
+        assertEquals(Map.of("minecraft:oak_log",1,WHITE.block(),1,RED.block(),-1),plan.costs());
+        apply(plan);
+        assertEquals(Map.of(ORIGIN,RED,gap,RED,start,new Cell("minecraft:oak_log[axis=x]",null),last,WHITE),world);
+        apply(plan.inverse());
+        assertEquals(before,world);
+    }
+
+    @Test
+    void shedFacingAndCornersFollowEveryTransformWithIndependentIdentitiesForCopies() {
+        var end = ORIGIN.offset(2,0,3);
+        var roof = new Roof(Roof.Style.SHED,2,0,0,0);
+        var piece = Piece.roof(new Roof.Footprint(ORIGIN,end,roof));
+        var start = ORIGIN.offset(0,1,0);
+        var top = end.offset(0,3,0);
+        roof.cells(ORIGIN,end).forEach(p -> world.put(p,new Cell(WHITE.block(),piece)));
+        var before = Map.copyOf(world);
+        var ids = new HashSet<>(Set.of(piece.id()));
+        for (int turns = 0; turns < 4; turns++) {
+            for (int flip = 0; flip < 3; flip++) {
+                var transform = new BoxTransform(turns,flip);
+                var offset = new Point(1,0,0);
+                var move = MalletPlanner.moveBox(start,top,offset,this::read,this::members,transform,s -> s);
+                apply(move.preview().requirePlan());
+                var moved = world.values().iterator().next().piece();
+                assertEquals(piece.id(),moved.id());
+                var footprint = moved.roof();
+                assertEquals(footprint.roof().cells(footprint.first(),footprint.second()),members(moved));
+                assertEquals(world.keySet(),members(moved));
+                apply(move.preview().requirePlan().inverse());
+                assertEquals(before,world);
+                var paste = MalletPlanner.pasteBox(start,top,before,offset,p -> EMPTY,transform,s -> s);
+                var copy = paste.preview().requirePlan().changes().getFirst().after().piece();
+                assertTrue(ids.add(copy.id()));
+                assertEquals(footprint,copy.roof());
+                assertEquals(Map.of(WHITE.block(),before.size()),paste.preview().costs());
+            }
+        }
+    }
+
     private static Point along(Point direction, int distance) {
         return ORIGIN.offset(direction.x() * distance, direction.y() * distance, direction.z() * distance);
     }

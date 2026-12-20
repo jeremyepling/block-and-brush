@@ -1,8 +1,9 @@
 # Builder’s Workshop
 
-**Builder’s Workshop** gives you four tools for building and landscaping in Minecraft Survival and Creative. Turn a clearing into a cottage, try a few roofs on it, and bend a cherry tree over the garden path. Come back tomorrow and you can still change the pitch of the roof.
+**Builder’s Workshop** gives you five tools for building and landscaping in Minecraft Survival and Creative. Turn a clearing into a cottage, try a few roofs on it, and bend a cherry tree over the garden path. Come back tomorrow and you can still change the pitch of the roof.
 
 - **Build in whole sections.** Draw a footprint with the Mallet, pull it up into walls, and fit a roof over the top.
+- **Reuse a design.** Turn or mirror a section with Move. Copy a window with the [Architect’s Sketchbook](docs/player-guide.md#architects-sketchbook), save it as a blueprint and place it on the next house.
 - **Paint with real blocks.** Sample a palette from a village wall and use it to blend colors, add patches of stone, or weather a foundation.
 - **Shape the landscape.** Use the Sculptor’s Chisel to taper branches, carve cliffs, and lay trails that follow the ground.
 - **Save the perfect angle.** Return to the same view with the Architect’s Camera for a series of progress shots.

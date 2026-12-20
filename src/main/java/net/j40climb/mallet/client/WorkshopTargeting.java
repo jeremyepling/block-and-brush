@@ -91,7 +91,7 @@ final class WorkshopTargeting {
             }
         }
         if (hit == null && state.selection != null && state.view.visual != null && !MalletGhost.leftRoof(state.view.visual,null)
-                && state.owner.item().tool == Tool.MALLET
+                && state.owner.item().tool.usesMalletPreview()
                 && MalletWheelInput.screen(mc) == null && matches(mc.player.getOffhandItem())) {
             // Only a deliberate selection can survive a miss. Reacquiring even
             // the same block must request and render a fresh server offer.

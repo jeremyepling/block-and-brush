@@ -8,6 +8,16 @@ import net.j40climb.mallet.internal.toolkit.radial.RadialWheel;
 import org.junit.jupiter.api.Test;
 
 class WheelActionTest {
+    @Test void sketchbookLibraryIsSeparateFromModeCycling() {
+        var actions = WheelAction.forTool(Tool.SKETCHBOOK);
+        assertEquals(List.of("mallet mode copy", "mallet mode cut", "mallet mode paste", ""),
+                actions.stream().map(WheelAction::command).toList());
+        assertSame(WheelAction.LIBRARY, actions.getLast());
+        assertEquals("copy", Tool.SKETCHBOOK.shortcut());
+        assertEquals("copy", Tool.SKETCHBOOK.select("paste","next"));
+    }
+
+
     @Test
     void malletModesAndHistoryUseDistinctServerCommands() {
         assertEquals("mallet undo", WheelAction.UNDO.command());

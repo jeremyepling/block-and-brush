@@ -7,7 +7,8 @@ import net.j40climb.mallet.brush.BrushSettings;
 public enum Tool {
     MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
     BRUSH("paintbrush", "paint", "texture", "depth"),
-    CHISEL("sculptors_chisel", "branch", "form", "foliage", "trail");
+    CHISEL("sculptors_chisel", "branch", "form", "foliage", "trail"),
+    SKETCHBOOK("architects_sketchbook", "copy", "cut", "paste");
 
     public enum Tier {
         BASIC(64, 5, 4, 1),
@@ -62,8 +63,14 @@ public enum Tool {
         };
     }
 
+    public boolean usesMalletPreview() { return this == MALLET || this == SKETCHBOOK; }
+
+    public static boolean capturing(String mode) {
+        return "copy".equals(mode) || "cut".equals(mode);
+    }
+
     public static boolean usesBox(String mode, boolean alternate) {
-        return mode.equals("break") || mode.equals("move") || alternate && canSwitchSelection(mode);
+        return capturing(mode) || mode.equals("break") || mode.equals("move") || alternate && canSwitchSelection(mode);
     }
 
     public static boolean usesCorners(String mode) { return usesCorners(mode, false); }

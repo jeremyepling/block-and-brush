@@ -104,6 +104,7 @@ public final class WorkshopTarget {
     public static boolean waitingForPreview() { return state.input.waitingForPreview(); }
     public static boolean cycleAxis() { return state.input.cycleAxis(); }
     static String activeAxis(String shape) { return state.input.activeAxis(shape); }
+    static MalletControls.MoveCycle moveCycle() { return state.input.move; }
     static Direction.Axis motionAxis() { return state.input.motionAxis(); }
     public static boolean scroll(double delta) { return state.input.scroll(delta); }
 }

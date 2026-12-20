@@ -102,7 +102,9 @@ final class MalletHud {
         }
         var font = mc.font;
         boolean breaking = p.mode().equals("break");
-        boolean movingBox = p.mode().equals("move");
+        boolean movingBox = MalletControls.transforms(p.mode());
+        boolean paste = p.mode().equals("paste");
+        boolean cutPaste = paste && !p.selected().isEmpty();
 
         boolean line = p.shape().equals("line");
         boolean circle = p.shape().equals("circle");
@@ -111,12 +113,13 @@ final class MalletHud {
         Roof roof = p.roof();
         boolean cone = roof != null && roof.style() == Roof.Style.CONE;
         boolean selected = surfaceMode && !p.selected().isEmpty();
-        boolean switchAxis = movingBox && adjusting;
+        var move = movingBox && adjusting ? WorkshopTarget.moveCycle() : null;
         int points = p.vertices().size();
         boolean box = WorkshopTarget.boxSelection();
         boolean drawing = line && !box && points > 0;
         if (line) toggle = drawing ? "add_point" : "start_line";
         if (surfaceMode) toggle = selected ? "add_selection" : "select_group";
+        if (paste && adjusting) toggle = "move_paste";
         if (circle) toggle = adjusting ? "move_center" : "set_center";
         if (placingRoof || box) toggle = MalletHudState.cornerAction(adjusting, points);
         boolean adjustable = roof == null && !placingRoof && MalletControls.adjustable(p.shape()) && p.width() > 0;
@@ -124,10 +127,10 @@ final class MalletHud {
         if (edit && roof != null && !adjusting) toggle = "edit_roof";
         boolean moving = adjusting && WorkshopTarget.moving();
         boolean depth = p.shape().equals("floor") || p.shape().equals("roof");
-        boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0);
+        boolean offset = roof == null && (p.moveX() != 0 || p.moveY() != 0 || p.moveZ() != 0 || p.turns() != 0 || p.flip() != 0);
         boolean aimed = WorkshopTarget.aimingAtBlock();
         boolean valid = (adjusting || selected || aimed) && p.message().isBlank();
-        boolean showOffset = offset || movingBox && adjusting;
+        boolean showOffset = offset && !movingBox;
         boolean unchanged = (edit || movingBox) && p.message().equals("Nothing to change");
         var impact = MalletImpact.of(p.mode(), p.footprint().size(), p.placements().size(),
                 p.removed().size(), p.blocked().size(), p.message());
@@ -138,20 +141,22 @@ final class MalletHud {
         boolean modifiers = hud.cycle() && adjustable && (!moving || edit);
         boolean canSelect = box ? !selected && (points == 0 || !p.candidate().isEmpty()) : !p.candidate().isEmpty();
         boolean canAttack = adjusting
-                ? breaking || aimed
+                ? breaking || net.j40climb.mallet.Tool.capturing(p.mode()) || aimed
                 : aimed && (!surfaceMode || canSelect)
                         && (!drawing || !p.closing() && p.length() > 1)
-                        && (!movingBox || points == 0 || !p.arrows().isEmpty());
+                        && (!movingBox || !paste && points == 0 || !p.arrows().isEmpty());
         var extrusion = selected ? WorkshopTarget.extrusion() : null;
         String cycle = switchSelection ? WorkshopTarget.selectionLabel()
-                : extrusion != null || hud.cycle() ? "cycle" : switchAxis ? "switch_move_axis" : "";
-        String useHint = unchanged && adjusting ? "no_change" : hud.useHint();
+                : extrusion != null || hud.cycle() || move != null ? "cycle" : "";
+        String useHint = unchanged && adjusting ? "no_change" : cutPaste && adjusting ? "move_blocks" : hud.useHint();
         var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
-                extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? "" : hud.scroll());
-        var settings = extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
+                extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
+                        : move != null && move.direction() == null ? "scroll_setting" : hud.scroll());
+        var settings = move != null ? moveSettings(p, move)
+                : extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
         var motion = WorkshopTarget.motionAxis();
-        String stage = hud.stage().equals("moving")
+        String stage = move != null && motion == null ? label("adjusting") : hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
                 : label(hud.stage());
         String title = roof != null && !hud.cycle() ? roofStyle(roof)
@@ -160,7 +165,7 @@ final class MalletHud {
                 : selected || hud.cornerBox() ? label("selected", breaking ? p.removed().size() : p.selected().size()) : "";
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
                 : surfaceMode && box && points > 0 && !selected ? WorkshopTarget.boxDimensions(p.vertices().getFirst())
-                : hud.cornerBox() || line && box ? p.width() + "×" + p.height() + "×" + p.length()
+                : hud.cornerBox() || line && box || paste && p.width() > 0 ? p.width() + "×" + p.height() + "×" + p.length()
                 : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
                 : surfaceMode && !p.extension().isEmpty() ? label("open_columns",p.extension().size()) : "";
@@ -170,7 +175,8 @@ final class MalletHud {
         int stateHeight = (summary ? 12 : 0) + settings.height() + (roof != null && !hud.cycle() ? 12 : 0)
                 + (showOffset ? 12 : 0) + warning.size() * 12;
         int height = controlHeight + (stateHeight > 0 ? DIVIDER + stateHeight : 0);
-        boolean showResources = (!(breaking || movingBox) || hud.cornerBox()) && impact.visible(p.creative());
+        boolean showResources = (!(breaking || p.mode().equals("move")) || hud.cornerBox())
+                && !net.j40climb.mallet.Tool.capturing(p.mode()) && impact.visible(p.creative());
         int replaced = p.moveReplacements().size();
         int bottom = 6 + 18 + height;
         if (!measure.equals(MalletMeasure.NONE)) bottom += 21 + measureHeight(measure);
@@ -180,7 +186,7 @@ final class MalletHud {
             bottom += 21 + (useHint.equals("no_change") && !p.creative() ? Math.max(18, rows) : rows);
         }
         boolean scaled = scalePanel(g, bottom);
-        String modeName = mode(edit && roof != null ? "roof" : p.mode());
+        String modeName = cutPaste ? label("pending_cut") : mode(edit && roof != null ? "roof" : p.mode());
         int y = section(g, font, 6, modeName, status(stage, hud.cancel()), height);
         y = actions.draw(g, mc, y);
         Setting modifier = null;
@@ -222,8 +228,7 @@ final class MalletHud {
             y += 12;
         }
         if (showOffset) {
-            String xyz = movingBox ? "X " + signed(p.moveX()) + "  Y " + signed(p.moveY()) + "  Z " + signed(p.moveZ())
-                    : "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
+            String xyz = "X " + p.moveX() + "  Y " + p.moveY() + "  Z " + p.moveZ();
             text(g, font, label("offset", xyz), LEFT, y, RIGHT - LEFT, TEXT);
             y += 12;
         }
@@ -623,6 +628,17 @@ final class MalletHud {
 
     private static void pointer(GuiGraphicsExtractor g, int x, int y) {
         for (int i = 0; i < 3; i++) g.fill(x + i, y + 1 + i, x + i + 1, y + 6 - i, WheelPalette.HONEY);
+    }
+
+    private static Settings<MalletControls.MoveSetting> moveSettings(MalletPreview p, MalletControls.MoveCycle move) {
+        return new Settings<>(move.options(), move.active(), key -> switch (key) {
+            case ROTATION -> new Setting(label("rotation"), p.turns() * 90 + "°");
+            case FLIP -> new Setting(label("flip"), p.flip() == 0 ? label("flip_none") : p.flip() == 1 ? "X" : "Z");
+            case X, Y, Z -> {
+                var axis = key.direction.getAxis();
+                yield new Setting(label("move") + " " + axis.name(), signed(axis.choose(p.moveX(), p.moveY(), p.moveZ())));
+            }
+        });
     }
 
     private static Settings<ExtrudeSetting> extrusionSettings(MalletPreview p, MalletControls.ExtrudeCycle cycle) {

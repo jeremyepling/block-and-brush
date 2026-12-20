@@ -68,6 +68,32 @@ public final class BrushPackets {
                 }));
     }
 
+    /** Library packets carry only names and a summary. The actual blocks never come from a client. */
+    public record BookRequest(String action, String name) {
+        static final CustomPacketPayload.Type<Scoped<BookRequest>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"sketchbook_v1"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<BookRequest>> CODEC = scoped(TYPE,StreamCodec.of(
+                (b,r) -> { b.writeUtf(r.action,8); b.writeUtf(r.name,24); },
+                b -> new BookRequest(b.readUtf(8),b.readUtf(24))));
+    }
+
+    public record BookList(List<String> names, String message, int blocks, boolean close) {
+        static final CustomPacketPayload.Type<Scoped<BookList>> TYPE = new CustomPacketPayload.Type<>(
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"blueprints_v1"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Scoped<BookList>> CODEC = scoped(TYPE,StreamCodec.of(
+                (b,r) -> {
+                    b.writeVarInt(r.names.size());
+                    for (String name : r.names) b.writeUtf(name,24);
+                    b.writeUtf(r.message,512);
+                    b.writeVarInt(r.blocks);
+                    b.writeBoolean(r.close);
+                }, b -> {
+                    var names = new ArrayList<String>();
+                    for (int i=count(b,48); i>0; i--) names.add(b.readUtf(24));
+                    return new BookList(List.copyOf(names),b.readUtf(512),b.readVarInt(),b.readBoolean());
+                }));
+    }
+
     static final long SWATCH = -1;
     public static final long BOX_START = -2;
     static final long TOOL_MODE = -3;

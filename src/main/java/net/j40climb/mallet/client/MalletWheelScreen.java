@@ -75,6 +75,8 @@ final class MalletWheelScreen extends Screen {
         if (context.camera()) {
             onClose();
             ArchitectsCamera.choose(action.choice());
+        } else if (action == WheelAction.LIBRARY) {
+            MalletWheelInput.setScreen(minecraft,new SketchbookScreen());
         } else if (action == WheelAction.SAMPLE) {
             onClose();
             BrushClient.sample(minecraft);

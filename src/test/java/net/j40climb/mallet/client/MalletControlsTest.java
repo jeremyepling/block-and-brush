@@ -15,6 +15,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletControlsTest {
+    @Test void moveAndPasteCycleFromEveryFaceBeforeRotationAndFlip() {
+        for (var face : Direction.values()) {
+            var cycle = new MalletControls.MoveCycle(face);
+            var axis = face;
+            for (int i = 0; i < 3; i++) {
+                assertEquals(axis.getAxis(), cycle.direction().getAxis());
+                assertEquals("move" + axis.getAxis().name(), cycle.active().action);
+                cycle.cycle();
+                axis = FaceMotion.next(axis);
+            }
+            assertNull(cycle.direction());
+            assertEquals("turn", cycle.active().action);
+            cycle.cycle();
+            assertNull(cycle.direction());
+            assertEquals("flip", cycle.active().action);
+            cycle.cycle();
+            assertEquals(face.getAxis(), cycle.direction().getAxis());
+        }
+    }
+
+
     @Test void extrusionSettingsAlwaysMatchTheCurrentScrollCycle() {
         var controls = new MalletControls();
         for (var stop : ExtrudeStop.values()) {

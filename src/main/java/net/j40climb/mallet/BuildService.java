@@ -103,7 +103,7 @@ public final class BuildService {
             // The resulting geometry can extend across loaded chunks.
             if (Tool.CHISEL.modes.contains(plan.operation()) || Tool.MALLET.modes.contains(plan.operation()) || plan.operation().equals("wall")
                     || plan.operation().equals("edit") || plan.operation().equals("floor") || plan.operation().equals("fill")
-                    || plan.operation().equals("single")) return;
+                    || plan.operation().equals("paste") || plan.operation().equals("single")) return;
             // Brush sources are acquired by a server ray per stroke. The connected surface may
             // extend beyond the cursor reach. Still validate every changed cell and its chunk.
             if (net.j40climb.mallet.brush.BrushSettings.MODES.contains(plan.operation())

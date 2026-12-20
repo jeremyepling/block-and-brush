@@ -33,6 +33,7 @@ public final class BrushNetwork {
                     default -> BrushService.packet(player,request);
                 }
             }
+            case BookRequest request -> Sketchbook.request(player,request);
             case Adjust adjust -> MalletService.packet(player,adjust);
             case Sculpt sculpt -> ChiselService.packet(player,sculpt);
             case Seen seen -> {
@@ -56,10 +57,19 @@ public final class BrushNetwork {
     static void receive(Scoped<?> packet) {
         if (!packet.matches(Client.level())) return;
         switch (packet.body()) {
+            case BookList list -> net.j40climb.mallet.client.SketchbookScreen.receive(list);
             case Ghost ghost -> receive(ghost);
             case Result result -> receive(result);
             default -> throw new IllegalArgumentException("Invalid Workshop reply");
         }
+    }
+
+    public static void book(String action, String name) {
+        send(BookRequest.TYPE,new BookRequest(action,name));
+    }
+
+    static void library(ServerPlayer player, BookList list) {
+        BrushTransport.reply(player,BrushPackets.in(player.level(),BookList.TYPE,list));
     }
 
     static void reply(ServerPlayer player, Ghost ghost) {

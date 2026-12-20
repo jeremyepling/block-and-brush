@@ -43,7 +43,7 @@ final class MalletControls {
     static boolean canUse(String mode, boolean anchored, int points, int selected, int height, ExtrudeStop stop, boolean alternate) {
         return switch (mode) {
             case "line" -> alternate ? anchored : points > 0;
-            case "circle", "roof", "move" -> anchored;
+            case "circle", "roof", "move", "copy", "cut", "paste" -> anchored;
             case "break" -> points == 0 || points == 1;
             case "extrude" -> selected > 0 && (!stop.manualDistance() || height != 0);
             default -> true;
@@ -53,7 +53,46 @@ final class MalletControls {
     /** Keep the resolved shape for Edit even while a replacement preview is in flight. */
     record Anchor(long id, String mode, String shape, boolean roofControls) {
         boolean radiusOnly() { return shape.equals("circle"); }
-        boolean adjustable() { return mode.equals("move") || roofControls || radiusOnly() || MalletControls.adjustable(shape); }
+        boolean adjustable() { return transforms(mode) || roofControls || radiusOnly() || MalletControls.adjustable(shape); }
+    }
+
+    static boolean transforms(String mode) {
+        return mode.equals("move") || mode.equals("paste");
+    }
+
+    enum MoveSetting {
+        X("moveX", Direction.EAST), Y("moveY", Direction.UP), Z("moveZ", Direction.SOUTH),
+        ROTATION("turn", null), FLIP("flip", null);
+
+        final String action;
+        final Direction direction;
+
+        MoveSetting(String action, Direction direction) {
+            this.action = action;
+            this.direction = direction;
+        }
+
+        static MoveSetting of(Direction face) {
+            return valueOf(face.getAxis().name());
+        }
+    }
+
+    /** Cycle from the clicked face through all three axes before changing orientation. */
+    static final class MoveCycle {
+        private final List<MoveSetting> options;
+        private MoveSetting active;
+
+        MoveCycle(Direction face) {
+            var second = net.j40climb.mallet.FaceMotion.next(face);
+            var third = net.j40climb.mallet.FaceMotion.next(second);
+            active = MoveSetting.of(face);
+            options = List.of(active, MoveSetting.of(second), MoveSetting.of(third), MoveSetting.ROTATION, MoveSetting.FLIP);
+        }
+
+        List<MoveSetting> options() { return options; }
+        MoveSetting active() { return active; }
+        void cycle() { active = SettingCycle.next(options,active); }
+        Direction direction() { return active.direction; }
     }
 
     enum RoofAxis {

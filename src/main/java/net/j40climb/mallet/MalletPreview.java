@@ -47,8 +47,13 @@ public record MalletPreview(String mode, String shape, Direction facing,
     public int fillMaxRows() { return Tool.usesSurface(mode) ? rise : 0; }
     public Direction.Axis fillStripAxis() { return facing.getAxis(); }
 
+    // Like the extrusion strip, box modes reuse the otherwise idle rise field.
+    public int turns() { return mode.equals("move") || mode.equals("paste") ? rise % 4 : 0; }
+    public int flip() { return mode.equals("move") || mode.equals("paste") ? rise / 4 : 0; }
+
     public List<BlockPos> moveReplacements() {
-        return mode.equals("move") && message.isBlank() && (moveX != 0 || moveY != 0 || moveZ != 0)
+        return message.isBlank() && (mode.equals("paste") || mode.equals("move")
+                && (moveX != 0 || moveY != 0 || moveZ != 0 || rise != 0))
                 ? extension : List.of();
     }
 

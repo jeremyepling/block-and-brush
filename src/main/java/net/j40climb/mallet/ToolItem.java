@@ -28,6 +28,7 @@ public final class ToolItem extends Item {
     static void register(BiConsumer<String, Function<Properties, Item>> registrar) {
         for (var tool : AVAILABLE) {
             for (var tier : Tool.Tier.values()) {
+                if (tool == Tool.SKETCHBOOK && tier != Tool.Tier.BASIC) continue;
                 String prefix = tier == Tool.Tier.BASIC ? "" : tier.name().toLowerCase(Locale.ROOT) + "_";
                 registrar.accept(prefix + tool.id, properties -> new ToolItem(properties, tool, tier));
             }
@@ -60,11 +61,13 @@ public final class ToolItem extends Item {
 
     static void rememberMode(ServerPlayer player, Tool tool, String mode) {
         MODES.computeIfAbsent(player, ignored -> new EnumMap<>(Tool.class)).put(tool,mode);
-        if (tool == Tool.MALLET) MalletService.reset(player);
+        if (tool.usesMalletPreview()) MalletService.reset(player);
+        if (tool == Tool.SKETCHBOOK && !mode.equals("paste")) Sketchbook.cancelCut(player);
         if (tool == Tool.CHISEL) ChiselService.reset(player);
     }
 
     static void tick(ServerPlayer player) {
+        Sketchbook.tick(player);
         BrushService.tick(player);
         MalletService.tick(player);
         ChiselService.tick(player);
@@ -73,6 +76,7 @@ public final class ToolItem extends Item {
     static void leaveLevel(ServerPlayer player) {
         // The client invalidates previews when its level changes. Do not send
         // old-world packets during transfer or assume a player has a modded client.
+        Sketchbook.clear(player);
         BrushService.leaveLevel(player);
         MalletService.leaveLevel(player);
         ChiselService.leaveLevel(player);
@@ -148,7 +152,7 @@ public final class ToolItem extends Item {
                 || !player.level().mayInteract(player,hit)) return;
         switch (tool) {
             case BRUSH -> BrushService.click(player,hit,face);
-            case MALLET -> {
+            case MALLET, SKETCHBOOK -> {
                 String result = MalletService.click(player,hit,face);
                 if (!"OK".equals(result)) feedback(player,result);
             }
@@ -177,7 +181,8 @@ public final class ToolItem extends Item {
                 try {
                     var item = held(player);
                     setMode(player,choice);
-                    feedback(player, item.tool.id + " · " + Tool.commandName(item.mode(player)));
+                    String toolName = item.tool == Tool.SKETCHBOOK ? "Sketchbook" : item.tool.id;
+                    feedback(player, toolName + " · " + Tool.commandName(item.mode(player)));
                     return 1;
                 } catch (IllegalStateException e) {
                     feedback(player, e.getMessage());

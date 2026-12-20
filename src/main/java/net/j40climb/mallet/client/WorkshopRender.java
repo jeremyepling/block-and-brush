@@ -93,7 +93,7 @@ final class WorkshopRender {
     }
 
     MalletMeasure measure() {
-        return state.owner != null && state.owner.item().tool == Tool.MALLET && visible() ? ruler.measure() : MalletMeasure.NONE;
+        return state.owner != null && state.owner.item().tool.usesMalletPreview() && visible() ? ruler.measure() : MalletMeasure.NONE;
     }
 
     private boolean visible() {
@@ -151,7 +151,7 @@ final class WorkshopRender {
     }
 
     void tick(Minecraft mc) {
-        if (state.owner != null && state.owner.item().tool == Tool.MALLET && state.level != null && MalletWheelInput.screen(mc) == null) {
+        if (state.owner != null && state.owner.item().tool.usesMalletPreview() && state.level != null && MalletWheelInput.screen(mc) == null) {
             // A pinned edit keeps its original aim. The ruler still follows the crosshair.
             var pos = state.aim == null || state.aim.miss() ? null : state.aim.pos();
             var side = pos == null ? null : state.aim.side();

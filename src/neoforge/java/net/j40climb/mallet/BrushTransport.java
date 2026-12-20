@@ -9,10 +9,12 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 final class BrushTransport {
     static void init(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
-            var registrar = event.registrar("18");
+            var registrar = event.registrar("19");
             registrar.playToServer(Sculpt.TYPE,Sculpt.CODEC,
                     (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
             registrar.playToServer(Adjust.TYPE,Adjust.CODEC,
+                    (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
+            registrar.playToServer(BookRequest.TYPE,BookRequest.CODEC,
                     (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
             registrar.playToServer(Seen.TYPE,Seen.CODEC,
                     (packet,ctx) -> BrushNetwork.receive((ServerPlayer) ctx.player(),packet));
@@ -22,9 +24,12 @@ final class BrushTransport {
             registrar.playToClient(CameraGrant.TYPE,CameraGrant.CODEC);
             registrar.playToClient(Result.TYPE,Result.CODEC);
             registrar.playToClient(Ghost.TYPE,Ghost.CODEC);
+            registrar.playToClient(BookList.TYPE,BookList.CODEC);
             //?} else {
             /*registrar.playToClient(CameraGrant.TYPE,CameraGrant.CODEC,(packet,ctx) -> packet.receive());
             registrar.playToClient(Ghost.TYPE,Ghost.CODEC,
+                    (packet,ctx) -> BrushNetwork.receive(packet));
+            registrar.playToClient(BookList.TYPE,BookList.CODEC,
                     (packet,ctx) -> BrushNetwork.receive(packet));
             registrar.playToClient(Result.TYPE,Result.CODEC,
                     (packet,ctx) -> BrushNetwork.receive(packet));
@@ -38,6 +43,7 @@ final class BrushTransport {
             event.register(CameraGrant.TYPE,(packet,ctx) -> packet.receive());
             event.register(Result.TYPE,(packet,ctx) -> BrushNetwork.receive(packet));
             event.register(Ghost.TYPE,(packet,ctx) -> BrushNetwork.receive(packet));
+            event.register(BookList.TYPE,(packet,ctx) -> BrushNetwork.receive(packet));
         });
         //?}
     }

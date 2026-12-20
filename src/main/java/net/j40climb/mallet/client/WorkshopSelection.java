@@ -131,7 +131,7 @@ final class WorkshopSelection {
         anchor = null;
         revision.clear();
         anchorStack = null;
-        input.moveAxis = null;
+        input.move = null;
         input.resetAxis();
     }
 

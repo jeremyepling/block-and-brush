@@ -2,6 +2,7 @@ package net.j40climb.mallet.edit;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import net.j40climb.mallet.Tool.Tier;
@@ -198,7 +199,7 @@ public final class MalletPlanner {
 
     /** Break every non-air cell inside both corners, regardless of piece membership. */
     public static Preview box(Point first, Point second, Tier tier, Function<Point,Cell> read) {
-        return boxPlan(first,second,read,null,null).preview();
+        return boxPlan(first,second,read,null,null,null,BoxTransform.IDENTITY,UnaryOperator.identity()).preview();
     }
 
     public record BoxPreview(Preview preview, Map<Point,Cell> sources, Set<Point> replacements) {
@@ -207,7 +208,18 @@ public final class MalletPlanner {
 
     public static BoxPreview moveBox(Point first, Point second, Point offset, Function<Point,Cell> read,
                                   Function<Piece,Set<Point>> members) {
-        return boxPlan(first,second,read,Objects.requireNonNull(offset),members);
+        return moveBox(first,second,offset,read,members,BoxTransform.IDENTITY,UnaryOperator.identity());
+    }
+
+    public static BoxPreview moveBox(Point first, Point second, Point offset, Function<Point,Cell> read,
+                                     Function<Piece,Set<Point>> members, BoxTransform transform, UnaryOperator<String> orient) {
+        return boxPlan(first,second,read,Objects.requireNonNull(offset),members,null,transform,orient);
+    }
+
+    /** A saved selection has no live source. Only complete roofs retain a tag in the snapshot. */
+    public static BoxPreview pasteBox(Point first, Point second, Map<Point,Cell> cells, Point offset,
+                                      Function<Point,Cell> read, BoxTransform transform, UnaryOperator<String> orient) {
+        return boxPlan(first,second,read,Objects.requireNonNull(offset),null,Objects.requireNonNull(cells),transform,orient);
     }
 
     public static Preview outline(SelectionBox box, String material, Tier tier, Predicate<Point> occupied) {
@@ -218,10 +230,11 @@ public final class MalletPlanner {
         return new Settings(box.width(),box.height(),box.length(),0,0,0,0);
     }
 
-    /** Both box gestures scan exactly the same inclusive volume, including hidden layers. */
     private static BoxPreview boxPlan(Point first, Point second, Function<Point,Cell> read, Point offset,
-                                   Function<Piece,Set<Point>> members) {
-        String mode = offset == null ? "break" : "move";
+                                      Function<Piece,Set<Point>> members, Map<Point,Cell> snapshot,
+                                      BoxTransform transform, UnaryOperator<String> orient) {
+        boolean copy = snapshot != null;
+        String mode = copy ? "paste" : offset == null ? "break" : "move";
         SelectionBox box;
         try {
             box = SelectionBox.between(first,second);
@@ -229,39 +242,44 @@ public final class MalletPlanner {
             return new BoxPreview(invalid(mode,Settings.DEFAULT,List.of(first,second),invalid.getMessage()));
         }
         var scan = new Scan(read,p -> false);
-        var size = dimensions(box);
-        var cells = box.cells(scan::at);
-        if (offset == null) return new BoxPreview(finish(mode,mode,size,cells.keySet(),cells,Map.of(),scan));
-        int dx = offset.x(), dy = offset.y(), dz = offset.z();
-        size = new Settings(size.width(),size.height(),size.length(),0,dx,dy,dz);
+        var cells = copy ? box.cells(p -> snapshot.getOrDefault(p,EMPTY)) : box.cells(scan::at);
+        if (offset == null) return new BoxPreview(finish(mode,mode,dimensions(box),cells.keySet(),cells,Map.of(),scan));
+        boolean swap = transform.turns() % 2 != 0;
+        var size = new Settings(swap ? box.length() : box.width(),box.height(),swap ? box.width() : box.length(),
+                0,offset.x(),offset.y(),offset.z());
+        Map<Point,Cell> sources = copy ? Map.of() : cells;
         var displaced = new LinkedHashMap<Point,Cell>();
         var roofs = new HashMap<Piece,Piece>();
         var target = new LinkedHashMap<Point,Cell>();
         for (var entry : cells.entrySet()) {
             Point from = entry.getKey();
-            Point to = from.offset(dx,dy,dz);
-            // Overlapping source cells are already accounted for by the translation.
-            if (!cells.containsKey(to)) {
-                Cell existing = scan.at(to);
-                if (!existing.equals(EMPTY)) displaced.put(to,existing);
-            }
+            Point to = transform.apply(from,box,offset);
             Cell cell = entry.getValue();
+            try {
+                cell = cell.painted(orient.apply(cell.block()));
+            } catch (IllegalStateException failure) {
+                scan.unavailable(to,failure);
+                continue;
+            }
             Piece piece = cell.piece();
-            if (piece != null && piece.roof() != null && !from.equals(to)) {
-                Piece translated = roofs.computeIfAbsent(piece,old -> {
-                    // A fragment cannot own the original roof's two corners. Keep it
-                    // available to Paintbrush without reopening the roof at the wrong site.
-                    if (!cells.keySet().containsAll(members.apply(old))) return Piece.create(Role.DETAIL);
-                    var roof = old.roof();
-                    return new Piece(old.id(),Role.ROOF,new Roof.Footprint(
-                            roof.first().offset(dx,dy,dz),roof.second().offset(dx,dy,dz),roof.roof()));
+            if (piece != null && piece.roof() != null && (copy || !from.equals(to) || !transform.equals(BoxTransform.IDENTITY))) {
+                Piece transformed = roofs.computeIfAbsent(piece,old -> {
+                    if (!copy && !cells.keySet().containsAll(members.apply(old))) return Piece.create(Role.DETAIL);
+                    var footprint = transform.apply(old.roof(),box,offset);
+                    return copy ? Piece.roof(footprint) : new Piece(old.id(),Role.ROOF,footprint);
                 });
-                cell = new Cell(cell.block(),translated);
+                cell = new Cell(cell.block(),transformed);
+            } else if (copy) cell = new Cell(cell.block(),null);
+            // Source overlap is already paid for. Pasting never relinquishes the original.
+            if (!sources.containsKey(to)) {
+                Cell existing = scan.at(to);
+                if (copy && existing.equals(cell)) continue;
+                if (!existing.equals(EMPTY)) displaced.put(to,existing);
             }
             target.put(to,cell);
         }
-        return new BoxPreview(finish(mode,mode,size,target.keySet(),cells,target,scan,displaced),
-                Map.copyOf(cells),Set.copyOf(displaced.keySet()));
+        return new BoxPreview(finish(mode,mode,size,target.keySet(),sources,target,scan,displaced),
+                Map.copyOf(sources),Set.copyOf(displaced.keySet()));
     }
 
     /** Ordinary builds and freeform paths share the same skip, payment and membership rules. */

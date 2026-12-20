@@ -22,7 +22,7 @@ final class MalletService {
     private MalletService() {}
 
     private record Context(String dimension, Tool.Tier tier, String mode, Piece piece) {}
-    private record Draft(Context context, Settings size, Direction facing, Map<Point,Cell> original, Roof roof) {}
+    private record Draft(Context context, Settings size, Direction facing, Map<Point,Cell> original, Roof roof, BoxTransform transform, Sketchbook.Clip clip) {}
     private static final List<Direction> ROTATIONS = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
 
     private static Point point(BlockPos pos) { return new Point(pos.getX(),pos.getY(),pos.getZ()); }
@@ -178,7 +178,7 @@ final class MalletService {
             return;
         }
         MalletPreview view = null;
-        if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool == Tool.MALLET
+        if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool.usesMalletPreview()
                 && session.allow(player.tickCount)) {
             if (anchor != null) {
                 view = offer(player,request.id(),anchor.hit(),anchor.face(),request.steps(),anchor.point(),request.alternate());
@@ -232,7 +232,7 @@ final class MalletService {
                 var ray = ToolTarget.pick(player);
                 if (ray == null || !ray.getBlockPos().equals(shown.hit()) || ray.getDirection() != shown.face()) return;
                 var item = ToolItem.held(player);
-                if (item.tool != Tool.MALLET || !item.mode(player).equals(shown.result().view().mode())) return;
+                if (!item.tool.usesMalletPreview() || !item.mode(player).equals(shown.result().view().mode())) return;
                 if (session.alternate && (session.corner == null || !session.selected.isEmpty()
                         || !validAnchor(player,session.corner))) return;
                 session.offers.clear();
@@ -264,7 +264,7 @@ final class MalletService {
                 if (anchor != null || shown == null || shown.id() != request.id()
                         || !validAnchor(player,shown) || !aimed(player,shown.hit(),shown.face())) return;
                 var item = ToolItem.held(player);
-                if (item.tool != Tool.MALLET || !item.mode(player).equals(shown.result().view().mode())) return;
+                if (!item.tool.usesMalletPreview() || !item.mode(player).equals(shown.result().view().mode())) return;
                 if (Tool.usesCorners(item.mode(player),session.alternate)) {
                     if (session.corner != null) return;
                     session.corner = shown;
@@ -435,12 +435,12 @@ final class MalletService {
             if (!result.view().message().isEmpty()) return result.view().message();
             var draft = result.draft();
             String mode = result.view().mode();
-            if (anchor == null && (mode.equals("circle") || mode.equals("roof") || mode.equals("move")
+            if (anchor == null && (Tool.SKETCHBOOK.modes.contains(mode) || mode.equals("circle") || mode.equals("roof") || mode.equals("move")
                     || session.alternate && mode.equals("line"))) return WAIT;
             if (Tool.usesCorners(mode,session.alternate) && !Tool.usesSurface(mode)
                     && (session.corner != null || anchor != null)
                     && (anchor == null || session.corner == null || !validAnchor(player,session.corner))) return WAIT;
-            if (result.plan() == null || draft == null) return WAIT;
+            if (draft == null || result.plan() == null && !Tool.capturing(mode)) return WAIT;
             if (mode.equals("line") && !session.alternate && (session.line.vertices().isEmpty() || !session.ownsLine(player)
                     || !result.view().vertices().equals(positions(session.line.vertices())))) return WAIT;
             if (Tool.usesSurface(mode) && (session.selected.isEmpty()
@@ -451,7 +451,7 @@ final class MalletService {
             ServerLevel level = player.level();
             var item = ToolItem.held(player);
             var context = draft.context();
-            if (item.tool != Tool.MALLET || item.tier != context.tier() || !item.mode(player).equals(context.mode())
+            if (!item.tool.usesMalletPreview() || item.tier != context.tier() || !item.mode(player).equals(context.mode())
                     || !shown.binding().valid(player,shown.id())
                     || !shown.materialMatches(player)
                     || !level.hasChunkAt(hit) || (session.anchor == null && !ToolTarget.nearby(player,hit)) || !level.mayInteract(player,hit)
@@ -473,7 +473,20 @@ final class MalletService {
                 if (!roof.getValue().equals(engine.memberCells(world,roof.getKey()).keySet()))
                     throw new IllegalStateException("Roof changed. Select again");
             }
+            if (Tool.capturing(mode)) {
+                var first = point(session.corner.hit());
+                var last = point(hit);
+                if (!draft.original().equals(captureCells(world,first,last)))
+                    throw new IllegalStateException("Selection changed. Select again");
+                Sketchbook.take(player,new Blueprint(first,last,draft.original()),mode.equals("cut"),result.moveRoofs());
+                return "OK";
+            }
+            if (draft.clip() != null) {
+                if (draft.clip() != Sketchbook.current(player)) return WAIT;
+                checkCut(world,draft.clip());
+            }
             var sources = Tool.usesSurface(context.mode()) || context.mode().equals("move")
+                    || draft.clip() != null && draft.clip().cutting()
                     ? draft.original() : Map.<Point,Cell>of();
             // Changed destinations and selected sources are checked by the engine. A stop is read-only.
             if (result.playerPlane() != null
@@ -485,6 +498,10 @@ final class MalletService {
             }
             engine.applySelected(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),
                     result.plan(),sources);
+            if (draft.clip() != null && draft.clip().cutting()) {
+                Sketchbook.clear(player);
+                ToolItem.setMode(player,"cut");
+            }
             finishDraft(player,draft);
             return "OK";
         } catch (IllegalStateException | IllegalArgumentException invalid) {
@@ -501,9 +518,33 @@ final class MalletService {
     }
 
     private static void finishDraft(ServerPlayer player, Draft draft) {
-        if (draft.context().piece() != null || draft.context().mode().equals("move") || draft.context().mode().equals("line")
+        if (Tool.SKETCHBOOK.modes.contains(draft.context().mode()) || draft.context().piece() != null || draft.context().mode().equals("move") || draft.context().mode().equals("line")
                 || draft.context().mode().equals("roof") || Tool.usesSurface(draft.context().mode())) DRAFTS.remove(player);
-        else rememberDraft(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),Map.of(),null));
+        else rememberDraft(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),Map.of(),null,BoxTransform.IDENTITY,null));
+    }
+
+    private static Map<Point,Cell> captureCells(BuildService.World world, Point first, Point last) {
+        var engine = BuildService.engine(world.level());
+        return SelectionBox.between(first,last).cells(p -> {
+            var pos = BuildService.World.pos(p);
+            var player = world.player();
+            if (!world.level().hasChunkAt(pos) || !world.level().getWorldBorder().isWithinBounds(pos)
+                    || !world.level().mayInteract(player,pos)
+                    || player.blockActionRestricted(world.level(),pos,player.gameMode.getGameModeForPlayer()))
+                throw new IllegalStateException("Cannot capture protected or unloaded blocks");
+            return engine.read(world,p);
+        });
+    }
+
+    private static void checkCut(BuildService.World world, Sketchbook.Clip clip) {
+        if (!clip.cutting()) return;
+        var pattern = clip.pattern();
+        if (!captureCells(world,pattern.first(),pattern.second()).equals(pattern.cells()))
+            throw new IllegalStateException("Cut source changed. Select again");
+        for (var roof : clip.roofs().entrySet()) {
+            if (!BuildService.engine(world.level()).memberCells(world,roof.getKey()).keySet().equals(roof.getValue()))
+                throw new IllegalStateException("Cut roof changed. Select again");
+        }
     }
 
     private static Evaluation evaluate(ServerPlayer player, BlockPos hit, Direction face,
@@ -511,7 +552,7 @@ final class MalletService {
         ServerLevel level = player.level();
         ToolItem item = ToolItem.held(player);
         var session = SESSIONS.get(player);
-        if (item.tool != Tool.MALLET || !BuildService.canBuild(player) || !level.hasChunkAt(hit)
+        if (!item.tool.usesMalletPreview() || !BuildService.canBuild(player) || !level.hasChunkAt(hit)
                 || (session.anchor == null && !ToolTarget.nearby(player,hit)) || !level.mayInteract(player,hit))
             throw new IllegalStateException("Building unavailable");
         var engine = BuildService.engine(level);
@@ -522,6 +563,10 @@ final class MalletService {
         boolean circle = mode.equals("circle");
         boolean cutting = mode.equals("break");
         boolean moving = mode.equals("move");
+        boolean paste = mode.equals("paste");
+        boolean capture = Tool.capturing(mode);
+        Sketchbook.Clip clip = paste ? Sketchbook.current(player) : null;
+        BoxTransform transform = BoxTransform.IDENTITY;
         boolean roofing = mode.equals("roof");
         var world = new BuildService.World(level,player);
         var moveRoofs = new HashMap<Piece,Set<Point>>();
@@ -543,7 +588,7 @@ final class MalletService {
         Piece savedRoof = roofing && session.corner == null ? engine.roofAt(world,point(hit)) : null;
         boolean edit = savedRoof != null || mode.equals("edit");
         boolean placingRoof = roofing && savedRoof == null;
-        boolean place = !moving && !surface && !edit && !mode.equals("opening") && !mode.equals("break");
+        boolean place = !capture && !moving && !surface && !edit && !mode.equals("opening") && !mode.equals("break");
         BlockPos origin = place ? hit.relative(face) : hit;
         var anchor = new Point(origin.getX(),origin.getY(),origin.getZ());
         Piece piece = mode.equals("edit") ? engine.read(world,anchor).piece() : savedRoof;
@@ -563,11 +608,11 @@ final class MalletService {
         }
         Settings size = draft == null ? Settings.DEFAULT : draft.size();
         int dx = facing.getStepX(), dz = facing.getStepZ();
-        if (!moving && !edit && !line && !circle && !surface && draft != null && draft.facing() != facing)
+        if (!moving && !paste && !edit && !line && !circle && !surface && draft != null && draft.facing() != facing)
             size = size.reorient(draft.facing().getStepX(),draft.facing().getStepZ(),dx,dz);
         String material = null;
         String error = "";
-        if (place && player.getOffhandItem().getItem() instanceof BlockItem block) {
+        if (place && !paste && player.getOffhandItem().getItem() instanceof BlockItem block) {
             try {
                 material = BuildService.material(block.getBlock());
             } catch (IllegalStateException invalid) {
@@ -597,31 +642,65 @@ final class MalletService {
                     : RoofEdit.preview(piece,original,roof,world::occupied);
             size = geometry.resolved();
             if (placingRoof) guide = List.of(session.corner.hit(),hit);
-        } else if (moving) {
-            if (session.corner == null) {
+        } else if (capture) {
+            if (session.corner != null) {
+                var first = point(session.corner.hit());
+                var bounds = SelectionBox.between(first,anchor);
+                original = captureCells(world,first,anchor);
+                if (original.isEmpty()) throw new IllegalStateException("Select at least one block");
+                for (var cell : original.values()) {
+                    if (cell.piece() != null && cell.piece().roof() != null)
+                        moveRoofs.computeIfAbsent(cell.piece(),key -> engine.memberCells(world,key).keySet());
+                }
+                size = new Settings(bounds.width(),bounds.height(),bounds.length(),0,0,0,0);
+            }
+            geometry = new MalletPlanner.Preview(mode,size,original.keySet(),Set.of(),Set.of(),
+                    Map.of(),Map.of(),null,"");
+        } else if (moving || paste) {
+            if (moving && session.corner == null) {
                 geometry = new MalletPlanner.Preview(mode,Settings.DEFAULT,Set.of(),Set.of(),Set.of(),
                         Map.of(),Map.of(),null,"");
             } else {
-                var first = session.corner;
-                // Offset belongs to this locked box only. Retargeting starts at zero.
-                if (session.anchor == null) size = Settings.DEFAULT;
+                if (session.anchor == null || draft == null) size = Settings.DEFAULT;
+                else transform = draft.transform();
                 for (var step : steps) {
                     switch (step.axis()) {
                         case "moveX", "moveY", "moveZ" ->
-                                size = MalletPlanner.adjust(mode,item.tier,size,step.axis(),step.steps());
+                                size = MalletPlanner.adjust("move",item.tier,size,step.axis(),step.steps());
+                        case "turn" -> transform = new BoxTransform(transform.turns()+step.steps(),transform.flip());
+                        case "flip" -> transform = new BoxTransform(transform.turns(),Math.floorMod(transform.flip()+step.steps(),3));
                         default -> throw new IllegalArgumentException("Unknown move axis");
                     }
                 }
+                Point first, last;
                 var offset = new Point(size.moveX(),size.moveY(),size.moveZ());
-                var box = MalletPlanner.moveBox(point(first.hit()),anchor,offset,
-                        p -> engine.read(world,p),pieceKey -> moveRoofs.computeIfAbsent(pieceKey,
-                                key -> engine.memberCells(world,key).keySet()));
+                if (paste) {
+                    checkCut(world,clip);
+                    first = clip.pattern().first();
+                    last = clip.pattern().second();
+                    var min = SelectionBox.between(first,last).min();
+                    offset = offset.offset(anchor.x()-min.x(),anchor.y()-min.y(),anchor.z()-min.z());
+                    arrows = Map.of(origin,face);
+                } else {
+                    first = point(session.corner.hit());
+                    last = anchor;
+                    arrows = Map.of(session.corner.hit(),session.corner.face());
+                }
+                var orient = BoxOrientation.forTransform(transform);
+                var box = paste && !clip.cutting()
+                        ? MalletPlanner.pasteBox(first,last,clip.pattern().cells(),offset,
+                                p -> engine.read(world,p),transform,orient)
+                        : MalletPlanner.moveBox(first,last,offset,p -> engine.read(world,p),
+                                key -> moveRoofs.computeIfAbsent(key,k -> engine.memberCells(world,k).keySet()),
+                                transform,orient);
                 original = box.sources();
                 guide = positions(box.replacements());
                 geometry = box.preview();
-                arrows = Map.of(first.hit(),first.face());
+                // Paste offsets in the HUD are relative to the target, never to the original world.
+                var dims = geometry.resolved();
+                size = new Settings(dims.width(),dims.height(),dims.length(),transform.turns()+4*transform.flip(),
+                        size.moveX(),size.moveY(),size.moveZ());
             }
-            size = geometry.resolved();
         } else if (cutting && session.corner != null) {
             var start = session.corner.hit();
             geometry = MalletPlanner.box(new Point(start.getX(),start.getY(),start.getZ()),anchor,
@@ -698,12 +777,12 @@ final class MalletService {
             }
         }
         // Retain only the exact source cells used by this offer for the commit check.
-        var next = new Draft(context,size,facing,surface ? session.effective : Map.copyOf(original),roof);
+        var next = new Draft(context,size,facing,surface ? session.effective : Map.copyOf(original),roof,transform,clip);
         rememberDraft(player,next);
         if (error.isEmpty()) error = geometry.error();
         Plan plan = geometry.plan();
         // Only the historical wall, floor and edit fixtures still create legacy shape records.
-        if (plan != null && Tool.MALLET.modes.contains(mode)) plan = plan.roofsOnly();
+        if (plan != null && (Tool.MALLET.modes.contains(mode) || paste)) plan = plan.roofsOnly();
         var quote = PreviewService.prepare(world,item,
                 new PreviewService.Proposal(plan,geometry.blocked(),geometry.costs(),error));
         Map<Point,String> placements = geometry.placements();
@@ -714,10 +793,10 @@ final class MalletService {
                 if (!change.after().equals(EMPTY)) placements.put(change.point(),change.after().block());
             }
         }
-        var s = geometry.resolved();
+        var s = moving || paste ? size : geometry.resolved();
         // The first Move target is a selection hint. Its extension list is reserved for displaced blocks.
-        var selection = moving && session.corner == null ? List.of(hit)
-                : moving ? positions(original.keySet()) : session.selectedPositions;
+        var selection = (moving || capture) && session.corner == null ? List.of(hit)
+                : moving || capture || paste ? positions(original.keySet()) : session.selectedPositions;
         // Keep Roof as the authoritative tool mode. The client uses the edit gesture for saved pieces.
         // Outline's footprint merges shared corners and retraced blocks. Measure the live segment separately.
         int length = line && !session.alternate ? session.line.segmentBlocks(anchor) : s.length();
@@ -730,7 +809,7 @@ final class MalletService {
             length = session.rows;
             rise = session.strip.maxRows();
         }
-        var view = new MalletPreview(edit ? "edit" : mode,geometry.shape(),facing,s.width(),
+        var view = new MalletPreview(edit ? "edit" : mode,paste ? "paste" : geometry.shape(),facing,s.width(),
                 surface ? session.height : s.height(),length,rise,
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
                 positions(quote.blocked()),placements,quote.costs(),quote.stock(),player.isCreative(),quote.message(),

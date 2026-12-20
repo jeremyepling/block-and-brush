@@ -30,21 +30,22 @@ Hold **C**, point at a wedge and release **C** to choose it. Release over the ce
 
 The title and highlighted wedge border match the held tool’s bands. Base tools use copper, reinforced tools use iron and masterwork tools use diamond. The highlighted label matches the honey color on the Paintbrush tip.
 
-Press **U** or **Ctrl+Z** with a Mallet, Paintbrush or Chisel in your main hand to undo one complete edit. You can rebind **U** in Controls. Hold **C** with any of these tools to see **Undo** and **Redo** to the left of the wheel. Click a button or flick past the rim toward the upper left for Undo or lower left for Redo, then release **C**. You can overshoot the button all the way to the screen edge. Check the highlight before releasing. The gap between the buttons and the rest of the space outside the wheel cancel the gesture.
+Press **U** or **Ctrl+Z** with a Mallet, Paintbrush, Chisel or Sketchbook in your main hand to undo one complete edit. You can rebind **U** in Controls. Hold **C** with any of these tools to see **Undo** and **Redo** to the left of the wheel. Click a button or flick past the rim toward the upper left for Undo or lower left for Redo, then release **C**. You can overshoot the button all the way to the screen edge. Check the highlight before releasing. The gap between the buttons and the rest of the space outside the wheel cancel the gesture.
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.
 
-Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a Mallet, Paintbrush or Chisel in your main hand. Both `/mallet mode outline` and the older `/mallet mode line` select Outline.
+Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo` with a Mallet, Paintbrush, Chisel or Sketchbook in your main hand. Both `/mallet mode outline` and the older `/mallet mode line` select Outline.
 
 | Tool | Modes |
 | --- | --- |
 | Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected faces by a distance, or builds up to an obstacle or your position. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
+| Architect's Sketchbook | **Copy** captures a design. **Cut** prepares a move. **Paste** places it. **Library** saves and loads blueprints. |
 | Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
 | Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Cluster** grows tufts of leaves or solid blocks and **Trail** follows the ground. |
 
 ### Choosing a selection
 
-Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint**, **Texture** and **Depth** start on Surface. **Break** and **Move** always use Box for two-corner selections.
+Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint**, **Texture** and **Depth** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
 
 With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. Once the selection is locked, middle-click and Backtick cycle the available settings. Right-click to apply the preview.
 
@@ -87,7 +88,8 @@ Middle-click or tap Backtick to cycle through **Distance**, **Rows**, **Stop** a
 ### Move
 
 1. Left-click the first corner, then the opposite corner, just as in Break. The purple outline marks the original selection and stays in place as you move the preview. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
-2. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to switch axes. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
+2. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to cycle through the three axes, then **Rotation** and **Flip**. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
+   Scroll on **Rotation** for 90° turns around the vertical axis. Scroll on **Flip** to choose None, X (east–west) or Z (north–south). The mirror follows rotation. The lowest X, Y and Z corner stays fixed before offsets, even when width and depth swap.
 3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
 4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. Moved fragments become ordinary blocks.
 
@@ -109,6 +111,19 @@ Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses
 In **Break**, right-click a block to remove just that block. For a larger cut, left-click the start, aim at the end and right-click to break the previewed box. To inspect it first, left-click the end to lock it. Both corners count. The preview includes the full box, even blocks behind the face. Check the dimensions and count below the controls. From a locked preview, left-click again to change the end, right-click to remove the marked blocks together, or press Escape to cancel. After a cut, the box and its counts clear and the next target is a single block. Air is skipped. Unsupported or protected blocks stop the whole cut. Survival refunds the materials immediately and one undo takes them back.
 
 The HUD shows the active mode and status above the controls. While you scroll, the controls describe the preview still on screen. Wait for the updated shape before clicking to apply it. At zero distance, **No changes** takes the place of Apply or Carve. Each available setting occupies one row, with its name on the left and value on the right. The gold highlight moves down the list as you cycle. Scroll to adjust the highlighted setting. Resources lists changes and skipped blocks. Survival adds material costs, stock and refunds. Red text flags warnings and shortages. Undo reverses an entire roof adjustment in one step.
+
+## Architect's Sketchbook
+
+Craft a book, a feather and a copper ingot together in any arrangement. Hold **C** for **Copy**, **Cut**, **Paste** and **Library**. The two buttons on the left use the same Undo and Redo as your other editing tools.
+
+1. Pick **Copy**, then left-click two opposite corners of the build. Check the outline and right-click to capture. The Sketchbook switches to **Paste**.
+2. Aim at a supporting face. The block next to that face marks the lowest X, Y and Z corner of the pasted box. Air in the design leaves existing blocks alone. Red crosses show blocks that will be replaced.
+3. Left-click to pin the preview. Cycle with middle-click or Backtick and scroll for offsets, rotation or flipping, just like [Move](#move). Right-click once to place it. A copy stays on your clipboard for another placement. In Survival you supply matching items and receive displaced materials back.
+4. Choose **Library**, enter a name and press **Save**. Click a saved row to load it for pasting. Each player can keep up to 48 names of 24 characters each in this world. Choose a new name to save another version.
+
+**Cut** leaves the original standing until you confirm Paste. That one edit moves the original, and Undo puts both areas back. A changed source can block the move. Switching away from the Sketchbook or selecting Copy or Cut again cancels the pending cut. Saving it as a blueprint makes a reusable copy, so loading a saved plan can never remove the original.
+
+The current clipboard clears on travel between dimensions or leaving the world. Saved blueprints survive both. Include the whole roof to keep its roof controls. Partial roofs paste as ordinary blocks. The usual Workshop restrictions on protected, unloaded and unsupported blocks apply.
 
 ## Paintbrush
 
@@ -198,7 +213,7 @@ Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 
 
 ## Survival and history
 
-The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. The Mallet, Paintbrush and Chisel use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
+The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. The Mallet, Paintbrush, Chisel and Sketchbook use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
 

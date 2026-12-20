@@ -78,7 +78,7 @@ final class WorkshopQueries {
             }
             state.chisel.accept(value.chisel());
         }
-        if (state.owner.item().tool == Tool.MALLET) {
+        if (state.owner.item().tool.usesMalletPreview()) {
             state.modeChanged(value.mode());
             if (state.aim == null) return;
         }
@@ -101,7 +101,7 @@ final class WorkshopQueries {
             acknowledge();
             if (state.recenter != null && state.recenter.equals(state.aim) && state.previewReady()) {
                 state.recenter = null;
-                if (state.preview.shape().equals("circle")) state.input.toggleAnchor();
+                if (state.preview.shape().equals("circle") || state.preview.mode().equals("paste")) state.input.toggleAnchor();
                 if (state.aim == null) return;
             }
             // No hover may replace a pending adjustment. A stream of detents costs at most one batch per tick.

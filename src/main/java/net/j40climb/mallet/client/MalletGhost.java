@@ -46,7 +46,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         var cutting = new HashSet<>(preview.removed());
         var blocked = new HashSet<>(preview.blocked());
         if (preview.mode().equals("break") || preview.mode().equals("opening")) cutting.addAll(placing);
-        boolean movingBox = preview.mode().equals("move");
+        boolean movingBox = MalletControls.transforms(preview.mode());
         if (movingBox) cutting.clear(); // Sources are moved, not carved.
         placing.removeAll(cutting);
         placing.removeAll(blocked);
@@ -91,8 +91,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
             if (movingBox) {
-                if (!anchored) return;
-                var end = source.offset(preview.moveX(),preview.moveY(),preview.moveZ());
+                if (!anchored || arrowDirection == null) return;
+                var end = destination(preview,source);
                 var axis = arrowDirection;
                 extrusionArrow(lines,end,axis,0,placing);
                 extrusionArrow(lines,end,axis.getOpposite(),0,placing);
@@ -109,6 +109,13 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
                 arrow(lines, preview.footprint(), preview.removed(), preview.facing());
         }
         return new MalletGhost(List.copyOf(lines), faces);
+    }
+
+    /** A rotated corner or a sparse paste can leave the original handle in midair. */
+    static BlockPos destination(MalletPreview preview, BlockPos source) {
+        var origin = source.offset(preview.moveX(),preview.moveY(),preview.moveZ());
+        if (preview.mode().equals("move") && preview.turns() == 0 && preview.flip() == 0) return origin;
+        return preview.footprint().stream().min(Comparator.comparingDouble(origin::distSqr)).orElse(origin);
     }
 
     static boolean airGuide(MalletPreview preview) {
@@ -227,7 +234,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             preview.placements().forEach((point,id) -> blocks.put(
                     new BlockPos(point.x(),point.y(),point.z()), WorkshopStates.decode(id)));
             preview.blocked().forEach(blocks::remove);
-            if (!preview.mode().equals("move")) preview.selected().forEach(blocks::remove);
+            if (!MalletControls.transforms(preview.mode())) preview.selected().forEach(blocks::remove);
             // A light neutral model keeps the warning visible even over very dark blocks.
             for (var pos : cutting)
                 blocks.put(pos,WorkshopStates.decode("minecraft:white_wool"));

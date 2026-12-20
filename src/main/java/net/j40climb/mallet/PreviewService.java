@@ -31,7 +31,7 @@ final class PreviewService {
 
     static void checkSize(Tool tool, Tool.Tier tier, boolean creative, int changes) {
         Plan.checkSize(changes);
-        if (tool != Tool.MALLET && !creative) tier.check(changes);
+        if (!tool.usesMalletPreview() && !creative) tier.check(changes);
     }
 
     static Quote prepare(BuildService.World world, ToolItem item, Proposal proposal) {

@@ -1,7 +1,6 @@
 package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.BrushPackets.Action;
-import net.j40climb.mallet.FaceMotion;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.ToolTarget;
@@ -20,7 +19,8 @@ final class WorkshopInput {
 
     WorkshopInput(WorkshopSelection state) { this.state = state; }
 
-    Direction moveAxis, extrusionFace;
+    MalletControls.MoveCycle move;
+    Direction extrusionFace;
     private MalletControls.Pivot pivot;
     private KeyMapping axisKey;
     private boolean axisHeld;
@@ -68,7 +68,7 @@ final class WorkshopInput {
     MalletControls.RoofAxis nextRoofAxis() { return roofAxis.next(roofStyle); }
 
     Direction arrowDirection(MalletPreview value) {
-        if (value.mode().equals("move") && moveAxis != null) return moveAxis;
+        if (MalletControls.transforms(value.mode()) && move != null) return move.direction();
         return moving() ? state.facing : value.facing();
     }
 
@@ -96,7 +96,7 @@ final class WorkshopInput {
                 state.resetAim();
                 return true;
             }
-            boolean reposition = state.anchor.radiusOnly();
+            boolean reposition = state.anchor.radiusOnly() || state.anchor.mode().equals("paste");
             if (reposition && !state.previewReady()) return true;
             state.resetAim();
             // Wait for a rendered offer at the clicked center before pinning it again.
@@ -135,22 +135,24 @@ final class WorkshopInput {
                 state.retarget();
                 return true;
             }
-            if (state.preview.mode().equals("move") && state.preview.arrows().isEmpty()) return true;
+            if (MalletControls.transforms(state.preview.mode()) && state.preview.arrows().isEmpty()) return true;
             if (corners) state.selection = null; // The anchor now owns both points and Escape.
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
             state.controls.clear();
             state.anchor = new MalletControls.Anchor(displayed,state.preview.mode(),state.preview.shape(),
                     state.preview.mode().equals("roof") || state.preview.roof() != null);
-            if (state.anchor.mode().equals("move")) {
-                moveAxis = state.preview.arrows().values().iterator().next();
+            if (MalletControls.transforms(state.anchor.mode())) {
+                move = new MalletControls.MoveCycle(state.preview.arrows().values().iterator().next());
             }
             if (state.preview.roof() != null) roofStyle = state.preview.roof().style();
             state.facing = state.preview.facing();
-            pivot = MalletControls.Pivot.of(state.preview.selected(),state.aim.pos());
+            pivot = state.anchor.mode().equals("paste")
+                    ? MalletControls.Pivot.of(state.preview.footprint(),state.preview.arrows().keySet().iterator().next())
+                    : MalletControls.Pivot.of(state.preview.selected(),state.aim.pos());
             state.anchorStack = Minecraft.getInstance().player.getMainHandItem();
             state.queries.action(state.anchor.id(),Action.ANCHOR);
             // Pinning can leave the server preview identical while changing its presentation.
-            if (state.anchor.mode().equals("move") || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
+            if (MalletControls.transforms(state.anchor.mode()) || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
         }
         return true;
     }
@@ -196,8 +198,8 @@ final class WorkshopInput {
             state.selection.surface().cycle().cycle(state.controls);
             return;
         }
-        if (state.anchor.mode().equals("move")) {
-            moveAxis = FaceMotion.next(moveAxis);
+        if (MalletControls.transforms(state.anchor.mode())) {
+            move.cycle();
         } else if (state.anchor.roofControls()) roofAxis = nextRoofAxis();
         else axis = nextAxis();
         state.controls.reset();
@@ -246,7 +248,8 @@ final class WorkshopInput {
         if (!state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
                 state.preview.selected().size(), state.preview.height(), state.preview.stop(), state.choice.alternate())
                 || !state.preview.message().isBlank() && (state.preview.chisel() != null
-                        || state.preview.mode().equals("move") || state.preview.mode().equals("line")
+                        || MalletControls.transforms(state.preview.mode()) || Tool.capturing(state.preview.mode())
+                        || state.preview.mode().equals("line")
                         || state.preview.mode().equals("circle") || Tool.usesSurface(state.preview.mode())
                         || state.preview.mode().equals("roof") || state.preview.mode().equals("break"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
@@ -301,7 +304,7 @@ final class WorkshopInput {
 
     Direction.Axis motionAxis() {
         if (state.extruding()) return extrusionFace.getAxis();
-        if (moveAxis != null) return moveAxis.getAxis();
+        if (move != null && move.direction() != null) return move.direction().getAxis();
         if (state.anchor != null && state.anchor.roofControls() && roofAxis == MalletControls.RoofAxis.ELEVATION)
             return Direction.Axis.Y;
         return null;
@@ -344,9 +347,9 @@ final class WorkshopInput {
         if (!adjustInput()) return false;
         if (state.anchor.radiusOnly()) return enqueue("radius", delta);
         consumeAxisInputs();
-        if (state.anchor.mode().equals("move")) {
-            var positive = FaceMotion.positive(moveAxis.getAxis());
-            state.controls.translate("move" + positive.getAxis().name(),movement(positive,delta));
+        if (MalletControls.transforms(state.anchor.mode())) {
+            var positive = move.direction();
+            state.controls.translate(move.active().action,positive == null ? delta : movement(positive,delta));
             if (state.controls.adjusting() && state.preview != null) state.withdraw();
             return true;
         }

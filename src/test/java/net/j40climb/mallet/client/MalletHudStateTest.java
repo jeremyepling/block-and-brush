@@ -11,6 +11,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MalletHudStateTest {
+    @Test void sketchbookConfirmsOnlyLockedSelectionsAndPasteNeedsNoExtraOffset() {
+        for (String mode : List.of("copy", "cut", "paste")) {
+            boolean capture = !mode.equals("paste");
+            int points = capture ? 1 : 0;
+            assertEquals(capture, FirstPoint.supports(mode));
+            var hover = MalletHudState.of(mode, false, points, 0, 1, false, true, false);
+            assertEquals(capture, hover.cornerBox());
+            assertTrue(hover.useHint().isEmpty());
+            var locked = MalletHudState.of(mode, true, points, 0, 1, false, true, false);
+            assertEquals(mode + "_blocks", locked.useHint());
+            assertEquals(capture ? "" : "scroll_move", locked.scroll());
+            assertFalse(MalletHudState.of(mode, true, points, 0, 1, false, false, false).enabled());
+        }
+    }
+
+
     @Test void automaticStopsHideManualDistanceAndNeverOfferCarving() {
         for (var stop : List.of(ExtrudeStop.OBSTACLE, ExtrudeStop.PLAYER)) {
             assertEquals(List.of(ExtrudeSetting.STOP, ExtrudeSetting.DIRECTION), ExtrudeSetting.options(stop, 1));

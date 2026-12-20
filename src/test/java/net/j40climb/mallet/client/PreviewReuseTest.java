@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PreviewReuseTest {
-    @Test void onlyMoveCanPredictAnOutlineBeforeTheServerSuppliesFaces() {
+    @Test void sourceBoxesCanPredictAnOutlineBeforeTheServerSuppliesFaces() {
         for (String mode : List.of("line","circle","break","extrude","roof"))
             assertFalse(FirstPoint.supports(mode),mode);
-        assertTrue(FirstPoint.supports("move"));
+        for (String mode : List.of("move","copy","cut")) assertTrue(FirstPoint.supports(mode));
         var cursor = new FirstPoint();
         var p = new BlockPos(-4,90,8);
         var move = cursor.lines(p);
