@@ -1,8 +1,11 @@
 # Builder’s Workshop
 
-Build a cottage into a hillside, give it a crooked old oak for shade, and wear a path from the porch down to the river. **Builder’s Workshop** brings four tools to Minecraft Java that let you shape a build, try out materials, and see how it all looks from across the valley.
+**Builder’s Workshop** gives you four tools for building and landscaping in Minecraft Survival and Creative. Sketch a house, try out materials right on the walls, and shape the land around it. You can come back tomorrow and change the roof pitch in a single edit.
 
-That roof you finished yesterday? You can still change the pitch.
+- **Build in whole sections.** Pull an outline into walls and reshape a finished roof with the Mallet.
+- **Paint with real blocks.** Sample a wall’s palette and turn it into gradients, weathering, or patches of color.
+- **Sculpt the landscape.** Bend branches through the air, carve cliffs, and draw paths that follow the terrain.
+- **Save the perfect angle.** Return to the same camera view for matching progress shots, even in Survival.
 
 ## Mallet
 
