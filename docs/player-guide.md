@@ -136,7 +136,7 @@ Open **J** and choose **Palette**. Pick a base block or a color chip. A chip fin
 
 For a stone wall, choose **Calcite** as the base. In **Palette → Advanced**, choose seven steps, **Textured** and **Tuff** as the end block. Select **Gradient**, **Patches**, **Scatter** or **Blend** from the pattern selector. Hover the crossed arrows beside **Palette** for **Shuffle color** or beside **Pattern** for **Shuffle layout**. Shuffle color keeps the layout and pinned blocks. Shuffle layout keeps your colors. Enable **Grayscale swatches** under **Palette → Advanced** to compare lightness.
 
-Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Previous** steps back one preview. **Reset preview** restores the colors, pattern and settings you opened the editor with. You can undo that reset with **Previous**. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
+Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Previous** steps back one preview. **Reset paintbrush** restores the colors, pattern and settings you opened the editor with. You can undo that reset with **Previous**. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your palette. Click to choose a replacement, then use **Apply** to change the world.
 
@@ -148,8 +148,8 @@ See [palette exclusions](palette-exclusions.md) for blocks the picker omits and 
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Shuffle layout** redistributes the pattern while keeping the palette.
 - **Base weight** sets how much of a Patches treatment uses the first swatch. **Reverse** flips a gradient’s direction without rearranging your palette.
 - In **Depth**, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
-- Open **Saved palettes** at the top of the sidebar. **Save palette** always stores the colors and paint settings together. Each brush holds up to 12 palettes shared across modes. Use the arrows to browse, newest first.
-- **Load palette** changes just the colors by default. Check **Include paint settings** before loading to also restore the saved mode, pattern and adjustments. The checkbox starts unchecked each time you open the menu or browse to another palette. Loading updates the palette lock in the receiving mode if enabled.
+- Open **Saved palettes** at the top of the sidebar. Each brush holds up to 12 palettes shared across modes. Scroll through five rows at a time, newest first. **Save palette** adds the current colors unless they’re already saved in that order.
+- Click a row to select it. **Load palette** changes the colors and keeps your current pattern and adjustments. Loading updates the palette lock in the receiving mode if enabled.
 - **Delete palette** asks for confirmation and leaves the preview and locks alone. A question mark marks an unavailable block. If only a depth material is missing, you can still load the colors.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
