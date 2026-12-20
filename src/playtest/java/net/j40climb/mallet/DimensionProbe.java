@@ -30,8 +30,8 @@ public final class DimensionProbe {
     }
 
     public static boolean saved(net.minecraft.world.item.ItemStack brush, long seed) {
-        var settings = BrushMemory.read(brush);
-        return settings != null && settings.seed() == seed;
+        var mixes = BrushMemory.mixes(brush);
+        return mixes.size() == 1 && mixes.getFirst().seed() == seed;
     }
 
     /** Configure actual brush locks before the player selects any cells. */
@@ -41,10 +41,11 @@ public final class DimensionProbe {
     }
 
     /** Read the real item before any further editor action can repair a lost or overwritten lock. */
-    public static void textureMemory(ItemStack brush, BrushSettings locked, BrushSettings mix, List<String> strip) {
-        if (!locked.equals(BrushMemory.locked(brush, "texture"))) throw new AssertionError("Changed Keep colors payload");
-        if (!Objects.equals(mix, BrushMemory.read(brush, "texture"))) throw new AssertionError("Wrong saved Texture mix");
-        if (!strip.equals(BrushMemory.colors(brush))) throw new AssertionError("Changed saved colors");
+    public static void brushMemory(ItemStack brush, BrushSettings texture, BrushSettings paint, List<BrushSettings> expected) {
+        if (!Objects.equals(texture, BrushMemory.locked(brush, "texture"))) throw new AssertionError("Changed Texture lock");
+        if (!Objects.equals(paint, BrushMemory.locked(brush, "paint"))) throw new AssertionError("Changed Paint lock");
+        var actual = BrushMemory.mixes(brush);
+        if (!expected.equals(actual)) throw new AssertionError("Wrong saved mixes or order: " + actual);
     }
 
     public static void delayedNetherUndo(ServerPlayer player) {

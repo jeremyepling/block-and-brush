@@ -4,6 +4,24 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Eight-pixel glyphs shared by the Paintbrush sidebar and its subpages. */
 enum BrushIcon {
+    LOCKED(
+            "..####..",
+            ".#....#.",
+            ".#....#.",
+            ".######.",
+            ".######.",
+            ".##..##.",
+            ".######.",
+            ".######."),
+    UNLOCKED(
+            "..####..",
+            ".#....#.",
+            ".#......",
+            ".#......",
+            ".######.",
+            ".#....#.",
+            ".#....#.",
+            ".######."),
     SHUFFLE(
             "......#.",
             "##...###",

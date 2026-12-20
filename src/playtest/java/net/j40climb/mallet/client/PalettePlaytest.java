@@ -8,6 +8,7 @@ import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,7 @@ final class PalettePlaytest {
     private final BrushPlaytest test;
     private final Set<Map<Point, String>> layouts = new HashSet<>();
     private BrushPreview preview, original, shuffled, committed;
-    private BrushPreview opening, saved, kept;
+    private BrushPreview opening, patches, saved, kept, flat;
     private long stoneSeed;
 
     PalettePlaytest(BrushPlaytest test) {
@@ -140,11 +141,15 @@ final class PalettePlaytest {
         });
         test.back("return to Palette");
         if (first) {
-            test.click("save colors on the brush", 44, 255);
-            revision("save colors without changing Patches", next -> {
-                require(next.canLoadColors() && next.settings().pattern().equals("patches"), "Missing saved colors");
-                samePreview(preview, next);
+            openMixes();
+            test.click("save the original Patches mix", 85, 198);
+            revision("save Patches without editing the preview", next -> {
+                patches = preview;
+                require(next.settings().pattern().equals("patches"), "Expected the opening Patches pattern");
+                samePreview(patches, next);
             });
+            test.server("the brush carries one complete Patches mix", p -> checkMemory(p, null, null, patches));
+            test.back("return from the first saved mix");
         }
         pattern("vertical", 47, 114);
         if (first) {
@@ -159,7 +164,8 @@ final class PalettePlaytest {
         test.click("choose " + pattern, x, y);
         revision("switch to " + pattern + " without changing colors or seed", next -> {
             var settings = next.settings();
-            require(settings.pattern().equals(pattern) && settings.mix().equals(preview.settings().mix())
+            boolean selected = pattern.equals("flat") ? settings.mode().equals("paint") : settings.pattern().equals(pattern);
+            require(selected && settings.mix().equals(preview.settings().mix())
                     && settings.seed() == preview.settings().seed(), "Pattern changed the palette or seed: " + settings);
         });
     }
@@ -231,7 +237,8 @@ final class PalettePlaytest {
                     "Layout shuffle changed colors or left the layout unchanged");
             verifyTerrain(next);
         });
-        test.click("load the same seven colors after Shuffle layout", 130, 255);
+        openMixes();
+        test.click("use the same seven colors after Shuffle layout", 85, 163);
         revision("loading identical colors preserves the shuffled preview", next -> samePreview(shuffled, next));
         shuffleColors();
         test.previous("Previous after Shuffle colors");
@@ -239,80 +246,128 @@ final class PalettePlaytest {
         test.previous("Previous after Shuffle layout");
         revision("restore the original settings and all preview cells", next -> samePreview(original, next));
         unpainted("Previous");
-        // Repeat and recover with Load colors. The save predates both the gradient and the new seed.
+        // Repeat and recover with Use colors only. Patches predates the gradient and the new seed.
         test.shuffleLayout();
         revision("replay the shuffled layout", next -> samePreview(shuffled, next));
         shuffleColors();
         savedMixes();
         test.palette();
-        test.click("load the colors saved under Patches", 130, 255);
-        revision("load colors without restoring the saved pattern or seed", next -> samePreview(shuffled, next));
+        openMixes();
+        test.click("use the remaining Patches colors on the Gradient", 85, 163);
+        revision("use colors without restoring the saved pattern or seed", next -> samePreview(shuffled, next));
+        test.server("only the Texture lock follows this palette edit", p -> checkMemory(p, shuffled, flat, patches));
+    }
+
+    private void openMixes() {
+        test.click("open Saved mixes", 113, 12);
+    }
+
+    private void menuFrame(String name, boolean newest) {
+        test.frame(name, image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
+                && BrushPlaytest.buttonFace(image, 10, 140)
+                && BrushPlaytest.buttonFace(image, newest ? 158 : 8, 78)
+                && BrushPlaytest.gray(image, newest ? 8 : 158, 78, 0x30) && painted(image, true));
     }
 
     private void savedMixes() {
-        test.click("open Saved mixes from Palette", 113, 12);
-        test.click("save the shuffled Gradient mix", 85, 164);
+        openMixes();
+        test.click("save the shuffled Gradient mix", 85, 198);
         revision("save the current mix without leaving the editor", next -> {
             saved = preview;
             samePreview(saved, next);
-            require(next.canLoad() && next.savedMix().equals(saved.settings()) && next.canLoadColors(),
-                    "Missing saved Gradient or color strip");
+            require(!saved.settings().mix().equals(patches.settings().mix()), "Use distinct saved strips");
         });
-        test.frame("palette-saved-mixes", image -> BrushPlaytest.sidebar(image, Tab.PALETTE, 42)
-                && BrushPlaytest.buttonFace(image, 10, 140) && painted(image, true));
+        test.server("both Texture mixes are saved newest first", p -> checkMemory(p, null, null, saved, patches));
+        menuFrame("palette-saved-mixes", true);
+        test.click("browse to the older Patches mix", 164, 78);
+        menuFrame("palette-saved-patches", false);
+        test.click("browse back to the newest Gradient mix", 14, 78);
+        test.client("browsing left the preview revision alone", mc ->
+                ((BrushScreen) screen(mc)).preview().equals(preview));
         test.back("return to Palette from Saved mixes");
 
         // Keep a different palette so a Reset that silently rewrites the lock is observable.
         shuffleColors();
-        test.keepColors();
+        test.frame("palette-unlocked", image -> BrushPlaytest.sidebar(image, Tab.PALETTE)
+                && BrushPlaytest.paletteLockIcon(image, false) && painted(image, true));
+        test.toggleLock();
         revision("keep the second shuffled palette on the brush", next -> {
             kept = preview;
             require(!kept.settings().mix().equals(saved.settings().mix()) && next.paletteLocked(),
                     "Expected distinct saved and locked colors");
             samePreview(kept, next);
         });
+        test.frame("palette-locked", image -> BrushPlaytest.sidebar(image, Tab.PALETTE)
+                && BrushPlaytest.paletteLockIcon(image, true) && painted(image, true));
         test.click("reset the preview to the opening draft", 129, -34);
         revision("Reset preview restores the original five swatches and settings", next -> {
             samePreview(opening, next);
-            require(next.paletteLocked() && next.canLoadColors() && saved.settings().equals(next.savedMix()),
-                    "Reset lost the lock, mix or strip");
+            require(next.paletteLocked(), "Reset lost the palette lock");
         });
-        test.server("Reset preserved the brush and canvas", p -> checkMemory(p, kept, saved));
+        test.server("Reset preserved the brush and canvas", p -> checkMemory(p, kept, null, saved, patches));
         test.previous("undo Reset preview");
         revision("restore the locked gradient", next -> samePreview(kept, next));
         test.previous("return to the first color shuffle");
         revision("restore the saved colors through Previous", next -> samePreview(saved, next));
-        test.server("Previous did not replace the kept colors", p -> checkMemory(p, kept, saved));
+        test.server("Previous did not replace the kept colors", p -> checkMemory(p, kept, null, saved, patches));
         // No new endpoint picks here. Replaying the same shuffle needs the restored generator state.
         shuffleColors();
         test.client("replay the second color shuffle exactly", mc -> {
             samePreview(kept, preview);
             return true;
         });
-        pattern("random", 47, 93);
-        test.click("open Saved mixes from Scatter", 113, 12);
-        test.click("load the saved Gradient", 85, 140);
-        revision("Load mix restores the complete saved treatment", next -> {
+        crossModeLoad();
+        openMixes();
+        test.click("request deletion of the newest Gradient mix", 85, 238);
+        test.server("the mix remains until confirmation", p -> checkMemory(p, saved, flat, saved, patches));
+        test.click("confirm deletion of the Gradient mix", 130, 238);
+        revision("delete the saved Gradient while preserving its live preview", next -> {
             samePreview(saved, next);
-            require(next.paletteLocked() && next.canLoadColors() && saved.settings().equals(next.savedMix()),
-                    "Load mix lost the lock, mix or strip");
+            require(next.paletteLocked(), "Delete lost the palette lock");
         });
-        test.server("Load updated the lock and preserved the strip", p -> checkMemory(p, saved, saved));
-        test.click("reopen Saved mixes after Load", 113, 12);
-        test.click("request deletion of the current mix", 85, 211);
-        test.server("the mix remains until confirmation", p -> checkMemory(p, saved, saved));
-        test.click("confirm deletion of the saved mix", 130, 211);
-        revision("delete only the mix while preserving the live preview", next -> {
-            samePreview(saved, next);
-            require(!next.canLoad() && next.canLoadColors() && next.paletteLocked(),
-                    "Delete changed the lock or strip, or left the mix loadable");
-        });
-        test.server("Delete removed only the mix", p -> checkMemory(p, saved, null));
+        test.server("Delete removed only the Gradient", p -> checkMemory(p, saved, flat, patches));
         test.back("return from Saved mixes after Delete");
     }
 
-    private static boolean checkMemory(ServerPlayer player, BrushPreview lock, BrushPreview mix) {
-        DimensionProbe.textureMemory(player.getMainHandItem(), lock.settings(), mix == null ? null : mix.settings(), STONE);
+    private void crossModeLoad() {
+        pattern("flat", 47, 72);
+        test.click("reduce Flat intensity", 15, 148);
+        revision("Flat has its own intensity and lock state", next -> {
+            require(next.settings().intensity() == 95 && !next.paletteLocked(), "Flat inherited the Texture lock");
+        });
+        test.shuffleLayout();
+        revision("give Flat a seed distinct from both saved mixes", next -> {
+            long seed = next.settings().seed();
+            require(seed != saved.settings().seed() && seed != patches.settings().seed(), "Expected a new Flat seed");
+        });
+        test.toggleLock();
+        revision("lock Flat from the Paint tab", next -> {
+            samePreview(preview, next);
+            require(next.paletteLocked(), "Paint lock did not engage");
+        });
+        test.server("each mode has its own lock", p -> checkMemory(p, kept, preview, saved, patches));
+        openMixes();
+        test.click("select older Patches from Flat", 164, 78);
+        test.click("use only the selected Patches colors", 85, 163);
+        revision("keep Flat intensity and seed while replacing its strip", next -> {
+            require(next.settings().equals(preview.settings().withMix(STONE)) && next.paletteLocked(),
+                    "Wrong selected strip or a full treatment load: " + next.settings());
+            verifyTerrain(next);
+            flat = next;
+        });
+        test.server("only the Paint lock received Patches colors", p -> checkMemory(p, kept, flat, saved, patches));
+        openMixes();
+        test.click("load the newest Gradient from Flat", 85, 140);
+        revision("Load mix restores the complete Gradient across modes", next -> {
+            samePreview(saved, next);
+            require(next.paletteLocked(), "Load lost the Texture lock");
+        });
+        test.server("Load updated only the destination lock", p -> checkMemory(p, saved, flat, saved, patches));
+    }
+
+    private static boolean checkMemory(ServerPlayer player, BrushPreview texture, BrushPreview paint, BrushPreview... mixes) {
+        DimensionProbe.brushMemory(player.getMainHandItem(), texture == null ? null : texture.settings(),
+                paint == null ? null : paint.settings(), Arrays.stream(mixes).map(BrushPreview::settings).toList());
         require(matches(player.level(), null), "Editing a saved mix modified the world");
         return true;
     }

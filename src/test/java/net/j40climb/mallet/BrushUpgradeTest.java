@@ -14,24 +14,44 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushUpgradeTest {
-    @Test void colorsTravelIndependentlyOfTheSavedTreatmentAndCurrentPattern() {
+    @Test void oldStripsAndPerModePresetsBecomeOneCollectionWithoutLosingOrder() {
         var data = new CompoundTag();
         var saved = BrushSettings.defaults("gradient",List.of("minecraft:stone"),72);
-        BrushMemory.save(data,saved);
+        var paint = BrushSettings.defaults("paint",List.of("minecraft:calcite"),54);
         var colors = List.of("minecraft:quartz_pillar[axis=x]","minecraft:tuff","minecraft:red_wool");
-        BrushMemory.saveColors(data,BrushSettings.defaults("paint",colors,34));
-        assertEquals(saved,BrushMemory.read(data,null));
-        BrushMemory.reset(data,"texture");
-        assertEquals(colors,BrushMemory.colors(data));
-        var current = new BrushSettings("weather","runoff",List.of("minecraft:dirt"),false,45,5,7,81,
-                30,2,false,"","minecraft:stone_brick_wall","",BrushSettings.Shape.FULL,
-                new BrushSettings.Tuning(50,1,1,false,true),true);
-        assertEquals(current.withMix(colors),current.withColors(BrushMemory.colors(data)));
+        var json = new Gson();
+        data.putString("builders_workshop:brush","texture");
+        data.putString("builders_workshop:brush_texture",json.toJson(saved));
+        data.putString("builders_workshop:brush_paint",json.toJson(paint));
+        data.putString("builders_workshop:brush_colors",json.toJson(colors));
+        var before = data.copy();
+        var mixes = BrushMemory.mixes(data);
+        assertEquals(before,data);
+        assertEquals(List.of(saved,paint), mixes.subList(0,2));
+        assertEquals(colors,mixes.getLast().paletteStrip());
+        var newer = saved.withColors(List.of("minecraft:tuff","minecraft:stone"));
+        assertTrue(BrushMemory.save(data,newer));
+        assertEquals(List.of(newer,saved,paint,mixes.getLast()),BrushMemory.mixes(data));
+        assertFalse(data.contains("builders_workshop:brush_colors"));
+        assertTrue(BrushMemory.deleteMix(data,saved));
+        assertFalse(BrushMemory.deleteMix(data,saved));
+        assertEquals(List.of(newer,paint,mixes.getLast()),BrushMemory.mixes(data));
+    }
+
+    @Test void invalidLegacyStripIsIgnoredAndFullLibraryNeverEvictsASavedTreatment() {
+        var data = new CompoundTag();
         data.putString("builders_workshop:brush_colors","[\"minecraft:bad[axis=w]\"]");
-        assertTrue(BrushMemory.colors(data).isEmpty());
-        BrushMemory.saveColors(data,current);
-        BrushMemory.save(data,null);
-        assertTrue(BrushMemory.colors(data).isEmpty());
+        assertTrue(BrushMemory.mixes(data).isEmpty());
+        for (int i = 0; i < BrushMemory.MAX_MIXES; i++)
+            assertTrue(BrushMemory.save(data,BrushSettings.defaults("texture",List.of("minecraft:stone"),i)));
+        var before = data.copy();
+        var mixes = BrushMemory.mixes(data);
+        assertEquals(BrushMemory.MAX_MIXES,mixes.size());
+        assertFalse(BrushMemory.save(data,mixes.getFirst()));
+        assertFalse(BrushMemory.save(data,BrushSettings.defaults("depth",List.of("minecraft:tuff"),4)));
+        assertEquals(before,data);
+        assertTrue(BrushMemory.deleteMix(data,mixes.getLast()));
+        assertFalse(BrushMemory.save(data,mixes.getFirst()));
     }
 
     @Test void savedLegacyColorsRetainVisibleOrderAndGradientEndpoints() {
@@ -40,8 +60,8 @@ class BrushUpgradeTest {
         for (boolean reverse : List.of(true,false)) {
             var original = new BrushSettings("gradient","vertical",mix,false,100,3,4,23,0,7,true,"","","",
                     BrushSettings.Shape.ALL,new BrushSettings.Tuning(50,1,1,reverse),false);
-            BrushMemory.saveColors(data,original);
-            var colors = BrushMemory.colors(data);
+            BrushMemory.save(data,original);
+            var colors = BrushMemory.mixes(data).getFirst().paletteStrip();
             assertEquals(List.of(mix.get(1),mix.get(0),mix.get(2)),colors);
             var restored = original.withColors(colors);
             assertEquals(Pigments.orderedGradient(original),Pigments.orderedGradient(restored));
@@ -71,7 +91,7 @@ class BrushUpgradeTest {
                 Patterns.paint(cells,Map.of(),paint.withPreserveShape(true),p -> false));
     }
 
-    @Test void deletingOnlyTheCurrentPresetKeepsItsLockAndSeparateStrip() {
+    @Test void deletingOnlyTheCurrentPresetKeepsItsLockAndOtherMixes() {
         var data = new CompoundTag();
         var saved = BrushSettings.defaults("gradient",List.of("minecraft:tuff","minecraft:stone"),1);
         var other = BrushSettings.defaults("paint",List.of("minecraft:calcite"),2);
@@ -79,16 +99,15 @@ class BrushUpgradeTest {
         BrushMemory.save(data,other);
         BrushMemory.save(data,saved);
         BrushMemory.lock(data,kept,true);
-        BrushMemory.saveColors(data,other);
-        BrushMemory.deleteMix(data,"texture");
+        BrushMemory.deleteMix(data,saved);
         assertNull(BrushMemory.read(data,"texture"));
-        assertNull(BrushMemory.read(data,null));
+        assertEquals(other,BrushMemory.read(data,null));
         assertEquals(other,BrushMemory.read(data,"paint"));
         assertEquals(kept,BrushMemory.locked(data,"texture"));
-        assertEquals(other.mix(),BrushMemory.colors(data));
+        assertEquals(List.of(other),BrushMemory.mixes(data));
     }
 
-    @Test void locksAreIndependentOfPresetsAndResetPerMode() {
+    @Test void locksAreIndependentOfPresetsAndTogglePerMode() {
         var data = new CompoundTag();
         var paint = BrushSettings.defaults("paint",List.of("minecraft:red_wool"),1);
         var other = BrushSettings.defaults("paint",List.of("minecraft:white_wool"),2);
@@ -99,7 +118,7 @@ class BrushUpgradeTest {
         BrushMemory.lock(data,depth,true);
         assertEquals(paint,BrushMemory.read(data,"paint"));
         assertEquals(other,BrushMemory.locked(data,"paint"));
-        BrushMemory.reset(data,"paint");
+        BrushMemory.lock(data,other,false);
         assertNull(BrushMemory.locked(data,"paint"));
         assertEquals(depth,BrushMemory.locked(data,"depth"));
         BrushMemory.lock(data,depth,false);
@@ -161,7 +180,7 @@ class BrushUpgradeTest {
         assertEquals("paint", Tool.BRUSH.mode(null, "single"));
     }
 
-    @Test void legacyPresetSurvivesSavingOtherModesAndResetOnlyClearsOneMode() {
+    @Test void legacyPresetSurvivesSavingAndDeletingAnotherMixInItsMode() {
         var tag = new CompoundTag();
         var mix = List.of("minecraft:white_wool", "minecraft:red_wool");
         var gradient = BrushSettings.defaults("gradient", mix, 91);
@@ -179,12 +198,12 @@ class BrushUpgradeTest {
         var weather = BrushSettings.defaults("weather", mix, 137);
         BrushMemory.save(tag, weather);
         assertEquals(weather, BrushMemory.read(tag, "texture"));
-        BrushMemory.reset(tag, "paint");
+        BrushMemory.deleteMix(tag,paint);
         assertNull(BrushMemory.read(tag, "paint"));
         assertEquals(weather, BrushMemory.read(tag, null));
-        BrushMemory.reset(tag, "texture");
-        assertNull(BrushMemory.read(tag, "texture"));
-        assertNull(BrushMemory.read(tag, null));
+        BrushMemory.deleteMix(tag,weather);
+        assertEquals(gradient, BrushMemory.read(tag, "texture"));
+        assertEquals(depth, BrushMemory.read(tag, null));
         assertEquals(depth, BrushMemory.read(tag, "depth"));
     }
 

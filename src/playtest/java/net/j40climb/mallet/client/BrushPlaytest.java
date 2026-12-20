@@ -573,7 +573,7 @@ public final class BrushPlaytest {
     void shuffleLayout() { click("shuffle layout", SHUFFLE_X, SHUFFLE_LAYOUT_Y); }
     void back(String name) { click(name, 13, 54); }
     void palette() { click("open Palette", Tab.PALETTE.x, BrushLayout.TABS_TOP + 10); }
-    void keepColors() { click("toggle Keep colors", 48, 277); }
+    void toggleLock() { click("toggle the palette lock", 142, 32); }
     void previous(String name) { click(name, 45, -34); }
     void apply(String name) { click(name, 89, -14); }
 
@@ -709,12 +709,18 @@ public final class BrushPlaytest {
         return gray(image, x, y, 0x39) || gray(image, x, y, 0x52);
     }
 
-    private static boolean gray(NativeImage image, int x, int y, int shade) {
+    static boolean gray(NativeImage image, int x, int y, int shade) {
         return color(image, x, y, shade, shade, shade);
     }
 
     static boolean tabIndicator(NativeImage image, int x, int y, boolean active) {
         return active ? mint(image, x, y) : gray(image, x, y, 0x47);
+    }
+
+    static boolean paletteLockIcon(NativeImage image, boolean locked) {
+        for (int x = 141; x <= 146; x++)
+            if (!(locked ? mint(image, x, 32) : gray(image, x, 32, 0xf5))) return false;
+        return true;
     }
 
     private static boolean mint(NativeImage image, int x, int y) {

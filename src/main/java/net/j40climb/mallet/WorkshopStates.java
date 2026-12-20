@@ -160,7 +160,7 @@ public final class WorkshopStates {
         return ROTATIONS.getOrDefault(item, Map.of());
     }
 
-    static boolean validSwatch(String choice) {
+    public static boolean validSwatch(String choice) {
         return choice.indexOf('[') < 0 ? BLOCKS.containsKey(choice) : rotations(Plan.item(choice)).containsKey(choice);
     }
 

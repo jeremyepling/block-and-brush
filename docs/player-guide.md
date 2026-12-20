@@ -122,7 +122,7 @@ The brush selects connected surfaces automatically. Exposed faces may touch at e
 
 The first left-click samples the current build. **Paint** and **Depth** start with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. If you change blocks by hand, the next selection reads the new materials.
 
-Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Enable **Keep colors** on the **Palette** tab to use those colors on the next surface in this mode. Turn it off to resume sampling. Saving a mix alone leaves automatic sampling on.
+Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Click the padlock beside **Palette** to keep these colors on new surfaces in this mode. A mint lock means **Lock palette** is on. Click again to resume sampling. Saving a mix alone leaves automatic sampling on.
 
 Choose **Sample** on the wheel to pick a block. Automatic mixes use up to two swatches for 1–16 blocks, three for 17–64, four for 65–143 and five for larger surfaces. Adding or removing surfaces keeps the mix. Choose **Texture** to preview a mix right away. **Paint** starts with a solid color and uses only the first swatch until you choose a different pattern.
 
@@ -136,7 +136,7 @@ Open **J** and choose **Palette**. Pick a base block or a color chip. A chip fin
 
 For a stone wall, choose **Calcite** as the base. In **Palette → Advanced**, choose seven steps, **Textured** and **Tuff** as the end block. Select **Gradient**, **Patches**, **Scatter** or **Blend** from the pattern selector. Hover the crossed arrows beside **Palette** for **Shuffle color** or beside **Pattern** for **Shuffle layout**. Shuffle color keeps the layout and pinned blocks. Shuffle layout keeps your colors. Enable **Grayscale swatches** under **Palette → Advanced** to compare lightness.
 
-Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Save colors** stores one strip on the brush. **Load colors** reuses it with your current pattern. **Previous** steps back one preview. **Reset preview** restores the colors, pattern and settings you opened the editor with. You can undo that reset with **Previous**. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
+Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Previous** steps back one preview. **Reset preview** restores the colors, pattern and settings you opened the editor with. You can undo that reset with **Previous**. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
 
@@ -148,7 +148,7 @@ See [palette exclusions](palette-exclusions.md) for blocks the picker omits and 
 - Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Shuffle layout** redistributes the pattern while keeping the mix.
 - **Base weight** sets how much of a Patches treatment uses the first swatch. **Reverse** flips a gradient’s direction without rearranging your palette.
 - In **Depth**, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
-- Open **Saved mixes** at the top of the sidebar. **Save mix** stores the colors and painting settings for the current wheel mode on this brush. **Load mix** previews that preset and updates **Keep colors** if enabled. **Delete saved mix** asks for confirmation and keeps your preview, kept colors and separately saved color strip.
+- Open **Saved mixes** at the top of the sidebar. **Save current mix** stores the colors and painting settings together. Each brush holds up to 12 mixes shared across all modes. Use the arrows to browse, newest first. **Load mix** restores the entire treatment, including its mode. **Use colors only** keeps your current pattern and settings. Either choice updates the palette if it is locked in the receiving mode. **Delete saved mix** asks for confirmation and leaves your preview and locks alone.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
 Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
@@ -192,7 +192,7 @@ For a **Mallet**, place three planks across the top, a plank on either side of a
 
 For a **Clear Lens**, put a glass pane between copper ingots. To craft the **Architect’s Camera**, put a Clear Lens between copper ingots in the top row, leather between any two planks in the middle and sticks in the bottom corners. Combine another Clear Lens with gray dye and an amethyst shard in any arrangement for a **Grayscale Lens**.
 
-Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
+Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mixes and palette locks. Older brushes retain their presets. A separately saved strip appears as a Patches mix if its colors are unique.
 
 Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 

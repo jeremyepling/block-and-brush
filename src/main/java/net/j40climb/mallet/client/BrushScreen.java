@@ -3,6 +3,9 @@ package net.j40climb.mallet.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
 import net.j40climb.mallet.BrushNetwork;
+import net.j40climb.mallet.BrushMemory;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
@@ -52,6 +55,9 @@ final class BrushScreen extends Screen {
     private boolean comparing, dragging, materialsOpen, grayscale, showShapes;
     private String replacement, mixesOrigin;
     private boolean confirmDelete;
+    private CustomData mixData;
+    private List<BrushSettings> mixes = List.of();
+    private int mixIndex;
     private int awaiting;
     private List<String> choices = List.of();
     private List<String> costs = List.of();
@@ -86,6 +92,8 @@ final class BrushScreen extends Screen {
             palette.inventory = !preview.creative();
             if (newSession) history.begin(draft, palette);
         } else palette.sync(draft);
+        if ("load".equals(replacement)) open(BrushLayout.initialTab(draft.mode));
+        if ("load_colors".equals(replacement)) open(mixesOrigin);
         replacement = null;
         if ("picker".equals(tab)) {
             if (!pickingAnchor && editing > draft.mix.size()) open("palette");
@@ -120,15 +128,19 @@ final class BrushScreen extends Screen {
     }
 
     private void command(String action) {
+        command(action, null);
+    }
+
+    private void command(String action, BrushSettings selected) {
         replacement = switch (action) {
             case "load", "load_colors" -> action;
             default -> null;
         };
         confirmDelete = false;
-        if (action.equals("load")) open(BrushLayout.initialTab(draft.mode));
+        if (action.equals("keep")) mixIndex = 0;
         boolean refresh = !action.equals("apply");
         if (refresh) awaiting++;
-        BrushNetwork.send(action, preview.id(), null,
+        BrushNetwork.send(action, preview.id(), selected,
                 BrushClient.editorRequest(minecraft));
         if (!refresh) onClose();
     }
@@ -137,7 +149,10 @@ final class BrushScreen extends Screen {
         hover(null);
         pickingAnchor = false;
         materialsOpen = false;
-        if (name.equals("mixes")) mixesOrigin = currentTab();
+        if (name.equals("mixes")) {
+            mixesOrigin = currentTab();
+            mixIndex = 0;
+        }
         confirmDelete = false;
         tab = name;
         page = 0;
@@ -296,10 +311,22 @@ final class BrushScreen extends Screen {
     private void section(GuiGraphicsExtractor g, int top, String title, Runnable open, String shuffle,
                          Runnable action, String unavailable) {
         int x = RIGHT - BrushIcon.BUTTON;
-        String name = fit(label(title).toUpperCase(Locale.ROOT), WIDTH - 32);
-        boolean overTitle = region(EDGE, top, x - EDGE - 4, 18, open);
+        int end = x - 5;
+        if (title.equals("palette")) {
+            int left = x - BrushIcon.BUTTON - 4;
+            boolean locked = preview.paletteLocked();
+            String actionKey = locked ? "unlock" : "lock";
+            boolean hover = button(g, left, top + 1, BrushIcon.BUTTON, BrushIcon.BUTTON, "", locked,
+                    awaiting == 0 ? () -> command(actionKey) : null);
+            var glyph = locked ? BrushIcon.LOCKED : BrushIcon.UNLOCKED;
+            glyph.draw(g, left + 8, top + 9, locked || hover ? ACCENT : TEXT);
+            if (hover) tip = label(actionKey) + "\n" + label(actionKey + "_hint");
+            end = left - 5;
+        }
+        String name = fit(label(title).toUpperCase(Locale.ROOT), end - EDGE - 6);
+        boolean overTitle = region(EDGE, top, end - EDGE, 18, open);
         text(g, name, EDGE, top + 5, overTitle ? ACCENT : TEXT);
-        g.fill(EDGE + font.width(name) + 6, top + 9, x - 5, top + 10, LINE);
+        g.fill(EDGE + font.width(name) + 6, top + 9, end, top + 10, LINE);
         boolean hover = icon(g, x, top + 1, BrushIcon.SHUFFLE, action);
         if (hover) tip = label(shuffle) + (unavailable == null ? "" : "\n" + label(unavailable));
     }
@@ -428,14 +455,6 @@ final class BrushScreen extends Screen {
         if (checkbox(g, EDGE, 226, 78, 17, label("inventory"), palette.inventory,
                 () -> generate(() -> palette.inventory = !palette.inventory))) tip = label("palette_inventory_hint");
         action(g, EDGE + 80, 226, 86, label("advanced"), () -> open("palette_advanced"));
-        if (action(g, EDGE, 247, 82, label("save_colors"), awaiting == 0 ? () -> command("save_colors") : null))
-            tip = label("save_colors_hint");
-        if (action(g, EDGE + 84, 247, 82, label("load_colors"),
-                awaiting == 0 && preview.canLoadColors() ? () -> command("load_colors") : null))
-            tip = label("load_colors_hint");
-        String lock = preview.paletteLocked() ? "unlock" : "lock";
-        if (checkbox(g, EDGE, 268, WIDTH, 16, label("lock"), preview.paletteLocked(),
-                awaiting == 0 ? () -> command(lock) : null)) tip = label(lock + "_hint");
     }
 
     private void anchor(GuiGraphicsExtractor g, int y, int index, String id) {
@@ -761,36 +780,61 @@ final class BrushScreen extends Screen {
         }
     }
 
+    private void browseMix(int direction) {
+        confirmDelete = false;
+        mixIndex += direction;
+    }
+
     private void savedMixes(GuiGraphicsExtractor g) {
         heading(g, label("mixes"));
-        BrushSettings saved = preview.savedMix();
-        String mode = Component.translatable("wheel.builders_workshop." + BrushSettings.wheelMode(draft.mode)).getString();
-        text(g, mode.toUpperCase(Locale.ROOT), EDGE, 75, TEXT);
-        String pattern = saved == null ? label("empty_mix") : label(style(saved.mode(), saved.pattern()));
-        text(g, pattern, RIGHT - font.width(pattern), 75, QUIET);
-        g.fill(EDGE, 87, RIGHT, 88, LINE);
+        // The held stack already syncs on save and delete. Decode only when its data changes.
+        var brush = minecraft.player.getMainHandItem();
+        var data = brush.get(DataComponents.CUSTOM_DATA);
+        if (data != mixData) {
+            mixData = data;
+            mixes = BrushMemory.mixes(brush);
+            mixIndex = Math.clamp(mixIndex, 0, Math.max(0, mixes.size() - 1));
+            confirmDelete = false;
+        }
+        boolean ready = awaiting == 0;
+        var saved = mixes.isEmpty() ? null : mixes.get(mixIndex);
         if (saved != null) {
+            if (mixes.size() > 1) {
+                icon(g, EDGE, 70, BrushIcon.LEFT, ready && mixIndex > 0 ? () -> browseMix(-1) : null);
+                icon(g, RIGHT - BrushIcon.BUTTON, 70, BrushIcon.RIGHT,
+                        ready && mixIndex + 1 < mixes.size() ? () -> browseMix(1) : null);
+                center(g, (mixIndex + 1) + " / " + mixes.size(), EDGE + WIDTH / 2, 74, QUIET);
+            }
             var colors = saved.paletteStrip();
+            String pattern = label(style(saved.mode(), saved.pattern()));
+            text(g, fit(name(colors.getFirst()), WIDTH - font.width(pattern) - 8), EDGE, 90, TEXT);
+            text(g, pattern, RIGHT - font.width(pattern), 90, QUIET);
             int stride = BrushLayout.paintStride(colors.size());
             for (int i = 0; i < colors.size(); i++)
-                swatch(g, colors.get(i), EDGE + i * stride, 96, Math.min(28, stride - 1), false, null);
-        } else center(g, label("save_first"), EDGE + WIDTH / 2, 103, QUIET);
+                swatch(g, colors.get(i), EDGE + i * stride, 103, Math.min(28, stride - 1), false, null);
 
-        boolean available = awaiting == 0 && saved != null;
-        if (action(g, EDGE, 132, WIDTH, label("load"), available ? () -> command("load") : null))
-            tip = label("load_hint");
-        boolean same = preview.settings().equals(saved);
-        String save = same ? "saved" : saved == null ? "keep" : "replace_mix";
-        if (action(g, EDGE, 155, WIDTH, label(save), awaiting == 0 && !same ? () -> command("keep") : null))
-            tip = label("save_hint");
+            boolean usable = ready && colors.stream().allMatch(WorkshopStates::validSwatch);
+            if (action(g, EDGE, 132, WIDTH, label("load"), usable ? () -> command("load",saved) : null))
+                tip = label("load_hint");
+            if (action(g, EDGE, 155, WIDTH, label("load_colors"), usable ? () -> command("load_colors",saved) : null))
+                tip = label("load_colors_hint");
+        } else {
+            center(g, label("empty_mix"), EDGE + WIDTH / 2, 105, TEXT);
+            center(g, label("save_first"), EDGE + WIDTH / 2, 122, QUIET);
+        }
+
+        g.fill(EDGE, 181, RIGHT, 182, LINE);
+        boolean same = mixes.contains(preview.settings());
+        boolean full = mixes.size() >= BrushMemory.MAX_MIXES;
+        String save = same ? "saved" : full ? "mixes_full" : "keep";
+        if (action(g, EDGE, 190, WIDTH, label(save), ready && !same && !full ? () -> command("keep") : null))
+            tip = label(full && !same ? "mixes_full_hint" : "save_hint");
         if (saved == null) return;
-
-        g.fill(EDGE, 185, RIGHT, 186, LINE);
         if (confirmDelete) {
-            center(g, label("delete_question"), EDGE + WIDTH / 2, 192, TEXT);
-            action(g, EDGE, 205, 81, label("no_delete"), () -> confirmDelete = false);
-            action(g, EDGE + 85, 205, 81, label("delete"), available ? () -> command("delete_mix") : null);
-        } else if (action(g, EDGE, 202, WIDTH, label("delete_mix"), available ? () -> confirmDelete = true : null))
+            center(g, label("delete_question"), EDGE + WIDTH / 2, 217, TEXT);
+            action(g, EDGE, 230, 81, label("no_delete"), () -> confirmDelete = false);
+            action(g, EDGE + 85, 230, 81, label("delete"), ready ? () -> command("delete_mix",saved) : null);
+        } else if (action(g, EDGE, 230, WIDTH, label("delete_mix"), ready ? () -> confirmDelete = true : null))
             tip = label("delete_hint");
     }
 
@@ -894,7 +938,7 @@ final class BrushScreen extends Screen {
         if (materialsOpen) costs(g, 0);
         else switch (tab) {
             case "paint" -> costs(g, paint(g));
-            case "palette" -> { palette(g); costs(g, 284); }
+            case "palette" -> { palette(g); costs(g, 243); }
             case "mixes" -> savedMixes(g);
             case "palette_advanced" -> { paletteAdvanced(g); costs(g, 247); }
             case "style" -> styles(g);

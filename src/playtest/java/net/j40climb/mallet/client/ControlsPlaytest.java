@@ -437,8 +437,7 @@ final class ControlsPlaytest {
     }
 
     private void paletteLock(boolean lock) {
-        test.palette();
-        test.keepColors();
+        test.toggleLock();
         test.client("receive palette lock " + lock, mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().paletteLocked() == lock
                 && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
