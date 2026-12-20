@@ -15,6 +15,17 @@ class BlueprintLibraryTest {
     private final Blueprint pattern = new Blueprint(a,b,Map.of(a,new Cell("minecraft:oak_stairs[facing=west]",roof),
             b,new Cell("minecraft:stone",roof)));
 
+    @Test void personalLibraryIsScopedToPlayerAndProfileOutsideSaves() throws IOException {
+        var player = UUID.randomUUID();
+        var profile = root.resolve("profile");
+        BlueprintLibrary.personal(profile,player).save("Gate",pattern);
+        var reopened = BlueprintLibrary.personal(profile,player);
+        assertEquals(pattern,reopened.load("Gate"));
+        assertFalse(reopened.directory().startsWith(profile.resolve("saves")));
+        assertTrue(BlueprintLibrary.personal(profile,UUID.randomUUID()).names().isEmpty());
+        assertTrue(BlueprintLibrary.personal(root.resolve("other"),player).names().isEmpty());
+    }
+
     @Test void newReaderRetainsSparseStateAndRoofWithoutOverwritingOrSharing() throws IOException {
         var library = new BlueprintLibrary(root.resolve("player-one"));
         var name = "../North roof #2";

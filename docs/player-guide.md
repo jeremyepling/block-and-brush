@@ -89,9 +89,9 @@ Middle-click or tap Backtick to cycle through **Distance**, **Rows**, **Stop** a
 
 1. Left-click the first corner, then the opposite corner, just as in Break. The purple outline marks the original selection and stays in place as you move the preview. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
 2. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to cycle through the three axes, then **Rotation** and **Flip**. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
-   Scroll on **Rotation** for 90° turns around the vertical axis. Scroll on **Flip** to choose None, X (east–west) or Z (north–south). The mirror follows rotation. The lowest X, Y and Z corner stays fixed before offsets, even when width and depth swap.
+   Scroll on **Rotation** for 90° turns around the vertical axis. Scroll on **Flip** to choose None, X (east–west), Z (north–south) or Y (upside down). The mirror follows rotation. The lowest X, Y and Z corner stays fixed before offsets, even when width and depth swap.
 3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
-4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete saved roof retains its controls at its new location. Moved fragments become ordinary blocks.
+4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete roof keeps its controls through horizontal turns and flips. Fragments and upside-down roofs become ordinary blocks. Undo restores the original controls.
 
 ### Roof
 
@@ -119,11 +119,11 @@ Craft a book, a feather and a copper ingot together in any arrangement. Hold **C
 1. Pick **Copy**, then left-click two opposite corners of the build. Check the outline and right-click to capture. The Sketchbook switches to **Paste**.
 2. Aim at a supporting face. The block next to that face marks the lowest X, Y and Z corner of the pasted box. Air in the design leaves existing blocks alone. Red crosses show blocks that will be replaced.
 3. Left-click to pin the preview. Cycle with middle-click or Backtick and scroll for offsets, rotation or flipping, just like [Move](#move). Right-click once to place it. A copy stays on your clipboard for another placement. In Survival you supply matching items and receive displaced materials back.
-4. Choose **Library**, enter a name and press **Save**. Click a saved row to load it for pasting. Each player can keep up to 48 names of 24 characters each in this world. Choose a new name to save another version.
+4. Choose **Library**, enter a name and press **Save**. Click a saved row to load it for pasting. Keep up to 48 plans per player, with names up to 24 characters. In singleplayer your library follows you across worlds in the same Minecraft instance. On a dedicated server your library stays with that server. Choose a new name to save another version.
 
 **Cut** leaves the original standing until you confirm Paste. That one edit moves the original, and Undo puts both areas back. A changed source can block the move. Switching away from the Sketchbook or selecting Copy or Cut again cancels the pending cut. Saving it as a blueprint makes a reusable copy, so loading a saved plan can never remove the original.
 
-The current clipboard clears on travel between dimensions or leaving the world. Saved blueprints survive both. Include the whole roof to keep its roof controls. Partial roofs paste as ordinary blocks. The usual Workshop restrictions on protected, unloaded and unsupported blocks apply.
+The current clipboard clears on travel between dimensions or leaving the world. Saved blueprints survive both. Back up `config/builders_workshop/blueprints` with your profile. Include the whole roof and keep it upright to retain its controls. Partial and upside-down roofs paste as ordinary blocks. If a decoration cannot be turned upside down, choose a different flip or leave it out of the selection. The usual Workshop restrictions on protected, unloaded and unsupported blocks apply.
 
 ## Paintbrush
 

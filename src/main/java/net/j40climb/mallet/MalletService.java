@@ -668,7 +668,7 @@ final class MalletService {
                         case "moveX", "moveY", "moveZ" ->
                                 size = MalletPlanner.adjust("move",item.tier,size,step.axis(),step.steps());
                         case "turn" -> transform = new BoxTransform(transform.turns()+step.steps(),transform.flip());
-                        case "flip" -> transform = new BoxTransform(transform.turns(),Math.floorMod(transform.flip()+step.steps(),3));
+                        case "flip" -> transform = new BoxTransform(transform.turns(),Math.floorMod(transform.flip()+step.steps(),4));
                         default -> throw new IllegalArgumentException("Unknown move axis");
                     }
                 }

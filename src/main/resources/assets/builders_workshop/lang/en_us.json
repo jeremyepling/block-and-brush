@@ -10,6 +10,7 @@
   "mallet.builders_workshop.pending_cut": "Paste cut",
   "mallet.builders_workshop.move_paste": "%s Reposition paste",
   "mallet.builders_workshop.flip": "Flip",
+  "mallet.builders_workshop.flip_vertical": "Y (upside down)",
   "mallet.builders_workshop.flip_none": "None",
   "sketchbook.builders_workshop.title": "Blueprint library",
   "sketchbook.builders_workshop.empty": "Copy or cut blocks to save a plan",

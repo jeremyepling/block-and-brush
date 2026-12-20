@@ -254,6 +254,42 @@ class MoveBoxTest {
         }
     }
 
+    @Test
+    void upsideDownShedIsOrdinaryAndUndoRestoresTheOriginalPiece() {
+        var end = ORIGIN.offset(1,0,1);
+        var roof = new Roof(Roof.Style.SHED,1,0,0,0);
+        var piece = Piece.roof(new Roof.Footprint(ORIGIN,end,roof));
+        roof.cells(ORIGIN,end).forEach(p -> world.put(p,new Cell(WHITE.block(),piece)));
+        var before = Map.copyOf(world);
+        var start = ORIGIN.offset(0,1,0);
+        var top = end.offset(0,2,0);
+        var transform = new BoxTransform(0,3);
+        var move = MalletPlanner.moveBox(top,start,new Point(0,0,0),this::read,this::members,transform,s -> s);
+        var plan = move.preview().requirePlan().roofsOnly();
+        assertTrue(plan.costs().isEmpty());
+        apply(plan);
+        assertEquals(Map.of(start,WHITE,start.offset(1,0,0),WHITE,top,WHITE,top.offset(-1,0,0),WHITE),world);
+        apply(plan.inverse());
+        assertEquals(before,world);
+
+        var copy = MalletPlanner.pasteBox(start,top,before,EAST,p -> EMPTY,new BoxTransform(1,3),s -> s);
+        assertEquals(Set.of(start.offset(2,0,0),start.offset(2,0,1),start.offset(1,1,0),top),copy.preview().footprint());
+        assertTrue(copy.preview().requirePlan().changes().stream().allMatch(c -> c.after().equals(WHITE)));
+    }
+
+    @Test
+    void impossibleInversionBlocksTheWholeOperation() {
+        var top = ORIGIN.offset(0,1,0);
+        var before = Map.of(ORIGIN,WHITE,top,RED);
+        world.putAll(before);
+        var move = MalletPlanner.moveBox(ORIGIN,top,EAST,this::read,this::members,new BoxTransform(0,3),s -> {
+            if (s.equals(RED.block())) throw new IllegalStateException("Cannot invert");
+            return s;
+        });
+        assertBlocked(move.preview(),ORIGIN.offset(1,0,0));
+        assertEquals(before,world);
+    }
+
     private static Point along(Point direction, int distance) {
         return ORIGIN.offset(direction.x() * distance, direction.y() * distance, direction.z() * distance);
     }

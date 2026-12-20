@@ -7,9 +7,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Map;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
+import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,6 +23,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SlabType;
 
 /** Real corner, middle-click, scroll and Use actions in a private Survival world. */
 final class SketchbookPlaytest {
@@ -35,6 +40,8 @@ final class SketchbookPlaytest {
     private static final Map<BlockPos, Block> CUT_SAMPLE = Map.of(CUT, BLUE, CUT.offset(1, 0, 1), WHITE);
     private static final Map<BlockPos, Block> COPY_PASTE = layout(DESTINATION, 0, 0, 2, 0, 2, 1);
     private static final Map<BlockPos, Block> CUT_PASTE = Map.of(DESTINATION, BLUE, DESTINATION.offset(1, 0, 1), WHITE);
+    private static final BlockPos VERTICAL = new BlockPos(8, 151, 3);
+    private static final Block SLAB = Blocks.STONE_SLAB;
     private static final int STOCK = 12;
     private final BrushPlaytest test;
 
@@ -88,7 +95,109 @@ final class SketchbookPlaytest {
         paste(COPY_PASTE);
         ledger("Loaded Tower reproduced the saved asymmetry and original cost", ORIGINAL, CUT_SAMPLE, COPY_PASTE, STOCK - 1);
         undo();
+        flipY();
         ledger("Sketchbook scenario restored every block and Survival material", ORIGINAL, CUT_SAMPLE, Map.of(), STOCK);
+        anotherWorld();
+    }
+
+    private void flipY() {
+        test.server("build the two-level slab sample and stock slabs", p -> {
+            p.level().setBlockAndUpdate(VERTICAL, RED.defaultBlockState());
+            p.level().setBlockAndUpdate(VERTICAL.above(), slab(SlabType.BOTTOM));
+            p.level().setBlockAndUpdate(VERTICAL.offset(1, 1, 1), WHITE.defaultBlockState());
+            p.getInventory().setItem(12, new ItemStack(SLAB, STOCK));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        capture("copy", VERTICAL, VERTICAL.offset(1, 1, 1));
+        test.feedback("Copied · 3 blocks");
+        lockPaste(Map.of(DESTINATION, RED, DESTINATION.above(), SLAB, DESTINATION.offset(1, 1, 1), WHITE));
+        for (String setting : new String[]{"Z", "X", "Rotation", "Flip"}) middle("cycle Paste to " + setting);
+        test.client("Paste reached the Flip setting", mc -> WorkshopTarget.moveCycle().active() == MalletControls.MoveSetting.FLIP);
+
+        test.client("scroll from no flip to Flip X", mc -> ReachPlaytest.scroll(mc, 1, 1));
+        test.client("Flip X mirrors the sample east to west", mc -> placements("paste", Map.of(
+                DESTINATION.east(), RED, DESTINATION.east().above(), SLAB, DESTINATION.south().above(), WHITE)));
+        test.client("scroll from Flip X to Flip Z", mc -> ReachPlaytest.scroll(mc, 1, 1));
+        test.client("Flip Z mirrors the sample north to south", mc -> placements("paste", Map.of(
+                DESTINATION.south(), RED, DESTINATION.south().above(), SLAB, DESTINATION.east().above(), WHITE)));
+        test.client("scroll from Flip Z to Flip Y", mc -> ReachPlaytest.scroll(mc, 1, 1));
+        test.client("Flip Y lowers the slab and changes it to a top-half slab", mc -> {
+            if (!placements("paste", Map.of(DESTINATION.above(), RED, DESTINATION, SLAB,
+                    DESTINATION.offset(1, 0, 1), WHITE))) return false;
+            var position = new Point(DESTINATION.getX(), DESTINATION.getY(), DESTINATION.getZ());
+            return slab(SlabType.TOP).equals(WorkshopStates.decode(WorkshopTarget.preview().placements().get(position)));
+        });
+        test.frame("sketchbook-flip-y", image -> image.getWidth() == 1280);
+        use("paste the vertically flipped slab sample", "paste");
+        test.server("Flip Y placed a top-half slab below the moved red block and spent each material once", p -> {
+            if (!matches(p.level(), DESTINATION, 1, Map.of(DESTINATION.above(), RED, DESTINATION, SLAB,
+                    DESTINATION.offset(1, 0, 1), WHITE))) return false;
+            require(p.level().getBlockState(DESTINATION).equals(slab(SlabType.TOP)), "Pasted slab is not top-half");
+            require(p.level().getBlockState(VERTICAL.above()).equals(slab(SlabType.BOTTOM)), "Copy mutated the original slab");
+            var stock = p.getInventory();
+            require(stock.countItem(RED.asItem()) == STOCK - 1 && stock.countItem(WHITE.asItem()) == STOCK - 1
+                    && stock.countItem(SLAB.asItem()) == STOCK - 1 && stock.countItem(BLUE.asItem()) == STOCK,
+                    "Wrong Survival stock after vertically flipped Paste");
+            return true;
+        });
+        undo();
+        test.server("Flip Y Undo restored the slab stock and preserved the bottom-half source", p -> {
+            require(p.getInventory().countItem(SLAB.asItem()) == STOCK, "Undo lost or duplicated slabs");
+            require(p.level().getBlockState(VERTICAL.above()).equals(slab(SlabType.BOTTOM)), "Undo changed the original slab");
+            return true;
+        });
+    }
+
+    private static BlockState slab(SlabType half) {
+        return SLAB.defaultBlockState().setValue(SlabBlock.TYPE, half);
+    }
+
+    private void anotherWorld() {
+        test.client("leave the first world after saving Tower", mc -> {
+            //? if >=26.1 {
+            mc.disconnectFromWorld(Component.literal("Test the personal Library in another world"));
+            //?} else {
+            /*mc.level.disconnect();
+            mc.disconnect();
+            mc.setScreen(new TitleScreen());
+            *///?}
+            return true;
+        });
+        test.client("create a different disposable Survival world", mc -> {
+            if (!(screen(mc) instanceof TitleScreen title) || PlaytestWorld.loading(mc) || mc.getSingleplayerServer() != null)
+                return false;
+            PlaytestWorld.create(mc, title, "sketchbook-library-world");
+            return true;
+        });
+        test.server("supply only a Paste support and materials in the second world", p -> {
+            if (!PlaytestWorld.loaded(p)) return false;
+            var level = PlaytestWorld.level(p);
+            level.setBlockAndUpdate(new BlockPos(4, 151, 2), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(SUPPORT, Blocks.STONE.defaultBlockState());
+            PlaytestWorld.teleport(p, level, 4.5, 152, 2.5, 0);
+            var stock = p.getInventory();
+            stock.setItem(0, new ItemStack(item("architects_sketchbook")));
+            stock.setItem(9, new ItemStack(RED, STOCK));
+            stock.setItem(10, new ItemStack(BLUE, STOCK));
+            stock.setItem(11, new ItemStack(WHITE, STOCK));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
+        test.client("receive a fresh Sketchbook and support in the second world", mc -> screen(mc) == null
+                && held(mc.player, "architects_sketchbook") && Math.abs(mc.player.getY() - 152) < .01
+                && mc.level.getBlockState(SUPPORT).is(Blocks.STONE));
+        loadPlan();
+        paste(COPY_PASTE);
+        test.server("Personal Library loaded and pasted Tower in a second world", p -> {
+            if (!matches(p.level(), DESTINATION, 2, COPY_PASTE)) return false;
+            require(matches(p.level(), SOURCE, 2, Map.of()) && matches(p.level(), CUT, 1, Map.of()),
+                    "The second world unexpectedly contains the original sources");
+            var stock = p.getInventory();
+            require(stock.countItem(RED.asItem()) == STOCK - 1 && stock.countItem(BLUE.asItem()) == STOCK - 1
+                    && stock.countItem(WHITE.asItem()) == STOCK - 1, "Wrong Tower cost in the second world");
+            return true;
+        });
     }
 
     private void move() {
@@ -163,7 +272,7 @@ final class SketchbookPlaytest {
 
     private void loadPlan() {
         openLibrary(false);
-        test.client("click Tower's Load row after using the different cut blueprint", mc -> {
+        test.client("click Tower's Load row in the Library", mc -> {
             clickLibraryButton((SketchbookScreen) screen(mc), "Tower");
             return true;
         });
@@ -217,6 +326,11 @@ final class SketchbookPlaytest {
     }
 
     private void paste(Map<BlockPos, Block> expected) {
+        lockPaste(expected);
+        use("paste the locked blueprint", "paste");
+    }
+
+    private void lockPaste(Map<BlockPos, Block> expected) {
         aim(SUPPORT, Direction.UP);
         test.client("show Paste at the face-adjacent minimum corner", mc -> placements("paste", expected));
         test.client("left-click to lock Paste", mc -> {
@@ -226,7 +340,6 @@ final class SketchbookPlaytest {
         });
         test.client("confirm Paste locked the displayed offer", mc ->
                 WorkshopTarget.adjusting() && placements("paste", expected));
-        use("paste the locked blueprint", "paste");
     }
 
     private void aim(BlockPos pos, Direction face) {

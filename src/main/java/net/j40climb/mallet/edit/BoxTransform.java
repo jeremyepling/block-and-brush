@@ -2,13 +2,13 @@ package net.j40climb.mallet.edit;
 
 import static net.j40climb.mallet.edit.Plan.Point;
 
-/** Clockwise quarter turns about Y, followed by reflection of world X (1) or Z (2). */
+/** Clockwise quarter turns about Y, followed by reflection of world X (1), Z (2) or Y (3). */
 public record BoxTransform(int turns, int flip) {
     public static final BoxTransform IDENTITY = new BoxTransform(0,0);
 
     public BoxTransform {
         turns = Math.floorMod(turns,4);
-        if (flip < 0 || flip > 2) throw new IllegalArgumentException("Unknown mirror axis");
+        if (flip < 0 || flip > 3) throw new IllegalArgumentException("Unknown mirror axis");
     }
 
     public Point apply(Point point, Point first, Point second, Point offset) {
@@ -30,7 +30,9 @@ public record BoxTransform(int turns, int flip) {
         }
         if (flip == 1) x = maxX - x;
         if (flip == 2) z = maxZ - z;
-        return new Point(min.x() + x + offset.x(),point.y() + offset.y(),min.z() + z + offset.z());
+        int y = point.y() - min.y();
+        if (flip == 3) y = box.height() - 1 - y;
+        return new Point(min.x() + x + offset.x(),min.y() + y + offset.y(),min.z() + z + offset.z());
     }
 
     Roof.Footprint apply(Roof.Footprint footprint, SelectionBox box, Point offset) {

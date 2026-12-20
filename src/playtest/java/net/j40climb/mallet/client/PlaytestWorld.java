@@ -42,13 +42,17 @@ final class PlaytestWorld {
     }
 
     static void create(Minecraft mc, TitleScreen title) {
+        create(mc, title, "studio");
+    }
+
+    static void create(Minecraft mc, TitleScreen title, String world) {
         var settings = new LevelSettings("Brush Studio", GameType.SURVIVAL,
                 //? if >=26.1 {
                 LevelSettings.DifficultySettings.DEFAULT, false, WorldDataConfiguration.DEFAULT);
                 //?} else {
                 /*false, net.minecraft.world.Difficulty.NORMAL, false, new GameRules(), WorldDataConfiguration.DEFAULT);
                 *///?}
-        mc.createWorldOpenFlows().createFreshLevel("studio", settings, new WorldOptions(81, false, false),
+        mc.createWorldOpenFlows().createFreshLevel(world, settings, new WorldOptions(81, false, false),
                 registries -> registries.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
                         .value().createWorldDimensions(), title);
     }

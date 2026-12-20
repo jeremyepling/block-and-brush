@@ -145,6 +145,9 @@ try {
     if ($SketchbookOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Sketchbook scenario restored every block and Survival material' -Quiet)) {
         throw "Missing Sketchbook block and Survival material assertions in $log"
     }
+    if ($SketchbookOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Personal Library loaded and pasted Tower in a second world' -Quiet)) {
+        throw "Missing Sketchbook Library cross-world assertions in $log"
+    }
     if (($full -or $CameraOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop camera complete' -Quiet)) {
         throw "Missing Workshop camera assertions in $log"
     }

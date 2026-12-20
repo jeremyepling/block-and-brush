@@ -262,7 +262,10 @@ public final class MalletPlanner {
                 continue;
             }
             Piece piece = cell.piece();
-            if (piece != null && piece.roof() != null && (copy || !from.equals(to) || !transform.equals(BoxTransform.IDENTITY))) {
+            // Roof parameters describe an upright shell. Inversion leaves the original tag in the undo plan only.
+            if (transform.flip() == 3 && piece != null && piece.role() == Role.ROOF) {
+                cell = new Cell(cell.block(),null);
+            } else if (piece != null && piece.roof() != null && (copy || !from.equals(to) || !transform.equals(BoxTransform.IDENTITY))) {
                 Piece transformed = roofs.computeIfAbsent(piece,old -> {
                     if (!copy && !cells.keySet().containsAll(members.apply(old))) return Piece.create(Role.DETAIL);
                     var footprint = transform.apply(old.roof(),box,offset);

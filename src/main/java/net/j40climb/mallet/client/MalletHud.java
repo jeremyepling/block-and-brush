@@ -633,7 +633,7 @@ final class MalletHud {
     private static Settings<MalletControls.MoveSetting> moveSettings(MalletPreview p, MalletControls.MoveCycle move) {
         return new Settings<>(move.options(), move.active(), key -> switch (key) {
             case ROTATION -> new Setting(label("rotation"), p.turns() * 90 + "°");
-            case FLIP -> new Setting(label("flip"), p.flip() == 0 ? label("flip_none") : p.flip() == 1 ? "X" : "Z");
+            case FLIP -> new Setting(label("flip"), p.flip() == 0 ? label("flip_none") : p.flip() == 1 ? "X" : p.flip() == 2 ? "Z" : label("flip_vertical"));
             case X, Y, Z -> {
                 var axis = key.direction.getAxis();
                 yield new Setting(label("move") + " " + axis.name(), signed(axis.choose(p.moveX(), p.moveY(), p.moveZ())));

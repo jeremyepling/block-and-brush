@@ -8,13 +8,18 @@ import java.util.*;
 import java.util.zip.*;
 import static net.j40climb.mallet.edit.Plan.*;
 
-/** One directory per player inside the save. A library entry never retains a pending Cut. */
+/** One directory per player across the saves of this instance. A library entry never retains a pending Cut. */
 public record BlueprintLibrary(Path directory) {
     public static final int NAME_LENGTH = 24;
     public static final int LIMIT = 48;
     private static final Gson JSON = new Gson();
     private record Block(Point point, Cell cell) {}
     private record Saved(int version, Point first, Point second, List<Block> blocks) {}
+
+    public static BlueprintLibrary personal(Path instance, UUID player) {
+        return new BlueprintLibrary(instance.resolve("config").resolve("builders_workshop")
+                .resolve("blueprints").resolve(player.toString()));
+    }
 
     private static String checked(String name) {
         if (name.isBlank() || name.length() > NAME_LENGTH || !name.equals(name.strip())

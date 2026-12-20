@@ -5,7 +5,6 @@ import java.util.*;
 import net.j40climb.mallet.edit.*;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.storage.LevelResource;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** Captures belong to a player in this level. A pending cut additionally requires the original held stack. */
@@ -44,9 +43,9 @@ final class Sketchbook {
     static void request(ServerPlayer player, BrushPackets.BookRequest request) {
         if (!(player.getMainHandItem().getItem() instanceof ToolItem item)
                 || item.tool != Tool.SKETCHBOOK || !BuildService.canBuild(player)) return;
-        var directory = player.level().getServer().getWorldPath(LevelResource.ROOT)
-                .resolve("data").resolve(ToolItem.MOD_ID).resolve("blueprints").resolve(player.getUUID().toString());
-        var library = new BlueprintLibrary(directory);
+        // IntegratedServer returns the profile's game directory, independent of the active save.
+        // Dedicated servers keep the same per-player isolation under their own server directory.
+        var library = BlueprintLibrary.personal(player.level().getServer().getServerDirectory(),player.getUUID());
         String name = request.name().strip();
         String message = "";
         List<String> names = List.of();
