@@ -50,7 +50,7 @@ final class StorageLifecycle {
     private int ticks;
     private long quote;
     private int drainedTicks;
-    private enum Step { LOGIN, READY, LEAVE, DEPARTED, REJOIN, RELOAD, AWAY, RETURN, POWER, GUEST, CLAIMED, DRAIN, DONE }
+    private enum Step { LOGIN, READY, LEAVE, DEPARTED, REJOIN, RELOAD, AWAY, RETURN, POWER, GUEST, CLAIMED, DEATH, DRAIN, DONE }
     private Step step = Step.LOGIN;
     //? if >=26.1 {
     private PrepareSpawnTask login;
@@ -220,13 +220,20 @@ final class StorageLifecycle {
                 LifecycleCredit.check(player, 0, 4);
                 LifecycleCredit.missingReceipt(player);
                 travel(level, FEET);
+                step = Step.DEATH;
+            }
+            case DEATH -> {
+                // A loaded block chunk can still hide newly spawned drops from entity queries.
+                // Wait for entity tracking before killing the player, then count immediately.
+                if (!level.isPositionEntityTicking(FEET)) return;
+                require(player.blockPosition().equals(FEET), "Unexpected death position");
+                LifecycleCredit.check(player, 0, 4);
                 keepInventory(false);
                 var area = player.getBoundingBox().inflate(4);
+                require(diamonds(area) == 0, "Existing drops at death site");
                 respawn(false);
                 LifecycleCredit.check(player, 0, 0);
-                int drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).stream()
-                        .map(entity -> entity.getItem()).filter(stack -> stack.is(Blocks.DIAMOND_BLOCK.asItem()))
-                        .mapToInt(stack -> stack.getCount()).sum();
+                int drops = diamonds(area);
                 require(drops == 4, "Expected exactly four recovered blocks dropped on death, got " + drops);
                 require(!PlayerMaterials.recover(player), "Claim resurrected after respawn");
                 logout(player);
@@ -255,6 +262,12 @@ final class StorageLifecycle {
             }
             case DONE -> {}
         }
+    }
+
+    private int diamonds(net.minecraft.world.phys.AABB area) {
+        return level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).stream()
+                .map(entity -> entity.getItem()).filter(stack -> stack.is(Blocks.DIAMOND_BLOCK.asItem()))
+                .mapToInt(stack -> stack.getCount()).sum();
     }
 
     private void interruptPending() {
