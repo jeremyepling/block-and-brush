@@ -980,15 +980,18 @@ final class BrushScreen extends Screen {
     *///?}
         if (!BrushLayout.acceptsClick(button, comparing)) return false;
         if (switchingMode()) return true;
+        // The pointer may have moved since the last frame, especially on a scrollbar click.
+        mouseX = (int) (x / scale());
+        mouseY = (int) (y / scale());
         for (Hit hit : hits) {
-            if (hit.over(x / scale(), y / scale())) {
+            if (hit.over(mouseX, mouseY)) {
                 hover(null);
                 hit.click.run();
                 hits.clear();
                 return true;
             }
         }
-        dragging = x / scale() >= RIGHT + EDGE;
+        dragging = mouseX >= RIGHT + EDGE;
         return dragging;
     }
 

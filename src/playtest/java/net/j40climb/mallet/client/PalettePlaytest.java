@@ -559,6 +559,36 @@ final class PalettePlaytest {
         return true;
     }
 
+    private void clickTrack(int y) {
+        // A render or retry between movement and click would conceal a stale render-time mouse position.
+        test.client("move and click the scrollbar at y=" + y + " in one tick", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            PlaytestInput.move(mc, 168 * editor.scale(), y * editor.scale());
+            require(PlaytestInput.clickHovered(mc), "Scrollbar ignored the click");
+            return true;
+        });
+    }
+
+    private void checkScrollbar() {
+        selectRow("select the second palette before moving the scrollbar", 1);
+        test.client("hover the first row before clicking the bottom of the track", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            PlaytestInput.move(mc, 9 * editor.scale(), 80 * editor.scale());
+            return true;
+        });
+        test.frame("palette-track-hover", image -> selectedRow(image, Tab.PALETTE, 1)
+                && BrushPlaytest.gray(image, 9, 80, 0x52) && BrushPlaytest.gray(image, 168, 70, 0xbc));
+        clickTrack(210);
+        test.frame("palette-track-bottom", image -> fiveRows(image, -1)
+                && BrushPlaytest.gray(image, 168, 70, 0x47) && BrushPlaytest.gray(image, 168, 211, 0xbc)
+                && BrushPlaytest.gray(image, 10, 233, 0x30) && BrushPlaytest.gray(image, 10, 267, 0x30));
+        clickTrack(70);
+        test.frame("palette-track-top", image -> fiveRows(image, 1)
+                && BrushPlaytest.gray(image, 168, 70, 0xbc) && BrushPlaytest.gray(image, 168, 211, 0x47)
+                && BrushPlaytest.buttonFace(image, 10, 233) && BrushPlaytest.buttonFace(image, 10, 267));
+        unchangedPreview();
+    }
+
     private void scrollPalettes() {
         var rows = List.of(ramp("calcite", "deepslate", 81), ramp("birch_planks", "dark_oak_wood", 82),
                 ramp("red_wool", "nether_bricks", 83), ramp("lime_wool", "green_concrete", 84),
@@ -594,6 +624,7 @@ final class PalettePlaytest {
         openPalettes();
         test.frame("palette-list", image -> fiveRows(image, 0) && BrushPlaytest.gray(image, 168, 70, 0xbc)
                 && BrushPlaytest.gray(image, 168, 211, 0x47) && BrushPlaytest.gray(image, 93, 233, 0x30));
+        checkScrollbar();
         scrollDown();
         scrollDown();
         test.frame("palette-list-offscreen", image -> fiveRows(image, -1)
