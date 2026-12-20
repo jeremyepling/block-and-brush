@@ -12,7 +12,7 @@ if (loader == 'neoforge' && providerFiles != null) {
             content { includeGroup('curse.maven') }
         }
     }
-    def providerScope = loader == 'neoforge' && minecraft_version == '1.21.1' &&
+    def providerScope = lifecycleProviders || loader == 'neoforge' && minecraft_version == '1.21.1' &&
             providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean() ? 'implementation' : 'compileOnly'
     dependencies {
         add(providerScope, "curse.maven:sophisticated-backpacks-422301:${providerFiles[0]}") { transitive = false }

@@ -162,7 +162,7 @@ public final class RecoveryTests {
         }
         helper.assertTrue(Recovery.open(player).stock().equals(Map.of(missing, 2)) && inventory.countItem(Items.BRICKS) == 1,
                 "Retry changed unavailable credit or duplicated the vanilla brick");
-        Recovery.save(remaining.identity(), Map.of());
+        remaining.replace(remaining.stock(), Map.of());
     }
 
     private static void assertCredit(GameTestHelper helper, ServerPlayer player, int credit, int loose) {

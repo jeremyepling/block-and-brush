@@ -52,6 +52,7 @@ public final class PlayerMaterials {
 
     /** Collect failed provider debits without depending on the original link or its filters. */
     public static boolean recover(ServerPlayer player) {
+        if (!player.isAlive() || player.isRemoved()) throw new IllegalStateException("Recovery unavailable until respawn");
         var recovery = Recovery.open(player);
         if (recovery.stock().isEmpty()) return false;
         // A large aborted build can exceed the entire player inventory. Plan only what fits,
@@ -81,12 +82,7 @@ public final class PlayerMaterials {
         }
         remainder.values().removeIf(n -> n == 0);
         var local = Materials.fromSources(List.of(new PlayerInventory(player.getInventory())));
-        local.exchange(refunds, () -> {
-            if (!Recovery.read(recovery.identity()).equals(recovery.stock())) {
-                throw new IllegalStateException("Recovery inventory changed");
-            }
-            Recovery.save(recovery.identity(), remainder);
-        });
+        local.exchange(refunds, () -> recovery.replace(recovery.stock(), remainder));
         String message = remainder.isEmpty() ? "Recovered Workshop materials"
                 : "Recovered what fits. Use /mallet recover again for the remaining materials.";
         if (unavailable != null) message += " Saved material unavailable: " + unavailable;

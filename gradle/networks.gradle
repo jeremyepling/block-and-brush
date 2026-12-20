@@ -7,18 +7,30 @@ repositories {
 def ae = ['1.21.1': '7Ac6mXbf', '26.1.2': 'mpyl4AMr', '26.3': 'KuBWeko9', '26.4.1': '4pgZQmq7']
 def rs = ['1.21.1': [neoforge: 'lHHiI26k', fabric: 'PMoDGaFz'],
           '26.1.2': [neoforge: 'P12kjgPK', fabric: 'kRu67Bk2']]
-def providerScope = loader == 'neoforge' && minecraft_version == '1.21.1' &&
+def providerScope = lifecycleProviders || loader == 'neoforge' && minecraft_version == '1.21.1' &&
             providers.gradleProperty('workshopStorageTests').getOrElse('false').toBoolean() ? 'implementation' : 'compileOnly'
 dependencies {
-    if (providerScope == 'implementation') {
-        runtimeOnly("maven.modrinth:guideme:QeYKsstN") { transitive = false }
+    if (loader == 'neoforge' && providerScope == 'implementation') {
+        def guide = ['1.21.1': 'QeYKsstN', '26.1.2': 'OTeLaTlN', '26.3': 'fDhc3PEw', '26.4.1': 'KrYHL3VX']
+        runtimeOnly("maven.modrinth:guideme:${guide[minecraft_version]}") { transitive = false }
     }
     if (loader == 'neoforge' && ae[minecraft_version]) {
         add(providerScope, "maven.modrinth:ae2:${ae[minecraft_version]}") { transitive = false }
     }
     def refined = rs[minecraft_version]?.get(loader)
     if (refined) {
-        def scope = loader == 'fabric' && minecraft_version == '1.21.1' ? 'modCompileOnly' : providerScope
-        add(scope, "maven.modrinth:refined-storage:$refined") { transitive = false }
+        def scope = loader == 'fabric' && minecraft_version == '1.21.1' ? (lifecycleProviders ? 'modImplementation' : 'modCompileOnly') : providerScope
+        def dep = add(scope, "maven.modrinth:refined-storage:$refined") { transitive = false }
+        // Loom strips nested jars from the official 1.21.1 distribution during remapping.
+        if (scope == 'modImplementation') {
+            def pending = [configurations.detachedConfiguration(dep.copy()).singleFile]
+            while (!pending.isEmpty()) {
+                def nested = zipTree(pending.remove(0)).matching { include 'META-INF/jars/*.jar' }.files
+                if (!nested.isEmpty()) {
+                    add('modRuntimeOnly', files(nested))
+                    pending.addAll(nested)
+                }
+            }
+        }
     }
 }
