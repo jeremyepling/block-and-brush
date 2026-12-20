@@ -47,7 +47,7 @@ public final class RefinedNetwork {
                 if (id.length() <= 80) stock.put(id, (int) Math.min(Integer.MAX_VALUE, entry.amount()));
             }
             return stock;
-        }, (sample, request, simulate) -> {
+        }, (sample, request, simulate, progress) -> {
             // RS snapshots the link and coordinates. World callbacks can move the player or change access.
             if (request <= 0 || resolve(player, tool, target) != network) return 0;
             return storage.extract(new ItemResource(sample.getItem()), request,

@@ -3,6 +3,7 @@ package net.j40climb.mallet.storage;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -11,7 +12,12 @@ import net.minecraft.world.item.ItemStack;
 record WithdrawalSource(ServerPlayer player, Object identity, Supplier<Map<String,Integer>> balances,
                         Access access) implements InventorySource {
     interface Access {
-        long take(ItemStack sample, long request, boolean simulate);
+        /** Report cumulative committed debits before each subsequent fallible batch. Atomic providers just return the total. */
+        long take(ItemStack sample, long request, boolean simulate, IntConsumer progress);
+
+        default long simulate(ItemStack sample, int request) {
+            return take(sample, request, true, ignored -> { throw new IllegalStateException("Withdrawal during preview"); });
+        }
     }
 
     @Override public Map<String,Integer> stock() { return balances.get(); }
@@ -21,7 +27,7 @@ record WithdrawalSource(ServerPlayer player, Object identity, Supplier<Map<Strin
         if (keys.size() > 16) return stock();
         var result = new LinkedHashMap<String,Integer>();
         for (String id : keys) {
-            int available = checked(access.take(PlayerMaterials.defaultBlockItem(id), Integer.MAX_VALUE, true),
+            int available = checked(access.simulate(PlayerMaterials.defaultBlockItem(id), Integer.MAX_VALUE),
                     Integer.MAX_VALUE);
             if (available > 0) result.put(id, available);
         }
@@ -37,7 +43,7 @@ record WithdrawalSource(ServerPlayer player, Object identity, Supplier<Map<Strin
             @Override public long extract(String id, long count) {
                 // InventoryExchange combines costs by item before staging.
                 int request = Math.toIntExact(count);
-                int available = checked(access.take(PlayerMaterials.defaultBlockItem(id), request, true), request);
+                int available = checked(access.simulate(PlayerMaterials.defaultBlockItem(id), request), request);
                 if (available > 0) staged.put(id, available);
                 return available;
             }
@@ -46,7 +52,8 @@ record WithdrawalSource(ServerPlayer player, Object identity, Supplier<Map<Strin
 
             @Override public void apply() {
                 staged.forEach((id, amount) -> {
-                    int actual = checked(access.take(PlayerMaterials.defaultBlockItem(id), amount, false), amount);
+                    int actual = checked(access.take(PlayerMaterials.defaultBlockItem(id), amount, false,
+                            total -> taken.put(id, checked(total, amount))), amount);
                     if (actual > 0) taken.put(id, actual);
                     if (actual != amount) throw new Materials.Shortage("Storage changed. Preview again");
                 });

@@ -65,7 +65,7 @@ final class AppliedNetwork {
                 if (id.length() <= 80) stock.put(id, (int) Math.min(Integer.MAX_VALUE, entry.getLongValue()));
             }
             return stock;
-        }, (sample, request, simulate) -> {
+        }, (sample, request, simulate, progress) -> {
             if (player.getMainHandItem() != tool || !target.equals(Links.load(player).applied())
                     || resolve(player, target) != grid) return 0;
             return StorageHelper.poweredExtraction(grid.getEnergyService(), storage.getInventory(),

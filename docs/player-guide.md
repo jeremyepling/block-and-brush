@@ -213,7 +213,7 @@ Your links survive switching tools, upgrading and rejoining. Handing someone you
 
 No Workshop upgrade is required. A regular Sophisticated Backpack works without a special upgrade. Output filters still apply. Only the top-level contents of the backpack are eligible. Renamed building blocks remain untouched even inside a container.
 
-Broken blocks, replacements and Undo refunds go to your loose inventory. Make room there before you confirm. If an external withdrawal is interrupted after items have already left storage, Workshop keeps those items for you in this world. You can spend them automatically after backpacks or run `/mallet recover` to collect them once you have enough room.
+Broken blocks, replacements and Undo refunds go to your loose inventory. Make room there before you confirm. If an external withdrawal is interrupted after items have already left storage, Workshop keeps those items for you in this world. You can spend them automatically after backpacks or run `/mallet recover` to collect as much as fits. The rest stays saved for your next collection or build. If a mod is missing, you can still collect the other blocks. Its materials stay saved until you reinstall it.
 
 [Supported storage mods by version and loader](../INTEGRATIONS.md#material-sources)
 

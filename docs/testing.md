@@ -174,7 +174,7 @@ Use `-MaterialPreviewOnly -MaterialPreview4K` for a fixed-camera comparison of a
 
 ## Optional storage
 
-Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative and a simulated partial withdrawal followed by collection.
+Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative, full-inventory refusal and retry on payment and Undo. Check that interrupted backpack batches restore only the completed withdrawals, oversized recovery pays in installments and missing mod items retain their credit. The same case protects hanging spore blossoms during ceiling removal and two-cell painting, and exercises a ladder backing swap and Undo.
 
 Use `python -B scripts/provider_matrix.py plan` to list the supported GameTest targets. [The storage matrix](../gradle/providers.json) supplies the same optional dependencies to Gradle and the Workbench runner. Standalone builds keep the adapters compile-only. These scenarios construct isolated networks and inventories in the GameTest world.
 

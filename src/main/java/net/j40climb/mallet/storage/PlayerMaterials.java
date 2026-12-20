@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 public final class PlayerMaterials {
     private PlayerMaterials() {
@@ -53,15 +54,43 @@ public final class PlayerMaterials {
     public static boolean recover(ServerPlayer player) {
         var recovery = Recovery.open(player);
         if (recovery.stock().isEmpty()) return false;
-        var refunds = new HashMap<String,Integer>();
-        recovery.stock().forEach((id, count) -> refunds.put(id, -count));
+        // A large aborted build can exceed the entire player inventory. Plan only what fits,
+        // using the same insertion order as the exchange, and leave all other credit on disk.
+        var room = new InventoryDraft(player.getInventory());
+        var refunds = new TreeMap<String,Integer>();
+        var remainder = new TreeMap<>(recovery.stock());
+        String firstAvailable = null;
+        String unavailable = null;
+        for (var entry : remainder.entrySet()) {
+            String id = entry.getKey();
+            // A save may outlive an optional mod. Keep its credit until that item returns.
+            if (blockItem(id) == null) {
+                unavailable = id;
+                continue;
+            }
+            if (firstAvailable == null) firstAvailable = id;
+            int amount = Math.toIntExact(room.insert(id, entry.getValue()));
+            if (amount > 0) {
+                refunds.put(id, -amount);
+                entry.setValue(entry.getValue() - amount);
+            }
+        }
+        if (refunds.isEmpty()) {
+            if (firstAvailable == null) throw new IllegalStateException("Saved material unavailable: " + unavailable);
+            throw new Materials.Shortage("No storage space for " + remainder.get(firstAvailable) + " " + firstAvailable);
+        }
+        remainder.values().removeIf(n -> n == 0);
         var local = Materials.fromSources(List.of(new PlayerInventory(player.getInventory())));
         local.exchange(refunds, () -> {
             if (!Recovery.read(recovery.identity()).equals(recovery.stock())) {
                 throw new IllegalStateException("Recovery inventory changed");
             }
-            Recovery.save(recovery.identity(), Map.of());
+            Recovery.save(recovery.identity(), remainder);
         });
+        String message = remainder.isEmpty() ? "Recovered Workshop materials"
+                : "Recovered what fits. Use /mallet recover again for the remaining materials.";
+        if (unavailable != null) message += " Saved material unavailable: " + unavailable;
+        net.j40climb.mallet.ToolItem.feedback(player, message);
         return true;
     }
 
@@ -226,16 +255,19 @@ public final class PlayerMaterials {
 
     }
 
-    static ItemStack defaultBlockItem(String itemId) {
+    private static BlockItem blockItem(String itemId) {
         //? if >=26.1 {
         var id = Identifier.parse(itemId);
         //?} else {
         /*var id = ResourceLocation.parse(itemId);
         *///?}
         var item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        if (!(item instanceof BlockItem)) {
-            throw new IllegalStateException("Unknown block item " + itemId);
-        }
+        return item instanceof BlockItem block ? block : null;
+    }
+
+    static ItemStack defaultBlockItem(String itemId) {
+        var item = blockItem(itemId);
+        if (item == null) throw new IllegalStateException("Unknown block item " + itemId);
         return new ItemStack(item);
     }
 }
