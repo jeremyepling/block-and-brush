@@ -177,3 +177,24 @@ Use `-MaterialPreviewOnly -MaterialPreview4K` for a fixed-camera comparison of a
 Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative, full-inventory refusal and retry on payment and Undo. Check that interrupted backpack batches restore only the completed withdrawals, oversized recovery pays in installments and missing mod items retain their credit. The same case protects hanging spore blossoms during ceiling removal and two-cell painting, and exercises a ladder backing swap and Undo.
 
 On 1.21.1 NeoForge run the guarded headless task `:1.21.1-neoforge:runGameTestServer -PworkshopStorageTests=true -PgameTestFilter=builders_workshop:survival_storage_* -PskipPlaytestSync`. Confirm the log lists AE2, GuideME, Refined Storage, Sophisticated Backpacks, Core and Curios and that both `survival_storage_providers` and `survival_storage_refined` run. Require two passing cases. A zero exit status can also occur on mod loading failure. Keep the option off for standalone and package builds.
+
+### Storage lifecycle regression
+
+Run from the checkout under the headless workspace guard with JDK 25. The runner needs an existing accepted server EULA. Pass `--eula <path>` if the local Field Day copy is unavailable.
+
+```powershell
+& ../../../workspace/Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -Run {
+    python -B scripts/storage_lifecycle.py 26.3-fabric 1.21.1-fabric 1.21.1-neoforge 26.1.2-fabric 26.1.2-neoforge 26.3-neoforge 26.4.1-fabric 26.4.1-neoforge --providers
+    if ($LASTEXITCODE) { throw "Workshop lifecycle regression failed" }
+}
+```
+
+Omit `--providers` for standalone runs or list one target for iteration. The provider run uses the official dependencies from Gradle on compatible targets. It checks the mod IDs in each server log and prints their loaded versions. Fabric 26.3 and 26.4.1 run standalone.
+
+Each target creates a private flat world under `.tmp/lifecycle/<run>/<target>`. The peer is embedded. Minecraft runs as three separate dedicated server processes with real player saves. Verify all three PASS lines per target and keep the matching phase logs.
+
+1. **Seed** pays from a named shulker, leaves a second paint pending and exercises disconnect, rejoin, dimension travel and respawn with inventory kept. Linked providers must be inaccessible after the storage chunk unloads. Even a retained payment handle must refuse the edit.
+2. **Reopen** checks a clean restart, unloaded Undo, load and retry, duplicate Undo and Redo, shared links, guest isolation and provider balances. After a full save, the test deliberately halts only its disposable server JVM between a mixed payment and the world change. The payment uses two of four recovered diamond blocks and one loose brick.
+3. **Verify** requires the original world, history, four loose bricks and four unclaimed diamond blocks. Collection must succeed once. Rejoining must preserve the receipt. Losing the mod attachment must block a second claim. With normal drops enabled, death must leave exactly four recovered diamond blocks on the ground.
+
+The interrupted payment uses credit from an injected failed withdrawal. Live provider payments complete before the checkpoint. This test does not establish atomic saves across Minecraft, Workshop history and independent mod storage.

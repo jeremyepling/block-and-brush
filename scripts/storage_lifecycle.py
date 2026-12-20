@@ -69,6 +69,28 @@ def prepare(server, phase, args):
         raise ValueError("Use --eula with an existing accepted EULA file")
 
 
+def provider_versions(target, lines, providers):
+    version, loader = target.split("-")
+    expected = set()
+    if providers:
+        if version in ("1.21.1", "26.1.2"):
+            expected.add("refinedstorage")
+        if loader == "neoforge":
+            expected.add("ae2")
+            if version in ("1.21.1", "26.1.2", "26.3"):
+                expected.add("sophisticatedbackpacks")
+    loaded = {}
+    for name in ("ae2", "refinedstorage", "sophisticatedbackpacks"):
+        pattern = (rf"^\s*- {name} (\S+)$" if loader == "fabric"
+                   else rf"^\s+[^\n]+ (\S+) \({name}\)$")
+        match = re.search(pattern, lines, re.MULTILINE)
+        if match:
+            loaded[name] = match.group(1)
+    if set(loaded) != expected:
+        raise ValueError(f"Expected {sorted(expected)} on {target}, loaded {loaded}")
+    return loaded
+
+
 def finish(server, phase, providers):
     log = server / f"{phase}.log"
     latest = server / "logs/latest.log"
@@ -79,7 +101,8 @@ def finish(server, phase, providers):
         raise ValueError(f"Unexpected receipt: {result[:500]}")
     lines = log.read_text(encoding="utf8", errors="replace")
     versions = re.findall(r"Starting minecraft server version (\S+)", lines)
-    expected = providers and server.name not in ("26.3-fabric", "26.4.1-fabric")
+    loaded = provider_versions(server.name, lines, providers)
+    expected = bool(loaded)
     observed = re.findall(r"Workshop lifecycle (\w+) providers=(true|false)", lines)
     if observed != [(phase, str(expected).lower())]:
         raise ValueError(f"Unexpected lifecycle launch {observed} in {log}")
@@ -87,7 +110,7 @@ def finish(server, phase, providers):
         raise ValueError(f"Unexpected server version(s) {versions} in {log}")
     receipt = checkpoint(server, phase, providers)
     (server / "checkpoint.json").write_text(json.dumps(receipt), encoding="utf8")
-    print(result, log, flush=True)
+    print(result, loaded, log, flush=True)
 
 
 def run(args):
