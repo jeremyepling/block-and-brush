@@ -142,6 +142,31 @@ class BrushPacketsTest {
         }
     }
 
+    @Test void orderedHoverUsesThreeSmallDeltasPerCellAndPreservesDistantJumps() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var outline = new ArrayList<BlockPos>();
+        // A contiguous wall in alternating directions crosses zero on both axes.
+        for (int y = -64; y < 64; y++) for (int x = 0; x < 256; x++)
+            outline.add(new BlockPos((y & 1) == 0 ? x - 128 : 127 - x, y, -700));
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            var wall = new BrushPackets.Scoped<>(Result.TYPE,dimension,new Result(null,1,outline,"paint"));
+            Result.CODEC.encode(buffer,wall);
+            assertEquals(MAX_CELLS,outline.size());
+            assertTrue(buffer.readableBytes() <= 3 * MAX_CELLS + 64, "Unexpected full wall payload");
+            assertEquals(wall,Result.CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+            var jumps = List.of(new BlockPos(-29_000_000,-64,29_000_000),
+                    new BlockPos(29_000_000,319,-29_000_000), BlockPos.ZERO);
+            var sparse = new BrushPackets.Scoped<>(Result.TYPE,dimension,new Result(null,2,jumps,"texture"));
+            Result.CODEC.encode(buffer,sparse);
+            assertEquals(sparse,Result.CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void fullOutlineFitsWithBothSparseAndDensePreviews() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var outline = new ArrayList<BlockPos>();
