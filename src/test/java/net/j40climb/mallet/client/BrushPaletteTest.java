@@ -70,6 +70,29 @@ class BrushPaletteTest {
     }
 
     @Test
+    void pinnedValueColorOverridesAnOlderGradientEndUntilUnpinned() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT), 101));
+        var palette = new BrushPalette(LIGHT);
+        var faces = new Pigments.Faces() {};
+        palette.anchor(false, DARK);
+        palette.scheme = PaletteBuilder.Scheme.VALUE;
+        palette.generate(draft, Set.of(), true, faces);
+        var pin = palette.colors.getLast();
+        assertNotEquals(DARK, pin);
+        palette.toggle(palette.steps - 1);
+        palette.scheme = PaletteBuilder.Scheme.GRADIENT;
+        palette.generate(draft, Set.of(), true, faces);
+        assertEquals(pin, palette.anchor(false));
+        assertEquals(pin, draft.mix.getLast());
+        var options = palette.suggestions(Set.of(), true, faces);
+        assertFalse(options.isEmpty());
+        for (var option : options) assertEquals(pin, option.colors().getLast());
+        palette.toggle(palette.steps - 1);
+        palette.generate(draft, Set.of(), true, faces);
+        assertEquals(DARK, draft.mix.getLast());
+    }
+
+    @Test
     void changingAnAnchorReplacesItsPinButShrinkingCannotDiscardPins() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 321));
         var palette = new BrushPalette(DARK);

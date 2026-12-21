@@ -71,6 +71,11 @@ final class BrushPalette {
         anchor(true, PaletteBuilder.nearest(start, rgb, available, creative));
     }
 
+    // A pin takes precedence until it is removed, even across changes of style.
+    String anchor(boolean first) {
+        return first ? locked.getOrDefault(0, start) : locked.getOrDefault(steps - 1, end);
+    }
+
     void anchor(boolean first, String id) {
         if (first) start = id;
         else end = id;
@@ -154,7 +159,7 @@ final class BrushPalette {
     }
 
     private Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces) {
-        var next = PaletteBuilder.generate(locked.getOrDefault(0, start), end, steps, style, nextSeed, locked,
+        var next = PaletteBuilder.generate(anchor(true), anchor(false), steps, style, nextSeed, locked,
                 available, creative, range, shift, texture, faces, scheme);
         // Free ramps read light to dark. A manually chosen end or pin defines its own order.
         if (scheme == PaletteBuilder.Scheme.GRADIENT && end == null && locked.isEmpty()) {

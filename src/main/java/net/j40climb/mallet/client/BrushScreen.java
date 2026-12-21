@@ -309,7 +309,7 @@ final class BrushScreen extends Screen {
         return hover;
     }
 
-    private void swatchStrip(GuiGraphicsExtractor g, boolean canShuffle) {
+    private void swatchStrip(GuiGraphicsExtractor g, BrushPalette.Suggestion shuffle) {
         int y = BrushLayout.SWATCH_TOP;
         int lock = RIGHT - 2 * BrushIcon.BUTTON - 4;
         boolean locked = preview.paletteLocked();
@@ -322,9 +322,9 @@ final class BrushScreen extends Screen {
         text(g, label("palette"), EDGE, y - 15, TEXT);
         action(g, EDGE + 74, y - 20, 51, label("edit"), () -> open("palette_advanced"));
         if (icon(g, RIGHT - BrushIcon.BUTTON, y - 19, BrushIcon.SHUFFLE,
-                canShuffle ? () -> useSuggestion(suggestions.getFirst()) : null)) {
+                shuffle == null ? null : () -> useSuggestion(shuffle))) {
             tip = label("shuffle_colors");
-            if (!canShuffle) tip += "\n" + label(emptyInventory() ? "palette_empty" : "no_free_shades");
+            if (shuffle == null) tip += "\n" + label(emptyInventory() ? "palette_empty" : "no_free_shades");
         }
         int count = palette.colors.size();
         boolean add = count < BrushSettings.MAX_MIX;
@@ -421,7 +421,7 @@ final class BrushScreen extends Screen {
     private void home(GuiGraphicsExtractor g) {
         // Rebuild only when the palette, inventory or generation settings change.
         if (suggestions == null) suggestions = palette.suggestions(available(), preview.creative(), swatches);
-        swatchStrip(g, !suggestions.isEmpty());
+        swatchStrip(g, suggestions.isEmpty() ? null : suggestions.getFirst());
         for (int i = 0; i < HUES.length; i++) {
             int rgb = HUES[i], left = EDGE + i * 12;
             if (region(left, 70, 11, 14, emptyInventory() ? null :
@@ -486,8 +486,8 @@ final class BrushScreen extends Screen {
 
     private void paletteAdvanced(GuiGraphicsExtractor g) {
         heading(g, label("palette"));
-        anchor(g, 42, 0, palette.start);
-        if (palette.scheme == PaletteBuilder.Scheme.GRADIENT) anchor(g, 67, 1, palette.end);
+        anchor(g, 42, 0, palette.anchor(true));
+        if (palette.scheme == PaletteBuilder.Scheme.GRADIENT) anchor(g, 67, 1, palette.anchor(false));
         if (icon(g, EDGE, 95, BrushIcon.MINUS,
                 emptyInventory() || !palette.canResize(-1) ? null : () -> resize(-1))
                 && palette.steps > 2 && !palette.canResize(-1)) tip = label("unpin_last");
@@ -606,7 +606,7 @@ final class BrushScreen extends Screen {
     }
 
     private String sample() {
-        if (pickingAnchor) return editing == 0 || palette.end == null ? palette.start : palette.end;
+        if (pickingAnchor) return editing == 0 || palette.anchor(false) == null ? palette.anchor(true) : palette.anchor(false);
         return palette.colors.get(editing < palette.colors.size() ? editing : 0);
     }
 
@@ -716,7 +716,7 @@ final class BrushScreen extends Screen {
             page = 0;
             choices();
         });
-        boolean removable = pickingAnchor ? editing == 1 && palette.end != null
+        boolean removable = pickingAnchor ? editing == 1 && palette.anchor(false) != null
                 : editing < draft.mix.size() && draft.mix.size() > 1;
         button(g, EDGE + 118, 48, 48, 16, label(shape < 0 ? "remove" : "auto"), false,
                 shape >= 0 ? () -> choose("") : !removable ? null : pickingAnchor ? () -> choose(null) : () -> {
@@ -761,7 +761,7 @@ final class BrushScreen extends Screen {
             int x = EDGE + (i % 7) * 24, y = top + i / 7 * 23;
             boolean inMix = shape < 0 ? draft.mix.contains(id) : draft.overrides[shape].equals(id);
             boolean disabled = !pickingAnchor && shape < 0 && inMix && editing == draft.mix.size();
-            boolean selected = pickingAnchor ? id.equals(editing == 0 ? palette.start : palette.end)
+            boolean selected = pickingAnchor ? id.equals(palette.anchor(editing == 0))
                     : shape < 0 ? editing < palette.colors.size() && palette.colors.get(editing).equals(id) : inMix;
             if (swatch(g, id, x, y, 22, selected, disabled ? null : () -> choose(id))) underPointer = id;
         }
@@ -1050,6 +1050,8 @@ final class BrushScreen extends Screen {
             return true;
         }
         hover(null);
+        // A click can arrive before the next frame rebuilds the rows after scrolling.
+        hits.clear();
         int delta = vertical > 0 ? 1 : -1;
         boolean sidebar = x / scale() < RIGHT + EDGE;
         if (materialsOpen || tab.equals("picker")) {

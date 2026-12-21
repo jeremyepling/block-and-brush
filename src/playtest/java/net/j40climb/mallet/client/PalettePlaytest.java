@@ -271,6 +271,9 @@ final class PalettePlaytest {
         test.frame("palette-home", image -> homeStyle(image, 62)
                 && BrushPlaytest.buttonFace(image, 88, 6) && BrushPlaytest.buttonFace(image, 158, 207)
                 && BrushPlaytest.paletteLockIcon(image, false) && footer(image) && painted(image, true));
+        resizeBeforeClick("Shuffle colors", SHUFFLE_X, SHUFFLE_COLORS_Y);
+        test.frame("palette-resize-restored", image -> homeStyle(image, 62) && painted(image, true));
+        resizeBeforeClick("the second suggestion", 50, 137);
         hoverShuffle("layout", SHUFFLE_LAYOUT_Y);
         hoverShuffle("colors", SHUFFLE_COLORS_Y);
         test.openDepth();
@@ -291,6 +294,32 @@ final class PalettePlaytest {
         test.frame("palette-picker", image -> BrushPlaytest.subpage(image)
                 && BrushPlaytest.tabIndicator(image, 30, 83, true) && painted(image, true));
         test.back("return without replacing the swatch");
+    }
+
+    private void resizeBeforeClick(String target, int x, int y) {
+        var six = PaletteBuilder.generate(STONE.getFirst(), STONE.getLast(), 6,
+                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+        test.client("scroll and immediately click " + target, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            original = editor.preview();
+            require(original.equals(preview) && original.settings().mix().equals(STONE)
+                    && editor.suggestedColors(1).size() == 7, "Expected live seven-color suggestions");
+            double px = x * editor.scale(), py = y * editor.scale();
+            // No retry or intervening render. The old seven-color hit regions must already be gone.
+            require(editor.mouseScrolled(px, py, 0, -1), "Ignored palette resize");
+            require(!PlaytestInput.click(editor, px, py), "Accepted stale click on " + target);
+            return true;
+        });
+        revision("only the six-color resize reached the server", next -> {
+            require(next.id() == original.id() + 1 && next.settings().equals(original.settings().withMix(six))
+                    && next.blocks().size() == CELLS, "Unexpected result after resize over " + target);
+            verifyTerrain(next);
+        });
+        test.previous("undo the resize over " + target);
+        revision("one Previous restores all seven colors and cells", next -> {
+            require(next.id() == original.id() + 2, "Extra preview from stale click on " + target);
+            samePreview(original, next);
+        });
     }
 
     private static boolean homeStyle(NativeImage image, int active) {
