@@ -185,9 +185,11 @@ final class PalettePlaytest {
         test.client("clear initial recipe toasts before capturing Palette", mc -> {
             //? if >=26.3 {
             /*mc.gui.toastManager().clear();
-            *///?} else {
+            *///?} else if >=26.1 {
             mc.getToastManager().clear();
-            //?}
+            //?} else {
+            /*mc.getToasts().clear();
+            *///?}
             return true;
         });
         test.waitForActionBar();
