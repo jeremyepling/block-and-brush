@@ -1,0 +1,32 @@
+{
+    "parent": "minecraft:recipes/root",
+    "criteria": {
+        "has_material": {
+            "trigger": "minecraft:inventory_changed",
+            "conditions": {
+                "items": [
+                    {
+                        "items": "block_and_brush:camera_clear_lens"
+                    }
+                ]
+            }
+        },
+        "has_recipe": {
+            "trigger": "minecraft:recipe_unlocked",
+            "conditions": {
+                "recipe": "block_and_brush:architects_camera"
+            }
+        }
+    },
+    "requirements": [
+        [
+            "has_material",
+            "has_recipe"
+        ]
+    ],
+    "rewards": {
+        "recipes": [
+            "block_and_brush:architects_camera"
+        ]
+    }
+}

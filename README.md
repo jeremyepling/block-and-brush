@@ -1,6 +1,8 @@
-# Builder’s Workshop
+# Block & Brush
 
-**Builder’s Workshop** gives you five tools for building and landscaping in Minecraft Survival and Creative. Turn a clearing into a cottage, try a few roofs on it, and bend a cherry tree over the garden path. Come back tomorrow and you can still change the pitch of the roof.
+*An artisan’s toolkit for Minecraft*
+
+**Block & Brush** gives you five tools for building and landscaping in Minecraft Survival and Creative. Turn a clearing into a cottage, try a few roofs on it, and bend a cherry tree over the garden path. Come back tomorrow and you can still change the pitch of the roof.
 
 - **Build in whole sections.** Draw a footprint with the Mallet, pull it up into walls, and fit a roof over the top.
 - **Reuse a design.** Turn or mirror a section with Move. Copy a window with the [Architect’s Sketchbook](docs/player-guide.md#architects-sketchbook), save it as a blueprint and place it on the next house.
@@ -47,16 +49,16 @@ Down on the ground, draw a trail around the flower beds. Give it a worn center a
 
 Before you lay the first block, find a spot you like and save the view with the **Architect’s Camera**. Return to that exact angle after each day’s work. Switch to grayscale to see how well the roof stands out against the trees.
 
-In Survival, leave your building blocks in carried shulker boxes. Workshop uses them before your loose blocks and gives back the ones you replace. You can also [link your tools to storage](docs/player-guide.md#material-sources) or build from a Sophisticated Backpack on supported versions. If yesterday’s roof looked better, you can undo the paint job and then the roof change, even though you used different tools.
+In Survival, leave your building blocks in carried shulker boxes. Block & Brush uses them before your loose blocks and gives back the ones you replace. You can also [link your tools to storage](docs/player-guide.md#material-sources) or build from a Sophisticated Backpack on supported versions. If yesterday’s roof looked better, you can undo the paint job and then the roof change, even though you used different tools.
 
 [Crafting and progression](docs/player-guide.md#crafting-and-progression) · [Controls](docs/player-guide.md#controls) · [Palette exclusions](docs/palette-exclusions.md)
 
-*Captured with Builder’s Workshop 0.0.70 on Minecraft 26.3 Fabric. The clips show staged edits. The timber infill and garden steps were added separately.*
+*Captured with Block & Brush 0.0.70 on Minecraft 26.3 Fabric. The clips show staged edits. The timber infill and garden steps were added separately.*
 
 ## Installation
 
 **Minecraft Java Edition** · Fabric and NeoForge · **1.21.1, 26.1.2, 26.3, 26.4.1**
 
-Builder’s Workshop is a standalone mod. Install the matching version on the client and server. Fabric also requires Fabric API.
+Block & Brush is a standalone mod. Install the matching version on the client and server. Fabric also requires Fabric API.
 
 [Player guide](docs/player-guide.md)

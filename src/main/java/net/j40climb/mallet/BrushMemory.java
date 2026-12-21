@@ -13,7 +13,7 @@ import net.minecraft.world.item.component.CustomData;
 public final class BrushMemory {
     public static final int MAX_MIXES = 12;
     private static final Gson JSON = new Gson();
-    private static final String KEY = "builders_workshop:brush";
+    private static final String KEY = "block_and_brush:brush";
 
     private static final String MIX = KEY + "_mix_";
     private static final String COLORS = KEY + "_colors";

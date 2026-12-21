@@ -188,7 +188,7 @@ final class DimensionPlaytest {
         pendingStroke();
         test.client("save and quit with a pending surface", mc -> {
             //? if >=26.1 {
-            mc.disconnectFromWorld(Component.literal("Workshop reconnect"));
+            mc.disconnectFromWorld(Component.literal("Block & Brush reconnect"));
             //?} else {
             /*mc.level.disconnect();
             mc.disconnect();
@@ -256,7 +256,7 @@ final class DimensionPlaytest {
             KeyMapping.click(C);
             return true;
         });
-        test.client("wait for the Workshop wheel", mc -> screen(mc) instanceof MalletWheelScreen);
+        test.client("wait for the Block & Brush wheel", mc -> screen(mc) instanceof MalletWheelScreen);
     }
 
     private void openBrush() {

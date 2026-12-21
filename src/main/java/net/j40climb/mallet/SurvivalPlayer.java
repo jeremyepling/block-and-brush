@@ -24,7 +24,7 @@ record SurvivalPlayer(ServerPlayer player, EmbeddedChannel channel) implements A
         var fixture = new SurvivalPlayer(player, new EmbeddedChannel(connection));
         try {
             //? if neoforge {
-            if (Boolean.getBoolean("builders_workshop.storageTests")) {
+            if (Boolean.getBoolean("block_and_brush.storageTests")) {
                 // Providers including Curios sync their data during login, before the player joins.
                 net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(connection);
             }

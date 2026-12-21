@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "block_and_brush:item/masterwork_mallet"
+  }
+}

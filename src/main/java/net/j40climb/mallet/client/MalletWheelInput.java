@@ -14,13 +14,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 final class MalletWheelInput {
-    static final String KEY_NAME = "key.builders_workshop.wheel";
-    static final String UNDO = "key.builders_workshop.undo";
-    static final String CYCLE_CAMERA = "key.builders_workshop.cycle_camera";
+    static final String KEY_NAME = "key.block_and_brush.wheel";
+    static final String UNDO = "key.block_and_brush.undo";
+    static final String CYCLE_CAMERA = "key.block_and_brush.cycle_camera";
     static final int DEFAULT_CYCLE_CAMERA = InputConstants.KEY_RBRACKET;
     static final int DEFAULT_KEY = InputConstants.KEY_C;
-    static final Identifier CATEGORY_ID = Identifier.fromNamespaceAndPath("builders_workshop", "actions");
-    static final String LEGACY_CATEGORY = "key.category.builders_workshop.actions";
+    static final Identifier CATEGORY_ID = Identifier.fromNamespaceAndPath("block_and_brush", "actions");
+    static final String LEGACY_CATEGORY = "key.category.block_and_brush.actions";
 
     private final KeyMapping binding, undo;
     private boolean undoHeld;

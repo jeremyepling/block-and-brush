@@ -43,7 +43,7 @@ public final class BrushNetwork {
                     ChiselService.packet(player,seen);
                 else MalletService.packet(player,seen);
             }
-            default -> throw new IllegalArgumentException("Invalid Workshop request");
+            default -> throw new IllegalArgumentException("Invalid Block & Brush request");
         }
     }
 
@@ -60,7 +60,7 @@ public final class BrushNetwork {
             case BookList list -> net.j40climb.mallet.client.SketchbookScreen.receive(list);
             case Ghost ghost -> receive(ghost);
             case Result result -> receive(result);
-            default -> throw new IllegalArgumentException("Invalid Workshop reply");
+            default -> throw new IllegalArgumentException("Invalid Block & Brush reply");
         }
     }
 

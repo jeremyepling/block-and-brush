@@ -1,22 +1,23 @@
 license="MIT"
 
 [[mods]]
-modId="builders_workshop"
+modId="block_and_brush"
 version="${version}"
-displayName="Builder's Workshop"
+displayName="Block & Brush"
+displayURL="https://github.com/jeremyepling/block-and-brush"
 authors="j40climb"
-description="Build structures, paint surfaces and sculpt branches, volumes, foliage and trails."
+description="An artisan’s toolkit for Minecraft"
 
 [[mixins]]
-config="builders_workshop.client.mixins.json"
+config="block_and_brush.client.mixins.json"
 
-[[dependencies.builders_workshop]]
+[[dependencies.block_and_brush]]
 modId="neoforge"
 type="required"
 versionRange="${neo_version_range}"
 side="BOTH"
 
-[[dependencies.builders_workshop]]
+[[dependencies.block_and_brush]]
 modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"

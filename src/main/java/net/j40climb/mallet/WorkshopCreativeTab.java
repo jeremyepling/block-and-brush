@@ -15,7 +15,7 @@ final class WorkshopCreativeTab {
 
     static CreativeModeTab build(CreativeModeTab.Builder builder, Consumer<CreativeModeTab.Output> items) {
         return builder
-                .title(Component.translatable("itemGroup.builders_workshop.items"))
+                .title(Component.translatable("itemGroup.block_and_brush.items"))
                 .icon(() -> new ItemStack(BuiltInRegistries.ITEM.getOptional(MALLET).orElseThrow()))
                 .displayItems((parameters, output) -> items.accept(output))
                 .build();

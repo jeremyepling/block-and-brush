@@ -101,7 +101,7 @@ final class ControlsPlaytest {
         //? if fabric && <26.1 {
         /*test.client("empty-handed C still reaches Save Toolbar", mc -> {
             key(mc, InputConstants.KEY_C, 0, InputConstants.PRESS);
-            require(mc.options.keySaveHotbarActivator.isDown(), "Workshop stole Save Toolbar without a tool");
+            require(mc.options.keySaveHotbarActivator.isDown(), "Block & Brush stole Save Toolbar without a tool");
             key(mc, InputConstants.KEY_C, 0, InputConstants.RELEASE);
             return true;
         });
@@ -169,7 +169,7 @@ final class ControlsPlaytest {
         hover("paint");
         release("return to Paint");
         test.feedback("paintbrush · paint");
-        test.client("Workshop controls complete", mc -> aimed(mc, AIM) && wholeWall());
+        test.client("Block & Brush controls complete", mc -> aimed(mc, AIM) && wholeWall());
     }
 
     private void selectBox() {
@@ -611,7 +611,7 @@ final class ControlsPlaytest {
     }
 
     private void equip(String id) {
-        var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:" + id)).orElseThrow();
+        var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:" + id)).orElseThrow();
         test.server("equip " + id + " in slot eight", p -> {
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
             p.inventoryMenu.broadcastChanges();
@@ -673,7 +673,7 @@ final class ControlsPlaytest {
     }
 
     private static Button button(Minecraft mc, String action) {
-        var label = Component.translatable("wheel.builders_workshop." + action).getString();
+        var label = Component.translatable("wheel.block_and_brush." + action).getString();
         return screen(mc).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(b -> b.getMessage().getString().equals(label)).findFirst()
                 .orElseThrow(() -> new AssertionError("Wheel is missing " + label));

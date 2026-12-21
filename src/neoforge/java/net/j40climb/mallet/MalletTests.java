@@ -329,7 +329,7 @@ public final class MalletTests {
         wall.history(saved.timelines().get(bob.getUUID()), List.of("edit"), List.of(), "Bob");
         var before = BuildService.engine(level);
         BuildService.unloadForTest(level);
-        helper.assertTrue(BuildService.engine(level) != before, "Workshop did not reopen the journal");
+        helper.assertTrue(BuildService.engine(level) != before, "Block & Brush did not reopen the journal");
         wall.check("reload", WALL.north(), true);
         wall.undo(alice, 0);
         wall.check("Alice's refused undo", WALL.north(), true);

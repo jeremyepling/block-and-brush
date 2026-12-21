@@ -13,4 +13,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: jeremyepling/minecraft-workspace/workspace/tools/versioning@9cf87f566020c8cb7699fd668a720da83fe58492
+      - uses: jeremyepling/minecraft-workspace/workspace/tools/versioning@85a84ad869e49fa8912ca286c8fa74c95673a533

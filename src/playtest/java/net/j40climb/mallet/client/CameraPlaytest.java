@@ -42,7 +42,7 @@ final class CameraPlaytest {
         cycle(1);
         cycle(2);
         cycle(0);
-        test.server("Workshop camera complete", p -> {
+        test.server("Block & Brush camera complete", p -> {
             require(!p.isCreative() && p.position().distanceTo(START) < .01, "Camera moved the player");
             require(PlaytestWorld.level(p).getBlockState(TARGET).is(Blocks.GLASS), "Camera damaged the target");
             require(CameraItems.isCamera(p.getInventory().getItem(0)) && p.getMainHandItem().is(tool("mallet").getItem()),
@@ -52,7 +52,7 @@ final class CameraPlaytest {
     }
 
     private static ItemStack tool(String name) {
-        return new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:" + name)).orElseThrow());
+        return new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:" + name)).orElseThrow());
     }
 
     private void save(int index) {

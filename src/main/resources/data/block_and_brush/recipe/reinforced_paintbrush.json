@@ -1,0 +1,17 @@
+{
+  "type": "block_and_brush:brush_upgrade",
+  "category": "equipment",
+  "pattern": [
+    " M ",
+    "MTM",
+    " M "
+  ],
+  "key": {
+    "M": "minecraft:gold_ingot",
+    "T": "block_and_brush:paintbrush"
+  },
+  "result": {
+    "id": "block_and_brush:reinforced_paintbrush",
+    "count": 1
+  }
+}

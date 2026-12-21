@@ -1,0 +1,17 @@
+{
+  "type": "block_and_brush:brush_upgrade",
+  "category": "equipment",
+  "pattern": [
+    " M ",
+    "MTM",
+    " M "
+  ],
+  "key": {
+    "M": "minecraft:diamond",
+    "T": "block_and_brush:reinforced_paintbrush"
+  },
+  "result": {
+    "id": "block_and_brush:masterwork_paintbrush",
+    "count": 1
+  }
+}

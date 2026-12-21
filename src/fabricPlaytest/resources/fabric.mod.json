@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "builders_workshop_playtest",
+  "id": "block_and_brush_playtest",
   "version": "1",
-  "name": "Workshop client playtests",
+  "name": "Block & Brush client playtests",
   "environment": "client",
   "entrypoints": {
     "client": ["net.j40climb.mallet.client.PlaytestLoader"]
   },
-  "depends": { "builders_workshop": "*" }
+  "depends": { "block_and_brush": "*" }
 }

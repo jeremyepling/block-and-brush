@@ -14,7 +14,7 @@ class CameraWorldTest {
         var host = CameraWorld.grant(world, true);
         assertNotNull(host);
         assertNull(CameraWorld.grant(world, false));
-        var config = world.resolve("serverconfig/builders-workshop.properties");
+        var config = world.resolve("serverconfig/block-and-brush.properties");
         assertEquals("allow_architects_camera_multiplayer=false", Files.readString(config).trim());
         Files.writeString(config, "allow_architects_camera_multiplayer=true");
         assertEquals(host, CameraWorld.grant(world, false));
@@ -25,8 +25,8 @@ class CameraWorldTest {
 
     @Test void dedicatedWorldStartsClosedAndKeepsItsOwnIdentityAcrossLogins() throws IOException {
         assertNull(CameraWorld.grant(world, false));
-        assertFalse(Files.exists(world.resolve("data/builders_workshop/camera-world-id")));
-        Files.writeString(world.resolve("serverconfig/builders-workshop.properties"),
+        assertFalse(Files.exists(world.resolve("data/block_and_brush/camera-world-id")));
+        Files.writeString(world.resolve("serverconfig/block-and-brush.properties"),
                 "allow_architects_camera_multiplayer=true");
         var first = CameraWorld.grant(world, false);
         assertNotNull(first);
@@ -36,7 +36,7 @@ class CameraWorldTest {
 
     @Test void invalidIdentityIsNeverSilentlyReplaced() throws IOException {
         CameraWorld.grant(world, true);
-        var file = world.resolve("data/builders_workshop/camera-world-id");
+        var file = world.resolve("data/block_and_brush/camera-world-id");
         Files.writeString(file, "broken");
         assertThrows(IOException.class, () -> CameraWorld.grant(world, true));
         assertEquals("broken", Files.readString(file));

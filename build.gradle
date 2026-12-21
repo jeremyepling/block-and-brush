@@ -19,9 +19,9 @@ neoForge {
                 client()
                 gameDirectory = brushPlaytest
                 programArguments.addAll '--width', '1280', '--height', '720'
-                systemProperty 'builders_workshop.playtest', brushPlaytest.absolutePath
-                systemProperty 'builders_workshop.travelOnly', brushTravelOnly
-                systemProperty 'builders_workshop.ecosystem', brushEcosystem
+                systemProperty 'block_and_brush.playtest', brushPlaytest.absolutePath
+                systemProperty 'block_and_brush.travelOnly', brushTravelOnly
+                systemProperty 'block_and_brush.ecosystem', brushEcosystem
             }
         }
         server {
@@ -34,25 +34,25 @@ neoForge {
                 server()
                 gameDirectory = lifecycleDir
                 programArgument '--nogui'
-                systemProperty 'builders_workshop.lifecycle', lifecycleDir.absolutePath
-                systemProperty 'builders_workshop.lifecycleProviders', lifecycleProviders.toString()
+                systemProperty 'block_and_brush.lifecycle', lifecycleDir.absolutePath
+                systemProperty 'block_and_brush.lifecycleProviders', lifecycleProviders.toString()
             }
         }
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = file('run/gameTestServer')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'builders_workshop'
-            systemProperty 'builders_workshop.storageTests', storageTests.toString()
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'block_and_brush'
+            systemProperty 'block_and_brush.storageTests', storageTests.toString()
             if (minecraft_version == '1.21.1') {
-                systemProperty 'builders_workshop.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')
+                systemProperty 'block_and_brush.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('block_and_brush:*')
             } else {
-                programArguments.addAll '--tests', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*'),
+                programArguments.addAll '--tests', providers.gradleProperty('gameTestFilter').getOrElse('block_and_brush:*'),
                         '--report', 'gametest.xml'
             }
         }
     }
     mods {
-        builders_workshop {
+        block_and_brush {
             sourceSet sourceSets.main
             if (brushPlaytest) sourceSet sourceSets.playtest
         }

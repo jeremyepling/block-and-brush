@@ -16,9 +16,9 @@ import net.j40climb.mallet.ToolTarget;
 
 /** The level and equipped slot own the local view of a selection. Only a server reply supplies blocks. */
 public final class BrushClient {
-    static final String EDIT = "key.builders_workshop.edit";
+    static final String EDIT = "key.block_and_brush.edit";
     static final int DEFAULT_EDIT = InputConstants.KEY_J;
-    static final String COMPARE = "key.builders_workshop.compare";
+    static final String COMPARE = "key.block_and_brush.compare";
     static final int DEFAULT_COMPARE = InputConstants.KEY_V;
 
     private static ClientLevel level;
@@ -205,7 +205,7 @@ public final class BrushClient {
 
     public static Component compareHint() {
         return compareKey == null || compareKey.isUnbound() ? Component.empty()
-                : Component.translatable("brush.builders_workshop.compare", HudShortcut.label(compareKey));
+                : Component.translatable("brush.block_and_brush.compare", HudShortcut.label(compareKey));
     }
 
     static boolean comparing() { return comparing; }

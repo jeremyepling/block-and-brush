@@ -51,11 +51,11 @@ final class MalletHud {
     }
 
     private static String label(String key, Object... args) {
-        return Component.translatable("mallet.builders_workshop." + key, args).getString();
+        return Component.translatable("mallet.block_and_brush." + key, args).getString();
     }
 
     private static String mode(String key) {
-        return Component.translatable("wheel.builders_workshop." + key).getString();
+        return Component.translatable("wheel.block_and_brush." + key).getString();
     }
 
     //? if <26.4 {
@@ -452,7 +452,7 @@ final class MalletHud {
         String wheel = preview == null ? WorkshopTarget.brushMode() : preview.settings().wheelMode();
         var warning = warningLines(font, selected ? preview.message() : "");
         var adjustments = new Settings<>(options, BrushClient.adjustment(), key -> new Setting(
-                Component.translatable("brush.builders_workshop." + key).getString(),
+                Component.translatable("brush.block_and_brush." + key).getString(),
                 MalletHudState.brushValue(preview.settings(), key)));
         boolean canTarget = BrushClient.showTargetHint();
         String attack = box ? (selected ? "toggle_box" : MalletHudState.cornerAction(false, start == null ? 0 : 1))
@@ -499,7 +499,7 @@ final class MalletHud {
         for (int i = 0; i < shades; i++)
             swatches.draw(g, palette.get(i), left + i * stride, y + (21 - stride) / 2, stride - 1);
         if (wheel.equals("texture")) {
-            String pattern = Component.translatable("brush.builders_workshop." + settings.pattern()).getString();
+            String pattern = Component.translatable("brush.block_and_brush." + settings.pattern()).getString();
             text(g, font, pattern, LEFT, y + 1, left - LEFT - 3, TEXT);
         }
         text(g, font, count > 0 ? label("selected", count) : preview.label(),
@@ -551,7 +551,7 @@ final class MalletHud {
             for (var id : supplies.items()) {
                 var stack = item(id);
                 int cost = costs.get(id), held = stock.getOrDefault(id, 0);
-                String amount = cost < 0 ? Component.translatable("brush.builders_workshop.refund", -cost).getString()
+                String amount = cost < 0 ? Component.translatable("brush.block_and_brush.refund", -cost).getString()
                         : label("supply", cost, held);
                 int x = RIGHT - font.width(amount);
                 g.item(stack, LEFT, y - 1);

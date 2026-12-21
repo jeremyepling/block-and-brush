@@ -26,7 +26,7 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
 
     // Vanilla preserves entity tags even when this mod is absent. A missing loader
     // attachment must never turn a lifetime issue total back into spendable stock.
-    private static final String CLAIMED = "builders_workshop.recovery_claimed";
+    private static final String CLAIMED = "block_and_brush.recovery_claimed";
 
     private static boolean marked(ServerPlayer player) {
         //? if >=26.1 {
@@ -38,7 +38,7 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
 
     private static Path file(ServerPlayer player) {
         ServerLevel level = player.level();
-        var root = level.getServer().getWorldPath(LevelResource.ROOT).resolve("data/builders_workshop/recovery");
+        var root = level.getServer().getWorldPath(LevelResource.ROOT).resolve("data/block_and_brush/recovery");
         return ledger(root, player.getUUID());
     }
 
@@ -48,11 +48,11 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
         var legacy = root.resolve(owner + ".properties");
         var issued = root.resolve(owner + ".issued");
         if (!Files.notExists(legacy)) {
-            if (!Files.notExists(issued)) throw new IllegalStateException("Conflicting Workshop recovery files");
+            if (!Files.notExists(issued)) throw new IllegalStateException("Conflicting Block & Brush recovery files");
             try {
                 Files.move(legacy, issued, StandardCopyOption.ATOMIC_MOVE);
             } catch (IOException e) {
-                throw new IllegalStateException("Cannot migrate Workshop recovery inventory", e);
+                throw new IllegalStateException("Cannot migrate Block & Brush recovery inventory", e);
             }
         }
         return issued;
@@ -63,7 +63,7 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
             public Map<String,Integer> read() {
                 var redeemed = RecoveryReceipts.read(player);
                 if (redeemed.isEmpty() && marked(player)) {
-                    throw new IllegalStateException("Missing Workshop recovery receipts");
+                    throw new IllegalStateException("Missing Block & Brush recovery receipts");
                 }
                 return redeemed;
             }
@@ -91,7 +91,7 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
         var result = new HashMap<>(issued);
         used.forEach((key, n) -> {
             int total = issued.getOrDefault(key, 0);
-            if (n <= 0 || n > total) throw new IllegalStateException("Invalid Workshop recovery balance");
+            if (n <= 0 || n > total) throw new IllegalStateException("Invalid Block & Brush recovery balance");
             if (n == total) result.remove(key);
             else result.put(key, total - n);
         });
@@ -119,7 +119,7 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
             }
             return Map.copyOf(result);
         } catch (IOException | IllegalArgumentException e) {
-            throw new IllegalStateException("Cannot read Workshop recovery inventory", e);
+            throw new IllegalStateException("Cannot read Block & Brush recovery inventory", e);
         }
     }
 
@@ -129,8 +129,8 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
         taken.forEach((key, n) -> result.merge(key, n, Math::addExact));
         save(path, result);
         net.j40climb.mallet.ToolItem.feedback(player,
-                "Workshop saved materials from a cancelled edit. Use /mallet recover to collect them.");
-        com.mojang.logging.LogUtils.getLogger().warn("Recovered aborted Workshop withdrawal for {}: {}",
+                "Block & Brush saved materials from a cancelled edit. Use /mallet recover to collect them.");
+        com.mojang.logging.LogUtils.getLogger().warn("Recovered aborted Block & Brush withdrawal for {}: {}",
                 player.getUUID(), taken);
     }
 
@@ -145,11 +145,11 @@ record Recovery(Path identity, Map<String,Integer> stock, Claims claims) impleme
             var properties = new Properties();
             values.forEach((key, n) -> properties.setProperty(key, n.toString()));
             try (var writer = Files.newBufferedWriter(draft)) {
-                properties.store(writer, "Workshop recovered materials");
+                properties.store(writer, "Block & Brush recovered materials");
             }
             Files.move(draft, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot save Workshop recovery inventory " + values, e);
+            throw new IllegalStateException("Cannot save Block & Brush recovery inventory " + values, e);
         }
     }
 

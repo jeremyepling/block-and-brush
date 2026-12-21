@@ -96,7 +96,7 @@ public final class ArchitectsCamera {
             gray = false;
             if (owner == null) return;
             try {
-                book = CameraBook.open(mc.gameDirectory.toPath().resolve("config/builders_workshop/cameras"),
+                book = CameraBook.open(mc.gameDirectory.toPath().resolve("config/block_and_brush/cameras"),
                         owner.access.worldId(), mc.player.getUUID(), mc.level.dimension().identifier().toString());
             } catch (IOException | RuntimeException e) {
                 problem("camera_read_error", e);
@@ -315,7 +315,7 @@ public final class ArchitectsCamera {
     }
 
     private static void message(String key, Object... args) {
-        var text = Component.translatable("mallet.builders_workshop." + key, args);
+        var text = Component.translatable("mallet.block_and_brush." + key, args);
         //? if >=26.1 {
         Minecraft.getInstance().player.sendOverlayMessage(text);
         //?} else {

@@ -9,7 +9,7 @@ import provider_matrix as matrix
 
 class StorageMatrixTest(unittest.TestCase):
     def test_absence_requires_explicit_loader_results(self):
-        receipt = "".join(f"Workshop storage mod {name}=absent\n" for name in matrix.MODS)
+        receipt = "".join(f"Block & Brush storage mod {name}=absent\n" for name in matrix.MODS)
         self.assertEqual(matrix.loaded_versions(receipt, set()), {})
         with self.assertRaises(ValueError):
             matrix.loaded_versions("", set())
@@ -24,7 +24,7 @@ class StorageMatrixTest(unittest.TestCase):
             matrix.loaded_versions(complete, set())
 
     def test_legacy_requires_exact_batch_and_summary(self):
-        batch = "Running test batch 'builders_workshop:survival_storage_curios:0' (1 tests)..."
+        batch = "Running test batch 'block_and_brush:survival_storage_curios:0' (1 tests)..."
         summary = "All 1 required tests passed :)"
         expected = {"survival_storage_curios"}
         self.assertEqual(matrix.verify(batch + summary, None, expected), sorted(expected))
@@ -34,7 +34,7 @@ class StorageMatrixTest(unittest.TestCase):
 
     def test_xml_requires_named_passing_case(self):
         expected = {"survival_storage_refined"}
-        case = '<testcase name="builders_workshop:survival_storage_refined">{}</testcase>'
+        case = '<testcase name="block_and_brush:survival_storage_refined">{}</testcase>'
         for body in ["", case.format("<skipped/>"), case.format("<failure/>"), case.format("") * 2]:
             with self.subTest(body=body), self.assertRaises(ValueError):
                 matrix.verify("", io.StringIO(f"<testsuite>{body}</testsuite>"), expected)

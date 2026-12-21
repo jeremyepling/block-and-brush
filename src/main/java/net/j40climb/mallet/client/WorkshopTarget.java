@@ -17,7 +17,7 @@ public final class WorkshopTarget {
         }
     }
 
-    static final String AXIS = "key.builders_workshop.axis";
+    static final String AXIS = "key.block_and_brush.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
     private static final WorkshopSelection state = new WorkshopSelection();
 
@@ -31,7 +31,7 @@ public final class WorkshopTarget {
         state.queries.tick();
     }
 
-    /** Suppress the vanilla outline while the first complete Workshop frame is pending. */
+    /** Suppress the vanilla outline while the first complete Block & Brush frame is pending. */
     public static boolean suppressVanillaOutline() {
         Minecraft mc = Minecraft.getInstance();
         var current = MalletWheelInput.Context.capture(mc.player);

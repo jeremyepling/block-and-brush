@@ -23,7 +23,7 @@ record Links(GlobalPos refined, GlobalPos applied) {
 
     private static Path file(ServerPlayer player) {
         ServerLevel level = player.level();
-        return level.getServer().getWorldPath(LevelResource.ROOT).resolve("data/builders_workshop/links")
+        return level.getServer().getWorldPath(LevelResource.ROOT).resolve("data/block_and_brush/links")
                 .resolve(player.getUUID() + ".json");
     }
 
@@ -35,7 +35,7 @@ record Links(GlobalPos refined, GlobalPos applied) {
                 var json = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
                 return new Links(read(json, "refinedstorage"), read(json, "ae2"));
             } catch (IOException | RuntimeException e) {
-                throw new IllegalStateException("Cannot read Workshop network links", e);
+                throw new IllegalStateException("Cannot read Block & Brush network links", e);
             }
         });
     }
@@ -60,7 +60,7 @@ record Links(GlobalPos refined, GlobalPos applied) {
             }
             CACHE.put(player, this);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot save Workshop network links", e);
+            throw new IllegalStateException("Cannot save Block & Brush network links", e);
         }
     }
 }

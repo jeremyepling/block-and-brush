@@ -1,4 +1,4 @@
-# Saving Workshop history and surface samples
+# Saving Block & Brush history and surface samples
 
 Each edit still writes a complete journal synchronously. The server closes the temporary file before replacing the old snapshot atomically. The writer reuses Gson's encoding of up to 256 immutable cells and emits integer point fields directly. Repeated cells share only their encoded text. The file still contains every before and after cell, piece and layer.
 

@@ -1,15 +1,16 @@
 {
   "schemaVersion": 1,
-  "id": "builders_workshop",
+  "id": "block_and_brush",
   "version": "${version}",
-  "name": "Builder's Workshop",
-  "description": "Build structures, paint surfaces and sculpt branches, volumes, foliage and trails.",
+  "name": "Block & Brush",
+  "description": "An artisan’s toolkit for Minecraft",
   "authors": [
     "j40climb"
   ],
+  "contact": {"sources": "https://github.com/jeremyepling/block-and-brush", "issues": "https://github.com/jeremyepling/block-and-brush/issues"},
   "license": "MIT",
   "environment": "*",
-  "mixins": ["builders_workshop.client.mixins.json"],
+  "mixins": ["block_and_brush.client.mixins.json"],
   "entrypoints": {
     "client": ["net.j40climb.mallet.client.FabricClient"],
     "main": [

@@ -85,7 +85,7 @@ public final class Networks {
                 boolean rs = kind == Kind.REFINED;
                 var updated = rs ? new Links(location, old.applied()) : new Links(old.refined(), location);
                 updated.save(player);
-                ToolItem.feedback(player, (rs ? "Refined Storage" : "AE2") + " linked to your Workshop tools");
+                ToolItem.feedback(player, (rs ? "Refined Storage" : "AE2") + " linked to your Block & Brush tools");
             } catch (IllegalStateException e) {
                 ToolItem.feedback(player, e.getMessage());
             }
@@ -96,7 +96,7 @@ public final class Networks {
     public static int unlink(ServerPlayer player) {
         try {
             Links.EMPTY.save(player);
-            ToolItem.feedback(player, "Cleared your Workshop network links");
+            ToolItem.feedback(player, "Cleared your Block & Brush network links");
             return 1;
         } catch (IllegalStateException e) {
             ToolItem.feedback(player, e.getMessage());

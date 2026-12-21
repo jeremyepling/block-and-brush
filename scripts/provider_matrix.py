@@ -1,4 +1,4 @@
-"""Run the pinned Workshop storage integrations under the workspace headless guard."""
+"""Run the pinned Block & Brush storage integrations under the workspace headless guard."""
 import argparse
 import hashlib
 import json
@@ -15,7 +15,7 @@ TARGETS = sorted(p.parent.name for p in ROOT.glob("versions/*/gradle.properties"
 DEPENDENCIES = {"ae2": "guideme", "sophisticatedbackpacks": "sophisticatedcore"}
 MODS = set(MATRIX["providers"]) | set(DEPENDENCIES.values())
 CONTROL = "survival_material_freedom"
-NAMESPACE = "builders_workshop:"
+NAMESPACE = "block_and_brush:"
 
 
 def supported(target):
@@ -25,7 +25,7 @@ def supported(target):
 
 def loaded_versions(log, selected):
     versions = {}
-    for name, version in re.findall(r"Workshop storage mod (\w+)=(\S+)", log):
+    for name, version in re.findall(r"Block & Brush storage mod (\w+)=(\S+)", log):
         if versions.setdefault(name, version) != version:
             raise ValueError(f"Conflicting versions for {name}")
     loaded = {name for name, version in versions.items() if version != "absent"}
@@ -105,7 +105,7 @@ def run(target, evidence, offline):
     if evidence:
         after = build_hash(target)
         if before != after:
-            raise ValueError("Adding a storage provider changed the Workshop build")
+            raise ValueError("Adding a storage provider changed the Block & Brush build")
         result.update(order=["absent", "present"], builds={"absent": before, "present": after})
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
     print(json.dumps(result), flush=True)

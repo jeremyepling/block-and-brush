@@ -63,7 +63,7 @@ final class BrushScreen extends Screen {
     private Pigments.Group group;
 
     BrushScreen(BrushPreview preview) {
-        super(Component.translatable("brush.builders_workshop.title"));
+        super(Component.translatable("brush.block_and_brush.title"));
         refresh(preview);
         tab = BrushLayout.initialPage(draft.mode);
     }
@@ -174,7 +174,7 @@ final class BrushScreen extends Screen {
     }
 
     private static String label(String key, Object... args) {
-        return Component.translatable("brush.builders_workshop." + key, args).getString();
+        return Component.translatable("brush.block_and_brush." + key, args).getString();
     }
 
     private ItemStack item(String id) {

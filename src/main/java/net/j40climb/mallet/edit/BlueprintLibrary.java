@@ -17,7 +17,7 @@ public record BlueprintLibrary(Path directory) {
     private record Saved(int version, Point first, Point second, List<Block> blocks) {}
 
     public static BlueprintLibrary personal(Path instance, UUID player) {
-        return new BlueprintLibrary(instance.resolve("config").resolve("builders_workshop")
+        return new BlueprintLibrary(instance.resolve("config").resolve("block_and_brush")
                 .resolve("blueprints").resolve(player.toString()));
     }
 

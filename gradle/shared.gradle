@@ -42,14 +42,14 @@ tasks.named('processResources') {
     inputs.property('recipeResourceTransformVersion', "${minecraft_version}-v2")
     // The recipe_unlocked criterion accepts a recipe set starting in 26.3.
     if (stonecutter.eval(minecraft_version, '>=26.3')) {
-        filesMatching('data/builders_workshop/advancement/recipes/*camera*.json') {
+        filesMatching('data/block_and_brush/advancement/recipes/*camera*.json') {
             filter { line -> line.replace('"recipe":', '"recipes":') }
         }
     }
     if (minecraft_version == '1.21.1') {
         filesMatching('fabric.mod.json') { filter { it.replace('>=25', '>=21') } }
         // Legacy shaped recipes wrap each single-letter ingredient in an item or tag object.
-        filesMatching('data/builders_workshop/recipe/*.json') {
+        filesMatching('data/block_and_brush/recipe/*.json') {
             filter { line ->
                 line.replaceAll(/("[A-Z]": )"(#?)([^"]+)"/) { match, key, tag, value ->
                     key + groovy.json.JsonOutput.toJson(tag ? [tag: value] : [item: value])
@@ -57,8 +57,8 @@ tasks.named('processResources') {
             }
         }
         // Legacy shapeless recipes also require an object for each ingredient.
-        filesMatching(['data/builders_workshop/recipe/camera_grayscale_lens.json',
-                       'data/builders_workshop/recipe/architects_sketchbook.json']) {
+        filesMatching(['data/block_and_brush/recipe/camera_grayscale_lens.json',
+                       'data/block_and_brush/recipe/architects_sketchbook.json']) {
             filter { line ->
                 line.replaceAll(/^(\s+)"([^"]+:[^"]+)"(,?)$/) { match, indent, item, comma ->
                     indent + groovy.json.JsonOutput.toJson([item: item]) + comma

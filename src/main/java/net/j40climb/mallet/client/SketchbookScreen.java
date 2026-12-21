@@ -37,7 +37,7 @@ public final class SketchbookScreen extends Screen {
     }
 
     private static Component label(String key, Object... args) {
-        return Component.translatable("sketchbook.builders_workshop." + key,args);
+        return Component.translatable("sketchbook.block_and_brush." + key,args);
     }
 
     private boolean valid() {

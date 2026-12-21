@@ -34,7 +34,7 @@ final class MalletWheelScreen extends Screen {
         palette = WheelPalette.forTier(context.camera() ? net.j40climb.mallet.Tool.Tier.BASIC : context.tool().item().tier);
         original = net.minecraft.client.Minecraft.getInstance().player.getMainHandItem();
         held = icon.copy();
-        hint = Component.translatable("wheel.builders_workshop.hint", HudShortcut.label(binding));
+        hint = Component.translatable("wheel.block_and_brush.hint", HudShortcut.label(binding));
     }
 
     @Override
@@ -48,14 +48,14 @@ final class MalletWheelScreen extends Screen {
             var action = actions.get(i);
             var wedge = wheel.wedge(i, actions.size());
             var label = context.camera()
-                    ? Component.translatable("wheel.builders_workshop.camera_" + action.id(), action.choice().id())
-                    : Component.translatable("wheel.builders_workshop." + action.id());
+                    ? Component.translatable("wheel.block_and_brush.camera_" + action.id(), action.choice().id())
+                    : Component.translatable("wheel.block_and_brush." + action.id());
             addRenderableWidget(new RadialButton(wedge, label, action, palette, ignored -> choose(action)));
         }
         if (!context.camera()) {
             for (var action : java.util.List.of(WheelAction.UNDO, WheelAction.REDO)) {
                 var target = new HistoryTarget(wheel, action == WheelAction.UNDO);
-                var label = Component.translatable("wheel.builders_workshop." + action.id());
+                var label = Component.translatable("wheel.block_and_brush." + action.id());
                 addRenderableWidget(new HistoryButton(target, label, action, palette, ignored -> choose(action)));
             }
         }

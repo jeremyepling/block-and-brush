@@ -1,6 +1,6 @@
-# Blocks excluded from the Builder’s Workshop palette
+# Blocks excluded from the Block & Brush palette
 
-On vanilla Minecraft 26.3 with Builder’s Workshop 0.0.69 for Fabric, [498 block IDs are unavailable as palette materials](#unavailable-as-palette-materials) and [112 more are usable from the offhand](#usable-from-the-offhand) but absent from the picker. The picker includes 676 of the 1,286 vanilla block IDs.
+On vanilla Minecraft 26.3 with Block & Brush 0.0.69 for Fabric, [498 block IDs are unavailable as palette materials](#unavailable-as-palette-materials) and [112 more are usable from the offhand](#usable-from-the-offhand) but absent from the picker. The picker includes 676 of the 1,286 vanilla block IDs.
 
 Each vanilla ID is listed once under an applicable reason. Some blocks meet more than one exclusion rule. The `minecraft:` prefix is omitted throughout.
 
@@ -12,7 +12,7 @@ The **All** view with **Show shapes** enabled and **Inventory** disabled shows t
 
 ### Blocks with extra stored data (183)
 
-Workshop history records block states and item costs. Restoring inventories, sign text, banner patterns and other block-entity data would require tracking that extra data.
+Block & Brush history records block states and item costs. Restoring inventories, sign text, banner patterns and other block-entity data would require tracking that extra data.
 
 `acacia_hanging_sign`, `acacia_shelf`, `acacia_sign`, `acacia_wall_hanging_sign`, `acacia_wall_sign`,
 `bamboo_hanging_sign`, `bamboo_shelf`, `bamboo_sign`, `bamboo_wall_hanging_sign`, `bamboo_wall_sign`,
@@ -53,7 +53,7 @@ Workshop history records block states and item costs. Restoring inventories, sig
 
 ### Blocks without a matching placeable item (86)
 
-Workshop requires a block item for the same block and the same registry ID so it can spend or refund the block. This excludes crops placed from seeds, wall versions that share the standing item, filled cauldrons and potted plants.
+Block & Brush requires a block item for the same block and the same registry ID so it can spend or refund the block. This excludes crops placed from seeds, wall versions that share the standing item, filled cauldrons and potted plants.
 
 `attached_melon_stem`, `attached_pumpkin_stem`, `bamboo_sapling`, `beetroots`, `big_dripleaf_stem`,
 `black_candle_cake`, `blue_candle_cake`, `brown_candle_cake`, `candle_cake`, `carrots`, `cave_vines`,
@@ -98,7 +98,7 @@ The state filter accepts a limited set of properties on ordinary blocks, with sp
 
 ### Redstone signal sources (50)
 
-Workshop excludes blocks whose default state is marked as a signal source. Comparators, trapped chests and several sensors also have block entities and appear in that group.
+Block & Brush excludes blocks whose default state is marked as a signal source. Comparators, trapped chests and several sensors also have block entities and appear in that group.
 
 `acacia_button`, `acacia_pressure_plate`, `bamboo_button`, `bamboo_pressure_plate`, `birch_button`,
 `birch_pressure_plate`, `cherry_button`, `cherry_pressure_plate`, `crimson_button`, `crimson_pressure_plate`,
@@ -114,7 +114,7 @@ Workshop excludes blocks whose default state is marked as a signal source. Compa
 
 ### Blocks with fluid in their default state (39)
 
-Workshop excludes default states that contain fluid. This includes water and lava themselves, water plants, and some decorations that are waterlogged by default.
+Block & Brush excludes default states that contain fluid. This includes water and lava themselves, water plants, and some decorations that are waterlogged by default.
 
 `brain_coral`, `brain_coral_fan`, `brain_coral_wall_fan`, `bubble_column`, `bubble_coral`, `bubble_coral_fan`,
 `bubble_coral_wall_fan`, `conduit`, `dead_brain_coral`, `dead_brain_coral_fan`, `dead_brain_coral_wall_fan`,
@@ -127,14 +127,14 @@ Workshop excludes default states that contain fluid. This includes water and lav
 
 ### Operator and structure-control blocks (8)
 
-Workshop excludes game-master blocks and items and explicitly excludes structure void.
+Block & Brush excludes game-master blocks and items and explicitly excludes structure void.
 
 `chain_command_block`, `command_block`, `jigsaw`, `repeating_command_block`, `structure_block`,
 `structure_void`, `test_block`, `test_instance_block`
 
 ### Unbreakable and special world blocks (5)
 
-Workshop rejects blocks with negative destroy speed. This group includes barrier and light, which are also restricted Minecraft tools.
+Block & Brush rejects blocks with negative destroy speed. This group includes barrier and light, which are also restricted Minecraft tools.
 
 `barrier`, `bedrock`, `end_portal_frame`, `light`, `nether_portal`
 
@@ -171,7 +171,7 @@ Regular ice can melt into water. Packed ice and blue ice are eligible for the pi
 
 ### Budding amethyst (1)
 
-Workshop explicitly excludes the block that grows amethyst buds in adjacent cells.
+Block & Brush explicitly excludes the block that grows amethyst buds in adjacent cells.
 
 `budding_amethyst`
 
@@ -211,4 +211,4 @@ The picker shows full collision blocks, supported shapes, leaves, dirt path, mud
 `waxed_weathered_copper_lantern`, `weathered_copper_chain`, `weathered_copper_lantern`, `white_candle`,
 `white_carpet`, `white_tulip`, `wither_rose`, `yellow_candle`, `yellow_carpet`
 
-The counts come from loading the vanilla block registry and querying the Workshop picker catalog and swatch validator. The source rules are in [WorkshopStates.java](https://github.com/jeremyepling/builders-workshop/blob/1caeb74/src/main/java/net/j40climb/mallet/WorkshopStates.java#L27-L123).
+The counts come from loading the vanilla block registry and querying the Block & Brush picker catalog and swatch validator. The source rules are in [WorkshopStates.java](https://github.com/jeremyepling/block-and-brush/blob/1caeb74/src/main/java/net/j40climb/mallet/WorkshopStates.java#L27-L123).

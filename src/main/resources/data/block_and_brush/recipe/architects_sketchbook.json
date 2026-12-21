@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:feather",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "block_and_brush:architects_sketchbook",
+    "count": 1
+  }
+}

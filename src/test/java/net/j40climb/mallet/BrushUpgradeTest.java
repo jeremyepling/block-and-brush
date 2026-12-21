@@ -20,10 +20,10 @@ class BrushUpgradeTest {
         var paint = BrushSettings.defaults("paint",List.of("minecraft:calcite"),54);
         var colors = List.of("minecraft:quartz_pillar[axis=x]","minecraft:tuff","minecraft:red_wool");
         var json = new Gson();
-        data.putString("builders_workshop:brush","texture");
-        data.putString("builders_workshop:brush_texture",json.toJson(saved));
-        data.putString("builders_workshop:brush_paint",json.toJson(paint));
-        data.putString("builders_workshop:brush_colors",json.toJson(colors));
+        data.putString("block_and_brush:brush","texture");
+        data.putString("block_and_brush:brush_texture",json.toJson(saved));
+        data.putString("block_and_brush:brush_paint",json.toJson(paint));
+        data.putString("block_and_brush:brush_colors",json.toJson(colors));
         var before = data.copy();
         var mixes = BrushMemory.mixes(data);
         assertEquals(before,data);
@@ -32,7 +32,7 @@ class BrushUpgradeTest {
         var newer = saved.withColors(List.of("minecraft:tuff","minecraft:stone"));
         assertTrue(BrushMemory.save(data,newer));
         assertEquals(List.of(newer,saved,paint,mixes.getLast()),BrushMemory.mixes(data));
-        assertFalse(data.contains("builders_workshop:brush_colors"));
+        assertFalse(data.contains("block_and_brush:brush_colors"));
         assertTrue(BrushMemory.deleteMix(data,saved));
         assertFalse(BrushMemory.deleteMix(data,saved));
         assertEquals(List.of(newer,paint,mixes.getLast()),BrushMemory.mixes(data));
@@ -40,7 +40,7 @@ class BrushUpgradeTest {
 
     @Test void invalidLegacyStripIsIgnoredAndFullLibraryNeverEvictsASavedTreatment() {
         var data = new CompoundTag();
-        data.putString("builders_workshop:brush_colors","[\"minecraft:bad[axis=w]\"]");
+        data.putString("block_and_brush:brush_colors","[\"minecraft:bad[axis=w]\"]");
         assertTrue(BrushMemory.mixes(data).isEmpty());
         for (int i = 0; i < BrushMemory.MAX_MIXES; i++)
             assertTrue(BrushMemory.save(data,BrushSettings.defaults("texture",List.of("minecraft:stone"),i)));
@@ -186,7 +186,7 @@ class BrushUpgradeTest {
         var gradient = BrushSettings.defaults("gradient", mix, 91);
         var paint = BrushSettings.defaults("paint", List.of("minecraft:blue_wool"), 32);
         var depth = BrushSettings.defaults("depth", List.of("minecraft:stone"), 63);
-        tag.putString("builders_workshop:brush", new Gson().toJson(gradient));
+        tag.putString("block_and_brush:brush", new Gson().toJson(gradient));
         assertEquals(gradient, BrushMemory.read(tag, null));
         assertEquals(gradient, BrushMemory.read(tag, "texture"));
         assertNull(BrushMemory.read(tag, "paint"));
@@ -249,9 +249,9 @@ class BrushUpgradeTest {
                 .withShape(BrushSettings.Shape.FULL);
         var legacy = new Gson().toJsonTree(preset).getAsJsonObject();
         legacy.addProperty("darker", true);
-        tag.putString("builders_workshop:brush", "texture");
-        tag.putString("builders_workshop:brush_texture", legacy.toString());
-        tag.putString("builders_workshop:brush_lock_texture", legacy.toString());
+        tag.putString("block_and_brush:brush", "texture");
+        tag.putString("block_and_brush:brush_texture", legacy.toString());
+        tag.putString("block_and_brush:brush_lock_texture", legacy.toString());
         var loaded = BrushMemory.read(tag, null);
         assertEquals(preset, loaded);
         assertFalse(loaded.darker());
@@ -276,18 +276,18 @@ class BrushUpgradeTest {
     }
 
     private static void check(String source, String material, String target) throws IOException {
-        var path = "/data/builders_workshop/recipe/" + target + ".json";
+        var path = "/data/block_and_brush/recipe/" + target + ".json";
         try (var reader = new InputStreamReader(Objects.requireNonNull(BrushUpgradeTest.class.getResourceAsStream(path)),
                 StandardCharsets.UTF_8)) {
             var recipe = JsonParser.parseReader(reader).getAsJsonObject();
-            assertEquals("builders_workshop:brush_upgrade", recipe.get("type").getAsString());
+            assertEquals("block_and_brush:brush_upgrade", recipe.get("type").getAsString());
             assertEquals(List.of(" M ", "MTM", " M "),
                     recipe.getAsJsonArray("pattern").asList().stream().map(JsonElement::getAsString).toList());
             var key = recipe.getAsJsonObject("key");
-            assertEquals("builders_workshop:" + source, ingredient(key.get("T")));
+            assertEquals("block_and_brush:" + source, ingredient(key.get("T")));
             assertEquals(material, ingredient(key.get("M")));
             var result = recipe.getAsJsonObject("result");
-            assertEquals("builders_workshop:" + target, result.get("id").getAsString());
+            assertEquals("block_and_brush:" + target, result.get("id").getAsString());
             assertEquals(1, result.get("count").getAsInt());
         }
     }

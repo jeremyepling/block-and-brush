@@ -18,9 +18,9 @@ dependencies {
 
 loom {
     mods {
-        builders_workshop { sourceSet sourceSets.main }
+        block_and_brush { sourceSet sourceSets.main }
         if (brushPlaytest) {
-            builders_workshop_playtest { sourceSet sourceSets.playtest }
+            block_and_brush_playtest { sourceSet sourceSets.playtest }
         }
     }
     runs {
@@ -30,28 +30,28 @@ loom {
                 source sourceSets.playtest
                 runDir project.relativePath(brushPlaytest)
                 programArgs '--width', '1280', '--height', '720'
-                vmArg "-Dbuilders_workshop.playtest=${brushPlaytest.absolutePath}"
-                vmArg "-Dbuilders_workshop.travelOnly=${brushTravelOnly}"
-                vmArg "-Dbuilders_workshop.ecosystem=${brushEcosystem}"
+                vmArg "-Dblock_and_brush.playtest=${brushPlaytest.absolutePath}"
+                vmArg "-Dblock_and_brush.travelOnly=${brushTravelOnly}"
+                vmArg "-Dblock_and_brush.ecosystem=${brushEcosystem}"
             }
         }
         if (lifecycleDir) {
             lifecycleServer {
                 server()
                 runDir project.relativePath(lifecycleDir)
-                vmArg "-Dbuilders_workshop.lifecycle=${lifecycleDir.absolutePath}"
-                vmArg "-Dbuilders_workshop.lifecycleProviders=${lifecycleProviders}"
+                vmArg "-Dblock_and_brush.lifecycle=${lifecycleDir.absolutePath}"
+                vmArg "-Dblock_and_brush.lifecycleProviders=${lifecycleProviders}"
             }
         }
         gameTestServer {
             server()
             runDir 'run/gameTestServer'
             vmArg '-Dfabric-api.gametest'
-            vmArg "-Dbuilders_workshop.storageTests=${storageTests}"
+            vmArg "-Dblock_and_brush.storageTests=${storageTests}"
             if (minecraft_version == '1.21.1') {
-                vmArg "-Dbuilders_workshop.gameTestFilter=${providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')}"
+                vmArg "-Dblock_and_brush.gameTestFilter=${providers.gradleProperty('gameTestFilter').getOrElse('block_and_brush:*')}"
             }
-            vmArg "-Dfabric-api.gametest.filter=${providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')}"
+            vmArg "-Dfabric-api.gametest.filter=${providers.gradleProperty('gameTestFilter').getOrElse('block_and_brush:*')}"
             vmArg "-Dfabric-api.gametest.report-file=${file('run/gameTestServer/gametest.xml')}"
         }
     }

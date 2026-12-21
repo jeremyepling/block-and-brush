@@ -63,11 +63,11 @@ final class BoxPlaytest {
         test.client("arrive at the Box platform", mc -> screen(mc) == null
                 && Math.abs(mc.player.getY() - 151) < .01 && mc.player.getOffhandItem().getCount() == 32);
         for (String mode : List.of("outline", "extrude", "paint", "texture", "depth")) run(new Scene(mode));
-        test.server("Workshop Box complete", p -> balanced(p, Map.of()));
+        test.server("Block & Brush Box complete", p -> balanced(p, Map.of()));
     }
 
     private static ItemStack tool(String name) {
-        return new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:" + name)).orElseThrow());
+        return new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:" + name)).orElseThrow());
     }
 
     /** Independent 3x3x3 layouts. The same stone sentinel touches the box just beyond its west edge. */

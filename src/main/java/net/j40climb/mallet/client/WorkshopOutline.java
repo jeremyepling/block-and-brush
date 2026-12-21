@@ -18,7 +18,7 @@ public final class WorkshopOutline {
     // and replace the vanilla line width with a constant.
     public static final net.minecraft.client.renderer.rendertype.RenderType PREVIEW_QUADS =
             net.minecraft.client.renderer.rendertype.RenderTypes.text(
-                    net.minecraft.resources.Identifier.fromNamespaceAndPath("builders_workshop", "textures/preview.png"));
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath("block_and_brush", "textures/preview.png"));
 
     // Cache API lookup only. Shader packs can be switched while playing.
     public static final java.util.function.BooleanSupplier SHADERS = shaderCheck();

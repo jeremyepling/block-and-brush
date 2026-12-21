@@ -17,7 +17,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 
-/** Compare Workshop and vanilla tools in both hands and as real dropped stacks. */
+/** Compare Block & Brush and vanilla tools in both hands and as real dropped stacks. */
 final class ToolComparisonPlaytest {
     private static final List<Integer> COMPARISON = List.of(0, 1, 6, 7);
     private final BrushPlaytest test;
@@ -34,7 +34,7 @@ final class ToolComparisonPlaytest {
         for (String tool : tools) hotbar.add(Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, tool));
         hotbar.add(Identifier.parse("minecraft:iron_pickaxe"));
         hotbar.add(Identifier.parse("minecraft:iron_axe"));
-        test.server("equip all six Workshop tools and two vanilla references in the hotbar", p -> {
+        test.server("equip all six Block & Brush tools and two vanilla references in the hotbar", p -> {
             p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
             for (int slot = 0; slot < hotbar.size(); slot++) {
                 var id = hotbar.get(slot);
@@ -92,7 +92,7 @@ final class ToolComparisonPlaytest {
             settle(id, false);
         }
         ground(hotbar);
-        test.client("verify Workshop and vanilla tool comparisons", mc -> {
+        test.client("verify Block & Brush and vanilla tool comparisons", mc -> {
             require(failures.isEmpty(), String.join(", ", failures));
             return true;
         });

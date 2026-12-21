@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " M ",
+    "MTM",
+    " M "
+  ],
+  "key": {
+    "M": "minecraft:gold_ingot",
+    "T": "block_and_brush:sculptors_chisel"
+  },
+  "result": {
+    "id": "block_and_brush:reinforced_sculptors_chisel",
+    "count": 1
+  }
+}

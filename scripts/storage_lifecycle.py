@@ -1,4 +1,4 @@
-"""Run Workshop's private Survival servers under Invoke-MinecraftCheck.ps1 -Kind Headless."""
+"""Run Block & Brush's private Survival servers under Invoke-MinecraftCheck.ps1 -Kind Headless."""
 import argparse
 import hashlib
 import json
@@ -108,7 +108,7 @@ def finish(server, phase, providers):
             raise ValueError(f"Incomplete server shutdown in {log}")
     loaded = provider_versions(server.name, lines, providers)
     expected = bool(loaded)
-    observed = re.findall(r"Workshop lifecycle (\w+) providers=(true|false)", lines)
+    observed = re.findall(r"Block & Brush lifecycle (\w+) providers=(true|false)", lines)
     if observed != [(phase, str(expected).lower())]:
         raise ValueError(f"Unexpected lifecycle launch {observed} in {log}")
     if versions != [server.name.split("-")[0]]:

@@ -290,7 +290,7 @@ final class SketchbookPlaytest {
             var name = library.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
                     .findFirst().orElseThrow(() -> new AssertionError("Library is missing the plan name field"));
             name.setValue("Tower");
-            clickLibraryButton(library, Component.translatable("sketchbook.builders_workshop.save").getString());
+            clickLibraryButton(library, Component.translatable("sketchbook.block_and_brush.save").getString());
             return true;
         });
         test.feedback("Saved Tower");
@@ -390,7 +390,7 @@ final class SketchbookPlaytest {
     }
 
     private void mode(String mode) {
-        test.client("choose " + mode + " on the held Workshop tool", mc -> {
+        test.client("choose " + mode + " on the held Block & Brush tool", mc -> {
             if (screen(mc) != null) return false;
             MalletWheelInput.send(mc, "mallet mode " + mode);
             return true;
@@ -417,7 +417,7 @@ final class SketchbookPlaytest {
     }
 
     private void undo() {
-        test.client("undo the committed Workshop edit once", mc -> {
+        test.client("undo the committed Block & Brush edit once", mc -> {
             if (screen(mc) != null || WorkshopTarget.adjusting()) return false;
             MalletWheelInput.send(mc, "mallet undo");
             return true;
@@ -472,7 +472,7 @@ final class SketchbookPlaytest {
     }
 
     private static Item item(String id) {
-        return BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:" + id)).orElseThrow();
+        return BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:" + id)).orElseThrow();
     }
 
     private static boolean held(Player player, String id) { return player.getMainHandItem().getItem() == item(id); }

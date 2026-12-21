@@ -13,18 +13,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CameraResourcesTest {
-    private static final String ASSETS = "/assets/builders_workshop/";
-    private static final String DATA = "/data/builders_workshop/";
-    private static final String CLEAR = "builders_workshop:camera_clear_lens";
+    private static final String ASSETS = "/assets/block_and_brush/";
+    private static final String DATA = "/data/block_and_brush/";
+    private static final String CLEAR = "block_and_brush:camera_clear_lens";
 
     @Test void cameraControlsExposeTheCycleBindingAndShowRemappedKeys() throws IOException {
         var lang = json(ASSETS + "lang/en_us.json");
-        assertFalse(lang.get("key.builders_workshop.cycle_camera").getAsString().isBlank());
+        assertFalse(lang.get("key.block_and_brush.cycle_camera").getAsString().isBlank());
         for (String action : List.of("enter", "edit", "save", "cycle", "wheel", "lens", "shot")) {
-            String hint = lang.get("mallet.builders_workshop.camera_" + action).getAsString();
+            String hint = lang.get("mallet.block_and_brush.camera_" + action).getAsString();
             assertTrue(hint.formatted("Rebound").contains("Rebound"), action);
         }
-        String flight = lang.get("mallet.builders_workshop.camera_fly").getAsString().formatted("Jump", "Sneak");
+        String flight = lang.get("mallet.block_and_brush.camera_fly").getAsString().formatted("Jump", "Sneak");
         assertTrue(flight.contains("Jump") && flight.contains("Sneak"));
     }
 
@@ -52,22 +52,22 @@ class CameraResourcesTest {
     @Test void allThreeIconsHaveArtAndTheHandheldModelHasItsTextures() throws IOException {
         var lang = json(ASSETS + "lang/en_us.json");
         for (String id : List.of("architects_camera", "camera_clear_lens", "camera_grayscale_lens")) {
-            assertTrue(lang.has("item.builders_workshop." + id));
+            assertTrue(lang.has("item.block_and_brush." + id));
             var model = json(ASSETS + "models/item/" + id + ".json");
             String path = model.getAsJsonObject("textures").get("layer0").getAsString();
-            sprite(path.replace("builders_workshop:", ""), 16);
+            sprite(path.replace("block_and_brush:", ""), 16);
             var definition = json(ASSETS + "items/" + id + ".json").getAsJsonObject("model");
             if (id.equals("architects_camera")) {
-                assertEquals("builders_workshop:item/architects_camera_in_hand",
+                assertEquals("block_and_brush:item/architects_camera_in_hand",
                         definition.getAsJsonObject("fallback").get("model").getAsString());
                 definition = definition.getAsJsonArray("cases").get(0).getAsJsonObject().getAsJsonObject("model");
             }
-            assertEquals("builders_workshop:item/" + id, definition.get("model").getAsString());
+            assertEquals("block_and_brush:item/" + id, definition.get("model").getAsString());
         }
         var held = json(ASSETS + "models/item/architects_camera_in_hand.json");
         assertFalse(held.getAsJsonArray("elements").isEmpty());
         for (var entry : held.getAsJsonObject("textures").entrySet())
-            sprite(entry.getValue().getAsString().replace("builders_workshop:", ""), 16);
+            sprite(entry.getValue().getAsString().replace("block_and_brush:", ""), 16);
         sprite("entity/architects_camera", 128);
         sprite("gui/wheel/delete", 16);
     }
@@ -86,14 +86,14 @@ class CameraResourcesTest {
                 .getAsJsonObject("conditions").getAsJsonArray("items").get(0).getAsJsonObject().get("items").getAsString());
         var known = unlock.getAsJsonObject("criteria").getAsJsonObject("has_recipe").getAsJsonObject("conditions");
         //? if >=26.3 {
-        /*assertEquals("builders_workshop:" + id, known.get("recipes").getAsString());
+        /*assertEquals("block_and_brush:" + id, known.get("recipes").getAsString());
         *///?} else {
-        assertEquals("builders_workshop:" + id, known.get("recipe").getAsString());
+        assertEquals("block_and_brush:" + id, known.get("recipe").getAsString());
         //?}
-        assertEquals(List.of("builders_workshop:" + id), strings(unlock.getAsJsonObject("rewards"), "recipes"));
+        assertEquals(List.of("block_and_brush:" + id), strings(unlock.getAsJsonObject("rewards"), "recipes"));
         var recipe = json(DATA + "recipe/" + id + ".json");
         var result = recipe.getAsJsonObject("result");
-        assertEquals("builders_workshop:" + id, result.get("id").getAsString());
+        assertEquals("block_and_brush:" + id, result.get("id").getAsString());
         assertEquals(1, result.get("count").getAsInt());
         return recipe;
     }

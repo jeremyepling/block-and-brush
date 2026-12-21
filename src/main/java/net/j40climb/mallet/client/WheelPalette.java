@@ -2,7 +2,7 @@ package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.Tool;
 
-/** Workshop owns the colors. The toolkit only describes where to draw the wedges. */
+/** Block & Brush owns the colors. The toolkit only describes where to draw the wedges. */
 record WheelPalette(int metal) {
     static final int FACE = 0xee282828;
     static final int RIM = 0xff838383;

@@ -8,7 +8,7 @@ final class JournalAccess {
         final boolean firstAttempt;
 
         Unavailable(RuntimeException cause) {
-            super("Workshop history unavailable. Check the server log and restore the journal from backup.",cause);
+            super("Block & Brush history unavailable. Check the server log and restore the journal from backup.",cause);
             firstAttempt = cause != null;
         }
     }
@@ -26,7 +26,7 @@ final class JournalAccess {
             return engine = new Engine(store);
         } catch (RuntimeException error) {
             retryAt = tick + 200;
-            org.slf4j.LoggerFactory.getLogger(JournalAccess.class).error("Cannot load Workshop journal {}",store,error);
+            org.slf4j.LoggerFactory.getLogger(JournalAccess.class).error("Cannot load Block & Brush journal {}",store,error);
             throw new Unavailable(error);
         }
     }

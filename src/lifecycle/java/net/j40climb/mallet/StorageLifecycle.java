@@ -71,7 +71,7 @@ final class StorageLifecycle {
     private StorageLifecycle(MinecraftServer server) throws IOException {
         this.server = server;
         level = server.overworld();
-        directory = Path.of(System.getProperty("builders_workshop.lifecycle")).toRealPath();
+        directory = Path.of(System.getProperty("block_and_brush.lifecycle")).toRealPath();
         require(directory.equals(Path.of("").toRealPath())
                 && directory.getParent().getFileName().toString().matches("[0-9a-f]{32}")
                 && directory.getParent().getParent().getFileName().toString().equals("lifecycle")
@@ -83,7 +83,7 @@ final class StorageLifecycle {
         /*level.getGameRules().getRule(GameRules.RULE_SPAWN_CHUNK_RADIUS).set(0, server);
         *///?}
         keepInventory(true);
-        com.mojang.logging.LogUtils.getLogger().info("Workshop lifecycle {} providers={}", phase, providers);
+        com.mojang.logging.LogUtils.getLogger().info("Block & Brush lifecycle {} providers={}", phase, providers);
     }
 
     private void keepInventory(boolean keep) {

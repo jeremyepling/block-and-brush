@@ -2,7 +2,7 @@ package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.BrushPackets.Step;
 
-/** Workshop tools accumulate fractional input only while the setting and direction stay the same. */
+/** Block & Brush tools accumulate fractional input only while the setting and direction stay the same. */
 final class WheelSteps {
     private String axis = "";
     private double remainder;

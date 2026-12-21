@@ -83,7 +83,7 @@ public final class PlayerMaterials {
         remainder.values().removeIf(n -> n == 0);
         var local = Materials.fromSources(List.of(new PlayerInventory(player.getInventory())));
         local.exchange(refunds, () -> recovery.replace(recovery.stock(), remainder));
-        String message = remainder.isEmpty() ? "Recovered Workshop materials"
+        String message = remainder.isEmpty() ? "Recovered Block & Brush materials"
                 : "Recovered what fits. Use /mallet recover again for the remaining materials.";
         if (unavailable != null) message += " Saved material unavailable: " + unavailable;
         net.j40climb.mallet.ToolItem.feedback(player, message);

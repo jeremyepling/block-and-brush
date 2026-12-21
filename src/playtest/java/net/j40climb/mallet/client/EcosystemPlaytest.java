@@ -16,10 +16,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
-/** Drive the same key mappings for every item without linking Workshop against a companion. */
+/** Drive the same key mappings for every item without linking Block & Brush against a companion. */
 final class EcosystemPlaytest {
     private static final String HAMMER = "hammer:tempest_hammer";
-    private static final String MALLET = "builders_workshop:mallet";
+    private static final String MALLET = "block_and_brush:mallet";
     private static final InputConstants.Key C = PlaytestInput.binding(InputConstants.KEY_C);
     private static final InputConstants.Key J = PlaytestInput.binding(InputConstants.KEY_J);
     private final BrushPlaytest test;
@@ -31,13 +31,13 @@ final class EcosystemPlaytest {
         this.test = test;
         this.wands = wands;
         hotbar = wands
-                ? List.of("builders_workshop:paintbrush", "wands:palette", "wands:diamond_wand", HAMMER, MALLET)
-                : List.of("builders_workshop:paintbrush", HAMMER, MALLET);
+                ? List.of("block_and_brush:paintbrush", "wands:palette", "wands:diamond_wand", HAMMER, MALLET)
+                : List.of("block_and_brush:paintbrush", HAMMER, MALLET);
     }
 
     void steps() {
         test.server("verify loaded mods and stock the Survival hotbar", player -> {
-            for (String id : List.of("builders_workshop", "hammer", "frenchies", "florafauna")) {
+            for (String id : List.of("block_and_brush", "hammer", "frenchies", "florafauna")) {
                 LogUtils.getLogger().info("Ecosystem loaded {} {}", id, PlaytestLoader.version(id));
             }
             if (wands) LogUtils.getLogger().info("Ecosystem loaded wands {}", PlaytestLoader.version("wands"));
@@ -53,7 +53,7 @@ final class EcosystemPlaytest {
         test.openPreview();
         test.minimize();
         pressJ("Paintbrush");
-        test.client("J reopened Workshop's locked preview", BrushPlaytest::preview);
+        test.client("J reopened Block & Brush's locked preview", BrushPlaytest::preview);
         rejectStaleEdit();
 
         test.openPreview();
@@ -69,7 +69,7 @@ final class EcosystemPlaytest {
         quiet("no editor on the Mallet");
         ReachPlaytest.toggleAnchor(test, true);
         ReachPlaytest.toggleAnchor(test, false);
-        wheel("mallet", "wheel.builders_workshop.roof", "mallet · roof");
+        wheel("mallet", "wheel.block_and_brush.roof", "mallet · roof");
         select(0);
         test.client("tap X with the Paintbrush", mc -> {
             KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_X));
@@ -79,18 +79,18 @@ final class EcosystemPlaytest {
             require(screen(mc) == null && !WorkshopTarget.adjusting(), "X activated another tool on the Paintbrush");
             return true;
         });
-        wheel("paintbrush", "wheel.builders_workshop.paint", "paintbrush · paint");
+        wheel("paintbrush", "wheel.block_and_brush.paint", "paintbrush · paint");
         test.openPreview();
         test.applyAndUndo();
         test.server("ecosystem complete", player -> {
-            require(walkable(player.getInventory().getItem(hotbar.indexOf(HAMMER))), "Workshop inputs changed Hammer's mining shape");
+            require(walkable(player.getInventory().getItem(hotbar.indexOf(HAMMER))), "Block & Brush inputs changed Hammer's mining shape");
             return true;
         });
     }
 
     private void wandsControls() {
         select(1);
-        quiet("clear the Workshop preview without opening Wands");
+        quiet("clear the Block & Brush preview without opening Wands");
         pressJ("Palette");
         test.client("J opened only the Wands Palette", mc -> {
             if (screen(mc) == null) return false;
@@ -106,7 +106,7 @@ final class EcosystemPlaytest {
         test.server("return to the player inventory", p -> p.containerMenu == p.inventoryMenu);
         select(2);
         holdC("Diamond Wand");
-        quiet("no Hammer or Workshop wheel on the wand");
+        quiet("no Hammer or Block & Brush wheel on the wand");
         test.client("release C with the wand", mc -> {
             KeyMapping.set(C, false);
             return true;

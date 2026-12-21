@@ -50,7 +50,7 @@ final class ChiselTests {
         var fixture = SurvivalPlayer.join(helper, "workshop-chisel", new BlockPos(4, 1, 6));
         try {
             //? if neoforge {
-            // Only advertise the Workshop replies. A full mock handshake also enables NeoForge
+            // Only advertise the Block & Brush replies. A full mock handshake also enables NeoForge
             // config sync, but this embedded player never ran its configuration phase.
             net.neoforged.neoforge.network.registration.NetworkRegistry.onMinecraftRegister(
                     fixture.player().connection.getConnection(), java.util.Set.of(Ghost.TYPE.id(), Result.TYPE.id()));

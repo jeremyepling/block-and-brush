@@ -18,7 +18,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** The cold process gets only the saved player, provider inventories and Workshop links. */
+/** The cold process gets only the saved player, provider inventories and Block & Brush links. */
 final class LifecycleProviders {
     private static final int INITIAL = 5;
     private static final int PAYMENT = 2;
@@ -38,7 +38,7 @@ final class LifecycleProviders {
 
     public static boolean enabled() {
         //? if neoforge || <=26.1.2 {
-        return Boolean.getBoolean("builders_workshop.lifecycleProviders");
+        return Boolean.getBoolean("block_and_brush.lifecycleProviders");
         //?} else {
         /*return false;
         *///?}

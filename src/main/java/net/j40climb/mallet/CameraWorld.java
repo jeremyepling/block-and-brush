@@ -15,7 +15,7 @@ final class CameraWorld {
 
     static UUID grant(Path world, boolean owner) throws IOException {
         if (!owner) {
-            var config = world.resolve("serverconfig/builders-workshop.properties");
+            var config = world.resolve("serverconfig/block-and-brush.properties");
             if (Files.notExists(config)) {
                 Files.createDirectories(config.getParent());
                 Files.writeString(config, OPT_IN + "=false\n", StandardOpenOption.CREATE_NEW);
@@ -28,7 +28,7 @@ final class CameraWorld {
             if (!Boolean.parseBoolean(options.getProperty(OPT_IN))) return null;
         }
 
-        var identity = world.resolve("data/builders_workshop/camera-world-id");
+        var identity = world.resolve("data/block_and_brush/camera-world-id");
         if (Files.notExists(identity)) {
             Files.createDirectories(identity.getParent());
             Files.writeString(identity, UUID.randomUUID().toString(), StandardOpenOption.CREATE_NEW);

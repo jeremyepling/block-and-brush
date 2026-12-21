@@ -42,7 +42,7 @@ final class ReachPlaytest {
             p.setGameMode(GameType.CREATIVE);
             PlaytestWorld.freezeTimeAndWeather(p);
             p.level().setBlockAndUpdate(new BlockPos(7, 100, -7), Blocks.OAK_PLANKS.defaultBlockState());
-            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
+            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:mallet")).orElseThrow();
             p.getInventory().setItem(1, new ItemStack(mallet));
             p.inventoryMenu.broadcastChanges();
             return true;
@@ -175,7 +175,7 @@ final class ReachPlaytest {
             }
             require(p.getOffhandItem().is(PlaytestWorld.RED_WOOL.asItem()) && p.getOffhandItem().getCount() == 20
                     && p.getInventory().getItem(1).isEmpty(), "Could not re-equip the refunded wool");
-            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:mallet")).orElseThrow();
+            var mallet = BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:mallet")).orElseThrow();
             p.getInventory().setItem(1, new ItemStack(mallet));
             p.inventoryMenu.broadcastChanges();
             return true;
@@ -848,7 +848,7 @@ final class ReachPlaytest {
             checkRoof(p, support, false);
             return true;
         });
-        test.client("Workshop reach complete", mc -> mc.level.isEmptyBlock(farRidge) && aimed(mc.player, support, 30));
+        test.client("Block & Brush reach complete", mc -> mc.level.isEmptyBlock(farRidge) && aimed(mc.player, support, 30));
     }
 
     private static void checkRoof(Player player, BlockPos support, boolean built) {

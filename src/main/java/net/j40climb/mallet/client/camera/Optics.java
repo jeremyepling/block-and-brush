@@ -19,7 +19,7 @@ public final class Optics {
     }
 
     //? if >=26.3 {
-    /*private static final Identifier EFFECT = Identifier.fromNamespaceAndPath("builders_workshop", "camera_grayscale");
+    /*private static final Identifier EFFECT = Identifier.fromNamespaceAndPath("block_and_brush", "camera_grayscale");
 
     // Minecraft clears the request list every update and owns compilation, failure and reload.
     public static void request(java.util.List<Identifier> requested, java.util.List<Identifier> unavailable) {
@@ -27,7 +27,7 @@ public final class Optics {
         if (ArchitectsCamera.active() && ArchitectsCamera.grayscale() && supported()) requested.add(EFFECT);
     }
     *///?} else if >=26.1 {
-    private static final Identifier EFFECT = Identifier.fromNamespaceAndPath("builders_workshop", "camera_grayscale");
+    private static final Identifier EFFECT = Identifier.fromNamespaceAndPath("block_and_brush", "camera_grayscale");
 
     public static void apply(com.mojang.blaze3d.resource.GraphicsResourceAllocator resources) {
         if (!ArchitectsCamera.active()) {
@@ -45,7 +45,7 @@ public final class Optics {
         }
     }
     //?} else {
-    /*private static final Identifier EFFECT = Identifier.fromNamespaceAndPath("builders_workshop", "shaders/post/camera_grayscale.json");
+    /*private static final Identifier EFFECT = Identifier.fromNamespaceAndPath("block_and_brush", "shaders/post/camera_grayscale.json");
     private static PostChain chain;
 
     public static void reset() {

@@ -1,11 +1,11 @@
 Architect's Camera
 
-Builder's Workshop adapts camera code, models, textures, recipes and recipe
+Block & Brush adapts camera code, models, textures, recipes and recipe
 advancements from Jeremy Epling's Building Wands fork, based on Building Wands
 by nicguzzo and contributors. The source revision is
 https://github.com/jeremyepling/wands/tree/ab074f736071cd13c15d21020b6d70e0bf40d81d
 
 The port changes the namespace, controls, rendering, storage and network
-integration for Builder's Workshop and its supported Minecraft versions.
+integration for Block & Brush and its supported Minecraft versions.
 The original material is licensed under the Apache License, Version 2.0.
 See WANDS-LICENSE.txt.

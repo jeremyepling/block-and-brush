@@ -29,7 +29,7 @@ public final class ChiselService {
 
     private static final Map<ServerPlayer,Session> SESSIONS = new WeakHashMap<>();
 
-    /** Keep the ordinary Workshop ray for solid faces. In open air the cursor follows the eyes. */
+    /** Keep the ordinary Block & Brush ray for solid faces. In open air the cursor follows the eyes. */
     public static BlockHitResult pick(Player player) {
         var hit = ToolTarget.pick(player);
         if (hit != null) return hit;

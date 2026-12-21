@@ -153,17 +153,17 @@ try {
     if ($SketchbookOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Personal Library loaded and pasted Tower in a second world' -Quiet)) {
         throw "Missing Sketchbook Library cross-world assertions in $log"
     }
-    if (($full -or $CameraOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop camera complete' -Quiet)) {
-        throw "Missing Workshop camera assertions in $log"
+    if (($full -or $CameraOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Block & Brush camera complete' -Quiet)) {
+        throw "Missing Block & Brush camera assertions in $log"
     }
-    if (($full -or $BoxOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop Box complete' -Quiet)) {
-        throw "Missing Workshop Box assertions in $log"
+    if (($full -or $BoxOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Block & Brush Box complete' -Quiet)) {
+        throw "Missing Block & Brush Box assertions in $log"
     }
-    if (($full -or $ControlsOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop controls complete' -Quiet)) {
-        throw "Missing Workshop controls assertions in $log"
+    if (($full -or $ControlsOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Block & Brush controls complete' -Quiet)) {
+        throw "Missing Block & Brush controls assertions in $log"
     }
-    if ($full -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Workshop reach complete' -Quiet)) {
-        throw "Missing Workshop reach assertions in $log"
+    if ($full -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Block & Brush reach complete' -Quiet)) {
+        throw "Missing Block & Brush reach assertions in $log"
     }
     if (($full -or $TravelOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: dimension travel complete with both histories undone and all 64 wool restored' -Quiet)) {
         throw "Missing dimension transfer and refund assertions in $log"

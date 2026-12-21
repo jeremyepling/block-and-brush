@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** All Workshop tools show shortages first, then spending and returns. Stock is server-authoritative. */
+/** All Block & Brush tools show shortages first, then spending and returns. Stock is server-authoritative. */
 record HudSupplies(boolean creative, List<String> items, int more) {
     static int missing(int cost, int stock) {
         return cost <= 0 ? 0 : Math.max(0, cost - stock);

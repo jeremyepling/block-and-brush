@@ -17,10 +17,10 @@ final class StorageCases {
             /*var version = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(id)
                     .map(mod -> mod.getMetadata().getVersion().getFriendlyString());
             *///?}
-            LogUtils.getLogger().info("Workshop storage mod {}={}", id, version.orElse("absent"));
+            LogUtils.getLogger().info("Block & Brush storage mod {}={}", id, version.orElse("absent"));
         }
         Map<String, Consumer<GameTestHelper>> tests = new LinkedHashMap<>();
-        if (Boolean.getBoolean("builders_workshop.storageTests")) {
+        if (Boolean.getBoolean("block_and_brush.storageTests")) {
             //? if neoforge {
             tests.put("survival_storage_providers", ProviderTests::run);
             //?}

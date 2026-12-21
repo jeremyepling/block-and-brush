@@ -19,7 +19,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class ToolItem extends Item {
-    public static final String MOD_ID = "builders_workshop";
+    public static final String MOD_ID = "block_and_brush";
     private static final List<Tool> AVAILABLE = List.of(Tool.values());
     private static final Map<ServerPlayer,Map<Tool,String>> MODES = new WeakHashMap<>();
     public final Tool tool;
@@ -44,7 +44,7 @@ public final class ToolItem extends Item {
 
     static ToolItem held(ServerPlayer player) {
         if (player.getMainHandItem().getItem() instanceof ToolItem t) return t;
-        throw new IllegalStateException("Hold a Workshop tool in your main hand");
+        throw new IllegalStateException("Hold a Block & Brush tool in your main hand");
     }
 
     String mode(ServerPlayer player) {
@@ -181,7 +181,7 @@ public final class ToolItem extends Item {
             var player = ctx.getSource().getPlayerOrException();
             try {
                 boolean recovered = net.j40climb.mallet.storage.PlayerMaterials.recover(player);
-                if (!recovered) feedback(player, "No Workshop materials to recover");
+                if (!recovered) feedback(player, "No Block & Brush materials to recover");
                 return recovered ? 1 : 0;
             } catch (IllegalStateException e) {
                 feedback(player, e.getMessage());

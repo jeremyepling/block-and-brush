@@ -99,7 +99,7 @@ public final class BrushPlaytest {
                     Files.exists(game.resolve("material-preview-4k")) ? 3 : 1);
             return;
         }
-        if (Boolean.getBoolean("builders_workshop.travelOnly")) {
+        if (Boolean.getBoolean("block_and_brush.travelOnly")) {
             new DimensionPlaytest(this).steps();
             return;
         }
@@ -110,7 +110,7 @@ public final class BrushPlaytest {
             }
             return true;
         });
-        if (Boolean.getBoolean("builders_workshop.ecosystem")) {
+        if (Boolean.getBoolean("block_and_brush.ecosystem")) {
             new EcosystemPlaytest(this, Files.exists(game.resolve("ecosystem-wands"))).steps();
             return;
         }
@@ -657,7 +657,7 @@ public final class BrushPlaytest {
                 @SuppressWarnings("unchecked")
                 var lines = (List<GuiMessage>) history.get(hud(mc).getChat());
                 require(lines.stream().noneMatch(line -> expected.equals(line.content().getString())),
-                        "Workshop posted to chat: " + expected);
+                        "Block & Brush posted to chat: " + expected);
 
                 var text = hud(mc).getClass().getDeclaredField("overlayMessageString");
                 var time = hud(mc).getClass().getDeclaredField("overlayMessageTime");
@@ -811,7 +811,7 @@ public final class BrushPlaytest {
     }
 
     static void tick(Minecraft mc) {
-        String directory = System.getProperty("builders_workshop.playtest");
+        String directory = System.getProperty("block_and_brush.playtest");
         if (directory == null) return;
         if (active == null) active = new BrushPlaytest(Path.of(directory).toAbsolutePath().normalize());
         if (!active.finished) active.advance(mc);

@@ -1,8 +1,8 @@
-# Builder’s Workshop integrations
+# Block & Brush integrations
 
-Hammer and Workshop use the same gesture timing and wheel geometry. Each owns its own binding and screen. Workshop also selects the hovered wedge on release unless a click or keyboard activation already chose an action. The three editing tools also accept clicks and releases in the Undo and Redo areas to the left of the ring. The Camera keeps its own choices. C must route only to the held tool. Building Wands also uses C and J. Switching from the Workshop brush to a Wands palette must not replay an earlier key press. See [Wands storage behavior](https://github.com/jeremyepling/wands/blob/playtest/INTEGRATIONS.md) for comparison.
+Hammer and Block & Brush use the same gesture timing and wheel geometry. Each owns its own binding and screen. Block & Brush also selects the hovered wedge on release unless a click or keyboard activation already chose an action. The three editing tools also accept clicks and releases in the Undo and Redo areas to the left of the ring. The Camera keeps its own choices. C must route only to the held tool. Building Wands also uses C and J. Switching from the Block & Brush brush to a Wands palette must not replay an earlier key press. See [Wands storage behavior](https://github.com/jeremyepling/wands/blob/playtest/INTEGRATIONS.md) for comparison.
 
-Workshop owns the journal. An external edit by another tool is a world conflict, never a Workshop entry. Preserve a changed block when rejecting a stale preview. See the [storage contract](ARCHITECTURE.md#additional-inventories) and [pairing instructions](docs/player-guide.md#material-sources).
+Block & Brush owns the journal. An external edit by another tool is a world conflict, never a Block & Brush entry. Preserve a changed block when rejecting a stale preview. See the [storage contract](ARCHITECTURE.md#additional-inventories) and [pairing instructions](docs/player-guide.md#material-sources).
 
 ## Material sources
 

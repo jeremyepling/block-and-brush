@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " M ",
+    "MTM",
+    " M "
+  ],
+  "key": {
+    "M": "minecraft:diamond",
+    "T": "block_and_brush:reinforced_mallet"
+  },
+  "result": {
+    "id": "block_and_brush:masterwork_mallet",
+    "count": 1
+  }
+}

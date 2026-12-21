@@ -56,7 +56,7 @@ public record FileStore(Path path) implements Engine.Store {
             if (state == null) throw new IOException("Empty journal");
             return state;
         } catch (IOException | RuntimeException e) {
-            throw new IllegalStateException("Cannot open Builder's Workshop history", e);
+            throw new IllegalStateException("Cannot open Block & Brush history", e);
         }
     }
 
@@ -67,7 +67,7 @@ public record FileStore(Path path) implements Engine.Store {
             try (var writer = Files.newBufferedWriter(tmp)) { WRITER.toJson(next,writer); }
             Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException e) {
-            throw new IllegalStateException("Cannot save Builder's Workshop history", e);
+            throw new IllegalStateException("Cannot save Block & Brush history", e);
         }
     }
 }

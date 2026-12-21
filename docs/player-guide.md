@@ -1,4 +1,4 @@
-# Builder’s Workshop player guide
+# Block & Brush player guide
 
 ## Try a wall and roof
 
@@ -123,7 +123,7 @@ Craft a book, a feather and a copper ingot together in any arrangement. Hold **C
 
 **Cut** leaves the original standing until you confirm Paste. That one edit moves the original, and Undo puts both areas back. A changed source can block the move. Switching away from the Sketchbook or selecting Copy or Cut again cancels the pending cut. Saving it as a blueprint makes a reusable copy, so loading a saved plan can never remove the original.
 
-The current clipboard clears on travel between dimensions or leaving the world. Saved blueprints survive both. Back up `config/builders_workshop/blueprints` with your profile. Include the whole roof and keep it upright to retain its controls. Partial and upside-down roofs paste as ordinary blocks. If a decoration cannot be turned upside down, choose a different flip or leave it out of the selection. The usual Workshop restrictions on protected, unloaded and unsupported blocks apply.
+The current clipboard clears on travel between dimensions or leaving the world. Saved blueprints survive both. Back up `config/block_and_brush/blueprints` with your profile. Include the whole roof and keep it upright to retain its controls. Partial and upside-down roofs paste as ordinary blocks. If a decoration cannot be turned upside down, choose a different flip or leave it out of the selection. The usual Block & Brush restrictions on protected, unloaded and unsupported blocks apply.
 
 ## Paintbrush
 
@@ -183,7 +183,7 @@ You can right-click anywhere to apply a pinned **Form** or **Cluster**. **Branch
 - **Cluster** centers a cluster on each pinned block. Density starts at 55%. Each cluster grows in uneven tufts with gaps through the middle. Adjust width, height, depth, density, droop and variation. Leave your offhand empty for oak leaves, or hold a supported block to use that material, including fences, walls, stairs and slabs. Try white wool for clouds. With non-leaf materials, Mix adds andesite or stone. Mixed materials adds oak to other leaves or birch to oak. Subtract removes only dry persistent leaves. Logs and naturally decaying leaves stay in place.
 - **Trail** draws a route through the pinned points to your current aim. Width, curve and variation shape the strip. It follows exposed dirt, grass blocks, moss and supported stone within five blocks vertically, skipping unsuitable columns. Replace changes the surface, Above adds a layer and Carve removes one layer. Footpath mixes dirt paths, dirt and coarse dirt. Stone mixes stone, andesite and cobblestone. Wear favors the center of the path. Custom uses your offhand material. Inner and Edge match the center by default. Set them independently to another mix, moss or Keep to leave gaps. Try width 5 with a stone center, footpath inside and moss edges. Clear plants from the route first.
 
-An empty offhand selects the default material. In Survival you still need the listed supplies. Paths use and refund dirt. A change to a support or the proposed edit requires a new preview. As with other Workshop edits, natural changes to the recorded blocks can block undo.
+An empty offhand selects the default material. In Survival you still need the listed supplies. Paths use and refund dirt. A change to a support or the proposed edit requires a new preview. As with other Block & Brush edits, natural changes to the recorded blocks can block undo.
 
 ## Architect’s Camera
 
@@ -201,7 +201,7 @@ Save up to **six views per dimension**. While you hold the camera, a tripod mark
 
 The camera has a built-in Clear Lens. Carry a Grayscale Lens in Survival to use it repeatedly. Creative players can use both lenses with the camera alone. Active Iris shader packs use Clear.
 
-**Multiplayer** requires the server owner to set `allow_architects_camera_multiplayer=true` in `<world>/serverconfig/builders-workshop.properties`. The first remote join creates the file with the setting off. Rejoin after changing it. This applies to LAN guests too. The singleplayer owner always has access. Saved views live on your client under `config/builders_workshop/cameras`, grouped by world, player and dimension.
+**Multiplayer** requires the server owner to set `allow_architects_camera_multiplayer=true` in `<world>/serverconfig/block-and-brush.properties`. The first remote join creates the file with the setting off. Rejoin after changing it. This applies to LAN guests too. The singleplayer owner always has access. Saved views live on your client under `config/block_and_brush/cameras`, grouped by world, player and dimension.
 
 ## Crafting and progression
 
@@ -232,13 +232,13 @@ In Survival, the Mallet, Paintbrush and Sculptor’s Chisel spend matching block
 
 One edit can draw from several places. If the network goes offline, the tools can still spend the blocks you carry. The offhand still picks your building material even when every block comes from storage. Keep an eye on the stock and refund counts in the preview.
 
-**Pair once for all your tools.** Hold any Workshop building tool, crouch and right-click a powered ME Wireless Access Point or a Refined Storage network device such as the Controller. For Refined Storage, stay in range of a powered Wireless Transmitter. Each player can link one network of each kind per world. Pair again to replace that link. Use `/mallet unlink` to clear both. This command appears only when a supported storage network mod is loaded.
+**Pair once for all your tools.** Hold any Block & Brush building tool, crouch and right-click a powered ME Wireless Access Point or a Refined Storage network device such as the Controller. For Refined Storage, stay in range of a powered Wireless Transmitter. Each player can link one network of each kind per world. Pair again to replace that link. Use `/mallet unlink` to clear both. This command appears only when a supported storage network mod is loaded.
 
 Your links survive switching tools, upgrading and rejoining. Handing someone your Mallet leaves your links with you. The network checks your access when you spend blocks.
 
-No Workshop upgrade is required. A regular Sophisticated Backpack works without a special upgrade. Output filters still apply. Only the top-level contents of the backpack are eligible. Renamed building blocks remain untouched even inside a container.
+No Block & Brush upgrade is required. A regular Sophisticated Backpack works without a special upgrade. Output filters still apply. Only the top-level contents of the backpack are eligible. Renamed building blocks remain untouched even inside a container.
 
-Broken blocks, replacements and Undo refunds go to your loose inventory. Make room there before you confirm. If an external withdrawal is interrupted after items have already left storage, Workshop keeps those items for you in this world. You can spend them automatically after backpacks or run `/mallet recover` to collect as much as fits. The rest stays saved for your next collection or build. If a mod is missing, you can still collect the other blocks. Its materials stay saved until you reinstall it.
+Broken blocks, replacements and Undo refunds go to your loose inventory. Make room there before you confirm. If an external withdrawal is interrupted after items have already left storage, Block & Brush keeps those items for you in this world. You can spend them automatically after backpacks or run `/mallet recover` to collect as much as fits. The rest stays saved for your next collection or build. If a mod is missing, you can still collect the other blocks. Its materials stay saved until you reinstall it.
 
 [Supported storage mods by version and loader](../INTEGRATIONS.md#material-sources)
 
@@ -248,6 +248,6 @@ The offhand selects the Mallet material and can supply the starting Paintbrush c
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
 
-After death, changing dimensions or leaving the server, select the area again before applying an edit. Paired storage and unclaimed materials stay with your player in this world. If Workshop reports a missing recovery receipt, restore the matching player data and world backup together. Restoring only one can make earlier claims inconsistent.
+After death, changing dimensions or leaving the server, select the area again before applying an edit. Paired storage and unclaimed materials stay with your player in this world. If Block & Brush reports a missing recovery receipt, restore the matching player data and world backup together. Restoring only one can make earlier claims inconsistent.
 
-History is shared across your tools within each dimension. You can undo and redo from any distance while the affected chunks are loaded. A failed attempt keeps your current preview. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.
+History is shared across your tools within each dimension. You can undo and redo from any distance while the affected chunks are loaded. A failed attempt keeps your current preview. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Block & Brush journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.

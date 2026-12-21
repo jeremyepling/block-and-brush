@@ -59,7 +59,7 @@ public final class LifecycleCredit {
             PlayerMaterials.recover(player);
             throw new AssertionError("Lost receipt reopened a settled claim");
         } catch (IllegalStateException expected) {
-            if (!"Missing Workshop recovery receipts".equals(expected.getMessage())) throw expected;
+            if (!"Missing Block & Brush recovery receipts".equals(expected.getMessage())) throw expected;
         } finally {
             RecoveryReceipts.write(player, actual);
         }

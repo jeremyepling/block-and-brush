@@ -19,7 +19,7 @@ for ($directory = Get-Item -LiteralPath $checkout; $directory; $directory = $dir
     }
 }
 if (!$resolver) { throw 'Install minecraft-workspace to prepare a Field Day save.' }
-$mods = @('builders_workshop')
+$mods = @('block_and_brush')
 if ($AllFirstParty) { $mods += 'florafauna', 'frenchies', 'hammer' }
 if ($SourceArchive -and [IO.Path]::GetExtension($SourceArchive) -ne '.zip') {
     throw 'Pass a Field Day baseline archive to -SourceArchive.'

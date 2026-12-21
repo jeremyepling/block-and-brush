@@ -1,8 +1,8 @@
-# Workshop preview performance
+# Block & Brush preview performance
 
 On a 128-block north–south wall, the median wait for a new Extrude preview fell from **1,391 ms to 123 ms** compared with 0.0.45 (`c3ec00c`). Frames kept rendering through much of the wait. The longest gap between frames fell from **134 ms to 18 ms**.
 
-The old point hash gave `(x, y, z)` and `(x, y + 1, z - 31)` the same value. On tall walls this forced repeated equality checks when constructing immutable collections. In the baseline stress recording, `Point.equals` was the innermost Workshop method in 1,872 of 5,270 Java execution samples containing Workshop code. The longest garbage collection pause was 20.9 ms.
+The old point hash gave `(x, y, z)` and `(x, y + 1, z - 31)` the same value. On tall walls this forced repeated equality checks when constructing immutable collections. In the baseline stress recording, `Point.equals` was the innermost Block & Brush method in 1,872 of 5,270 Java execution samples containing Block & Brush code. The longest garbage collection pause was 20.9 ms.
 
 ## Shader comparison
 

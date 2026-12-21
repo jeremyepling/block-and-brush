@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ToolModelTest {
     private static InputStream asset(String file) {
-        return Objects.requireNonNull(ToolModelTest.class.getResourceAsStream("/assets/builders_workshop/" + file), file);
+        return Objects.requireNonNull(ToolModelTest.class.getResourceAsStream("/assets/block_and_brush/" + file), file);
     }
 
     private static JsonObject model(String id) throws IOException {
@@ -80,11 +80,11 @@ class ToolModelTest {
                 assertFalse(held.has("display"), "Use vanilla poses for both hands and dropped items");
                 var textures = held.getAsJsonObject("textures");
                 assertEquals(1, textures.size());
-                assertEquals("builders_workshop:item/" + id, textures.get("layer0").getAsString());
+                assertEquals("block_and_brush:item/" + id, textures.get("layer0").getAsString());
                 try (var in = new InputStreamReader(asset("items/" + id + ".json"), StandardCharsets.UTF_8)) {
                     var entry = JsonParser.parseReader(in).getAsJsonObject().getAsJsonObject("model");
                     assertEquals("minecraft:model", entry.get("type").getAsString());
-                    assertEquals("builders_workshop:item/" + id, entry.get("model").getAsString());
+                    assertEquals("block_and_brush:item/" + id, entry.get("model").getAsString());
                 }
             }
         }
