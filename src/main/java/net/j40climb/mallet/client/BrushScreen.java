@@ -908,7 +908,7 @@ final class BrushScreen extends Screen {
         if (main && font.width(header) > titleWidth && title.contains(" · "))
             header = title.substring(title.lastIndexOf(" · ") + 3);
         text(g, fit(header, titleWidth), EDGE, 8, TEXT);
-        if (region(EDGE, 4, titleWidth, 16, null)) tip = title + "\n" + label("scroll");
+        if (region(EDGE, 4, titleWidth, 16, null)) tip = title;
         if (icon(g, RIGHT - BrushIcon.BUTTON, 4, BrushIcon.CLOSE, this::minimize)) tip = label("close");
         int tabsY = BrushLayout.TABS_TOP;
         g.fill(EDGE, tabsY + 18, RIGHT, tabsY + 20, LINE);

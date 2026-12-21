@@ -227,6 +227,20 @@ class PatternsTest {
         }
     }
 
+    @Test void shufflingOneColorRunoffMovesDripsButKeepsTheRestOfTheWall() {
+        var cells = wall(100, 6);
+        Predicate<Point> eave = p -> p.y() == 6 && p.z() == -1;
+        var first = Patterns.paint(cells, Map.of(), settings("runoff", List.of(DARK), 100, false, 17), eave);
+        var next = Patterns.paint(cells, Map.of(), settings("runoff", List.of(DARK), 100, false, 18), eave);
+        assertNotEquals(first, next);
+        for (var layout : List.of(first, next)) {
+            assertTrue(layout.containsValue(DARK));
+            layout.forEach((p, color) -> {
+                if (p.y() < 3) assertEquals(BASE, color);
+            });
+        }
+    }
+
     @Test void runoffStopsAtAnOpeningButShadowFallsBeyondIt() {
         var cells = wall(11, 6);
         cells.remove(new Point(-3, 4, 0));

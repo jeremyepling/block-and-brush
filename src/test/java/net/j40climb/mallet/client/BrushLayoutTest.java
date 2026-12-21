@@ -116,6 +116,24 @@ class BrushLayoutTest {
     }
 
     @Test
+    void shuffleFollowsRunoffAndTheNumberOfContributingPatchColors() {
+        var draft = new BrushDraft(BrushSettings.defaults("weather", List.of("minecraft:stone"), 42));
+        assertFalse(BrushLayout.canShuffle(draft));
+        draft.pattern = "runoff";
+        assertTrue(BrushLayout.canShuffle(draft));
+        draft.mode = "texture";
+        draft.pattern = "patches";
+        draft.mix.add("minecraft:andesite");
+        assertTrue(BrushLayout.canShuffle(draft));
+        draft.weight = 100;
+        assertFalse(BrushLayout.canShuffle(draft));
+        draft.weight = 0;
+        assertFalse(BrushLayout.canShuffle(draft));
+        draft.mix.add("minecraft:tuff");
+        assertTrue(BrushLayout.canShuffle(draft));
+    }
+
+    @Test
     void shuffleRequiresASeedDependentTreatment() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 1));
         assertFalse(BrushLayout.canShuffle(draft));

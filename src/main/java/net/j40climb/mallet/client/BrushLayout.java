@@ -74,9 +74,13 @@ final class BrushLayout {
     static boolean canShuffle(BrushDraft draft) {
         // Depth uses the same seed for position and shape, even at full coverage.
         if (draft.depth > 0 && draft.mask != 0) return true;
-        return switch (draft.mode) {
-            case "depth", "paint", "single" -> false;
-            default -> draft.mix.size() > 1;
-        };
+        if (draft.mode.equals("depth") || draft.mode.equals("paint") || draft.mode.equals("single")) return false;
+        // Drips along a continuous eave move even with a single color.
+        if (draft.pattern.equals("runoff")) return true;
+        if (draft.mix.size() < 2) return false;
+        if (draft.mode.equals("texture") && draft.pattern.equals("patches")) {
+            return draft.weight != 100 && (draft.weight != 0 || draft.mix.size() > 2);
+        }
+        return true;
     }
 }
