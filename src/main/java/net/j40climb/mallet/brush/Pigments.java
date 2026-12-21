@@ -422,6 +422,8 @@ public final class Pigments {
         };
     }
 
+    static final double VALUE_TOLERANCE = .05;
+
     private record Choice(String id, Tone tone, double delta, double tint, boolean busy) {
         boolean similar() {
             // Include the exact boundary even when subtracting two rounded lightness values.
@@ -429,7 +431,7 @@ public final class Pigments {
         }
 
         boolean sameValue() {
-            return Math.abs(delta) <= .05;
+            return Math.abs(delta) <= VALUE_TOLERANCE;
         }
 
         boolean sameHue(Tone source) {

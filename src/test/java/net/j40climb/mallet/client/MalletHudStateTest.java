@@ -92,7 +92,7 @@ class MalletHudStateTest {
         assertEquals("3", MalletHudState.brushValue(texture, "size"));
         assertEquals("4", MalletHudState.brushValue(texture, "reach"));
         var depth = BrushSettings.defaults("depth", texture.mix(), 9L);
-        assertEquals("35%", MalletHudState.brushValue(depth, "depth"));
+        assertEquals("0%", MalletHudState.brushValue(depth, "depth"));
     }
 
     @Test void paintEditorShowsAllMaterialsAndHudShowsThreeOnlyInSurvival() {

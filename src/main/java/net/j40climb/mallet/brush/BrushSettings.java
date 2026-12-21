@@ -9,7 +9,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB, PANE, TRAPDOOR, GATE }
 
     public static final int MAX_MIX = 9;
-    public static final int DEFAULT_DEPTH = 35;
+    public static final int DEFAULT_DEPTH = 0;
 
     /** The editor, wheel, HUD and saved-preset validator use these same bounds. */
     public enum Scale {
@@ -233,6 +233,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
             default -> "patches";
         };
         return new BrushSettings(mode,pattern,mix,false,100,
-                3,4,seed,mode.equals("depth") ? DEFAULT_DEPTH : 0,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
+                3,4,seed,DEFAULT_DEPTH,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
     }
 }

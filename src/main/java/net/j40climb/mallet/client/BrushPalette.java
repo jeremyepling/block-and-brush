@@ -3,6 +3,8 @@ package net.j40climb.mallet.client;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +15,8 @@ import net.j40climb.mallet.brush.Pigments;
 /** Builder controls live only for this editor. Only a generated mix reaches the brush. */
 final class BrushPalette {
     String start, end;
-    int steps = 7, seed, light, variation = 1, range = 1, shift = 1, texture = 1;
+    int steps = 7, seed, range = 1, shift = 1, texture = 1;
+    PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.GRADIENT;
     PaletteBuilder.Style style = PaletteBuilder.Style.TEXTURED;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
@@ -37,8 +40,7 @@ final class BrushPalette {
         result.end = end;
         result.steps = steps;
         result.seed = seed;
-        result.light = light;
-        result.variation = variation;
+        result.scheme = scheme;
         result.range = range;
         result.shift = shift;
         result.texture = texture;
@@ -136,9 +138,39 @@ final class BrushPalette {
         if (end != null) end = colors.size() > 1 ? colors.getLast() : null;
     }
 
-    void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
-        colors = PaletteBuilder.generate(locked.getOrDefault(0, start), end, steps, style, seed, locked,
-                available, creative, range, shift, texture, faces, light, variation);
+    record Suggestion(int seed, List<String> colors) {}
+
+    /** A row captures the actual materials. Picking it never performs a second roll. */
+    List<Suggestion> suggestions(Set<String> available, boolean creative, Pigments.Faces faces) {
+        if (!BrushLayout.canShuffleColors(this) || inventory && available.isEmpty()) return List.of();
+        var options = new ArrayList<Suggestion>(3);
+        var seen = new HashSet<List<String>>();
+        seen.add(colors);
+        for (int i = 1; i <= 8 && options.size() < 3; i++) {
+            var next = roll(seed + i, available, creative, faces);
+            if (seen.add(next.colors())) options.add(next);
+        }
+        return List.copyOf(options);
+    }
+
+    private Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces) {
+        var next = PaletteBuilder.generate(locked.getOrDefault(0, start), end, steps, style, nextSeed, locked,
+                available, creative, range, shift, texture, faces, scheme);
+        // Free ramps read light to dark. A manually chosen end or pin defines its own order.
+        if (scheme == PaletteBuilder.Scheme.GRADIENT && end == null && locked.isEmpty()) {
+            next = next.stream().sorted(Comparator.comparingDouble(
+                    (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
+        }
+        return new Suggestion(nextSeed, next);
+    }
+
+    void choose(BrushDraft draft, Suggestion suggestion) {
+        seed = suggestion.seed();
+        colors = suggestion.colors();
         draft.colors(colors);
+    }
+
+    void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
+        choose(draft, roll(seed, available, creative, faces));
     }
 }

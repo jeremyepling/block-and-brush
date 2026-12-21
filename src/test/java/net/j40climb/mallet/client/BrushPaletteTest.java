@@ -12,6 +12,41 @@ class BrushPaletteTest {
     private static final String LIGHT = "minecraft:calcite", DARK = "minecraft:tuff";
 
     @Test
+    void choicesAreDistinctAndPickingOneKeepsThePlacementAndHistory() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone"), 671));
+        var palette = new BrushPalette(draft);
+        var faces = new Pigments.Faces() {};
+        var history = new BrushHistory();
+        for (var scheme : PaletteBuilder.Scheme.values()) {
+            palette.scheme = scheme;
+            var before = draft.settings();
+            var rows = palette.suggestions(Set.of(), true, faces);
+            assertEquals(3, rows.stream().map(BrushPalette.Suggestion::colors).distinct().count());
+            assertTrue(rows.stream().noneMatch(row -> row.colors().equals(before.mix())));
+            history.remember(draft, palette);
+            palette.choose(draft, rows.get(1));
+            assertEquals(before.withColors(rows.get(1).colors()), draft.settings());
+            assertEquals(rows, history.previous().palette().suggestions(Set.of(), true, faces));
+        }
+    }
+
+    @Test
+    void automaticGradientFromDarkColorRunsLightToDarkButPinnedStopsStayPut() {
+        var palette = new BrushPalette("minecraft:black_concrete");
+        var faces = new Pigments.Faces() {};
+        for (var option : palette.suggestions(Set.of(), true, faces)) {
+            var colors = option.colors();
+            assertTrue(colors.contains(palette.start));
+            for (int i = 1; i < colors.size(); i++)
+                assertTrue(Pigments.lightness(colors.get(i - 1)) >= Pigments.lightness(colors.get(i)));
+        }
+        palette.locked.put(2, LIGHT);
+        for (var option : palette.suggestions(Set.of(), true, faces)) assertEquals(LIGHT, option.colors().get(2));
+        palette.inventory = true;
+        assertTrue(palette.suggestions(Set.of(), false, faces).isEmpty());
+    }
+
+    @Test
     void generateChangesColorsWithoutReplacingDepthOrChoosingAPattern() {
         var draft = new BrushDraft(BrushSettings.defaults("depth", List.of(DARK), 123));
         draft.overrides[0] = "minecraft:tuff_stairs";
@@ -164,8 +199,7 @@ class BrushPaletteTest {
         palette.anchor(false, DARK);
         palette.resize(5);
         palette.style = PaletteBuilder.Style.BOLD;
-        palette.light = -1;
-        palette.variation = 2;
+        palette.scheme = PaletteBuilder.Scheme.VALUE;
         palette.range = 2;
         palette.texture = 0;
         palette.shift = 2;
@@ -189,8 +223,7 @@ class BrushPaletteTest {
         assertEquals(7, restored.steps);
         assertEquals(DARK, restored.end);
         assertEquals(PaletteBuilder.Style.BOLD, restored.style);
-        assertEquals(-1, restored.light);
-        assertEquals(2, restored.variation);
+        assertEquals(PaletteBuilder.Scheme.VALUE, restored.scheme);
         assertEquals(2, restored.range);
         assertEquals(0, restored.texture);
         assertEquals(2, restored.shift);

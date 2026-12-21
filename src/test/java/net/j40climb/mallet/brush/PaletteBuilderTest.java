@@ -17,25 +17,26 @@ class PaletteBuilderTest {
         assertEquals("minecraft:oak_fence", PaletteBuilder.nearest("minecraft:oak_fence", 0xffffff, stock, false));
     }
 
-    @Test void lightAndVariationChangeSuggestionsWithoutLosingTheAnchorOrPinnedStops() {
+    @Test void blendKeepsRelatedColorsAndValueBroadensHueWithinThePickerBand() {
         String anchor = "minecraft:stone";
-        var stock = Set.<String>of();
-        var dark = generate(anchor, null, 5, Style.TEXTURED, 0, Map.of(), stock, true, 1, 1, 1,
-                Pigments.CATALOG_FACES, -1, 1);
-        var light = generate(anchor, null, 5, Style.TEXTURED, 0, Map.of(), stock, true, 1, 1, 1,
-                Pigments.CATALOG_FACES, 1, 1);
-        assertEquals(anchor, dark.getFirst());
-        assertEquals(anchor, light.getFirst());
-        assertTrue(Pigments.lightness(dark.getLast()) < Pigments.lightness(anchor));
-        assertTrue(Pigments.lightness(light.getLast()) > Pigments.lightness(anchor));
-        var pins = Map.of(2, END);
-        var narrow = generate(anchor, null, 5, Style.TEXTURED, 0, pins, stock, true, 1, 1, 1,
-                Pigments.CATALOG_FACES, 1, 0);
-        var wide = generate(anchor, null, 5, Style.TEXTURED, 0, pins, stock, true, 1, 1, 1,
-                Pigments.CATALOG_FACES, 1, 2);
-        assertEquals(END, narrow.get(2));
-        assertEquals(END, wide.get(2));
-        assertTrue(Pigments.lightness(narrow.getLast()) < Pigments.lightness(wide.getLast()));
+        var start = Pigments.CATALOG_FACES.tone(anchor);
+        for (var scheme : List.of(PaletteBuilder.Scheme.BLEND, PaletteBuilder.Scheme.VALUE)) {
+            var choices = generate(anchor, END, 7, Style.TEXTURED, 1, Map.of(), Set.of(), true, 1, 1, 1,
+                    Pigments.CATALOG_FACES, scheme);
+            assertEquals(anchor, choices.getFirst());
+            assertEquals(7, Set.copyOf(choices).size());
+            double maxTint = 0;
+            for (String id : choices) {
+                var tone = Pigments.CATALOG_FACES.tone(id);
+                assertTrue(Math.abs(start.l() - tone.l()) <= (scheme == PaletteBuilder.Scheme.VALUE ? .05 : .08));
+                maxTint = Math.max(maxTint, Math.hypot(start.a() - tone.a(), start.b() - tone.b()));
+            }
+            assertEquals(scheme == PaletteBuilder.Scheme.VALUE, maxTint > .08);
+            var pinned = generate(anchor, null, 7, Style.TEXTURED, 2, Map.of(2, START), Set.of(anchor), false,
+                    1, 1, 1, Pigments.CATALOG_FACES, scheme);
+            assertEquals(START, pinned.get(2));
+            assertEquals(Set.of(START, anchor), Set.copyOf(pinned));
+        }
     }
 
     @Test void texturedRampBalancesDetailedAccentsWithNaturalStoneAndCanBeRerolled() {

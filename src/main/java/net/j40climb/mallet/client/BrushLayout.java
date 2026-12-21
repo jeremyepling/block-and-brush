@@ -2,21 +2,22 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
+import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
 
-    static final int TABS_TOP = 23, PICKER_CONTROLS = 20;
-    static final int PATTERN_TOP = TABS_TOP + 28, PATTERN_SETTINGS = PATTERN_TOP + 31, SETTING_STEP = 20;
-    static final int SWATCH_TOP = TABS_TOP + 48, PALETTE_START = SWATCH_TOP + 33;
+    static final int PICKER_CONTROLS = 20;
+    static final int PATTERN_TOP = 174, PATTERN_SETTINGS = 199, SETTING_STEP = 20;
+    static final int SWATCH_TOP = 44, SUGGESTIONS_TOP = 108, DEPTH_TOP = 244;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
 
-    static String initialTab(String mode) {
-        return mode.equals("depth") ? "depth" : "pattern";
+    static String initialPage(String mode) {
+        return mode.equals("depth") ? "depth" : "home";
     }
 
     static boolean acceptsClick(int button, boolean comparing) {
@@ -66,7 +67,8 @@ final class BrushLayout {
 
     static boolean canShuffleColors(BrushPalette palette) {
         // The start and optional end are fixed even when their slots have no pin.
-        int limit = palette.end == null ? palette.steps : palette.steps - 1;
+        int limit = palette.end == null || palette.scheme != PaletteBuilder.Scheme.GRADIENT
+                ? palette.steps : palette.steps - 1;
         for (int i = 1; i < limit; i++) if (!palette.locked.containsKey(i)) return true;
         return false;
     }

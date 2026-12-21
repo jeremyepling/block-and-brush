@@ -30,7 +30,7 @@ class BrushLayoutTest {
     @Test
     void sidebarOpensOnTheControlsForTheCurrentBrushMode() {
         for (var mode : BrushSettings.MODES)
-            assertEquals(mode.equals("depth") ? "depth" : "pattern", BrushLayout.initialTab(mode));
+            assertEquals(mode.equals("depth") ? "depth" : "home", BrushLayout.initialPage(mode));
     }
 
     @Test
