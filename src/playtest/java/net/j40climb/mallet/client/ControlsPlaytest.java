@@ -295,16 +295,29 @@ final class ControlsPlaytest {
         test.client("recover the payable wall while aiming at the deselected blue column", mc ->
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
-        test.client("cycle the sampled Texture setting with Pick Block", mc -> {
+        test.client("the sampled Patches wall starts on Size", mc -> {
             require(BrushClient.selection().label().endsWith("20 blocks")
-                    && BrushClient.adjustment().equals("intensity"), "Sample replaced the selected wall");
+                    && BrushClient.adjustments().equals(List.of("size", "weight"))
+                    && BrushClient.adjustment().equals("size"), "Unexpected Patches controls");
+            return ReachPlaytest.scroll(mc, 1, 0);
+        });
+        test.client("receive size four and cycle to Weight", mc -> {
+            if (BrushClient.selection().settings().size() != 4) return false;
             KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
             return true;
         });
-        test.client("middle-click selects Size without picking a block", mc -> screen(mc) == null
-                && BrushClient.adjustment().equals("size") && PlaytestInput.slot(mc.player) == 0);
-        test.client("scroll Texture Size up one step", mc -> ReachPlaytest.scroll(mc, 1, 0));
-        test.client("receive a size-four Texture", mc -> BrushClient.selection().settings().size() == 4);
+        test.client("middle-click selects Weight without picking a block", mc -> screen(mc) == null
+                && BrushClient.adjustment().equals("weight") && PlaytestInput.slot(mc.player) == 0);
+        test.client("decrease Weight by one step", mc -> ReachPlaytest.scroll(mc, -1, 0));
+        test.client("receive 65% weight and cycle back to Size", mc -> {
+            var settings = BrushClient.selection().settings();
+            if (settings.tuning().weight() != 65) return false;
+            require(settings.size() == 4, "Weight changed the size");
+            KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+            return true;
+        });
+        test.client("middle-click returns to Size", mc -> BrushClient.adjustment().equals("size")
+                && PlaytestInput.slot(mc.player) == 0);
         test.client("double-tap C to return to Paint", mc -> {
             var c = PlaytestInput.binding(InputConstants.KEY_C);
             KeyMapping.click(c);
@@ -318,7 +331,7 @@ final class ControlsPlaytest {
         test.feedback("paintbrush · texture");
         test.client("Texture retained the sampled blue and size after switching modes", mc -> {
             var settings = BrushClient.selection().settings();
-            require(settings.mode().equals("texture") && settings.size() == 4
+            require(settings.mode().equals("texture") && settings.size() == 4 && settings.tuning().weight() == 65
                     && settings.mix().getFirst().equals("minecraft:blue_wool"), "Lost the Texture mix " + settings);
             return true;
         });
@@ -326,6 +339,7 @@ final class ControlsPlaytest {
         release("restore solid red Paint");
         test.feedback("paintbrush · paint");
         selected(20);
+        test.noAdjustments("Solid", 20);
         test.openPreview();
         paletteLock(true);
         test.minimize();

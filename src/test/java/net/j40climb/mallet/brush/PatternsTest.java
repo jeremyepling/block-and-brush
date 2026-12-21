@@ -31,24 +31,23 @@ class PatternsTest {
         return Patterns.paint(cells, Map.of(), s, p -> false);
     }
 
-    @Test void patchesGrowMonotonicallyAndIgnoreTheRetiredDarkerFlag() {
+    @Test void legacyPatchesIgnoreRetiredIntensityAndDarkerFlags() {
         var cells = wall(24, 24);
         var low = paint(cells, settings("patches", MIX, 35, false, 17));
         var high = paint(cells.reversed(), settings("patches", MIX, 70, false, 17));
         var legacy = paint(cells, settings("patches", MIX, 35, true, 17));
-        assertEquals(Set.copyOf(MIX), new HashSet<>(low.values()));
+        assertEquals(Set.of(LIGHT, DARK), new HashSet<>(low.values()));
         assertEquals(low, legacy);
         assertEquals(low, paint(cells.reversed(), settings("patches", List.of(BASE, DARK, LIGHT), 35, false, 17)));
         assertNotEquals(low, paint(cells, settings("patches", MIX, 35, false, 18)));
-        for (Point p : cells.keySet()) {
-            if (!low.get(p).equals(BASE)) assertEquals(low.get(p), high.get(p));
-        }
-        assertFalse(paint(cells, settings("patches", MIX, 100, false, 17)).containsValue(BASE));
-        assertEquals(Set.of(BASE), new HashSet<>(paint(cells, settings("patches", MIX, 0, false, 17)).values()));
+        assertEquals(low, high);
+        assertEquals(low, paint(cells, settings("patches", MIX, 0, false, 17)));
     }
 
     private static BrushSettings tuned(String pattern, int intensity, int weight, boolean reverse) {
-        return new BrushSettings("texture", pattern, MIX, false, intensity, 3, 4, 29, 0, 7, false, "", "", "",
+        boolean solid = pattern.equals("flat");
+        return new BrushSettings(solid ? "paint" : "texture", solid ? "patches" : pattern, MIX, false,
+                intensity, 3, 4, 29, 0, 7, false, "", "", "",
                 BrushSettings.Shape.ALL, new Tuning(weight, 1, 1, reverse));
     }
 
@@ -64,18 +63,20 @@ class PatternsTest {
         assertTrue(transitions(painted) < transitions(paint(cells, tuned("random",100,70,false))) / 2);
     }
 
-    @Test void patchIntensityControlsCoverageIndependentlyOfBaseWeight() {
+    @Test void everyColorPatternCoversTheSelectionEvenWithOldPartialIntensity() {
         var cells = wall(32, 32);
         String before = "minecraft:orange_wool";
         cells.replaceAll((p,c) -> new Cell(before, null));
-        var half = paint(cells, tuned("patches", 50, 70, false));
-        var full = paint(cells, tuned("patches", 100, 70, false));
-        assertEquals(.5, Collections.frequency(half.values(), before) / (double) cells.size(), .07);
-        half.forEach((p,color) -> { if (!color.equals(before)) assertEquals(color, full.get(p)); });
-        assertFalse(full.containsValue(before));
+        for (String pattern : List.of("flat", "random", "blend", "vertical", "horizontal", "patches")) {
+            var full = paint(cells, tuned(pattern, 100, 70, false));
+            assertEquals(cells.keySet(), full.keySet());
+            assertFalse(full.containsValue(before), pattern);
+            for (int intensity : List.of(0, 35, 95)) {
+                assertEquals(full, paint(cells, tuned(pattern, intensity, 70, false)), pattern);
+            }
+        }
         assertEquals(Set.of(BASE), new HashSet<>(paint(cells, tuned("patches",100,100,false)).values()));
         assertFalse(paint(cells, tuned("patches",100,0,false)).containsValue(BASE));
-        assertEquals(Set.of(before), new HashSet<>(paint(cells, tuned("patches",0,0,false)).values()));
     }
 
     @Test void tunedGradientSortsThePreviewWithoutReorderingTheEditableMixAndReversesEndpoints() {

@@ -41,6 +41,16 @@ public final class DimensionProbe {
         player.inventoryMenu.broadcastChanges();
     }
 
+    /** A new stack avoids the current brush's most recent in-memory draft. */
+    public static void legacyPaint(ServerPlayer player, BrushSettings settings) {
+        var brush = new ItemStack(player.getMainHandItem().getItem());
+        if (!BrushMemory.save(brush, settings) || !BrushMemory.mixes(brush).equals(List.of(settings))
+                || settings.intensity() != 35) throw new AssertionError("Expected an unchanged legacy palette");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, brush);
+        ToolItem.rememberMode(player, Tool.BRUSH, "paint");
+        player.inventoryMenu.broadcastChanges();
+    }
+
     /** Configure actual brush locks before the player selects any cells. */
     public static void lockPalette(net.minecraft.world.item.ItemStack brush,
                                    net.j40climb.mallet.brush.BrushSettings settings) {

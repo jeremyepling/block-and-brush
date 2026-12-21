@@ -13,7 +13,7 @@ final class BrushDraft {
     BrushSettings.Shape shape;
     final List<String> mix;
     boolean similar, preserveShape;
-    int intensity, size, reach, depth, mask;
+    int size, reach, depth, mask;
     long seed;
     final String[] overrides;
     int weight, range, variation;
@@ -24,7 +24,6 @@ final class BrushDraft {
         pattern = value.pattern();
         shape = value.shape();
         mix = new ArrayList<>(value.mix());
-        intensity = value.intensity();
         size = value.size();
         reach = value.reach();
         depth = value.depth();
@@ -42,7 +41,7 @@ final class BrushDraft {
     }
 
     BrushSettings settings() {
-        return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed, depth, mask,
+        return new BrushSettings(mode, pattern, mix, false, 100, size, reach, seed, depth, mask,
                 similar, overrides[0], overrides[1], overrides[2], shape,
                 new BrushSettings.Tuning(weight, range, variation, reversed, ordered), preserveShape);
     }
@@ -76,7 +75,6 @@ final class BrushDraft {
 
     int value(String key) {
         return switch (key) {
-            case "intensity" -> intensity;
             case "depth" -> depth;
             case "size" -> size;
             case "reach" -> reach;
@@ -90,7 +88,6 @@ final class BrushDraft {
     void adjust(String key, int delta) {
         int next = BrushSettings.Scale.of(key).adjust(value(key), delta);
         switch (key) {
-            case "intensity" -> intensity = next;
             case "depth" -> depth = next;
             case "size" -> size = next;
             case "reach" -> reach = next;

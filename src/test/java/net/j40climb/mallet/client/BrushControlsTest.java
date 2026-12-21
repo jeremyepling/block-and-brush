@@ -17,7 +17,7 @@ class BrushControlsTest {
         assertNull(controls.poll());
         controls.scroll(start,-.5);
         var sent = controls.poll();
-        assertEquals(95,sent.intensity());
+        assertEquals(2, sent.size());
         controls.scroll(start,-3);
         controls.cycle(start);
         controls.scroll(start,-2);
@@ -25,8 +25,8 @@ class BrushControlsTest {
         controls.received(sent);
         assertTrue(controls.pending());
         var last = controls.poll();
-        assertEquals(80,last.intensity());
-        assertEquals(start.tuning(),last.tuning());
+        assertEquals(100, last.intensity());
+        assertEquals(60, last.tuning().weight());
         assertEquals(1,last.size());
         assertEquals(start.seed(),last.seed());
         assertEquals(start.mix(),last.mix());
@@ -38,26 +38,29 @@ class BrushControlsTest {
     @Test void onlyRelevantSettingsCycleAndFractionalStepsCannotLeak() {
         var controls = new BrushControls();
         var weather = mix("weather");
-        for (String key : List.of("intensity","size","reach","intensity")) {
+        for (String key : List.of("size","reach","size")) {
             assertEquals(key,controls.field(weather));
             controls.scroll(weather,.75);
             controls.cycle(weather);
             assertNull(controls.poll());
         }
-        assertEquals(List.of("intensity"),BrushControls.options(mix("paint")));
+        assertEquals(List.of("size","weight"), BrushControls.options(mix("texture")));
+        assertTrue(BrushControls.options(mix("paint")).isEmpty());
         assertEquals(List.of("depth"),BrushControls.options(mix("depth")));
         controls.scroll(mix("depth"),100);
         assertEquals(100,controls.poll().depth());
         controls.reset();
         assertFalse(controls.pending());
-        assertEquals("intensity",controls.field(weather));
+        assertEquals("size",controls.field(weather));
+        controls.cycle(mix("paint"));
+        assertEquals("", controls.field(mix("paint")));
         controls.scroll(mix("paint"),1);
         assertFalse(controls.pending());
     }
 
     @Test void editorWheelAndPresetBoundsAgreeEvenAtExtremeDeltas() {
         var brush = new BrushDraft(mix("weather"));
-        for (String key : List.of("intensity","size","reach","depth","weight","range","variation")) {
+        for (String key : List.of("size","reach","depth","weight","range","variation")) {
             var scale = BrushSettings.Scale.of(key);
             brush.adjust(key, Integer.MIN_VALUE);
             assertEquals(scale.min, brush.value(key));
@@ -68,8 +71,8 @@ class BrushControlsTest {
             assertFalse(scale.accepts(scale.max + 1));
             assertFalse(scale.accepts(scale.min - 1));
         }
-        assertEquals(List.of("intensity"), BrushSettings.axes("texture", "random"));
-        assertEquals(List.of("intensity","size","reach"), BrushSettings.axes("weather", "ground"));
+        assertTrue(BrushSettings.axes("texture", "random").isEmpty());
+        assertEquals(List.of("size","reach"), BrushSettings.axes("weather", "ground"));
     }
 
     @Test void replacementReplyCannotResendAnOldModesSettings() {

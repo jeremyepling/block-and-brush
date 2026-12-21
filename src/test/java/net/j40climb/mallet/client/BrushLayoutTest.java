@@ -30,7 +30,7 @@ class BrushLayoutTest {
     @Test
     void sidebarOpensOnTheControlsForTheCurrentBrushMode() {
         for (var mode : BrushSettings.MODES)
-            assertEquals(mode.equals("depth") ? "depth" : "paint", BrushLayout.initialTab(mode));
+            assertEquals(mode.equals("depth") ? "depth" : "pattern", BrushLayout.initialTab(mode));
     }
 
     @Test
@@ -119,15 +119,12 @@ class BrushLayoutTest {
     void shuffleRequiresASeedDependentTreatment() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 1));
         assertFalse(BrushLayout.canShuffle(draft));
-        draft.intensity = 95;
-        assertTrue(BrushLayout.canShuffle(draft));
-        draft.intensity = 100;
         draft.mode = "gradient";
         draft.pattern = "horizontal";
         assertFalse(BrushLayout.canShuffle(draft));
         draft.mix.add("minecraft:white_wool");
         assertTrue(BrushLayout.canShuffle(draft));
-        draft.intensity = 0;
+        draft.mode = "paint";
         assertFalse(BrushLayout.canShuffle(draft));
         draft.depth = 35;
         draft.mask = 7;

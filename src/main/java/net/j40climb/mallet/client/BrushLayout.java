@@ -8,13 +8,15 @@ import net.j40climb.mallet.brush.Pigments;
 final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
 
-    static final int TABS_TOP = 114, CONTENT_TOP = TABS_TOP + 26, PICKER_CONTROLS = 20;
+    static final int TABS_TOP = 23, PICKER_CONTROLS = 20;
+    static final int PATTERN_TOP = TABS_TOP + 28, PATTERN_SETTINGS = PATTERN_TOP + 31, SETTING_STEP = 20;
+    static final int SWATCH_TOP = TABS_TOP + 48, PALETTE_START = SWATCH_TOP + 33;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
 
     static String initialTab(String mode) {
-        return mode.equals("depth") ? "depth" : "paint";
+        return mode.equals("depth") ? "depth" : "pattern";
     }
 
     static boolean acceptsClick(int button, boolean comparing) {
@@ -72,8 +74,9 @@ final class BrushLayout {
     static boolean canShuffle(BrushDraft draft) {
         // Depth uses the same seed for position and shape, even at full coverage.
         if (draft.depth > 0 && draft.mask != 0) return true;
-        if (draft.mode.equals("depth") || draft.intensity == 0) return false;
-        if (draft.intensity < 100) return true;
-        return !draft.mode.equals("paint") && !draft.mode.equals("single") && draft.mix.size() > 1;
+        return switch (draft.mode) {
+            case "depth", "paint", "single" -> false;
+            default -> draft.mix.size() > 1;
+        };
     }
 }

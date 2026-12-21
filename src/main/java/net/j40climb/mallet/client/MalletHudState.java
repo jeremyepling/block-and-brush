@@ -27,7 +27,7 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
 
     static String brushValue(BrushSettings settings, String key) {
         return switch (key) {
-            case "intensity" -> settings.intensity() + "%";
+            case "weight" -> settings.tuning().weight() < 0 ? "—" : settings.tuning().weight() + "%";
             case "depth" -> settings.depth() + "%";
             case "size" -> Integer.toString(settings.size());
             case "reach" -> Integer.toString(settings.reach());

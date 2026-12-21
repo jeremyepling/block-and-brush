@@ -5,7 +5,7 @@ import java.util.function.Predicate;
 import static net.j40climb.mallet.edit.Noise.*;
 import static net.j40climb.mallet.edit.Plan.*;
 
-/** Pure stroke planner. Both the mask and tone are anchored to world coordinates and the stroke seed. */
+/** Pure stroke planner. Tone and placement are anchored to world coordinates and the stroke seed. */
 public final class Patterns {
     private Patterns() {}
 
@@ -61,15 +61,13 @@ public final class Patterns {
             Cell cell = entry.getValue();
             String original = cell.block();
             result.put(p, original);
-            if (settings.intensity() == 0 || settings.mode().equals("depth")) continue;
+            if (settings.mode().equals("depth")) continue;
             Point face = normal(normals, p);
             long seed = settings.seed();
-            double amount = settings.intensity() / 100.0;
             String source = Pigments.swatch(original);
 
             String color;
             if (gradient) {
-                if (random(p, seed) >= amount) continue;
                 Point axis = axis(face, horizontal);
                 var span = spans.get(axis);
                 double width = span.getMax() - (double) span.getMin();
@@ -87,15 +85,12 @@ public final class Patterns {
                     color = tone(mix, t);
                 }
             } else if (tuned && pattern.equals("patches")) {
-                if (random(p, seed + 2) >= amount) continue;
                 color = patch(mix, settings.tuning().weight(), p, seed, settings.size());
             } else if (pattern.equals("flat") || pattern.equals("random")) {
-                if (random(p, seed) >= amount) continue;
                 color = pattern.equals("flat") ? mix.getFirst() : tone(mix, random(p, seed + 1));
             } else {
                 double value = field(p, seed + 1, settings.size());
                 if (pattern.equals("blend")) {
-                    if (random(p, seed) >= amount) continue;
                     // Dither only near neighboring shade boundaries.
                     value += (random(p, seed + 2) - .5) * .42 / shades.size();
                     color = tone(shades, value);
@@ -103,12 +98,9 @@ public final class Patterns {
                     var alternatives = !ordered && source.equals(settings.preserveShape()
                             ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
                     if (alternatives.isEmpty()) continue;
-                    double mask = field(p, seed, settings.size());
-                    if (pattern.equals("patches")) {
-                        if (mask >= amount) continue;
-                    } else {
+                    if (!pattern.equals("patches")) {
                         double influence = exposure.influence(p, face, cell.piece(), pattern);
-                        if (influence <= 0 || .7 * (1 - influence) + .3 * mask >= amount) continue;
+                        if (influence <= 0) continue;
                         value = .55 * value + .45 * (1 - influence);
                     }
                     color = tone(alternatives, value);

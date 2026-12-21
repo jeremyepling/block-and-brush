@@ -86,9 +86,9 @@ class MalletHudStateTest {
         assertEquals("", MalletHudState.of("extrude", false, 0, 3, 1, false, false, false).useHint());
     }
 
-    @Test void brushSettingsKeepCoverageAndDistanceUnitsDistinct() {
+    @Test void brushSettingsKeepWeightAndDistanceUnitsDistinct() {
         var texture = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
-        assertEquals("100%", MalletHudState.brushValue(texture, "intensity"));
+        assertEquals("70%", MalletHudState.brushValue(texture, "weight"));
         assertEquals("3", MalletHudState.brushValue(texture, "size"));
         assertEquals("4", MalletHudState.brushValue(texture, "reach"));
         var depth = BrushSettings.defaults("depth", texture.mix(), 9L);

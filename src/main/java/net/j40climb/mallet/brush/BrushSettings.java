@@ -2,7 +2,7 @@ package net.j40climb.mallet.brush;
 
 import java.util.*;
 
-/** Complete reproducible treatment. A shuffle changes only the seed. */
+/** Complete reproducible treatment. A layout shuffle changes only the seed. The intensity field survives for old saves and packets. */
 public record BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
         int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
         String stairs, String walls, String slabs, Shape shape, Tuning tuning, boolean preserveShape) {
@@ -32,7 +32,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
         public static Scale of(String key) {
             return switch (key) {
-                case "depth", "intensity", "weight" -> PERCENT;
+                case "depth", "weight" -> PERCENT;
                 case "size", "reach" -> BLOCKS;
                 case "range", "variation" -> LEVEL;
                 default -> throw new IllegalArgumentException("Unknown brush setting " + key);
@@ -43,9 +43,14 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public static List<String> axes(String mode, String pattern) {
         return switch (mode) {
             case "depth" -> List.of("depth");
-            case "paint", "single" -> List.of("intensity");
-            case "weather" -> List.of("intensity","size","reach");
-            default -> pattern.equals("random") ? List.of("intensity") : List.of("intensity","size");
+            case "paint", "single" -> List.of();
+            case "weather" -> List.of("size", "reach");
+            case "texture" -> switch (pattern) {
+                case "patches" -> List.of("size", "weight");
+                case "random" -> List.of();
+                default -> List.of("size");
+            };
+            default -> List.of("size");
         };
     }
 

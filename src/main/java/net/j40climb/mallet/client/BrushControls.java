@@ -15,17 +15,21 @@ final class BrushControls {
 
     String field(BrushSettings settings) {
         var options = options(settings);
-        return options.contains(field) ? field : options.getFirst();
+        return options.isEmpty() ? "" : options.contains(field) ? field : options.getFirst();
     }
 
     void cycle(BrushSettings settings) {
         var options = options(settings);
-        field = SettingCycle.next(options, field(settings));
+        field = options.isEmpty() ? "" : SettingCycle.next(options, field(settings));
         wheel.reset();
     }
 
     void scroll(BrushSettings current, double delta) {
         String key = field(current);
+        if (key.isEmpty()) {
+            wheel.reset();
+            return;
+        }
         int n = wheel.steps(key,delta);
         if (n == 0) return;
         var draft = new BrushDraft(desired == null ? current : desired);
