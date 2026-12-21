@@ -475,5 +475,5 @@ final class SketchbookPlaytest {
         return BuiltInRegistries.ITEM.getOptional(Identifier.parse("builders_workshop:" + id)).orElseThrow();
     }
 
-    private static boolean held(Player player, String id) { return player.getMainHandItem().is(item(id)); }
+    private static boolean held(Player player, String id) { return player.getMainHandItem().getItem() == item(id); }
 }

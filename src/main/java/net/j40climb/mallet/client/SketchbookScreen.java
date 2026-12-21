@@ -12,7 +12,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+//? if >=26.1 {
 import net.minecraft.client.input.KeyEvent;
+//?}
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
@@ -160,32 +162,58 @@ public final class SketchbookScreen extends Screen {
     }
 
     @Override
+    //? if >=26.1 {
     public boolean keyPressed(KeyEvent event) {
-        if (name.isFocused() && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
+        return libraryKey(event.key()) || super.keyPressed(event);
+    }
+    //?} else {
+    /*public boolean keyPressed(int key, int scancode, int modifiers) {
+        return libraryKey(key) || super.keyPressed(key,scancode,modifiers);
+    }
+    *///?}
+
+    private boolean libraryKey(int key) {
+        if (name.isFocused() && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)) {
             save();
             return true;
         }
-        if (event.key() == InputConstants.KEY_PAGEUP && previous.active) turn(-1);
-        else if (event.key() == InputConstants.KEY_PAGEDOWN && next.active) turn(1);
-        else return super.keyPressed(event);
+        if (key == InputConstants.KEY_PAGEUP && previous.active) turn(-1);
+        else if (key == InputConstants.KEY_PAGEDOWN && next.active) turn(1);
+        else return false;
         return true;
     }
 
+    private void text(GuiGraphicsExtractor g, Component text, int x, int y, int color) {
+        //? if >=26.1 {
+        g.text(font,text,x,y,color);
+        //?} else {
+        /*g.drawString(font,text,x,y,color);
+        *///?}
+    }
+
     @Override
+    //? if <26.4 {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+    //?} else {
+    /*public void extractRenderState(GuiGraphicsExtractor g) {
+    *///?}
         g.fill(left - 1,top - 1,right + 1,bottom + 1,0xff976945);
         g.fill(left,top,right,bottom,0xff241e1b);
         g.fill(left,top,right,top + 24,0xff483122);
         g.fill(left,top,right,top + 1,WheelPalette.HONEY);
         g.item(owner.player().getMainHandItem(),left + 8,top + 4);
-        g.text(font,getTitle(),left + 29,top + 8,WheelPalette.HONEY);
-        g.text(font,blocks == 0 ? label("empty") : label("clipboard",blocks),left + 11,top + 29,WheelPalette.LABEL);
-        g.text(font,label("plans",names.size()),left + 11,top + 75,WheelPalette.HONEY);
+        text(g,getTitle(),left + 29,top + 8,WheelPalette.HONEY);
+        text(g,blocks == 0 ? label("empty") : label("clipboard",blocks),left + 11,top + 29,WheelPalette.LABEL);
+        text(g,label("plans",names.size()),left + 11,top + 75,WheelPalette.HONEY);
         if (ready() && names.isEmpty())
             g.centeredText(font,label("none"),width / 2,(top + 93 + bottom - 37) / 2 - 4,0xffc3b6aa);
         String status = pending ? label("waiting").getString() : message;
-        g.text(font,font.plainSubstrByWidth(status,right - left - 89),left + 11,bottom - 23,WheelPalette.LABEL);
+        text(g,Component.literal(font.plainSubstrByWidth(status,right - left - 89)),left + 11,bottom - 23,WheelPalette.LABEL);
+        //? if <26.4 {
         super.extractRenderState(g,mouseX,mouseY,tick);
+        //?} else {
+        /*super.extractRenderState(g);
+        *///?}
     }
 
     private final class PlanButton extends Button {
@@ -197,17 +225,22 @@ public final class SketchbookScreen extends Screen {
         }
 
         @Override
+        //? if <26.4 {
         protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+        //?} else {
+        /*protected void extractContents(GuiGraphicsExtractor g) {
+        *///?}
             int x = getX(), y = getY(), end = x + getWidth();
-            boolean lit = active && isHoveredOrFocused();
+            boolean lit = active && (isHovered() || isFocused());
             int ink = !active ? 0xff998d81 : lit ? WheelPalette.HONEY : WheelPalette.LABEL;
             g.fill(x,y,end,y + 20,lit ? WheelPalette.HONEY : entry ? 0xff514238 : 0xff816046);
             g.fill(x + 1,y + 1,end - 1,y + 19,lit ? WheelPalette.HIGHLIGHT : entry ? 0xff322925 : 0xff463427);
             if (entry) {
                 var load = label("load");
                 int loadX = end - font.width(load) - 8;
-                g.text(font,font.plainSubstrByWidth(getMessage().getString(),loadX - x - 14),x + 7,y + 6,ink);
-                g.text(font,load,loadX,y + 6,active ? WheelPalette.HONEY : ink);
+                var plan = Component.literal(font.plainSubstrByWidth(getMessage().getString(),loadX - x - 14));
+                text(g,plan,x + 7,y + 6,ink);
+                text(g,load,loadX,y + 6,active ? WheelPalette.HONEY : ink);
             } else g.centeredText(font,getMessage(),x + getWidth() / 2,y + 6,ink);
         }
     }

@@ -38,8 +38,8 @@ if (id) {
 }
 
 tasks.named('processResources') {
-    // Bump the revision when a camera filter changes without a source JSON change.
-    inputs.property('cameraResourceTransformVersion', "${minecraft_version}-v1")
+    // Bump the revision when a recipe filter changes without a source JSON change.
+    inputs.property('recipeResourceTransformVersion', "${minecraft_version}-v2")
     // The recipe_unlocked criterion accepts a recipe set starting in 26.3.
     if (stonecutter.eval(minecraft_version, '>=26.3')) {
         filesMatching('data/builders_workshop/advancement/recipes/*camera*.json') {
@@ -56,8 +56,9 @@ tasks.named('processResources') {
                 }
             }
         }
-        // The grayscale lens uses a shapeless list of single-item ingredients.
-        filesMatching('data/builders_workshop/recipe/camera_grayscale_lens.json') {
+        // Legacy shapeless recipes also require an object for each ingredient.
+        filesMatching(['data/builders_workshop/recipe/camera_grayscale_lens.json',
+                       'data/builders_workshop/recipe/architects_sketchbook.json']) {
             filter { line ->
                 line.replaceAll(/^(\s+)"([^"]+:[^"]+)"(,?)$/) { match, indent, item, comma ->
                     indent + groovy.json.JsonOutput.toJson([item: item]) + comma
