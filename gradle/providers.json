@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "aliases": {},
+  "providers": {
+    "ae2": {
+      "tests": [
+        "survival_storage_providers"
+      ]
+    },
+    "refinedstorage": {
+      "tests": [
+        "survival_storage_refined"
+      ]
+    },
+    "sophisticatedbackpacks": {
+      "tests": [
+        "survival_storage_providers"
+      ]
+    },
+    "curios": {
+      "tests": [
+        "survival_storage_curios"
+      ]
+    }
+  },
+  "versions": {
+    "1.21.1": {
+      "ae2": {
+        "neoforge": [
+          "maven.modrinth:ae2:7Ac6mXbf",
+          "maven.modrinth:guideme:QeYKsstN"
+        ]
+      },
+      "refinedstorage": {
+        "fabric": [
+          "maven.modrinth:refined-storage:PMoDGaFz"
+        ],
+        "neoforge": [
+          "maven.modrinth:refined-storage:lHHiI26k"
+        ]
+      },
+      "sophisticatedbackpacks": {
+        "neoforge": [
+          "curse.maven:sophisticated-backpacks-422301:9524812",
+          "curse.maven:sophisticated-core-618298:9578162"
+        ]
+      },
+      "curios": {
+        "neoforge": [
+          "curse.maven:curios-309927:6529130"
+        ]
+      }
+    },
+    "26.1.2": {
+      "ae2": {
+        "neoforge": [
+          "maven.modrinth:ae2:mpyl4AMr",
+          "maven.modrinth:guideme:OTeLaTlN"
+        ]
+      },
+      "refinedstorage": {
+        "fabric": [
+          "maven.modrinth:refined-storage:kRu67Bk2"
+        ],
+        "neoforge": [
+          "maven.modrinth:refined-storage:P12kjgPK"
+        ]
+      },
+      "sophisticatedbackpacks": {
+        "neoforge": [
+          "curse.maven:sophisticated-backpacks-422301:9758638",
+          "curse.maven:sophisticated-core-618298:9907484"
+        ]
+      },
+      "curios": {
+        "neoforge": [
+          "curse.maven:curios-309927:8463519"
+        ]
+      }
+    },
+    "26.3": {
+      "ae2": {
+        "neoforge": [
+          "maven.modrinth:ae2:KuBWeko9",
+          "maven.modrinth:guideme:fDhc3PEw"
+        ]
+      },
+      "sophisticatedbackpacks": {
+        "neoforge": [
+          "curse.maven:sophisticated-backpacks-422301:9759609",
+          "curse.maven:sophisticated-core-618298:9922511"
+        ]
+      },
+      "curios": {
+        "neoforge": [
+          "curse.maven:curios-309927:9822276"
+        ]
+      }
+    },
+    "26.4.1": {
+      "ae2": {
+        "neoforge": [
+          "maven.modrinth:ae2:4pgZQmq7",
+          "maven.modrinth:guideme:KrYHL3VX"
+        ]
+      }
+    }
+  }
+}

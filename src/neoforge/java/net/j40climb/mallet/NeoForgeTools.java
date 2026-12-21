@@ -17,6 +17,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 @Mod(ToolItem.MOD_ID)
 public final class NeoForgeTools {
     public NeoForgeTools(IEventBus bus) {
+        net.j40climb.mallet.storage.RecoveryReceipts.register(bus);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
+            if (event.getOriginal() instanceof ServerPlayer player) ToolItem.leaveLevel(player);
+        });
         var items = DeferredRegister.createItems(ToolItem.MOD_ID);
         ToolItem.register(items::registerItem);
         items.register(bus);
@@ -46,6 +50,9 @@ public final class NeoForgeTools {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) ToolItem.leaveLevel(player);
         });
+        bus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+                event.enqueueWork(() -> net.j40climb.mallet.storage.Networks.initialize(
+                        net.neoforged.fml.ModList.get()::isLoaded)));
         BrushTransport.init(bus);
         MalletTests.register(bus);
         if (FMLLoader.getCurrent().getDist().isClient()) NeoForgeClient.init(bus);

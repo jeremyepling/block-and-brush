@@ -386,6 +386,10 @@ public final class Pigments {
         return Math.hypot(x.l - y.l, Math.hypot(x.a - y.a, x.b - y.b));
     }
 
+    static int automaticSize(int cells) {
+        return cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
+    }
+
     public static List<String> mix(String sample, Set<String> available) {
         return mix(sample, available, 1);
     }
@@ -403,7 +407,7 @@ public final class Pigments {
 
     // Measured on 26.3 vanilla side sprites. Mean adjacent-pixel luma difference over 20/255
     // (including tile seams and a quarter-weight alpha edge). Resource packs can differ.
-    private static boolean busy(String id) {
+    static boolean busy(String id) {
         String family = base(id);
         if (!family.startsWith("minecraft:")) return false;
         return switch (family.substring("minecraft:".length())) {
@@ -418,6 +422,8 @@ public final class Pigments {
         };
     }
 
+    static final double VALUE_TOLERANCE = .05;
+
     private record Choice(String id, Tone tone, double delta, double tint, boolean busy) {
         boolean similar() {
             // Include the exact boundary even when subtracting two rounded lightness values.
@@ -425,7 +431,7 @@ public final class Pigments {
         }
 
         boolean sameValue() {
-            return Math.abs(delta) <= .05;
+            return Math.abs(delta) <= VALUE_TOLERANCE;
         }
 
         boolean sameHue(Tone source) {
@@ -447,7 +453,7 @@ public final class Pigments {
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
 
-    private static final Faces CATALOG_FACES = new Faces() {};
+    static final Faces CATALOG_FACES = new Faces() {};
 
     private static List<Choice> choices(String sample, Set<String> available, Shape filter,
                                         boolean creative, Faces faces) {
@@ -490,7 +496,7 @@ public final class Pigments {
     /** Retain slot zero for editing and resampling. Only the displayed gradient follows lightness. */
     public static List<String> orderedGradient(BrushSettings settings) {
         var ramp = settings.mix();
-        if (settings.tuning().weight() >= 0)
+        if (settings.tuning().weight() >= 0 && !settings.tuning().ordered())
             ramp = ramp.stream().sorted(Comparator.comparingDouble(Pigments::lightness)).toList();
         return settings.tuning().reversed() ? ramp.reversed() : ramp;
     }
@@ -501,7 +507,7 @@ public final class Pigments {
         if (reference.equals(Plan.AIR)) return List.of();
         // Manual choices come from the registry. A color without a measured tone stays a single swatch.
         if (!paintable(reference, creative)) return List.of(oriented(sample) ? sample : reference);
-        int size = cells <= 16 ? 2 : cells <= 64 ? 3 : cells < 144 ? 4 : 5;
+        int size = automaticSize(cells);
         var options = choices(reference, available, shape(reference), creative, CATALOG_FACES);
         options.removeIf(c -> c.id.equals("minecraft:smithing_table"));
         var result = new ArrayList<String>(size);

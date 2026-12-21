@@ -2,13 +2,14 @@ package net.j40climb.mallet.brush;
 
 import java.util.*;
 
-/** Complete reproducible treatment. A shuffle changes only the seed. */
+/** Complete reproducible treatment. A layout shuffle changes only the seed. The intensity field survives for old saves and packets. */
 public record BrushSettings(String mode, String pattern, List<String> mix, boolean darker,
         int intensity, int size, int reach, long seed, int depth, int mask, boolean similar,
         String stairs, String walls, String slabs, Shape shape, Tuning tuning, boolean preserveShape) {
     public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB, PANE, TRAPDOOR, GATE }
 
-    public static final int DEFAULT_DEPTH = 35;
+    public static final int MAX_MIX = 9;
+    public static final int DEFAULT_DEPTH = 0;
 
     /** The editor, wheel, HUD and saved-preset validator use these same bounds. */
     public enum Scale {
@@ -31,7 +32,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
         public static Scale of(String key) {
             return switch (key) {
-                case "depth", "intensity", "weight" -> PERCENT;
+                case "depth", "weight" -> PERCENT;
                 case "size", "reach" -> BLOCKS;
                 case "range", "variation" -> LEVEL;
                 default -> throw new IllegalArgumentException("Unknown brush setting " + key);
@@ -42,14 +43,28 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public static List<String> axes(String mode, String pattern) {
         return switch (mode) {
             case "depth" -> List.of("depth");
-            case "paint", "single" -> List.of("intensity");
-            case "weather" -> List.of("intensity","size","reach");
-            default -> pattern.equals("random") ? List.of("intensity") : List.of("intensity","size");
+            case "paint", "single" -> List.of();
+            case "weather" -> List.of("size", "reach");
+            case "texture" -> switch (pattern) {
+                case "patches" -> List.of("size", "weight");
+                case "random" -> List.of();
+                default -> List.of("size");
+            };
+            default -> List.of("size");
         };
     }
 
     /** Range and variation are three-position controls. Old strokes retain their original distribution. */
-    public record Tuning(int weight, int range, int variation, boolean reversed) {
+    public record Tuning(int weight, int range, int variation, boolean reversed, boolean ordered) {
+        public Tuning(int weight, int range, int variation, boolean reversed) {
+            this(weight,range,variation,reversed,false);
+        }
+
+        // Builder stops have an explicit order. Fresh surface samples use the ordinary lightness sort.
+        Tuning sampled() {
+            return ordered ? new Tuning(weight,range,variation,false) : this;
+        }
+
         public static final Tuning DEFAULT = new Tuning(70,1,1,false);
         public static final Tuning LEGACY = new Tuning(-1,1,1,false);
 
@@ -100,19 +115,25 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         // Preserve the old preset and packet field without restoring a hidden shade preference.
         darker = false;
         if (tuning == null) tuning = Tuning.LEGACY;
-        mix = List.copyOf(mix);
+        mix = checkedMix(mix);
         // Saved presets from before shape filters have no shape field.
         if (shape == null || mode.equals("depth")) shape = Shape.ALL;
-        if (!MODES.contains(mode) || !PATTERNS.contains(pattern) || mix.isEmpty() || mix.size() > 5
+        if (!MODES.contains(mode) || !PATTERNS.contains(pattern)
                 || !Scale.PERCENT.accepts(intensity) || !Scale.PERCENT.accepts(depth) || mask < 0 || mask > 7
                 || !Scale.BLOCKS.accepts(size) || !Scale.BLOCKS.accepts(reach))
             throw new IllegalArgumentException("Invalid brush settings");
+        for (String block : List.of(stairs,walls,slabs)) if (!block.isEmpty()) checkId(block);
+    }
+
+    public static List<String> checkedMix(List<String> mix) {
+        if (mix.isEmpty() || mix.size() > MAX_MIX) throw new IllegalArgumentException("Invalid palette size");
+        mix = List.copyOf(mix);
         for (String block : mix) {
             if (block.indexOf('[') >= 0 && !Pigments.oriented(block))
                 throw new IllegalArgumentException("Invalid paint orientation");
             checkId(Pigments.swatch(block));
         }
-        for (String block : List.of(stairs,walls,slabs)) if (!block.isEmpty()) checkId(block);
+        return mix;
     }
 
     private static void checkId(String id) {
@@ -138,18 +159,51 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
                 similar,stairs,walls,slabs,shape,tuning,preserveShape);
     }
 
+    /** Older gradients store an unsorted anchor. Display and save the same top-first strip. */
+    public List<String> paletteStrip() {
+        if (!gradient() || tuning.ordered()) return mix;
+        var ramp = Pigments.orderedGradient(this);
+        return tuning.reversed() ? ramp : ramp.reversed();
+    }
+
+    /** A sidebar pattern switch carries the preview across modes without editing their locks. */
+    public boolean editsPaletteOf(BrushSettings previous) {
+        return wheelMode().equals(previous.wheelMode())
+                && (!paletteStrip().equals(previous.paletteStrip()) || !stairs.equals(previous.stairs)
+                || !walls.equals(previous.walls) || !slabs.equals(previous.slabs));
+    }
+
+    /** Replace only colors. Keep placement, depth overrides, and the user's direction. */
+    public BrushSettings withColors(List<String> colors) {
+        var ordered = new Tuning(tuning.weight(), tuning.range(), tuning.variation(),
+                tuning.ordered() ? tuning.reversed() : !tuning.reversed(), true);
+        return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,depth,mask,
+                similar,stairs,walls,slabs,shape,ordered,preserveShape);
+    }
+
+    public BrushSettings automaticPalette(int cells, boolean creative) {
+        var anchor = mix.getFirst();
+        if (!Pigments.paintable(anchor,creative)) return this;
+        return withColors(PaletteBuilder.automatic(anchor, Pigments.automaticSize(cells), creative));
+    }
+
     public boolean samePalette(BrushSettings other) {
-        return mix.equals(other.mix) && stairs.equals(other.stairs)
+        return mix.equals(other.mix) && tuning.ordered() == other.tuning.ordered()
+                && (!tuning.ordered() || tuning.reversed() == other.tuning.reversed())
+                && stairs.equals(other.stairs)
                 && walls.equals(other.walls) && slabs.equals(other.slabs);
     }
 
     BrushSettings withPalette(BrushSettings palette) {
+        var locked = palette.tuning.ordered()
+                ? new Tuning(tuning.weight(),tuning.range(),tuning.variation(),palette.tuning.reversed(),true)
+                : tuning.sampled();
         return new BrushSettings(mode,pattern,palette.mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,palette.stairs,palette.walls,palette.slabs,shape,tuning,preserveShape);
+                similar,palette.stairs,palette.walls,palette.slabs,shape,locked,preserveShape);
     }
 
     BrushSettings sampled(List<String> colors) {
-        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape,tuning,preserveShape);
+        return new BrushSettings(mode,pattern,colors,darker,intensity,size,reach,seed,depth,mask,similar,"","","",shape,tuning.sampled(),preserveShape);
     }
 
     /** Keep the visible target filter when the sidebar changes pattern or mode. */
@@ -165,7 +219,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public BrushSettings resample(int cells, boolean creative) {
         // Generating a new palette opts into current weighting and gradient ordering.
         // Simply opening, applying or saving an older treatment still uses its original settings.
-        var active = tuning.weight() >= 0 ? tuning
+        var active = tuning.weight() >= 0 ? tuning.sampled()
                 : new Tuning(Tuning.DEFAULT.weight(),tuning.range(),tuning.variation(),tuning.reversed());
         var colors = Pigments.mix(mix.getFirst(),Set.of(),cells,creative,active,gradient());
         return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,depth,mask,
@@ -179,6 +233,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
             default -> "patches";
         };
         return new BrushSettings(mode,pattern,mix,false,100,
-                3,4,seed,mode.equals("depth") ? DEFAULT_DEPTH : 0,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
+                3,4,seed,DEFAULT_DEPTH,7,false,"","","",Shape.ALL,Tuning.DEFAULT);
     }
 }

@@ -5,7 +5,7 @@ import java.util.function.Predicate;
 import static net.j40climb.mallet.edit.Noise.*;
 import static net.j40climb.mallet.edit.Plan.*;
 
-/** Pure stroke planner. Both the mask and tone are anchored to world coordinates and the stroke seed. */
+/** Pure stroke planner. Tone and placement are anchored to world coordinates and the stroke seed. */
 public final class Patterns {
     private Patterns() {}
 
@@ -36,8 +36,10 @@ public final class Patterns {
         boolean gradient = pattern.equals("vertical") || pattern.equals("horizontal");
         boolean tuned = settings.tuning().weight() >= 0;
         var mix = gradient ? Pigments.orderedGradient(settings) : settings.mix();
-        // Patch tones follow lightness even when the user rearranges the variation slots.
-        var shades = mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
+        boolean ordered = settings.tuning().ordered();
+        double[] weights = gradient && ordered ? gradientWeights(mix.size()) : null;
+        // Explicit swatches retain their slots. Legacy treatments infer dark-to-light order.
+        var shades = ordered ? mix.reversed() : mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
                 .thenComparing(Comparator.naturalOrder())).toList();
         var variations = shades.stream().filter(id -> !id.equals(mix.getFirst())).toList();
         var spans = new HashMap<Point, IntSummaryStatistics>();
@@ -59,21 +61,21 @@ public final class Patterns {
             Cell cell = entry.getValue();
             String original = cell.block();
             result.put(p, original);
-            if (settings.intensity() == 0 || settings.mode().equals("depth")) continue;
+            if (settings.mode().equals("depth")) continue;
             Point face = normal(normals, p);
             long seed = settings.seed();
-            double amount = settings.intensity() / 100.0;
             String source = Pigments.swatch(original);
-            var alternatives = source.equals(settings.preserveShape() ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
+
             String color;
             if (gradient) {
-                if (random(p, seed) >= amount) continue;
                 Point axis = axis(face, horizontal);
                 var span = spans.get(axis);
                 double width = span.getMax() - (double) span.getMin();
                 double t = width == 0 ? .5 : (coordinate(p, axis) - span.getMin()) / width;
                 // Dither only the adjacent stops and keep the endpoint rows exact.
-                if (tuned) {
+                if (weights != null) {
+                    color = mix.get(gradientStop(weights, t, p, seed, settings.size()));
+                } else if (tuned) {
                     double jitter = .65 * (field(p, seed + 1, settings.size()) - .5)
                             + .35 * (random(p, seed + 2) - .5);
                     int index = (int)Math.round(t * (mix.size() - 1) + jitter);
@@ -83,26 +85,22 @@ public final class Patterns {
                     color = tone(mix, t);
                 }
             } else if (tuned && pattern.equals("patches")) {
-                if (random(p, seed + 2) >= amount) continue;
                 color = patch(mix, settings.tuning().weight(), p, seed, settings.size());
             } else if (pattern.equals("flat") || pattern.equals("random")) {
-                if (random(p, seed) >= amount) continue;
                 color = pattern.equals("flat") ? mix.getFirst() : tone(mix, random(p, seed + 1));
             } else {
                 double value = field(p, seed + 1, settings.size());
                 if (pattern.equals("blend")) {
-                    if (random(p, seed) >= amount) continue;
                     // Dither only near neighboring shade boundaries.
                     value += (random(p, seed + 2) - .5) * .42 / shades.size();
                     color = tone(shades, value);
                 } else {
+                    var alternatives = !ordered && source.equals(settings.preserveShape()
+                            ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
                     if (alternatives.isEmpty()) continue;
-                    double mask = field(p, seed, settings.size());
-                    if (pattern.equals("patches")) {
-                        if (mask >= amount) continue;
-                    } else {
+                    if (!pattern.equals("patches")) {
                         double influence = exposure.influence(p, face, cell.piece(), pattern);
-                        if (influence <= 0 || .7 * (1 - influence) + .3 * mask >= amount) continue;
+                        if (influence <= 0) continue;
                         value = .55 * value + .45 * (1 - influence);
                     }
                     color = tone(alternatives, value);
@@ -117,6 +115,35 @@ public final class Patterns {
             }
         }
         return result;
+    }
+
+    // The two inner edge slots carry accents. Their footprint must survive a color shuffle,
+    // even when an accent block is replaced with a visually quiet block.
+    private static double[] gradientWeights(int count) {
+        var weights = new double[count];
+        Arrays.fill(weights, 1);
+        if (count >= 5) weights[1] = weights[count - 2] = .35;
+        return weights;
+    }
+
+    private static int gradientStop(double[] weights, double t, Point p, long seed, int size) {
+        int last = weights.length - 1;
+        if (t == 0 || last == 0) return 0;
+        if (t == 1) return last;
+        // Each row blends the nearest stop with its two neighbors. Their influence
+        // fades to zero at 1.5 stops, so the blend stays continuous across rows.
+        double stop = t * last;
+        int mid = (int) Math.round(stop);
+        double offset = stop - mid;
+        double lower = mid == 0 ? 0 : weights[mid - 1] * (.5 - offset);
+        double center = weights[mid] * (1.5 - Math.abs(offset));
+        double upper = mid == last ? 0 : weights[mid + 1] * (.5 + offset);
+        double value = .6 * field(p, seed + 1, size) + .4 * random(p, seed + 2);
+        // Flatten the central peak of the combined noise without losing its clusters.
+        value += value * (1 - value) * (2 * value - 1);
+        double sample = value * (lower + center + upper);
+        if (sample < lower) return mid - 1;
+        return upper > 0 && sample >= lower + center ? mid + 1 : mid;
     }
 
     private static String patch(List<String> mix, int weight, Point p, long seed, int size) {

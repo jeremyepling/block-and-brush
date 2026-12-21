@@ -29,10 +29,20 @@ neoForge {
             gameDirectory = file('run/server')
             programArgument '--nogui'
         }
+        if (lifecycleDir) {
+            lifecycleServer {
+                server()
+                gameDirectory = lifecycleDir
+                programArgument '--nogui'
+                systemProperty 'builders_workshop.lifecycle', lifecycleDir.absolutePath
+                systemProperty 'builders_workshop.lifecycleProviders', lifecycleProviders.toString()
+            }
+        }
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = file('run/gameTestServer')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'builders_workshop'
+            systemProperty 'builders_workshop.storageTests', storageTests.toString()
             if (minecraft_version == '1.21.1') {
                 systemProperty 'builders_workshop.gameTestFilter', providers.gradleProperty('gameTestFilter').getOrElse('builders_workshop:*')
             } else {

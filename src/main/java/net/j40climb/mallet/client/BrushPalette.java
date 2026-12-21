@@ -1,0 +1,181 @@
+package net.j40climb.mallet.client;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.PaletteBuilder;
+import net.j40climb.mallet.brush.Pigments;
+
+/** Builder controls live only for this editor. Only a generated mix reaches the brush. */
+final class BrushPalette {
+    String start, end;
+    int steps = 7, seed, range = 1, shift = 1, texture = 1;
+    PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.GRADIENT;
+    PaletteBuilder.Style style = PaletteBuilder.Style.TEXTURED;
+    final Map<Integer, String> locked = new HashMap<>();
+    List<String> colors = List.of();
+    boolean inventory;
+
+    BrushPalette(String start) {
+        this.start = start;
+    }
+
+    BrushPalette(BrushDraft draft) {
+        this(draft, draft.mix.getFirst());
+    }
+
+    BrushPalette(BrushDraft draft, String source) {
+        this(draft.ordered ? draft.mix.getFirst() : source);
+        sync(draft);
+    }
+
+    BrushPalette copy() {
+        var result = new BrushPalette(start);
+        result.end = end;
+        result.steps = steps;
+        result.seed = seed;
+        result.scheme = scheme;
+        result.range = range;
+        result.shift = shift;
+        result.texture = texture;
+        result.style = style;
+        result.locked.putAll(locked);
+        result.colors = colors;
+        result.inventory = inventory;
+        return result;
+    }
+
+    /** Adopt a preview without generating anything. All editor indices use the displayed order. */
+    void sync(BrushDraft draft) {
+        var displayed = draft.settings().paletteStrip();
+        if (displayed.equals(colors)) return;
+        if (!locked.isEmpty()) {
+            var pins = List.copyOf(locked.values());
+            locked.clear();
+            for (String pin : pins) {
+                int index = displayed.indexOf(pin);
+                if (index >= 0) locked.put(index, pin);
+            }
+        }
+        colors = List.copyOf(displayed);
+        if (colors.size() > 1) steps = colors.size();
+    }
+
+    void color(int rgb, Set<String> available, boolean creative) {
+        anchor(true, PaletteBuilder.nearest(start, rgb, available, creative));
+    }
+
+    // A pin takes precedence until it is removed, even across changes of style.
+    String anchor(boolean first) {
+        return first ? locked.getOrDefault(0, start) : locked.getOrDefault(steps - 1, end);
+    }
+
+    void anchor(boolean first, String id) {
+        if (first) start = id;
+        else end = id;
+        // Choosing an endpoint explicitly replaces a lock in that slot.
+        locked.remove(first ? 0 : steps - 1);
+    }
+
+    boolean canResize(int delta) {
+        int next = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
+        return steps != next && locked.keySet().stream().noneMatch(i -> i >= next
+                || i == next - 1 && end != null && !end.equals(locked.get(i)));
+    }
+
+    void resize(int delta) {
+        if (canResize(delta)) steps = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
+    }
+
+    void toggle(int index) {
+        if (locked.remove(index) == null) locked.put(index, colors.get(index));
+    }
+
+    void replace(BrushDraft draft, int index, String id) {
+        if (index == colors.size() && (colors.contains(id) || index == BrushSettings.MAX_MIX)) return;
+        var pins = pinSlots();
+        int existing = colors.indexOf(id);
+        if (index == colors.size()) pins.add(null);
+        else if (existing >= 0) Collections.swap(pins, existing, index);
+        pins.set(index, id);
+        draft.colors(colors);
+        draft.choose(index, id);
+        finishEdit(draft, pins);
+    }
+
+    void move(BrushDraft draft, int from, int to) {
+        if (from == to) return;
+        var pins = pinSlots();
+        pins.add(to, pins.remove(from));
+        draft.colors(colors);
+        draft.mix.add(to, draft.mix.remove(from));
+        finishEdit(draft, pins);
+    }
+
+    void remove(BrushDraft draft, int index) {
+        if (colors.size() == 1) return;
+        var pins = pinSlots();
+        pins.remove(index);
+        draft.colors(colors);
+        draft.remove(index);
+        finishEdit(draft, pins);
+    }
+
+    // Sparse inventories can repeat a material. A pin belongs to one particular occurrence.
+    private List<String> pinSlots() {
+        var pins = new ArrayList<String>(Collections.nCopies(colors.size(), null));
+        locked.forEach(pins::set);
+        return pins;
+    }
+
+    private void finishEdit(BrushDraft draft, List<String> pins) {
+        colors = List.copyOf(draft.mix);
+        steps = Math.max(2, colors.size());
+        locked.clear();
+        for (int i = 0; i < pins.size(); i++) if (pins.get(i) != null) locked.put(i, pins.get(i));
+        start = colors.getFirst();
+        if (end != null) end = colors.size() > 1 ? colors.getLast() : null;
+    }
+
+    record Suggestion(int seed, List<String> colors) {}
+
+    /** A row captures the actual materials. Picking it never performs a second roll. */
+    List<Suggestion> suggestions(Set<String> available, boolean creative, Pigments.Faces faces) {
+        if (!BrushLayout.canShuffleColors(this) || inventory && available.isEmpty()) return List.of();
+        var options = new ArrayList<Suggestion>(3);
+        var seen = new HashSet<List<String>>();
+        seen.add(colors);
+        for (int i = 1; i <= 8 && options.size() < 3; i++) {
+            var next = roll(seed + i, available, creative, faces);
+            if (seen.add(next.colors())) options.add(next);
+        }
+        return List.copyOf(options);
+    }
+
+    private Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces) {
+        var next = PaletteBuilder.generate(anchor(true), anchor(false), steps, style, nextSeed, locked,
+                available, creative, range, shift, texture, faces, scheme);
+        // Free ramps read light to dark. A manually chosen end or pin defines its own order.
+        if (scheme == PaletteBuilder.Scheme.GRADIENT && end == null && locked.isEmpty()) {
+            next = next.stream().sorted(Comparator.comparingDouble(
+                    (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
+        }
+        return new Suggestion(nextSeed, next);
+    }
+
+    void choose(BrushDraft draft, Suggestion suggestion) {
+        seed = suggestion.seed();
+        colors = suggestion.colors();
+        draft.colors(colors);
+    }
+
+    void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
+        choose(draft, roll(seed, available, creative, faces));
+    }
+}

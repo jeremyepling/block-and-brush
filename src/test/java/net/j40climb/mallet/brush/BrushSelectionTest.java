@@ -189,7 +189,7 @@ class BrushSelectionTest {
             var stroke = Patterns.paint(surface.cells(), surface.normals(), style, p -> false);
             assertEquals(row.keySet(), stroke.keySet());
             var painted = new HashSet<>(stroke.values());
-            assertTrue(painted.remove(WOOL.block()), "The sparse mask must retain untouched cells");
+            assertFalse(painted.contains(WOOL.block()), "Legacy coverage must not leave gaps in the row");
             assertFalse(painted.isEmpty(), "Expected some texture on the white row");
             assertTrue(stock.containsAll(painted));
             // The payment limit counts changes. Flat red must replace every white cell.
@@ -215,7 +215,7 @@ class BrushSelectionTest {
 
     @Test void brushLimitsAreCheckedBeforePlanning() {
         assertThrows(IllegalArgumentException.class,
-                () -> BrushSettings.defaults("paint", Collections.nCopies(6,WOOL.block()), 0));
+                () -> BrushSettings.defaults("paint", Collections.nCopies(BrushSettings.MAX_MIX + 1,WOOL.block()), 0));
         assertThrows(IllegalArgumentException.class,
                 () -> BrushSettings.defaults("paint",List.of("minecraft:oak_slab[type=double]"),0));
         assertThrows(IllegalArgumentException.class,

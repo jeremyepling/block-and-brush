@@ -30,7 +30,7 @@ class BrushLayoutTest {
     @Test
     void sidebarOpensOnTheControlsForTheCurrentBrushMode() {
         for (var mode : BrushSettings.MODES)
-            assertEquals(mode.equals("depth") ? "depth" : "paint", BrushLayout.initialTab(mode));
+            assertEquals(mode.equals("depth") ? "depth" : "home", BrushLayout.initialPage(mode));
     }
 
     @Test
@@ -58,6 +58,16 @@ class BrushLayoutTest {
     }
 
     @Test
+    void largestPaintMixAndAddButtonFitOneRow() {
+        for (int size = 1; size <= BrushSettings.MAX_MIX; size++) {
+            int count = Math.min(size + 1, BrushSettings.MAX_MIX);
+            int stride = BrushLayout.paintStride(count);
+            assertTrue(stride >= 18);
+            assertTrue(count * stride <= BrushLayout.WIDTH - 12);
+        }
+    }
+
+    @Test
     void narrowWindowsLeaveTheCrosshairClearAndFitTheFullPanel() {
         for (int width : new int[] {320, 371, 372, 640, 960}) {
             for (int height : new int[] {200, 240, 270, 360, 540}) {
@@ -71,18 +81,18 @@ class BrushLayoutTest {
 
     @Test
     void pickerAndMaterialsFitAbovePaginationAtEveryRowBoundary() {
-        for (int height = 240; height <= 600; height++) {
+        for (int height = BrushLayout.MIN_HEIGHT; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
-            assertTrue(footer >= 166); // Longest Paint view includes weather reach and the shape filter.
+            assertTrue(footer > 284); // Save and load colors and depth overrides end here.
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
-            assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager);
+            assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager - BrushLayout.PICKER_CONTROLS);
             int all = BrushLayout.pickerRows(height, BrushLayout.ALL_TOP);
-            assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager);
+            assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager - BrushLayout.PICKER_CONTROLS);
             int materials = BrushLayout.costRows(height, 0, true);
             assertTrue(materials >= 1 && 80 + materials * 18 <= pager);
-            for (int end : new int[] {113, 131, 135, 148, 165, 166}) {
+            for (int end : new int[] {149, 150, 155, 183, 199, 247, 259, 284}) {
                 int rows = BrushLayout.costRows(height, end, false);
                 assertTrue(rows >= 0);
                 if (rows > 0) assertTrue(footer - 14 - rows * 18 - 5 > end);
@@ -91,18 +101,48 @@ class BrushLayoutTest {
     }
 
     @Test
+    void colorShuffleNeedsAFreeShadeBetweenAnchorsAndPins() {
+        var palette = new BrushPalette(new BrushDraft(BrushSettings.defaults("texture", List.of(
+                "minecraft:stone", "minecraft:andesite", "minecraft:diorite"), 1)));
+        assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.toggle(1);
+        assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.anchor(false, "minecraft:diorite");
+        assertFalse(BrushLayout.canShuffleColors(palette));
+        palette.toggle(1);
+        assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.resize(-1);
+        assertFalse(BrushLayout.canShuffleColors(palette));
+    }
+
+    @Test
+    void shuffleFollowsRunoffAndTheNumberOfContributingPatchColors() {
+        var draft = new BrushDraft(BrushSettings.defaults("weather", List.of("minecraft:stone"), 42));
+        assertFalse(BrushLayout.canShuffle(draft));
+        draft.pattern = "runoff";
+        assertTrue(BrushLayout.canShuffle(draft));
+        draft.mode = "texture";
+        draft.pattern = "patches";
+        draft.mix.add("minecraft:andesite");
+        assertTrue(BrushLayout.canShuffle(draft));
+        draft.weight = 100;
+        assertFalse(BrushLayout.canShuffle(draft));
+        draft.weight = 0;
+        assertFalse(BrushLayout.canShuffle(draft));
+        draft.mix.add("minecraft:tuff");
+        assertTrue(BrushLayout.canShuffle(draft));
+    }
+
+    @Test
     void shuffleRequiresASeedDependentTreatment() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 1));
         assertFalse(BrushLayout.canShuffle(draft));
-        draft.intensity = 95;
-        assertTrue(BrushLayout.canShuffle(draft));
-        draft.intensity = 100;
         draft.mode = "gradient";
         draft.pattern = "horizontal";
         assertFalse(BrushLayout.canShuffle(draft));
         draft.mix.add("minecraft:white_wool");
         assertTrue(BrushLayout.canShuffle(draft));
-        draft.intensity = 0;
+        draft.mode = "paint";
         assertFalse(BrushLayout.canShuffle(draft));
         draft.depth = 35;
         draft.mask = 7;

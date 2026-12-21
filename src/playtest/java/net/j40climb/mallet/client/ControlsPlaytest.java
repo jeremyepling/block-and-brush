@@ -247,7 +247,7 @@ final class ControlsPlaytest {
             return true;
         });
         test.openEditor();
-        test.click("reset the sampled white to the red offhand", 22, -35);
+        chooseStockedRed();
         test.client("receive the payable red wall", mc ->
                 BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool"))
                         && BrushPlaytest.preview(mc));
@@ -296,16 +296,29 @@ final class ControlsPlaytest {
         test.client("recover the payable wall while aiming at the deselected blue column", mc ->
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
-        test.client("cycle the sampled Texture setting with Pick Block", mc -> {
+        test.client("the sampled Patches wall starts on Size", mc -> {
             require(BrushClient.selection().label().endsWith("20 blocks")
-                    && BrushClient.adjustment().equals("intensity"), "Sample replaced the selected wall");
+                    && BrushClient.adjustments().equals(List.of("size", "weight"))
+                    && BrushClient.adjustment().equals("size"), "Unexpected Patches controls");
+            return ReachPlaytest.scroll(mc, 1, 0);
+        });
+        test.client("receive size four and cycle to Weight", mc -> {
+            if (BrushClient.selection().settings().size() != 4) return false;
             KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
             return true;
         });
-        test.client("middle-click selects Size without picking a block", mc -> screen(mc) == null
-                && BrushClient.adjustment().equals("size") && PlaytestInput.slot(mc.player) == 0);
-        test.client("scroll Texture Size up one step", mc -> ReachPlaytest.scroll(mc, 1, 0));
-        test.client("receive a size-four Texture", mc -> BrushClient.selection().settings().size() == 4);
+        test.client("middle-click selects Weight without picking a block", mc -> screen(mc) == null
+                && BrushClient.adjustment().equals("weight") && PlaytestInput.slot(mc.player) == 0);
+        test.client("decrease Weight by one step", mc -> ReachPlaytest.scroll(mc, -1, 0));
+        test.client("receive 65% weight and cycle back to Size", mc -> {
+            var settings = BrushClient.selection().settings();
+            if (settings.tuning().weight() != 65) return false;
+            require(settings.size() == 4, "Weight changed the size");
+            KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+            return true;
+        });
+        test.client("middle-click returns to Size", mc -> BrushClient.adjustment().equals("size")
+                && PlaytestInput.slot(mc.player) == 0);
         test.client("double-tap C to return to Paint", mc -> {
             var c = PlaytestInput.binding(InputConstants.KEY_C);
             KeyMapping.click(c);
@@ -319,7 +332,7 @@ final class ControlsPlaytest {
         test.feedback("paintbrush · texture");
         test.client("Texture retained the sampled blue and size after switching modes", mc -> {
             var settings = BrushClient.selection().settings();
-            require(settings.mode().equals("texture") && settings.size() == 4
+            require(settings.mode().equals("texture") && settings.size() == 4 && settings.tuning().weight() == 65
                     && settings.mix().getFirst().equals("minecraft:blue_wool"), "Lost the Texture mix " + settings);
             return true;
         });
@@ -327,6 +340,7 @@ final class ControlsPlaytest {
         release("restore solid red Paint");
         test.feedback("paintbrush · paint");
         selected(20);
+        test.noAdjustments("Solid", 20);
         test.openPreview();
         paletteLock(true);
         test.minimize();
@@ -431,8 +445,14 @@ final class ControlsPlaytest {
         });
     }
 
+    private void chooseStockedRed() {
+        test.swatch("edit the current Paint swatch", 0);
+        test.allStockedShades();
+        test.click("choose the stocked red offhand wool", 17, BrushPlaytest.FIRST_SHADE_Y);
+    }
+
     private void paletteLock(boolean lock) {
-        test.click(lock ? "lock red for the next stroke" : "unlock the red palette", 67, -35);
+        test.toggleLock();
         test.client("receive palette lock " + lock, mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().paletteLocked() == lock
                 && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
@@ -458,7 +478,7 @@ final class ControlsPlaytest {
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
         paletteLock(false);
-        test.click("open the red swatch", 20, 59);
+        test.swatch("open the red swatch", 0);
         test.allStockedShades();
         test.click("choose blue for both selected cells", 41, BrushPlaytest.FIRST_SHADE_Y);
         test.client("receive a payable blue pair", mc -> screen(mc) instanceof BrushScreen editor
@@ -524,7 +544,7 @@ final class ControlsPlaytest {
             test.openEditor();
             test.client("remember blue Paint after Undo despite the red offhand", mc ->
                     BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
-            test.click("reset Paint to the red offhand", 22, -35);
+            chooseStockedRed();
             test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
             paletteLock(true);
             test.minimize();

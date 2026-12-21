@@ -494,8 +494,10 @@ final class MalletHud {
         var palette = settings.mix();
         if (swatches == null || !swatches.matches(preview)) swatches = new SwatchFace(preview);
         int shades = wheel.equals("texture") ? palette.size() : 1;
-        int left = RIGHT - shades * 21;
-        for (int i = 0; i < shades; i++) swatches.draw(g, palette.get(i), left + i * 21, y);
+        int stride = Math.min(21, (RIGHT - LEFT - 72) / shades);
+        int left = RIGHT - shades * stride;
+        for (int i = 0; i < shades; i++)
+            swatches.draw(g, palette.get(i), left + i * stride, y + (21 - stride) / 2, stride - 1);
         if (wheel.equals("texture")) {
             String pattern = Component.translatable("brush.builders_workshop." + settings.pattern()).getString();
             text(g, font, pattern, LEFT, y + 1, left - LEFT - 3, TEXT);

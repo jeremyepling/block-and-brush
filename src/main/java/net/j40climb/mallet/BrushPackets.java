@@ -44,7 +44,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v9"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v13"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
@@ -110,7 +110,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v16"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v20"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -134,7 +134,6 @@ public final class BrushPackets {
                     b.writeUtf(v.message(),1024);
                     b.writeBoolean(v.open());
                     b.writeBoolean(v.paletteLocked());
-                    b.writeBoolean(v.canLoad());
                     b.writeEnum(v.face());
                     b.writeUtf(v.source(),256);
                     int shapes = 0;
@@ -163,7 +162,6 @@ public final class BrushPackets {
                     String message = b.readUtf(1024);
                     boolean open = b.readBoolean();
                     boolean locked = b.readBoolean();
-                    boolean canLoad = b.readBoolean();
                     Direction face = b.readEnum(Direction.class);
                     String source = b.readUtf(256);
                     int mask = b.readVarInt();
@@ -178,7 +176,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,locked,shapes,canLoad,face,source),aim,outline,"",ticket);
+                            creative,message,open,blocked,locked,shapes,face,source),aim,outline,"",ticket);
                 }));
     }
 
@@ -421,6 +419,7 @@ public final class BrushPackets {
         b.writeByte(s.tuning().range());
         b.writeByte(s.tuning().variation());
         b.writeBoolean(s.tuning().reversed());
+        b.writeBoolean(s.tuning().ordered());
         b.writeVarInt(s.intensity());
         b.writeVarInt(s.size());
         b.writeVarInt(s.reach());
@@ -438,8 +437,8 @@ public final class BrushPackets {
     private static BrushSettings get(RegistryFriendlyByteBuf b) {
         String mode = b.readUtf(16), pattern = b.readUtf(16);
         List<String> mix = new ArrayList<>();
-        for (int i=count(b,5); i>0; i--) mix.add(b.readUtf(256));
-        var tuning = new BrushSettings.Tuning(b.readByte(),b.readByte(),b.readByte(),b.readBoolean());
+        for (int i=count(b,BrushSettings.MAX_MIX); i>0; i--) mix.add(b.readUtf(256));
+        var tuning = new BrushSettings.Tuning(b.readByte(),b.readByte(),b.readByte(),b.readBoolean(),b.readBoolean());
         int intensity = b.readVarInt(), size = b.readVarInt(), reach = b.readVarInt();
         long seed = b.readLong();
         int depth = b.readVarInt(), mask = b.readVarInt(), shape = mask >>> 3;

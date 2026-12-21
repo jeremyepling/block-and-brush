@@ -1,10 +1,13 @@
 package net.j40climb.mallet;
 
 import java.util.List;
+import java.util.Objects;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 /** Server-only probes in the scripted client. Run before any destination hover can replace the old session. */
 public final class DimensionProbe {
@@ -27,14 +30,39 @@ public final class DimensionProbe {
     }
 
     public static boolean saved(net.minecraft.world.item.ItemStack brush, long seed) {
-        var settings = BrushMemory.read(brush);
-        return settings != null && settings.seed() == seed;
+        var mixes = BrushMemory.mixes(brush);
+        return mixes.size() == 1 && mixes.getFirst().seed() == seed;
+    }
+
+    /** Simulate a brush saved while another mod's materials were installed. */
+    public static void savePalettes(ServerPlayer player, BrushSettings... entries) {
+        for (var entry : entries)
+            if (!BrushMemory.save(player.getMainHandItem(), entry)) throw new AssertionError("Cannot seed " + entry);
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    /** A new stack avoids the current brush's most recent in-memory draft. */
+    public static void legacyPaint(ServerPlayer player, BrushSettings settings) {
+        var brush = new ItemStack(player.getMainHandItem().getItem());
+        if (!BrushMemory.save(brush, settings) || !BrushMemory.mixes(brush).equals(List.of(settings))
+                || settings.intensity() != 35) throw new AssertionError("Expected an unchanged legacy palette");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, brush);
+        ToolItem.rememberMode(player, Tool.BRUSH, "paint");
+        player.inventoryMenu.broadcastChanges();
     }
 
     /** Configure actual brush locks before the player selects any cells. */
     public static void lockPalette(net.minecraft.world.item.ItemStack brush,
                                    net.j40climb.mallet.brush.BrushSettings settings) {
         BrushMemory.lock(brush, settings, true);
+    }
+
+    /** Read the real item before any further editor action can repair a lost or overwritten lock. */
+    public static void brushMemory(ItemStack brush, BrushSettings texture, BrushSettings paint, List<BrushSettings> expected) {
+        if (!Objects.equals(texture, BrushMemory.locked(brush, "texture"))) throw new AssertionError("Changed Texture lock");
+        if (!Objects.equals(paint, BrushMemory.locked(brush, "paint"))) throw new AssertionError("Changed Paint lock");
+        var actual = BrushMemory.mixes(brush);
+        if (!expected.equals(actual)) throw new AssertionError("Wrong saved palettes or order: " + actual);
     }
 
     public static void delayedNetherUndo(ServerPlayer player) {

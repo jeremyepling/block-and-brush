@@ -127,38 +127,48 @@ The current clipboard clears on travel between dimensions or leaving the world. 
 
 ## Paintbrush
 
-A fresh Paintbrush starts in **Texture** with **Patches**. Intensity starts at 100% so the whole surface receives the mix. The first swatch covers about 70% on a large wall. With three colors the other two cover roughly 20% and 10%. Smaller surfaces vary. Choose **Paint** for a solid fill.
+A fresh Paintbrush starts in **Texture** with **Patches**. Solid, Patches, Random, Blend and gradients cover every targeted block. Ground, Shadow and Runoff affect just the parts of the surface exposed to each effect. The first swatch covers about 70% on a large wall. With three colors the other two cover roughly 20% and 10%. Smaller surfaces vary. Choose **Paint** for a solid fill.
 
 In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
 
 With a selection locked, **middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
 
-The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your mix. Click any purple block to remove the group that first added it.
+The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your palette. Click any purple block to remove the group that first added it.
 
 The first left-click samples the current build. **Paint** and **Depth** start with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. If you change blocks by hand, the next selection reads the new materials.
 
-Switching modes with the wheel or sidebar keeps a separate draft for each mode during your stroke. Cancelling discards the current selection. Use **Lock** in the sidebar to carry a palette to other surfaces with this brush. **Unlock** resumes sampling on the next stroke. **Reset** also clears the mode’s lock. Saving a mix alone leaves automatic sampling on.
+Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Click the padlock beside **Palette** to keep these colors on new surfaces in this mode. A mint lock means **Lock palette** is on. Click again to resume sampling. Saving a palette alone leaves automatic sampling on.
 
-Choose **Sample** on the wheel to pick a block. Automatic mixes use up to two swatches for 1–16 blocks, three for 17–64, four for 65–143 and five for larger surfaces. Adding or removing surfaces keeps the mix. In Creative, replacing the base of an automatic mix suggests new colors. Changing a companion swatch keeps your choices.
+Choose **Sample** on the wheel to pick a block. Automatic palettes use up to two swatches for 1–16 blocks, three for 17–64, four for 65–143 and five for larger surfaces. Adding or removing surfaces keeps the palette. Choose **Texture** to preview a palette right away. **Paint** starts with a solid color and uses only the first swatch until you choose a different pattern.
 
-In **Paint** or **Texture**, **Target** appears when your selection includes more than one shape. Cycle between **All** and the shapes you selected. The brush uses the block you choose, so painting a stair with stone replaces it with a full block. Enable **Preserve shape** to use the matching variant and skip blocks without a match. Repainting two blocks of the same shape keeps their orientation.
+In **Paint** or **Texture**, open the pattern selector to see **Target** when your selection includes more than one shape. Cycle between **All** and the shapes you selected. The brush uses the block you choose, so painting a stair with stone replaces it with a full block. Enable **Preserve shape** to use the matching variant and skip blocks without a match. Repainting two blocks of the same shape keeps their orientation.
 
 For a custom tree, select the limbs and canopy in one stroke. Choose **Fence** and try a spruce and dark oak gradient, then use **Leaves** in a new stroke to mix oak and birch. The preview quotes the actual items you need.
 
-Hover over a replacement to preview it on the build. Move away or go Back to restore your mix. Click to choose a replacement, then use **Apply** to change the world.
+### Try a palette on the wall
 
-Click a swatch to open **Similar**. It shows the closest colors first and stays within eight lightness points of the selected swatch. **Shades** follows related hues from dark to light. **Value** shows different hues at about the same lightness. **All** lists blocks and leaves from light to dark. Check **Show shapes** to include stairs, slabs, walls, fences, panes, gates and trapdoors for this editor session. An explicit shape target always shows its matching items. The views overlap, and a mint outline marks the swatch you’re editing. Palette suggestions compare perceived lightness, tint and texture detail across materials. Choose **Gray** to see swatch lightness from 0 to 100, including when shaders are active. For full blocks, the picker compares the visible texture in your resource pack before world lighting. Leaf and shape colors are estimates.
+Press **J**. The top row shows the current palette. Click any of the suggested rows to try it on the wall. The brush shows up to three different options at a time. A color chip changes the starting block. **Blend** chooses related colors, **Gradient** builds a light-to-dark ramp and **Value** mixes hues within five lightness points of the starting block. Pins keep the blocks you picked. The **Pattern** selector below controls where those colors go.
+
+For a stone wall, choose **Gradient** and click **Edit** next to **Palette**. Choose **Calcite** as the start, seven steps, **Textured** and **Tuff** as the end. An explicit pair of endpoints follows your chosen order. In **Pattern**, click the current pattern to try **Vertical**, **Patches**, **Random** or **Blend**. The crossed arrows beside **Palette** shuffle colors within the selected style. The arrows beside the pattern selector shuffle the layout. Shuffle color keeps the layout and pinned blocks. Shuffle layout keeps your colors. Enable **Grayscale swatches** under **Palette → Edit** to compare lightness.
+
+Click a swatch to replace, pin, move or remove it. Replacement pins that swatch for the current editor session. **Previous** steps back one preview. **Reset paintbrush** restores the colors, pattern and settings you opened the editor with. You can undo that reset with **Previous**. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
+
+Hover over a replacement to preview it on the build. Move away or go Back to restore your palette. Click to choose a replacement, then use **Apply** to change the world.
+
+Click a swatch to open **Similar**. It shows the closest colors first and stays within eight lightness points of the selected swatch. **Shades** follows related hues from dark to light. **Value** shows different hues at about the same lightness. **All** lists blocks and leaves from light to dark. Check **Show shapes** to include stairs, slabs, walls, fences, panes, gates and trapdoors for this editor session. An explicit shape target always shows its matching items. The views overlap, and a mint outline marks the swatch you’re editing. Palette suggestions compare perceived lightness, tint and texture detail across materials. Choose **Palette → Edit → Grayscale swatches** to see swatch lightness from 0 to 100, including when shaders are active. For full blocks, the picker compares the visible texture in your resource pack before world lighting. Leaf and shape colors are estimates.
 
 See [palette exclusions](palette-exclusions.md) for blocks the picker omits and which ones you can use from your offhand.
 
-- In **Paint**, click a swatch to swap or remove it, or use **+** to add a material. A mix can hold up to five materials. For each full block, the picker shows each distinct texture that can face the first selected surface matching your target. For example, choosing the end of a quartz pillar on a wall turns it toward the wall face. A fixed block only offers the face visible there. Looking away keeps the selection. New logs and stems point their cut ends out of each surface. Repainting an existing log or stem keeps its axis. Wood shows bark. Hover for the exact item name. Smithing tables show their underside on ceilings and are available for manual painting. Underlined tabs switch views, checkboxes toggle settings and buttons perform actions. **Inventory** starts enabled in Survival. Automatic mixes use the vanilla color catalog.
-- Click the current pattern in **Paint** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Change intensity, patch size or reach. **Shuffle** changes the pattern while keeping the mix.
-- **Advanced** lets you adjust **Base weight** for Patches. Choose a **Lightness** range and **Color shift**, then **Remix from base** to replace the companion colors. New gradients run from dark to light. **Reverse** flips their direction. Older saved gradients keep their original order.
-- In **Depth**, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
-- **Save mix** stores one preset per wheel mode on the held brush. To restore it, select the same mode with **C**, open the sidebar with **J** and choose **Load**. This replaces the current draft even on a previously painted face. If the palette is locked, the loaded colors travel to the next surface too.
-- **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block. **Reset** clears the current mode’s preset and lock.
+- In **Palette**, click a swatch to swap or remove it, or use **+** to add a material. A palette can hold up to nine materials. For each full block, the picker shows each distinct texture that can face the first selected surface matching your target. For example, choosing the end of a quartz pillar on a wall turns it toward the wall face. A fixed block only offers the face visible there. Looking away keeps the selection. New logs and stems point their cut ends out of each surface. Repainting an existing log or stem keeps its axis. Wood shows bark. Hover for the exact item name. Smithing tables show their underside on ceilings and are available for manual painting. Use the picker categories to switch views. **Inventory** starts enabled in Survival. Automatic palettes use the vanilla color catalog.
+- Click the current pattern in **Pattern** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Adjust **Patch size** to group colors into smaller or larger areas. **Reach** sets how far weathering extends. **Shuffle layout** changes the seed while keeping the palette. **Previous** brings the last layout back.
+- **Base weight** sets how much of a Patches treatment uses the first swatch. **Reverse** flips a gradient’s direction without rearranging your palette.
+- Depth starts at 0%. Click **Depth** to open its page, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
+- Open **Saved palettes** at the top of the sidebar. Each brush holds up to 12 palettes shared across modes. Scroll through five rows at a time, newest first. **Save palette** adds the current colors unless they’re already saved in that order.
+- Click a row to select it. **Load palette** changes the colors and keeps your current pattern and adjustments. Loading updates the palette lock in the receiving mode if enabled.
+- **Delete palette** asks for confirmation and leaves the preview and locks alone. A question mark marks an unavailable block. If only a depth material is missing, you can still load the colors.
+- **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
-Scroll to adjust intensity or depth, drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or use **Clear** to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Scroll over a pattern setting or the depth amount to adjust it. Drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 ## Sculptor’s Chisel
 
@@ -199,7 +209,7 @@ For a **Mallet**, place three planks across the top, a plank on either side of a
 
 For a **Clear Lens**, put a glass pane between copper ingots. To craft the **Architect’s Camera**, put a Clear Lens between copper ingots in the top row, leather between any two planks in the middle and sticks in the bottom corners. Combine another Clear Lens with gray dye and an amethyst shard in any arrangement for a **Grayscale Lens**.
 
-Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved mix.
+Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved palettes and palette locks. Older brushes retain their presets. A separately saved strip appears as a Patches palette if its colors are unique.
 
 Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 
@@ -211,10 +221,33 @@ Roof dimensions come from your two corners and overhang on every tier. The world
 
 Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 32,768 changed blocks per operation.
 
+## Material sources
+
+In Survival, the Mallet, Paintbrush and Sculptor’s Chisel spend matching blocks in this order, including when you undo or redo an edit.
+
+1. Refined Storage, then Applied Energistics 2, when linked and in wireless range.
+2. Sophisticated Backpacks you carry or wear, including active Curios slots.
+3. Shulker boxes in your inventory, hotbar or offhand. Leave the boxes packed.
+4. Loose blocks in the main inventory, then the hotbar, then the offhand.
+
+One edit can draw from several places. If the network goes offline, the tools can still spend the blocks you carry. The offhand still picks your building material even when every block comes from storage. Keep an eye on the stock and refund counts in the preview.
+
+**Pair once for all your tools.** Hold any Workshop building tool, crouch and right-click a powered ME Wireless Access Point or a Refined Storage network device such as the Controller. For Refined Storage, stay in range of a powered Wireless Transmitter. Each player can link one network of each kind per world. Pair again to replace that link. Use `/mallet unlink` to clear both. This command appears only when a supported storage network mod is loaded.
+
+Your links survive switching tools, upgrading and rejoining. Handing someone your Mallet leaves your links with you. The network checks your access when you spend blocks.
+
+No Workshop upgrade is required. A regular Sophisticated Backpack works without a special upgrade. Output filters still apply. Only the top-level contents of the backpack are eligible. Renamed building blocks remain untouched even inside a container.
+
+Broken blocks, replacements and Undo refunds go to your loose inventory. Make room there before you confirm. If an external withdrawal is interrupted after items have already left storage, Workshop keeps those items for you in this world. You can spend them automatically after backpacks or run `/mallet recover` to collect as much as fits. The rest stays saved for your next collection or build. If a mod is missing, you can still collect the other blocks. Its materials stay saved until you reinstall it.
+
+[Supported storage mods by version and loader](../INTEGRATIONS.md#material-sources)
+
 ## Survival and history
 
-The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools can spend ordinary matching blocks from the hotbar, main inventory and offhand. They leave renamed and other customized stacks alone. The Mallet, Paintbrush, Chisel and Sketchbook use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
+The offhand selects the Mallet material and can supply the starting Paintbrush color. The tools use the [material order below](#material-sources). They leave renamed and other customized stacks alone. The Mallet, Paintbrush, Chisel and Sketchbook use the same blocks in both game modes. Survival trades one plain item per block, so breaking ore returns the ore block intact. Dirt paths exchange dirt. The picker focuses on building blocks and shapes. You can also use an eligible decoration directly from your offhand. Operator blocks, blocks with stored data, waterlogged states and multi-item cells such as double slabs are excluded. Keep gravity blocks and attachments supported.
 
 Broken and replaced blocks return immediately. **Undo requires the matching blocks back.** If you spent them, replenish your stock and retry. Lack of refund space, a conflicting block or a failed permission check can also prevent the entire operation. If another player moved or reshaped your piece, have them undo that change first. A failed undo stays available. Starting a new successful edit clears redo.
+
+After death, changing dimensions or leaving the server, select the area again before applying an edit. Paired storage and unclaimed materials stay with your player in this world. If Workshop reports a missing recovery receipt, restore the matching player data and world backup together. Restoring only one can make earlier claims inconsistent.
 
 History is shared across your tools within each dimension. You can undo and redo from any distance while the affected chunks are loaded. A failed attempt keeps your current preview. It keeps up to 100 operations and 32,768 changed cells, evicting whole edits. Structural records survive history eviction. Back up the world, player data and Workshop journal together. The journal cannot guarantee recovery across a server crash between independent Minecraft saves. Verify protection behavior before using this early build on a shared server.

@@ -8,6 +8,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StrokePalettesTest {
+    @Test void explicitStopsSurviveAutomaticDraftAndRemixReturnsToOrdinarySampling() {
+        var colors = List.of(RED,WHITE,BLUE);
+        var automatic = new Draft(BrushSettings.defaults("texture",colors,1),true);
+        var gradient = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,0,7,false,
+                "","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(70,1,1,true,true));
+        var built = automatic.edit(gradient,144,true,false);
+        assertEquals(new Draft(gradient,false),built);
+        assertEquals(gradient,automatic.edit(gradient,144,false,false).settings());
+        var remixed = built.edit(gradient,144,true,true);
+        assertTrue(remixed.automatic());
+        assertFalse(remixed.settings().tuning().ordered());
+        assertEquals(5,remixed.settings().mix().size());
+        var sample = new StrokePalettes().resolve(built,null,WHITE,wall(20),true);
+        assertEquals(PaletteBuilder.automatic(WHITE,3,true),sample.settings().mix());
+        assertTrue(sample.settings().tuning().ordered());
+    }
+
     @Test void switchingToGradientKeepsTheActiveFilterAndOlderPresetsStartUnfiltered() {
         var preset = BrushSettings.defaults("texture",List.of("minecraft:oak_fence"),42);
         var style = BrushSettings.defaults("gradient",List.of("minecraft:birch_fence"),1)
@@ -87,17 +104,17 @@ class StrokePalettesTest {
         assertEquals(wheel.settings(),sidebar);
     }
 
-    @Test void onlyAutomaticSwatchesRegenerateWhenSelectingGradient() {
+    @Test void selectingGradientKeepsAllSwatchesUntilExplicitRemix() {
         var start = BrushSettings.defaults("texture",List.of("minecraft:stone","minecraft:cobblestone"),7);
         var gradient = start.withStyle(BrushSettings.defaults("gradient",start.mix(),9));
         for (boolean creative : List.of(false,true)) {
             var auto = new Draft(start,true).edit(gradient,150,creative,false);
             assertTrue(auto.automatic());
-            assertEquals(gradient.resample(150,creative),auto.settings());
-            assertEquals(5,auto.settings().mix().size());
+            assertEquals(gradient,auto.settings());
+            assertEquals(start.mix(),auto.settings().mix());
             var saved = new Draft(start,false);
             assertEquals(gradient,saved.edit(gradient,150,creative,false).settings());
-            assertEquals(auto,saved.edit(gradient,150,creative,true));
+            assertEquals(gradient.resample(150,creative),saved.edit(gradient,150,creative,true).settings());
             var custom = gradient.withMix(List.of("minecraft:stone","minecraft:andesite"));
             assertEquals(new Draft(custom,false),new Draft(start,true).edit(custom,150,creative,false));
         }

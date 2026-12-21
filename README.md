@@ -47,7 +47,7 @@ Down on the ground, draw a trail around the flower beds. Give it a worn center a
 
 Before you lay the first block, find a spot you like and save the view with the **Architect’s Camera**. Return to that exact angle after each day’s work. Switch to grayscale to see how well the roof stands out against the trees.
 
-In Survival, Workshop uses blocks from your inventory and gives back the ones you replace. If yesterday’s roof looked better, you can undo the paint job and then the roof change, even though you used different tools.
+In Survival, leave your building blocks in carried shulker boxes. Workshop uses them before your loose blocks and gives back the ones you replace. You can also [link your tools to storage](docs/player-guide.md#material-sources) or build from a Sophisticated Backpack on supported versions. If yesterday’s roof looked better, you can undo the paint job and then the roof change, even though you used different tools.
 
 [Crafting and progression](docs/player-guide.md#crafting-and-progression) · [Controls](docs/player-guide.md#controls) · [Palette exclusions](docs/palette-exclusions.md)
 

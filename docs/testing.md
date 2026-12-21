@@ -14,6 +14,10 @@ Run `:26.3-fabric:test --tests '*BrushSequenceTest' -PskipPlaytestSync` to repla
 
 ExtrusionTest checks that oversized hovers reject only known members for fewer than ten ticks and that the optimized Extrude plan preserves costs, refunds and exact block states. With the Paintbrush or Mallet, move across a connected face to check that its outline stays steady. The server reuses the ordered positions for hover. Change a neighboring block before selecting and verify that the click scans the live surface. A stale Mallet candidate must be rejected. The Paintbrush builds its stroke from the new surface.
 
+### Palette Builder walls
+
+Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. The client chooses Calcite and Tuff through the picker and saves seven Textured colors. The fixture changes Blend, Gradient and Value on the combined palette and pattern page, clicks the second suggested row, verifies the exact swatches and wall placement, checks that Previous restores the same alternatives, opens the Depth page at zero, captures both shuffle tooltips and checks independent shuffles, Previous, reloading unchanged colors, loading colors into other patterns and the cells before and after Apply. Compare Gradient, Patches, Scatter and Blend on the same 31 × 17 canvas. Each wall must match its own preview. Verify the opening preview, ordered palettes and per-mode locks through Reset paintbrush, Previous, cross-mode color loading and confirmed deletion. Check five visible rows, disabled actions for an offscreen selection and disabled Save for duplicate colors. Scrolling must cancel pending deletion and keep the selected palette and preview intact. Inspect the held brush before another edit can hide incorrect lock writes. Previous and cancellation after the final wall must leave that edit available to world Undo. Check that missing swatches prevent loading and missing depth overrides still allow it. Verify that a brush saved at 35% intensity covers all 527 cells both on opening and after Previous. Require `Palette Builder complete` and the guarded screenshots.
+
 ### Survival Box and camera scenarios
 
 The full Brush Studio client exercises Box and the Architect’s Camera after the editor, reach, and dimension checks. For a focused rerun, start in the installed workspace with JDK 25 and point the guard at the checkout being tested.
@@ -149,9 +153,9 @@ Select two different materials, leaving one outward destination occupied. Send 9
 
 Run PreviewReuseTest and ExtrusionTest on Fabric 26.3. To repeat the synthetic connected-face benchmark, set WORKSHOP_BENCHMARK=1 in the environment and run the Gradle task `:26.3-fabric:test --tests '*SurfaceBenchmark' --rerun-tasks` through the workspace build wrapper. Read SurfaceBenchmark's XML standard output. Each size has 15 warmups and 31 timed full searches over an in-memory wool plane, then 100,000 membership checks. These measurements exclude Minecraft world access, serialization, network latency, rendering and server click validation. Compare like-sized fixtures and avoid timing gates in CI.
 
-Run `StrokePalettesTest` for live sampling, ordering and lock precedence and `BrushUpgradeTest` for locks and saved mixes. The headless `builders_workshop:survival_material_freedom` case exercises a mixed wall, a stale preview, exact slab replacement, a 3×3 cut through a painted log, a failed Undo with a named reserve, a funded retry, Move and Extrude. It checks that operator blocks stay out of the editor and that the picker includes trapdoors and excludes carpets.
+Run `StrokePalettesTest` for live sampling, ordering and lock precedence and `BrushUpgradeTest` for locks and saved palettes. The headless `builders_workshop:survival_material_freedom` case exercises a mixed wall, a stale preview, exact slab replacement, a 3×3 cut through a painted log, a failed Undo with a named reserve, a funded retry, Move and Extrude. It checks that operator blocks stay out of the editor and that the picker includes trapdoors and excludes carpets.
 
-On a single wall, open a fresh Texture mix and check that Target is hidden. Click red concrete and check that Similar opens first. Inspect Shades, Value and All without changing the preview. In All, check that Show shapes starts unchecked, reveals stairs, slabs, walls and fences when enabled and returns to the first page when toggled. Confirm that toggling it preserves Inventory and leaves the mix unchanged. With a plain wall selected, check that birch log shows a full tile of end grain, birch wood shows bark and each has the correct hover name. Check that new logs point out of the surface and that changing log species preserves a sideways axis. Select each of the south, east, top and bottom faces of a block, look away, then reopen the editor. Verify the smithing table swatch shows the front, side, top and bottom respectively. Check that the wall offers separate side and end textures for a quartz pillar. Choose the end, confirm the preview and applied pillars face the surface, then undo and verify the original wall. Toggle Gray and Inventory, then confirm the selected swatch remains outlined when visible. In Depth, uncheck Walls and confirm Stairs and Slabs stay checked. Save a mix after changing its second swatch and base weight. Change both again and wait for a new preview. Load must restore the saved settings and exact preview, even after painting and undoing an earlier stroke. Reverse a vertical gradient and compare both endpoint rows. Add a slab to the selected wall and check that Target cycles only All, Full and Slab. The actual blocks must stay unchanged before confirmation.
+On a single wall, open a fresh Texture palette and check that Target is hidden. Click red concrete and check that Similar opens first. Inspect Shades, Value and All without changing the preview. In All, check that Show shapes starts unchecked, reveals stairs, slabs, walls and fences when enabled and returns to the first page when toggled. Confirm that toggling it preserves Inventory and leaves the palette unchanged. With a plain wall selected, check that birch log shows a full tile of end grain, birch wood shows bark and each has the correct hover name. Check that new logs point out of the surface and that changing log species preserves a sideways axis. Select each of the south, east, top and bottom faces of a block, look away, then reopen the editor. Verify the smithing table swatch shows the front, side, top and bottom respectively. Check that the wall offers separate side and end textures for a quartz pillar. Choose the end, confirm the preview and applied pillars face the surface, then undo and verify the original wall. Toggle Gray and Inventory, then confirm the selected swatch remains outlined when visible. In Depth, uncheck Walls and confirm Stairs and Slabs stay checked. Save a palette after changing its second swatch and base weight. Change both again and wait for a new preview. Select the saved row and click **Load palette**. Verify that the saved colors return and the new weight stays in effect, even after painting and undoing an earlier stroke. Reverse a vertical gradient and compare both endpoint rows. Add a slab to the selected wall and check that Target cycles only All, Full and Slab. The actual blocks must stay unchanged before confirmation.
 
 Run `PreviewServiceTest` for the shared quote, all blocked cells, connection changes, remote replay and tier limits. `SettingsPolicyTest` and the controls tests cover which selections depend on the offhand, stop choices and numeric bounds. `PreviewOfferTest` and `PreviewRequestsTest` cover rejection, acknowledgment, withdrawal, late replies and duplicate use. `EngineTest` exercises stale roof tags across reload, a missing member at replay and treatment retention across multiple players’ histories.
 
@@ -175,3 +179,48 @@ Use `-MaterialPreviewOnly -MaterialPreview4K` for a fixed-camera comparison of a
 ## Sketchbook and Move controls
 
 Run `./scripts/test_brush.ps1 -Target 26.3 -Loader Fabric -SketchbookOnly` under the workspace ScriptedClient guard. The disposable Survival fixture uses an asymmetric three-color sample and a separate Cut source. Check the original, destination and inventory after each edit and undo. Read the server ray checks before diagnosing a missing anchor. The fixture opens the library from the wheel, sets the name in the edit box and clicks Save and the saved plan row. The Y flip case checks that a bottom slab becomes a top slab, then checks the Undo refund. A fresh Sketchbook must load and paste the saved plan in a second world in the same game directory. BlueprintLibraryTest checks that players and instances have separate libraries and that a partial roof loses its controls.
+
+## Optional storage
+
+Run `builders_workshop:survival_material_freedom` on the normal headless server without providers. Check the named case for a shulker swap after preview, retry, mixed-slot priorities, named reserves, loose Undo refunds, Creative, full-inventory refusal and retry on payment and Undo. Check that interrupted backpack batches restore only the completed withdrawals, oversized recovery pays in installments and missing mod items retain their credit. The same case protects hanging spore blossoms during ceiling removal and two-cell painting, and exercises a ladder backing swap and Undo.
+
+Use `python -B scripts/provider_matrix.py plan` to list the supported GameTest targets. [The storage matrix](../gradle/providers.json) supplies the same optional dependencies to Gradle and the Workbench runner. Standalone builds keep the adapters compile-only. These scenarios construct isolated networks and inventories in the GameTest world.
+
+Run the following from the checkout in this workspace. Use a new evidence directory for each target and attempt. Add `--offline` once the pinned dependencies are cached.
+
+```powershell
+../../../workspace/Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -Run {
+    python -B scripts/provider_matrix.py run 26.1.2-fabric --evidence .tmp/storage-26.1.2-fabric
+}
+```
+
+With `--evidence`, the runner first verifies `survival_material_freedom` without any storage providers. It then runs the pinned set and checks each loaded mod ID, including GuideME and Sophisticated Core where required. Inspect `result.json` for the loaded versions and passing cases. The runner saves fresh server logs and XML reports for both runs. On 1.21.1 NeoForge it checks the named batches and required pass count in the log because this loader omits XML. Without `--evidence` it only runs the provider cases.
+
+| Case | Setup and required outcome |
+| --- | --- |
+| `survival_storage_refined` | On 1.21.1 and 26.1.2, both loaders, pair a Mallet with Refined Storage and switch to the Chisel. Leaving wireless range invalidates the previous quote. A local payment succeeds, then returning spends three wireless bricks. |
+| `survival_storage_providers` | On each NeoForge target, link AE2 and switch tools. A second player cannot reuse the link. Paint three blocks using one ME brick and two carried backpack bricks, leaving named stock, shulker and loose stock untouched. On 26.4.1 all three come from AE2. Undo restores stone and refunds loose bricks. |
+| `survival_storage_curios` | On 1.21.1, 26.1.2 and 26.3 NeoForge remove an equipped Sophisticated Backpack after preview. The stale exchange must change neither inventory nor world. Re-equip and retry to spend two plain bricks, preserving one plain brick and a named reserve. |
+
+On 1.21.1 NeoForge run the guarded headless task `:1.21.1-neoforge:runGameTestServer -PworkshopStorageTests=true -PgameTestFilter=builders_workshop:survival_storage_* -PskipPlaytestSync`. Confirm the log lists AE2, GuideME, Refined Storage, Sophisticated Backpacks, Core and Curios and that both `survival_storage_providers` and `survival_storage_refined` run. Require two passing cases. A zero exit status can also occur on mod loading failure. Keep the option off for standalone and package builds.
+
+### Storage lifecycle regression
+
+Run from the checkout under the headless workspace guard with JDK 25. The runner needs an existing accepted server EULA. Pass `--eula <path>` if the local Field Day copy is unavailable.
+
+```powershell
+& ../../../workspace/Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -Run {
+    python -B scripts/storage_lifecycle.py 26.3-fabric 1.21.1-fabric 1.21.1-neoforge 26.1.2-fabric 26.1.2-neoforge 26.3-neoforge 26.4.1-fabric 26.4.1-neoforge --providers
+    if ($LASTEXITCODE) { throw "Workshop lifecycle regression failed" }
+}
+```
+
+Omit `--providers` for standalone runs or list one target for iteration. The provider run uses the official dependencies from Gradle on compatible targets. It checks the mod IDs in each server log and prints their loaded versions. Fabric 26.3 and 26.4.1 run standalone.
+
+Each target creates a private flat world under `.tmp/lifecycle/<run>/<target>`. The peer is embedded. Minecraft runs as three separate dedicated server processes with real player saves. Verify all three PASS lines per target and keep the matching phase logs.
+
+1. **Seed** pays from a named shulker, leaves a second paint pending and exercises disconnect, rejoin, dimension travel and respawn with inventory kept. Linked providers must be inaccessible after the storage chunk unloads. Even a retained payment handle must refuse the edit.
+2. **Reopen** checks a clean restart, unloaded Undo, load and retry, duplicate Undo and Redo, shared links, guest isolation and provider balances. After a full save, the test deliberately halts only its disposable server JVM between a mixed payment and the world change. The payment uses two of four recovered diamond blocks and one loose brick.
+3. **Verify** requires the original world, history, four loose bricks and four unclaimed diamond blocks. Collection must succeed once. Rejoining must preserve the receipt. Losing the mod attachment must block a second claim. With normal drops enabled, death must leave exactly four recovered diamond blocks on the ground.
+
+The interrupted payment uses credit from an injected failed withdrawal. Live provider payments complete before the checkpoint. This test does not establish atomic saves across Minecraft, Workshop history and independent mod storage.

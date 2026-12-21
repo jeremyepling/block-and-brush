@@ -1,27 +1,46 @@
 package net.j40climb.mallet;
 
 import com.google.gson.Gson;
+import java.util.ArrayList;
+import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
-/** Each brush carries one preset per wheel mode. Piece treatments live in the edit journal. */
-final class BrushMemory {
+/** Saved treatments travel with the brush. Locks are independent of the shared collection. */
+public final class BrushMemory {
+    public static final int MAX_MIXES = 12;
     private static final Gson JSON = new Gson();
     private static final String KEY = "builders_workshop:brush";
 
-    static void save(ItemStack brush, BrushSettings settings) {
-        var data = data(brush);
-        save(data,settings);
-        write(brush,data);
+    private static final String MIX = KEY + "_mix_";
+    private static final String COLORS = KEY + "_colors";
+
+    // Older items carried a single ordered strip without any painting settings.
+    private static List<String> legacyColors(CompoundTag data) {
+        String encoded = string(data,COLORS);
+        if (encoded.isEmpty() || encoded.length() > 2048) return List.of();
+        try {
+            return BrushSettings.checkedMix(List.of(JSON.fromJson(encoded,String[].class)));
+        } catch (RuntimeException invalidPalette) {
+            return List.of();
+        }
     }
 
-    static void reset(ItemStack brush, String mode) {
+    static boolean save(ItemStack brush, BrushSettings settings) {
         var data = data(brush);
-        reset(data,mode);
+        if (!save(data,settings)) return false;
         write(brush,data);
+        return true;
+    }
+
+    static boolean deleteMix(ItemStack brush, BrushSettings selected) {
+        var data = data(brush);
+        if (!deleteMix(data,selected)) return false;
+        write(brush,data);
+        return true;
     }
 
     static BrushSettings locked(ItemStack brush, String mode) {
@@ -51,11 +70,8 @@ final class BrushMemory {
         for (String mode : Tool.BRUSH.modes) {
             var pinned = locked(from,mode);
             if (pinned != null) lock(to,pinned,true);
-            var preset = read(from,mode);
-            if (preset != null) to.putString(KEY + "_" + mode,JSON.toJson(preset));
         }
-        var active = read(from,null);
-        if (active != null) to.putString(KEY,active.wheelMode());
+        store(to,mixes(from));
         write(result,to);
     }
 
@@ -84,37 +100,67 @@ final class BrushMemory {
         *///?}
     }
 
-    // Older brushes used the active-mode key for a single JSON preset. Preserve it
-    // when a different mode is saved for the first time.
-    static void save(CompoundTag data, BrushSettings settings) {
-        if (settings == null) {
-            data.remove(KEY);
-            for (String mode : Tool.BRUSH.modes) reset(data,mode);
-            return;
-        }
-        var legacy = decode(string(data,KEY));
-        if (legacy != null) data.putString(KEY + "_" + legacy.wheelMode(),JSON.toJson(legacy));
-        data.putString(KEY + "_" + settings.wheelMode(),JSON.toJson(settings));
-        data.putString(KEY,settings.wheelMode());
+    public static List<BrushSettings> mixes(ItemStack brush) {
+        return mixes(data(brush));
     }
 
-    static void reset(CompoundTag data, String mode) {
-        String wheel = BrushSettings.wheelMode(mode);
-        var active = read(data,null);
-        data.remove(KEY + "_" + wheel);
-        data.remove(KEY + "_lock_" + wheel);
-        if (active != null && active.wheelMode().equals(wheel)) data.remove(KEY);
+    // Read legacy formats without mutating the stack. The next edit or upgrade migrates it.
+    static List<BrushSettings> mixes(CompoundTag data) {
+        var result = new ArrayList<BrushSettings>();
+        if (data.contains(MIX + 0)) {
+            for (int i = 0; i < MAX_MIXES; i++) {
+                var saved = decode(string(data,MIX + i));
+                if (saved != null && !result.contains(saved)) result.add(saved);
+            }
+        } else {
+            var active = string(data,KEY);
+            var single = decode(active);
+            if (single != null) result.add(single);
+            for (String mode : Tool.BRUSH.modes) {
+                var saved = decode(string(data,KEY + "_" + mode));
+                if (saved == null || !mode.equals(saved.wheelMode()) || result.contains(saved)) continue;
+                if (mode.equals(active)) result.addFirst(saved);
+                else result.add(saved);
+            }
+            var colors = legacyColors(data);
+            if (!colors.isEmpty() && result.stream().noneMatch(s -> s.paletteStrip().equals(colors)))
+                result.add(BrushSettings.defaults("texture",colors,0).withColors(colors));
+        }
+        return List.copyOf(result);
+    }
+
+    private static void store(CompoundTag data, List<BrushSettings> mixes) {
+        data.remove(KEY);
+        data.remove(COLORS);
+        for (String mode : Tool.BRUSH.modes) data.remove(KEY + "_" + mode);
+        for (int i = 0; i < MAX_MIXES; i++) {
+            if (i < mixes.size()) data.putString(MIX + i,JSON.toJson(mixes.get(i)));
+            else data.remove(MIX + i);
+        }
+    }
+
+    static boolean save(CompoundTag data, BrushSettings settings) {
+        var entries = new ArrayList<>(mixes(data));
+        if (entries.contains(settings) || entries.size() >= MAX_MIXES) return false;
+        entries.addFirst(settings);
+        store(data,entries);
+        return true;
+    }
+
+    static boolean deleteMix(CompoundTag data, BrushSettings selected) {
+        var entries = new ArrayList<>(mixes(data));
+        if (!entries.remove(selected)) return false;
+        store(data,entries);
+        return true;
     }
 
     static BrushSettings read(CompoundTag data, String mode) {
-        String active = string(data,KEY);
-        String wheel = mode == null ? active : BrushSettings.wheelMode(mode);
-        if (Tool.BRUSH.modes.contains(wheel)) {
-            var saved = decode(string(data,KEY + "_" + wheel));
-            if (saved != null && saved.wheelMode().equals(wheel)) return saved;
+        // The wheel only needs the newest entry, including during repeated HUD queries.
+        if (mode == null && data.contains(MIX + 0)) return decode(string(data,MIX + 0));
+        for (var entry : mixes(data)) {
+            if (mode == null || entry.wheelMode().equals(BrushSettings.wheelMode(mode))) return entry;
         }
-        var legacy = decode(active);
-        return legacy != null && (mode == null || legacy.wheelMode().equals(wheel)) ? legacy : null;
+        return null;
     }
 
     static BrushSettings decode(String value) {

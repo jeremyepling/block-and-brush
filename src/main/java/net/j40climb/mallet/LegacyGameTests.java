@@ -13,9 +13,11 @@ public final class LegacyGameTests {
     @GameTestGenerator
     public List<TestFunction> functions() {
         var filter = System.getProperty("builders_workshop.gameTestFilter", "builders_workshop:*");
-        return Stream.of(test("survival_chisel", ChiselTests::run),
-                         test("survival_material_freedom", MaterialFreedomTests::run))
-                .filter(test -> FilenameUtils.wildcardMatch(test.testName(), filter))
+        var cases = Stream.of(test("survival_chisel", ChiselTests::run),
+                         test("survival_material_freedom", MaterialFreedomTests::run));
+        cases = Stream.concat(cases, StorageCases.tests().entrySet().stream()
+                .map(entry -> test(entry.getKey(), entry.getValue())));
+        return cases.filter(test -> FilenameUtils.wildcardMatch(test.testName(), filter))
                 .toList();
     }
 
@@ -26,7 +28,7 @@ public final class LegacyGameTests {
         //?} else {
         var plot = ToolItem.MOD_ID + ":edit_plot";
         //?}
-        return new TestFunction(id, id, plot, 100, 0, true, run);
+        return new TestFunction(id, id, plot, name.startsWith("survival_storage_") ? 200 : 100, 0, true, run);
     }
 }
 *///?}

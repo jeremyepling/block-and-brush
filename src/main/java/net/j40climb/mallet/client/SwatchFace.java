@@ -114,13 +114,17 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     void draw(GuiGraphicsExtractor g, String id, int x, int y) {
+        draw(g, id, x, y, 20);
+    }
+
+    void draw(GuiGraphicsExtractor g, String id, int x, int y, int size) {
         var sprite = texture(id);
         //? if >=26.4 {
-        /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, 20, 20);
+        /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, size, size);
         *///?} else if >=26.1 {
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, 20, 20);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, size, size);
         //?} else {
-        /*g.blit(x, y, 0, 20, 20, sprite);
+        /*g.blit(x, y, 0, size, size, sprite);
         *///?}
     }
 

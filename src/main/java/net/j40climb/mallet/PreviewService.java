@@ -62,7 +62,7 @@ final class PreviewService {
         if (tool == Tool.BRUSH || !costs.isEmpty()) {
             try {
                 var materials = sources.get();
-                var balances = materials.stock();
+                var balances = tool == Tool.BRUSH ? materials.stock() : materials.stock(costs.keySet());
                 // Paintbrush additionally offers the player's stock in the swatch picker.
                 if (tool == Tool.BRUSH) stock = balances;
                 else {

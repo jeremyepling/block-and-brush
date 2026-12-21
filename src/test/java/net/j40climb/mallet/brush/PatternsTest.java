@@ -31,24 +31,23 @@ class PatternsTest {
         return Patterns.paint(cells, Map.of(), s, p -> false);
     }
 
-    @Test void patchesGrowMonotonicallyAndIgnoreTheRetiredDarkerFlag() {
+    @Test void legacyPatchesIgnoreRetiredIntensityAndDarkerFlags() {
         var cells = wall(24, 24);
         var low = paint(cells, settings("patches", MIX, 35, false, 17));
         var high = paint(cells.reversed(), settings("patches", MIX, 70, false, 17));
         var legacy = paint(cells, settings("patches", MIX, 35, true, 17));
-        assertEquals(Set.copyOf(MIX), new HashSet<>(low.values()));
+        assertEquals(Set.of(LIGHT, DARK), new HashSet<>(low.values()));
         assertEquals(low, legacy);
         assertEquals(low, paint(cells.reversed(), settings("patches", List.of(BASE, DARK, LIGHT), 35, false, 17)));
         assertNotEquals(low, paint(cells, settings("patches", MIX, 35, false, 18)));
-        for (Point p : cells.keySet()) {
-            if (!low.get(p).equals(BASE)) assertEquals(low.get(p), high.get(p));
-        }
-        assertFalse(paint(cells, settings("patches", MIX, 100, false, 17)).containsValue(BASE));
-        assertEquals(Set.of(BASE), new HashSet<>(paint(cells, settings("patches", MIX, 0, false, 17)).values()));
+        assertEquals(low, high);
+        assertEquals(low, paint(cells, settings("patches", MIX, 0, false, 17)));
     }
 
     private static BrushSettings tuned(String pattern, int intensity, int weight, boolean reverse) {
-        return new BrushSettings("texture", pattern, MIX, false, intensity, 3, 4, 29, 0, 7, false, "", "", "",
+        boolean solid = pattern.equals("flat");
+        return new BrushSettings(solid ? "paint" : "texture", solid ? "patches" : pattern, MIX, false,
+                intensity, 3, 4, 29, 0, 7, false, "", "", "",
                 BrushSettings.Shape.ALL, new Tuning(weight, 1, 1, reverse));
     }
 
@@ -64,18 +63,20 @@ class PatternsTest {
         assertTrue(transitions(painted) < transitions(paint(cells, tuned("random",100,70,false))) / 2);
     }
 
-    @Test void patchIntensityControlsCoverageIndependentlyOfBaseWeight() {
+    @Test void everyColorPatternCoversTheSelectionEvenWithOldPartialIntensity() {
         var cells = wall(32, 32);
         String before = "minecraft:orange_wool";
         cells.replaceAll((p,c) -> new Cell(before, null));
-        var half = paint(cells, tuned("patches", 50, 70, false));
-        var full = paint(cells, tuned("patches", 100, 70, false));
-        assertEquals(.5, Collections.frequency(half.values(), before) / (double) cells.size(), .07);
-        half.forEach((p,color) -> { if (!color.equals(before)) assertEquals(color, full.get(p)); });
-        assertFalse(full.containsValue(before));
+        for (String pattern : List.of("flat", "random", "blend", "vertical", "horizontal", "patches")) {
+            var full = paint(cells, tuned(pattern, 100, 70, false));
+            assertEquals(cells.keySet(), full.keySet());
+            assertFalse(full.containsValue(before), pattern);
+            for (int intensity : List.of(0, 35, 95)) {
+                assertEquals(full, paint(cells, tuned(pattern, intensity, 70, false)), pattern);
+            }
+        }
         assertEquals(Set.of(BASE), new HashSet<>(paint(cells, tuned("patches",100,100,false)).values()));
         assertFalse(paint(cells, tuned("patches",100,0,false)).containsValue(BASE));
-        assertEquals(Set.of(before), new HashSet<>(paint(cells, tuned("patches",0,0,false)).values()));
     }
 
     @Test void tunedGradientSortsThePreviewWithoutReorderingTheEditableMixAndReversesEndpoints() {
@@ -97,6 +98,51 @@ class PatternsTest {
             boundary.add(forward.get(new Point(x, 2, 0)));
         }
         assertEquals(Set.of(DARK, BASE), boundary);
+    }
+
+    @Test void colorShufflePreservesSlotAtEveryCoordinate() {
+        var wall = wall(31,17);
+        var a = PaletteBuilder.generate("minecraft:calcite","minecraft:tuff",7,
+                PaletteBuilder.Style.TEXTURED,0,Map.of(),Set.of(),true);
+        var b = List.of("minecraft:spruce_planks","minecraft:red_wool","minecraft:oak_planks",
+                "minecraft:quartz_block","minecraft:granite","minecraft:deepslate","minecraft:birch_planks");
+        for (String pattern : List.of("vertical","horizontal","patches","blend","random","ground","shadow","runoff")) {
+            var style = new BrushSettings("texture",pattern,a,false,100,3,5,29,0,7,false,
+                    "","","",BrushSettings.Shape.ALL,new Tuning(35,1,1,true,true));
+            var before = paint(wall,style);
+            var after = paint(wall,style.withMix(b));
+            before.forEach((p,id) -> assertEquals(id.equals(BASE) ? BASE : b.get(a.indexOf(id)),
+                    after.get(p), () -> pattern + " at " + p));
+        }
+    }
+
+    @Test void orderedGradientsBlendAcrossIntegerRowsAndScatterHighDetailAccents() {
+        var mix = PaletteBuilder.generate("minecraft:calcite", "minecraft:tuff", 7,
+                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+        var cells = wall(256, 19);
+        for (boolean reverse : List.of(false, true)) {
+            var style = new BrushSettings("gradient", "vertical", mix, false, 100, 3, 4, 29, 0, 7, false,
+                    "", "", "", BrushSettings.Shape.ALL, new Tuning(70, 1, 1, reverse, true));
+            var ramp = reverse ? mix.reversed() : mix;
+            assertEquals(ramp, Pigments.orderedGradient(style));
+            var painted = paint(cells, style);
+            assertEquals(painted, paint(cells.reversed(), style));
+            for (int y = 0; y <= 18; y++) {
+                var row = new ArrayList<String>();
+                for (int x = -128; x < 128; x++) {
+                    String color = painted.get(new Point(x, y, 0));
+                    row.add(color);
+                    int index = ramp.indexOf(color);
+                    assertTrue(index >= 0 && Math.abs(index - y / 3.0) <= 1.5);
+                }
+                if (y == 0 || y == 18) assertEquals(Set.of(ramp.get(y / 3)), Set.copyOf(row));
+                else if (y % 3 == 0) assertTrue(Set.copyOf(row).size() > 1);
+                if (y == 3 || y == 15) {
+                    int accents = Collections.frequency(row, ramp.get(y / 3));
+                    assertTrue(accents > 20 && accents < row.size() / 2);
+                }
+            }
+        }
     }
 
     @Test void blendClustersMoreThanRandomAndUsesEveryShade() {
@@ -178,6 +224,20 @@ class PatternsTest {
                 solid, terrain, openSky);
         for (Point p : cells.keySet()) {
             assertEquals(p.x() > 0 || p.y() >= 3, weather.get(p).equals(BASE), p.toString());
+        }
+    }
+
+    @Test void shufflingOneColorRunoffMovesDripsButKeepsTheRestOfTheWall() {
+        var cells = wall(100, 6);
+        Predicate<Point> eave = p -> p.y() == 6 && p.z() == -1;
+        var first = Patterns.paint(cells, Map.of(), settings("runoff", List.of(DARK), 100, false, 17), eave);
+        var next = Patterns.paint(cells, Map.of(), settings("runoff", List.of(DARK), 100, false, 18), eave);
+        assertNotEquals(first, next);
+        for (var layout : List.of(first, next)) {
+            assertTrue(layout.containsValue(DARK));
+            layout.forEach((p, color) -> {
+                if (p.y() < 3) assertEquals(BASE, color);
+            });
         }
     }
 

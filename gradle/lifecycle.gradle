@@ -1,0 +1,16 @@
+import java.time.Duration
+
+// Only dedicated disposable runs compile these probes. Never put a shutdown hook in the shipped jar.
+def key = providers.gradleProperty('workshopLifecycle').orNull
+if (key && !(key ==~ /[a-f0-9]{32}/)) throw new GradleException('Use scripts/storage_lifecycle.py')
+ext.lifecycleDir = key ? rootProject.file(".tmp/lifecycle/${key}/${project.name}") : null
+ext.lifecycleProviders = lifecycleDir != null && providers.gradleProperty('lifecycleProviders').getOrElse('false').toBoolean() &&
+        (loader == 'neoforge' || minecraft_version in ['1.21.1', '26.1.2'])
+if (lifecycleDir) {
+    def probe = sourceSets.create('lifecycle')
+    sourceSets.main.java.source(probe.java)
+    tasks.named('jar') { doFirst { throw new GradleException('Cannot ship a lifecycle probe') } }
+    tasks.matching { it.name == 'runLifecycleServer' }.configureEach {
+        timeout = Duration.ofMinutes(5)
+    }
+}

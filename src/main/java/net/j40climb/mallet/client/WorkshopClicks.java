@@ -24,17 +24,24 @@ public final class WorkshopClicks {
         return true;
     }
 
+    private static boolean pairing(Minecraft mc) {
+        return mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                && net.j40climb.mallet.storage.Networks.pairing(mc.player, hit);
+    }
+
     /** Drain presses made while the tool had no visible, confirmable revision. */
     static void discardEarlyUse() {
         var mc = Minecraft.getInstance();
-        if (MalletWheelInput.screen(mc) != null || ArchitectsCamera.active()) return;
+        if (MalletWheelInput.screen(mc) != null || ArchitectsCamera.active() || pairing(mc)) return;
         while (mc.options.keyUse.consumeClick()) {
             // Leave the physical binding alone. The held-key mixin suppresses repeats.
         }
     }
 
     public static boolean use(Minecraft mc) {
-        return ArchitectsCamera.use(mc) || BrushClient.use(mc) || WorkshopTarget.waitingForPreview();
+        if (ArchitectsCamera.use(mc)) return true;
+        if (pairing(mc)) return false;
+        return BrushClient.use(mc) || WorkshopTarget.waitingForPreview();
     }
 
     public static boolean scroll(Minecraft mc, double vertical) {
