@@ -112,9 +112,14 @@ public final class SketchbookScreen extends Screen {
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.get(i);
             int index = page * rows.size() + i;
-            row.visible = index < names.size();
-            row.active = row.visible && ready();
-            if (row.visible) row.setMessage(Component.literal(names.get(index)));
+            boolean visible = index < names.size();
+            //? if >=26.4 {
+            /*row.setVisible(visible);
+            *///?} else {
+            row.visible = visible;
+            //?}
+            row.active = visible && ready();
+            if (visible) row.setMessage(Component.literal(names.get(index)));
         }
     }
 
