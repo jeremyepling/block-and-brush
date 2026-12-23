@@ -93,3 +93,17 @@ stonecutter.replacements.string {
 }
 
 apply from: rootProject.file('gradle/client-version-compat.gradle')
+
+// Validate named standalone cases on the selected task only. Optional provider
+// cases have a separate inventory in providers.json.
+def requestedCase = providers.gradleProperty('gameTestFilter').orNull
+if (requestedCase && requestedCase.contains(':survival_') && !requestedCase.contains('*') &&
+        !requestedCase.startsWith('block_and_brush:survival_storage_')) {
+    tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+        def inventory = new groovy.json.JsonSlurper().parse(rootProject.file('gradle/survival.json'))
+        def target = "${minecraft_version}-${loader}".toString()
+        if (!(requestedCase in inventory.cases[inventory.targets[target]])) {
+            throw new GradleException("Unsupported Survival GameTest $requestedCase on $target")
+        }
+    }
+}

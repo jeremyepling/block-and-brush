@@ -90,40 +90,4 @@ jobs:
         if: >-
           (github.event_name != 'push' || !contains(join(github.event.commits.*.message, ' '), '[unit-only]'))
         run: |
-          ./gradlew ":$TARGET:runGameTestServer" '-PgameTestFilter=block_and_brush:survival_*' -PskipPlaytestSync
-          python3 -I - <<'PY'
-          import os
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          target = os.environ["TARGET"]
-          directory = Path("versions") / target / "run/gameTestServer"
-          expected = [
-              "block_and_brush:survival_brush_refund",
-              "block_and_brush:survival_brush_samples",
-              "block_and_brush:survival_brush_studio",
-              "block_and_brush:survival_brush_upgrades",
-              "block_and_brush:survival_chisel",
-              "block_and_brush:survival_mallet_confirm",
-              "block_and_brush:survival_mallet_distance",
-              "block_and_brush:survival_mallet_edit",
-              "block_and_brush:survival_mallet_fill",
-              "block_and_brush:survival_mallet_move",
-              "block_and_brush:survival_mallet_multiplayer",
-              "block_and_brush:survival_mallet_neighbors",
-              "block_and_brush:survival_material_freedom",
-              "block_and_brush:survival_structure_history",
-          ]
-          if target.endswith("-fabric") or target.startswith("1.21.1-"):
-              expected = ["block_and_brush:survival_chisel", "block_and_brush:survival_material_freedom"]
-          if target == "1.21.1-neoforge":
-              log = (directory / "logs/latest.log").read_text()
-              if "All 2 required tests passed" not in log or any(name not in log for name in expected):
-                  raise SystemExit("Legacy GameTest batch incomplete")
-              raise SystemExit(0)
-          report = ET.parse(directory / "gametest.xml")
-          names = sorted(case.get("name", "") for case in report.findall(".//testcase"))
-          if names != expected:
-              raise SystemExit(f"Expected {expected}, got {names}")
-          if any(report.findall(f".//{tag}") for tag in ("failure", "error", "skipped")):
-              raise SystemExit(ET.tostring(report.getroot(), encoding="unicode"))
-          PY
+          python3 -I scripts/survival.py "$TARGET"

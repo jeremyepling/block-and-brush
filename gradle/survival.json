@@ -1,0 +1,34 @@
+{
+  "cases": {
+    "common": [
+      "block_and_brush:survival_chisel",
+      "block_and_brush:survival_material_freedom"
+    ],
+    "extended": [
+      "block_and_brush:survival_brush_refund",
+      "block_and_brush:survival_brush_samples",
+      "block_and_brush:survival_brush_studio",
+      "block_and_brush:survival_brush_upgrades",
+      "block_and_brush:survival_chisel",
+      "block_and_brush:survival_mallet_confirm",
+      "block_and_brush:survival_mallet_distance",
+      "block_and_brush:survival_mallet_edit",
+      "block_and_brush:survival_mallet_fill",
+      "block_and_brush:survival_mallet_move",
+      "block_and_brush:survival_mallet_multiplayer",
+      "block_and_brush:survival_mallet_neighbors",
+      "block_and_brush:survival_material_freedom",
+      "block_and_brush:survival_structure_history"
+    ]
+  },
+  "targets": {
+    "1.21.1-fabric": "common",
+    "1.21.1-neoforge": "common",
+    "26.1.2-fabric": "common",
+    "26.1.2-neoforge": "extended",
+    "26.3-fabric": "common",
+    "26.3-neoforge": "extended",
+    "26.4.1-fabric": "common",
+    "26.4.1-neoforge": "extended"
+  }
+}
