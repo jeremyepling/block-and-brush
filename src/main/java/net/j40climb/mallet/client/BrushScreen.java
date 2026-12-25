@@ -36,7 +36,7 @@ final class BrushScreen extends Screen {
 
     private SwatchFace swatches;
     private BrushColors browser;
-    private static final int ATLAS_ROWS = 12;
+    private static final int ATLAS_ROWS = 8;
     private int atlasOffset;
     private boolean stockOnly;
     private String hovered;
@@ -426,6 +426,9 @@ final class BrushScreen extends Screen {
     int colorGroup(String id) { return colors().group(id); }
     int activeColorGroup() { return colors().highlighted(); }
     List<String> colorMembers(int index) { return colors().members(index); }
+    int colorGroup(String id, BrushColor role) { return colors().group(id, role); }
+    Pigments.Tone colorTone(int index) { return colors().tone(index); }
+    Pigments.Tone atlasTone(int index) { return colors().atlas(index).tone(); }
     boolean nearbyColor(int index) { return colors().nearby(index); }
 
     private void browse() {
@@ -476,7 +479,7 @@ final class BrushScreen extends Screen {
         if (emptyInventory()) return;
         var colors = colors();
         int selected = colors.highlighted();
-        int height = Math.min(12, 72 / Math.max(1, Math.min(colors.rows(), ATLAS_ROWS)));
+        int height = Math.min(12, 48 / Math.max(1, Math.min(colors.rows(), ATLAS_ROWS)));
         int last = Math.min(colors.rows(), atlasOffset + ATLAS_ROWS);
         for (int i = atlasOffset * BrushAtlas.COLUMNS; i < last * BrushAtlas.COLUMNS; i++) {
             var block = colors.atlas(i);
@@ -491,22 +494,32 @@ final class BrushScreen extends Screen {
             g.fill(x + inset, y + inset, x + 10 - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
         if (colors.rows() > ATLAS_ROWS) {
-            int top = 43 + 72 * atlasOffset / colors.rows();
-            int bottom = 43 + 72 * last / colors.rows();
-            g.fill(RIGHT - 1, 43, RIGHT + 1, 115, LINE);
+            int top = 43 + 48 * atlasOffset / colors.rows();
+            int bottom = 43 + 48 * last / colors.rows();
+            g.fill(RIGHT - 1, 43, RIGHT + 1, 91, LINE);
             g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
         }
-        for (int i = 0; i < BrushColors.SIDE * BrushColors.SIDE; i++) {
+        for (int i = 0; i < BrushColors.CAPACITY; i++) {
             String id = colors.block(i);
             if (id == null) continue;
             int x = EDGE + 2 + i % BrushColors.SIDE * 18;
-            int y = 116 + i / BrushColors.SIDE * 18;
-            if (colors.nearby(i)) {
-                boolean over = region(x, y, 18, 18, () -> startWith(id, colors.group(id)));
-                g.fill(x + 1, y + 1, x + 17, y + 17, over ? TEXT : LINE);
-                swatches.draw(g, id, x + 2, y + 2, 14);
-                if (over) tip = label("nearby_color", name(id));
-            } else colorTile(g, id, x, y, i == BrushColors.CENTER, () -> startWith(id, selected));
+            int y = 91 + i / BrushColors.SIDE * 18;
+            colorTile(g, id, x, y, i == BrushColors.CENTER, () -> startWith(id, selected));
+            // A small stripe identifies which part of a patterned face matched this group.
+            if (colors.colorFor(id, selected) == BrushColor.ACCENT)
+                g.fill(x + 2, y + 14, x + 16, y + 17, 0xff000000 | colors.tone(i).rgb());
+        }
+        if (!colors.nearby(BrushColors.CAPACITY)) return;
+        g.fill(EDGE, 256, RIGHT, 257, LINE);
+        text(g, label("nearby"), EDGE + 3, 266, QUIET);
+        for (int i = 0; i < BrushColors.NEARBY; i++) {
+            String id = colors.block(BrushColors.CAPACITY + i);
+            if (id == null) continue;
+            int x = EDGE + 58 + i * 18, y = 261;
+            boolean over = region(x, y, 18, 18, () -> startWith(id, colors.group(id)));
+            g.fill(x + 1, y + 1, x + 17, y + 17, over ? TEXT : LINE);
+            swatches.draw(g, id, x + 2, y + 2, 14);
+            if (over) tip = label("nearby_color", name(id));
         }
     }
 

@@ -137,6 +137,8 @@ public final class BuildService {
                 throw new IllegalStateException("Protected or distant block " + p);
             var before = WorkshopStates.decode(change.before().block());
             var after = WorkshopStates.decode(change.after().block());
+            if (before.hasBlockEntity() && before.getBlock() != after.getBlock())
+                BlockContents.validate(level, p, player);
             if (after.hasProperty(TrapDoorBlock.POWERED)
                     && after.getValue(TrapDoorBlock.POWERED) != level.hasNeighborSignal(p))
                 throw new IllegalStateException("Redstone power differs at " + p);
@@ -168,7 +170,7 @@ public final class BuildService {
                 if (after.getBlock() instanceof FenceBlock || after.getBlock() instanceof WallBlock
                         || after.getBlock() instanceof FenceGateBlock)
                     bounds = bounds.expandTowards(0, .5, 0);
-                if (!level.getEntities(player, bounds).isEmpty()) throw new IllegalStateException("Occupied at " + p);
+                if (!level.getEntities(player, bounds, entity -> !(entity instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty()) throw new IllegalStateException("Occupied at " + p);
                 if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
             }
             if (!stable(level, p, before, after))
@@ -224,10 +226,22 @@ public final class BuildService {
         private static boolean connects(BlockState state) {
             return !state.isAir() && (WorkshopStates.kind(state.getBlock()) == 0 || state.getBlock() instanceof WallBlock);
         }
+        @Override public Engine.SideEffects stage(Plan plan) {
+            return BlockContents.stage(level, player, plan);
+        }
+
         public void set(Point point, String id) {
             var p = pos(point);
             var state = WorkshopStates.decode(id);
             int flags = Block.UPDATE_ALL;
+            // A tool edit must not fire a dispenser, absorb water, assemble a golem or
+            // prime TNT as a side effect of a speculative write. Stage inventory separately.
+            if (WorkshopStates.shell(state) || WorkshopStates.shell(level.getBlockState(p))) {
+                flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
+                //? if >=26.1 {
+                flags |= Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS | Block.UPDATE_SKIP_ON_PLACE;
+                //?}
+            }
             // The journal writes connected shapes itself, including neighboring wall heights.
             if (BlockConnections.touchesConnector(level,p,state)) flags |= Block.UPDATE_KNOWN_SHAPE;
             if (!level.setBlock(p,state,flags))

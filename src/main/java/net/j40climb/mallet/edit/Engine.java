@@ -17,6 +17,14 @@ public final class Engine {
         void validate(Plan plan);
         default void validateReplay(Plan plan) { validate(plan); }
         void set(Point point, String block);
+        default SideEffects stage(Plan plan) { return SideEffects.NONE; }
+    }
+
+    /** Live contents exist only for this transaction and are never part of the journal. */
+    public interface SideEffects {
+        SideEffects NONE = new SideEffects() {};
+        default void beforeSave() {}
+        default void rollback() {}
     }
 
     public interface Store {
@@ -143,6 +151,7 @@ public final class Engine {
 
     private void commit(World world, Plan plan, Journal next, Set<Point> stale) {
         List<Change> attempted = new ArrayList<>();
+        var effects = world.stage(plan);
         try {
             for (Change change : plan.changes()) {
                 check(world, change);
@@ -157,6 +166,7 @@ public final class Engine {
                     throw new IllegalStateException("World rejected the change at " + change.point());
                 }
             }
+            effects.beforeSave();
             store.save(next);
         } catch (RuntimeException | Error failure) {
             // Restore the world while the material sources are still isolated. Then unwind the exchange.
@@ -170,6 +180,12 @@ public final class Engine {
                     faulted = true;
                     if (failure != rollback) failure.addSuppressed(rollback);
                 }
+            }
+            try {
+                effects.rollback();
+            } catch (RuntimeException | Error rollback) {
+                faulted = true;
+                if (failure != rollback) failure.addSuppressed(rollback);
             }
             if (faulted) throw new IllegalStateException("World recovery failed. Edits disabled for this dimension", failure);
             throw failure;

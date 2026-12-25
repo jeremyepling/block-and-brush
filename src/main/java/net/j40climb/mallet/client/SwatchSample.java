@@ -9,11 +9,14 @@ import static net.j40climb.mallet.brush.ColorMatch.squared;
 
 /** Alpha-weighted OKLab population variances over the full source image, including all source frames. */
 public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
-                           Tone average) {
+                           Tone average, boolean visibleAverage) {
+    SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components, Tone average) {
+        this(pixelCount, colorVariance, lightnessVariance, components, average, true);
+    }
     /** Same pixels as the mean and components. Retain the texture style's normalized scale. */
     public double contrast() { return Math.min(1, 8 * Math.sqrt(lightnessVariance)); }
 
-    private static final double MIN_SEPARATION = .08;
+    private static final double MIN_SEPARATION = .07;
     private static final double MIN_ACCENT_SHARE = .02;
 
     public static SwatchSample measure(int width, int height, IntBinaryOperator argb) {
@@ -78,10 +81,20 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             weight += alpha;
         }
         var mean = new Tone(0, meanL, meanA, meanB);
-        return new SwatchSample(pixels, color / weight, lightness / weight, split(colors, weights, mean), total.tone());
+        var average = total.tone();
+        var parts = split(colors, weights, mean);
+        // Test the actual blended color against visible pixels, allowing for texture shading.
+        double near = 0;
+        if (!parts.isEmpty()) for (int i = 0; i < colors.length; i++) {
+            var t = colors[i];
+            double dl = .45 * (t.l() - average.l()), da = t.a() - average.a(), db = t.b() - average.b();
+            if (dl * dl + da * da + db * db <= .035 * .035) near += weights[i];
+        }
+        return new SwatchSample(pixels, color / weight, lightness / weight, parts, average,
+                parts.isEmpty() || near >= .12 * weight);
     }
 
-    // Deterministic two-means in OKLab. Main and accent are extra search keys only.
+    // Deterministic two-means in OKLab. Two substantial colors can coexist even without a two-thirds majority.
     private static List<Tone> split(Tone[] colors, double[] weights, Tone mean) {
         if (colors.length < 2) return List.of();
         Tone second = farthest(colors, mean), first = farthest(colors, second);
@@ -108,8 +121,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         // A tiny speck or a nearly transparent edge should not add a search result.
         double total = main.weight + accent.weight;
         double tolerance = 8 * Math.ulp(total);
-        if (main.weight + tolerance < 2 * accent.weight
-                || accent.weight + tolerance < MIN_ACCENT_SHARE * total) return List.of();
+        if (accent.weight + tolerance < MIN_ACCENT_SHARE * total) return List.of();
         return List.of(main.tone(), accent.tone());
     }
 

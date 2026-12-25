@@ -24,16 +24,39 @@ public final class WorkshopStates {
     private static final Map<String, BlockState> STATES = new HashMap<>();
     private static final Map<String, Map<String, BlockState>> ROTATIONS = new HashMap<>();
     private static final List<String> MATERIALS;
+    // Full vanilla building blocks whose state can change independently of their shell.
+    // Unknown block entities and world-progression blocks require their own custody rules.
+    private static final Set<String> SHELLS = new HashSet<>();
+    private static final Set<String> ENTITIES = Set.of("barrel", "furnace", "blast_furnace", "smoker",
+            "dispenser", "dropper", "crafter", "beehive", "bee_nest", "beacon", "jukebox", "chiseled_bookshelf",
+            "sculk_catalyst", "creaking_heart", "potent_sulfur");
+
+    private static boolean shell(Block block, BlockState state, String id) {
+        if (!id.startsWith("minecraft:")) return false;
+        if (state.hasBlockEntity()) return ENTITIES.contains(id.substring("minecraft:".length()));
+        return block == Blocks.HONEY_BLOCK || block instanceof SpongeBlock || block instanceof WetSpongeBlock
+                || block instanceof InfestedBlock || block instanceof CarvedPumpkinBlock || block instanceof TntBlock
+                || block instanceof CoralBlock || block == Blocks.ICE || block == Blocks.BUDDING_AMETHYST
+                || block == Blocks.REDSTONE_BLOCK || block == Blocks.REDSTONE_LAMP || block == Blocks.OBSERVER
+                || block == Blocks.NOTE_BLOCK || block == Blocks.TARGET || block == Blocks.RESPAWN_ANCHOR
+                || id.endsWith("_copper_bulb") || id.equals("minecraft:copper_bulb") || id.equals("minecraft:potent_sulfur");
+    }
+
+    static boolean shell(BlockState state) {
+        return SHELLS.contains(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+    }
+
 
     static {
         register(Blocks.AIR.defaultBlockState(), Plan.AIR);
         for (Block block : BuiltInRegistries.BLOCK) {
             String id = BuiltInRegistries.BLOCK.getKey(block).toString();
             var base = block.defaultBlockState();
+            boolean shell = shell(block, base, id);
             // Item IDs and exact states must fit the same bounded packets as the preview.
-            if (id.length() > 80 || base.hasBlockEntity() || !base.getFluidState().isEmpty()
+            if (id.length() > 80 || (!shell && (base.hasBlockEntity() || base.isSignalSource())) || !base.getFluidState().isEmpty()
                     || base.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) < 0
-                    || base.isSignalSource() || block == Blocks.STRUCTURE_VOID || block instanceof GameMasterBlock
+                    || block == Blocks.STRUCTURE_VOID || block instanceof GameMasterBlock
                     || !(block.asItem() instanceof BlockItem item) || item.getBlock() != block
                     || item instanceof GameMasterBlockItem
                     || !BuiltInRegistries.ITEM.getKey(item).toString().equals(id)) continue;
@@ -51,16 +74,17 @@ public final class WorkshopStates {
                         NAMES.put(state, id);
                 continue;
             }
+            if (shell) SHELLS.add(id);
             boolean shaped = shaped(block);
             var keys = base.getProperties();
             boolean rotatable = keys.size() == 1 && (keys.contains(BlockStateProperties.AXIS)
                     || keys.contains(BlockStateProperties.HORIZONTAL_AXIS)
                     || keys.contains(BlockStateProperties.FACING)
                     || keys.contains(BlockStateProperties.HORIZONTAL_FACING));
-            if (!shaped && !ordinary(base)) continue;
+            if (!shell && !shaped && !ordinary(base)) continue;
             var rotations = new LinkedHashMap<String, BlockState>();
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-                if (state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                if (!shell && state.hasBlockEntity() || !state.getFluidState().isEmpty()
                         || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE
                         || block instanceof CandleBlock && state.getValue(CandleBlock.CANDLES) != 1
                         || block instanceof SnowLayerBlock && state.getValue(SnowLayerBlock.LAYERS) != 1) continue;
@@ -90,7 +114,7 @@ public final class WorkshopStates {
 
     static boolean buildingMaterial(BlockState state) {
         Block block = state.getBlock();
-        return shaped(block) || block instanceof LeavesBlock || block == Blocks.DIRT_PATH
+        return shell(state) || shaped(block) || block instanceof LeavesBlock || block == Blocks.DIRT_PATH
                 || block == Blocks.MUD || block == Blocks.SOUL_SAND
                 || state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
@@ -173,7 +197,7 @@ public final class WorkshopStates {
             if (rotated == null || !rotated.is(block)) throw new IllegalArgumentException("Invalid paint orientation");
             return rotated;
         }
-        var painted = block.withPropertiesOf(source);
+        var painted = shell(block.defaultBlockState()) ? shellState(block.withPropertiesOf(source)) : block.withPropertiesOf(source);
         if (block instanceof LeavesBlock) return painted.setValue(LeavesBlock.PERSISTENT, true);
         if (isLog(painted) && !isLog(source)) {
             return painted.setValue(BlockStateProperties.AXIS, face.getAxis());
@@ -191,10 +215,21 @@ public final class WorkshopStates {
         return path.endsWith("_log") || path.endsWith("_stem");
     }
 
+    // Only orientation belongs to the new shell. Burning, open, occupied and triggered
+    // properties describe live contents or machinery and cannot travel through history.
+    private static BlockState shellState(BlockState state) {
+        var base = state.getBlock().defaultBlockState();
+        for (var key : List.of(BlockStateProperties.FACING, BlockStateProperties.HORIZONTAL_FACING))
+            if (state.hasProperty(key)) return base.setValue(key, state.getValue(key));
+        if (state.hasProperty(BlockStateProperties.AXIS))
+            return base.setValue(BlockStateProperties.AXIS, state.getValue(BlockStateProperties.AXIS));
+        return base;
+    }
+
     static String encode(BlockState state) {
         // An in-bounds cave is empty space just like the open sky.
         if (state.isAir()) return Plan.AIR;
-        String name = NAMES.get(state);
+        String name = NAMES.get(shell(state) ? shellState(state) : state);
         if (name == null) throw new IllegalStateException("Cannot safely edit " + BuiltInRegistries.BLOCK.getKey(state.getBlock()));
         return name;
     }

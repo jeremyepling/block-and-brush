@@ -105,6 +105,9 @@ final class PalettePlaytest {
         floatingPinkBlend();
         windowRunoff();
         floatingGround();
+        test.select(0);
+        var barrel = new DimensionProbe.BarrelHistory(new BlockPos(11, 155, -2));
+        test.server("barrel custody through refused, rolled back and successful undo, redo and second undo", barrel::advance);
         stockedPalette();
         test.client("reload resources and verify fresh block sprite metadata", atlas::reload);
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
@@ -1613,8 +1616,14 @@ final class PalettePlaytest {
                 require(editor.choiceIndex(id) >= 0, "Missing full-block face in All: " + id);
             for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood", "oak_leaves",
                     "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
-                    "crafting_table", "smithing_table", "white_glazed_terracotta"))
+                    "crafting_table", "smithing_table", "white_glazed_terracotta", "barrel", "furnace",
+                    "dropper", "dispenser", "tnt", "redstone_block"))
                 require(picker.contains("minecraft:" + item), "Missing manual choice " + item);
+            for (String item : List.of("command_block", "bedrock", "spawner", "trial_spawner", "vault",
+                    "suspicious_gravel", "suspicious_sand")) {
+                String id = "minecraft:" + item;
+                require(editor.choiceIndex(id) < 0 && !picker.contains(id), "Protected cube in picker: " + id);
+            }
             if (supported) supportedFaces = picker;
             else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
             var expected = new HashSet<>(picker);
@@ -1682,7 +1691,7 @@ final class PalettePlaytest {
         });
     }
 
-    private static final Set<Integer> EDGES = Set.of(3, 4, 5, 75, 76, 77);
+    private static final int ATLAS_ROWS = 8, GRID_SIZE = 81, COLOR_SLOTS = GRID_SIZE + 6;
 
     private void colorPage() {
         test.click("open Color with the rainbow button", 154, 241);
@@ -1698,9 +1707,9 @@ final class PalettePlaytest {
         test.client("empty atlas and grid spaces ignore clicks", mc -> {
             var editor = (BrushScreen) screen(mc);
             int gap = -1, blank = -1;
-            for (int i = 16; i < Math.min(map.atlas.length, 16 * 12); i++)
+            for (int i = 16; i < Math.min(map.atlas.length, 16 * ATLAS_ROWS); i++)
                 if (map.atlas[i] == null && map.atlas[i - 16] != null) gap = i;
-            for (int i = 0; i < 81; i++) if (editor.colorBlock(i) == null) blank = i;
+            for (int i = 0; i < GRID_SIZE; i++) if (editor.colorBlock(i) == null) blank = i;
             require(gap >= 0 && blank >= 0, "Expected a short hue column and space around Pink Wool");
             require(!PlaytestInput.click(editor, (14 + gap % 16 * 10) * editor.scale(),
                     map.tileY(gap / 16) * editor.scale()), "Empty atlas cell accepted a click");
@@ -1709,10 +1718,9 @@ final class PalettePlaytest {
         });
         unchangedPreview();
         checkCenter("clicking empty tiles");
-        map.chooseOre("red", "red_terracotta", 0, 0x6d2d29);
-        map.chooseOre("yellow", "end_stone", 1, 0xfbdb66);
+        map.chooseOre("red", BrushColor.MAIN, 0x6d2d29);
+        map.chooseOre("yellow", BrushColor.ACCENT, 0xfbdb66);
         map.reopenYellow();
-        map.chooseOre("brown", null, -1, 0x7f4e30);
         for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
         map.chooseGrid(false);
         map.chooseGrid(true);
@@ -1732,7 +1740,9 @@ final class PalettePlaytest {
     }
 
     private static boolean clickColor(BrushScreen editor, int i) {
-        return PlaytestInput.click(editor, (17 + 18 * (i % 9)) * editor.scale(), (125 + 18 * (i / 9)) * editor.scale());
+        int x = i < GRID_SIZE ? 17 + 18 * (i % 9) : BrushLayout.EDGE + 58 + 9 + 18 * (i - GRID_SIZE);
+        int y = i < GRID_SIZE ? 100 + 18 * (i / 9) : 270;
+        return PlaytestInput.click(editor, x * editor.scale(), y * editor.scale());
     }
 
     // Explicit gradient endpoints and automatic candidates use the main color, unlike atlas tiles.
@@ -1771,7 +1781,7 @@ final class PalettePlaytest {
             atlas = new String[16 * editor.atlasRows()];
             pixels = new int[atlas.length];
             for (int i = 0; i < atlas.length; i++) atlas[i] = editor.atlasBlock(i);
-            verifyAtlas(atlas, pixels, faces);
+            verifyAtlas(atlas, pixels, editor);
             var otherFaces = new SwatchFace(preview);
             var primary = new HashMap<Integer, Set<String>>();
             boolean colorVaries = false, lightnessVaries = false;
@@ -1803,23 +1813,31 @@ final class PalettePlaytest {
                     continue;
                 }
                 var ids = primary.getOrDefault(i, Set.of());
-                long blocks = ids.stream().map(Pigments::swatch).distinct().count();
-                require(ids.contains(atlas[i]) && blocks >= 9, "Missing representative or too few primary blocks at "
-                        + i + ": " + ids);
+                require(ids.contains(atlas[i]), "Missing primary representative at " + i + ": " + ids);
                 var unique = Set.copyOf(visible);
-                require(unique.size() == visible.size() && unique.size() <= 75 && unique.containsAll(ids)
+                require(unique.size() == visible.size() && unique.size() <= GRID_SIZE && unique.containsAll(ids)
                         && supportedFaces.containsAll(unique), "Duplicate, missing or invalid faces at " + i + ": " + visible);
                 members.put(i, unique);
                 for (String id : visible)
                     require(appearances.merge(id, 1, Integer::sum) <= 3, "More than three groups for " + id);
             }
-            for (String tile : List.of("minecraft:red_terracotta", "minecraft:end_stone")) {
-                int index = Arrays.asList(atlas).indexOf(tile);
-                require(index >= 0 && members.get(index).contains(ORE), "Nether Gold Ore missing from " + tile);
-            }
-            int brown = editor.colorGroup(ORE);
-            require((brown % 16 == 2 || brown % 16 == 3) && members.get(brown).contains(ORE),
-                    "Nether Gold Ore lost its average-color brown group: " + brown);
+            int red = roleGroup(editor, ORE, BrushColor.MAIN);
+            int gold = roleGroup(editor, ORE, BrushColor.ACCENT);
+            require(editor.colorGroup(ORE) == red && red != gold && redTile(editor.atlasTone(red))
+                    && editor.atlasTone(gold).l() > editor.atlasTone(red).l() && appearances.get(ORE) == 2,
+                    "Nether Gold Ore should occur only in its red and gold groups");
+            String glazed = "minecraft:black_glazed_terracotta";
+            int main = roleGroup(editor, glazed, BrushColor.MAIN), accent = roleGroup(editor, glazed, BrushColor.ACCENT);
+            require(main != accent && (redTile(editor.atlasTone(main)) && editor.atlasTone(accent).l() < .5
+                    || redTile(editor.atlasTone(accent)) && editor.atlasTone(main).l() < .5),
+                    "Expected distinct red and dark glazed terracotta matches");
+            String redstone = "minecraft:redstone_ore";
+            int gray = roleGroup(editor, redstone, BrushColor.MAIN);
+            int oreRed = roleGroup(editor, redstone, BrushColor.ACCENT);
+            require(gray % 16 == 0 && redTile(editor.atlasTone(oreRed)) && appearances.get(redstone) == 2,
+                    "Redstone Ore must stay in gray and red, without a pink blend");
+            int lime = editor.colorGroup("minecraft:lime_wool"), bamboo = editor.colorGroup("minecraft:bamboo_planks");
+            require(lime >= 0 && bamboo >= 0 && lime != bamboo, "Lime Wool merged with Bamboo Planks");
             var sizes = members.values().stream().mapToInt(Set::size).summaryStatistics();
             long items = members.values().stream().flatMap(Set::stream).map(Pigments::swatch).distinct().count();
             LogUtils.getLogger().info("Color atlas: {} eligible full-block faces, {} distinct items, {} groups, "
@@ -1830,8 +1848,19 @@ final class PalettePlaytest {
                         String.join(",", members.get(i).stream().sorted().toList()));
         }
 
+        int roleGroup(BrushScreen editor, String id, BrushColor role) {
+            int index = editor.colorGroup(id, role);
+            require(members.containsKey(index) && members.get(index).contains(id), "Missing " + role + " for " + id);
+            return index;
+        }
+
+        boolean redTile(Pigments.Tone tone) {
+            int rgb = tone.rgb();
+            return tone.l() < .7 && (rgb >> 16 & 255) > Math.max(rgb >> 8 & 255, rgb & 255) + 20;
+        }
+
         int tileY(int row) {
-            int height = Math.min(12, 72 / Math.clamp(atlas.length / 16, 1, 12));
+            int height = Math.min(12, 48 / Math.clamp(atlas.length / 16, 1, ATLAS_ROWS));
             return 43 + height / 2 + row * height;
         }
 
@@ -1845,28 +1874,32 @@ final class PalettePlaytest {
                 require(members.containsKey(group) && members.get(group).contains(editor.colorBase()),
                         "Active tile does not contain " + editor.colorBase());
                 offset = editor.atlasOffset();
-                require(group / 16 >= offset && group / 16 < offset + 12, "Selected group scrolled out of view");
+                require(group / 16 >= offset && group / 16 < offset + ATLAS_ROWS, "Selected group scrolled out of view");
                 var center = new HashSet<String>();
                 var neighbors = new HashSet<Integer>();
-                var base = ORE.equals(editor.colorBase()) ? oreTarget : faces.tone(editor.colorBase());
+                var base = editor.colorTone(40);
+                if (ORE.equals(editor.colorBase()))
+                    require(oreTarget.equals(base), "Wrong ore component at center: " + base);
                 var rings = new java.util.TreeMap<Integer, java.util.DoubleSummaryStatistics>();
                 int farthest = 0, nearestBlank = Integer.MAX_VALUE;
-                for (int i = 0; i < 81; i++) {
+                for (int i = 0; i < COLOR_SLOTS; i++) {
                     String id = editor.colorBlock(i);
                     int dx = i % 9 - 4, dy = i / 9 - 4, radius = dx * dx + dy * dy;
                     if (id == null) {
                         require(!editor.nearbyColor(i), "Blank marked as a nearby color");
-                        if (!EDGES.contains(i)) nearestBlank = Math.min(radius, nearestBlank);
+                        if (i < GRID_SIZE) nearestBlank = Math.min(radius, nearestBlank);
                     } else if (editor.nearbyColor(i)) {
                         int other = editor.colorGroup(id);
-                        require(EDGES.contains(i) && other >= 0 && other != group && neighbors.add(other)
+                        require(i >= GRID_SIZE && other >= 0 && other != group && neighbors.add(other)
                                 && !members.get(group).contains(id) && id.equals(atlas[other]),
                                 "Unexpected nearby color " + id + " in slot " + i);
                     } else {
-                        require(!EDGES.contains(i) && members.get(group).contains(id) && center.add(id),
+                        require(i < GRID_SIZE && members.get(group).contains(id) && center.add(id),
                                 "Wrong or repeated center member " + id + " at " + i);
                         if (i == 40) continue; // The center represents the selected component, not the face average.
-                        var tone = faces.tone(id);
+                        var tone = editor.colorTone(i);
+                        require(faces.tone(id).equals(tone) || faces.components(id).contains(tone),
+                                "Grid uses an unrelated color for " + id);
                         double dl = tone.l() - base.l(), da = tone.a() - base.a(), db = tone.b() - base.b();
                         rings.computeIfAbsent(radius, k -> new java.util.DoubleSummaryStatistics())
                                 .accept(dl * dl + da * da + db * db);
@@ -1886,8 +1919,8 @@ final class PalettePlaytest {
                 return true;
             });
             test.frame("palette-color-" + name, image -> {
-                if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 80, 197)) return false;
-                for (int i = 0; i < Math.min(atlas.length, 16 * 12); i++) {
+                if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 80, 172)) return false;
+                for (int i = 0; i < Math.min(atlas.length, 16 * ATLAS_ROWS); i++) {
                     int absolute = offset * 16 + i;
                     if (BrushPlaytest.mint(image, 9 + 10 * (i % 16), tileY(i / 16)) != (absolute == active)) return false;
                     int actual = PlaytestFrame.pixel(image, 2 * (14 + 10 * (i % 16)), 2 * tileY(i / 16));
@@ -1901,7 +1934,7 @@ final class PalettePlaytest {
             test.client("scroll the atlas to the " + (down ? "bottom" : "top") + " without changing the choice", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(preview.equals(editor.preview()), "Scrolling edited the palette");
-                if (editor.atlasOffset() == (down ? Math.max(0, editor.atlasRows() - 12) : 0)) return true;
+                if (editor.atlasOffset() == (down ? Math.max(0, editor.atlasRows() - ATLAS_ROWS) : 0)) return true;
                 scroll(editor, down);
                 return false;
             });
@@ -1919,7 +1952,7 @@ final class PalettePlaytest {
                 double best = Double.POSITIVE_INFINITY;
                 for (int i = 0; i < atlas.length; i++) {
                     if (atlas[i] == null) continue;
-                    var tone = faces.tone(atlas[i]);
+                    var tone = editor.atlasTone(i);
                     int rgb = tone.rgb();
                     int contrast = (rgb >> 8 & 255) - Math.max(rgb >> 16 & 255, rgb & 255);
                     int col = i % 16;
@@ -1947,30 +1980,33 @@ final class PalettePlaytest {
             clickRepresentative(name);
         }
 
-        void chooseOre(String color, String tile, int component, int rgb) {
+        void chooseOre(String color, BrushColor role, int rgb) {
             test.client("find the " + color + " group for Nether Gold Ore", mc -> {
-                int primary = ((BrushScreen) screen(mc)).colorGroup(ORE);
-                target = component < 0 ? primary : Arrays.asList(atlas).indexOf("minecraft:" + tile);
-                require(target >= 0 && (component < 0 || target != primary), "Wrong ore group for " + color);
+                target = roleGroup((BrushScreen) screen(mc), ORE, role);
                 chosen = atlas[target];
-                return true;
-            });
-            clickRepresentative(component < 0 ? "ore-brown-group" : tile.replace('_', '-'));
-            test.client("click Nether Gold Ore within the " + color + " group", mc -> {
-                var editor = (BrushScreen) screen(mc);
                 var parts = faces.components(ORE);
                 require(parts.size() == 2, "Expected two ore components: " + parts);
-                oreTarget = component < 0 ? faces.tone(ORE) : parts.get(component);
+                oreTarget = role == BrushColor.MAIN ? parts.getFirst() : parts.getLast();
                 require(oreTarget.rgb() == rgb, "Unexpected " + color + " ore tone " + oreTarget);
-                for (int i = 0; i < 81; i++) {
+                return true;
+            });
+            clickRepresentative("ore-" + color + "-group");
+            test.client("click Nether Gold Ore within the " + color + " group", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                for (int i = 0; i < GRID_SIZE; i++) {
                     if (!ORE.equals(editor.colorBlock(i)) || editor.nearbyColor(i)) continue;
+                    require(oreTarget.equals(editor.colorTone(i)), "Wrong component in " + color + " ore slot");
+                    if (i == 40) {
+                        require(ORE.equals(atlas[target]), "Unexpected ore at the center before choosing it");
+                        return true; // The representative click already selected the requested ore component.
+                    }
                     chosen = ORE;
                     beforeSelection = editor.atlasOffset();
                     return clickColor(editor, i);
                 }
                 throw new AssertionError("Missing Nether Gold Ore in the " + color + " grid");
             });
-            verifyChoice(color + "-nether-gold-ore");
+            verifyChoice(color + "-nether-gold-ore", true);
             test.client("verify the " + color + " ore Blend and its rendered matches", mc -> {
                 var mix = preview.settings().mix();
                 LogUtils.getLogger().info("Nether Gold Ore {} target #{} Blend {}", color, Integer.toHexString(rgb), mix);
@@ -2051,8 +2087,8 @@ final class PalettePlaytest {
             test.client("scroll to and click the " + name + " representative", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 int row = target / 16 - editor.atlasOffset();
-                if (row < 0 || row >= 12) {
-                    scroll(editor, row >= 12);
+                if (row < 0 || row >= ATLAS_ROWS) {
+                    scroll(editor, row >= ATLAS_ROWS);
                     return false;
                 }
                 beforeSelection = editor.atlasOffset();
@@ -2068,10 +2104,10 @@ final class PalettePlaytest {
                 int group = editor.activeColorGroup();
                 if (nearby) recentered = preview;
                 else neutral = preview;
-                for (int i = 0; i < 81; i++) {
+                for (int i = 0; i < COLOR_SLOTS; i++) {
                     String id = editor.colorBlock(i);
                     if (i == 40 || id == null || editor.nearbyColor(i) != nearby) continue;
-                    if (!nearby && editor.colorGroup(id) != group) continue; // Exercise an average-color click here.
+                    if (!nearby && editor.colorGroup(id) != group) continue; // Exercise a primary match here.
                     chosen = id;
                     target = nearby ? editor.colorGroup(id) : group;
                     require((target != group) == nearby, "Incorrect grid membership before click");
@@ -2084,10 +2120,24 @@ final class PalettePlaytest {
         }
 
         void verifyChoice(String name) {
-            colorRevision("select the " + name + " tile");
+            verifyChoice(name, false);
+        }
+
+        void verifyChoice(String name, boolean oreGrid) {
+            test.client("select the " + name + " tile and verify the live Blend", mc -> {
+                var next = ((BrushScreen) screen(mc)).preview();
+                if (oreGrid && ORE.equals(atlas[target])) {
+                    require(next.equals(preview), "Centered representative changed unexpectedly");
+                    return true;
+                }
+                if (next.id() == preview.id()) return false;
+                colorRevision(next);
+                preview = next;
+                return true;
+            });
             test.client("activate the exact clicked block and group", mc -> {
                 var editor = (BrushScreen) screen(mc);
-                if (target / 16 >= beforeSelection && target / 16 < beforeSelection + 12)
+                if (target / 16 >= beforeSelection && target / 16 < beforeSelection + ATLAS_ROWS)
                     require(editor.atlasOffset() == beforeSelection, "Selecting a visible group scrolled the atlas");
                 require(chosen.equals(editor.colorBase()) && target == editor.activeColorGroup(),
                         "Expected " + chosen + " in group " + target + ", got " + editor.colorBase());
@@ -2097,7 +2147,7 @@ final class PalettePlaytest {
         }
     }
 
-    private static void verifyAtlas(String[] atlas, int[] pixels, SwatchFace faces) {
+    private static void verifyAtlas(String[] atlas, int[] pixels, BrushScreen editor) {
         var heights = new HashSet<Integer>();
         var unique = new HashSet<Integer>();
         for (int col = 0; col < 16; col++) {
@@ -2111,7 +2161,7 @@ final class PalettePlaytest {
                 }
                 require(row == height, "Gap inside hue column " + col);
                 height++;
-                var tone = faces.tone(atlas[i]);
+                var tone = editor.atlasTone(i);
                 pixels[i] = tone.rgb();
                 require(unique.add(tone.rgb()), "Repeated color on the atlas at " + i);
                 require(tone.l() <= previous, "Lightness increased down column " + col);
@@ -2119,7 +2169,7 @@ final class PalettePlaytest {
                 // The first 24-degree band is centered on red at 29 degrees.
                 double hue = Math.toDegrees(Math.atan2(tone.b(), tone.a())) - 17;
                 if (hue < 0) hue += 360;
-                int band = Math.hypot(tone.a(), tone.b()) < .035 ? 0 : 1 + (int) (hue / 24);
+                int band = Math.hypot(tone.a(), tone.b()) < .025 ? 0 : 1 + (int) (hue / 24);
                 require(band == col, "Wrong hue band for " + atlas[i] + ": expected " + band + ", got " + col);
             }
             if (col == 0) require(height > 1, "Expected a separate column of neutral shades");
@@ -2134,17 +2184,15 @@ final class PalettePlaytest {
             require(java.util.Objects.equals(atlas[i], editor.atlasBlock(i)), "Color map changed at tile " + i);
     }
 
-    private void colorRevision(String action) {
-        revision(action + " immediately updates the Blend preview", next -> {
-            var mix = next.settings().mix();
-            require(next.message().isBlank() && next.blocked().isEmpty(),
-                    "Cannot apply " + mix + ": " + next.message());
-            require(!mix.getFirst().equals(preview.settings().mix().getFirst())
-                    && next.settings().equals(preview.settings().withMix(mix))
-                    && !next.blocks().equals(preview.blocks()) && !next.blocks().isEmpty(),
-                    "Color left a stale preview or changed the pattern: " + next.settings());
-            verifyTerrain(next);
-        });
+    private void colorRevision(BrushPreview next) {
+        var mix = next.settings().mix();
+        require(next.message().isBlank() && next.blocked().isEmpty(),
+                "Cannot apply " + mix + ": " + next.message());
+        require(!mix.getFirst().equals(preview.settings().mix().getFirst())
+                && next.settings().equals(preview.settings().withMix(mix))
+                && !next.blocks().equals(preview.blocks()) && !next.blocks().isEmpty(),
+                "Color left a stale preview or changed the pattern: " + next.settings());
+        verifyTerrain(next);
     }
 
     private void checkCenter(String action) {

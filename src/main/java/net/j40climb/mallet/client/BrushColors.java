@@ -8,11 +8,9 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 final class BrushColors {
     static final int SIDE = 9, CENTER = SIDE * SIDE / 2, SHADES = 7;
 
-    // Reserve two short rows on the rim for one face from each of six other groups.
-    private static final List<Integer> EDGE = List.of(3, 4, 5, 75, 76, 77);
-    static final int CAPACITY = SIDE * SIDE - EDGE.size();
-    private static final List<Integer> SLOTS = java.util.stream.IntStream.range(0, SIDE * SIDE)
-            .filter(i -> i != CENTER && !EDGE.contains(i)).boxed()
+    static final int CAPACITY = SIDE * SIDE, NEARBY = 6;
+    private static final List<Integer> SLOTS = java.util.stream.IntStream.range(0, CAPACITY)
+            .filter(i -> i != CENTER)
             .sorted(Comparator.comparingInt(BrushColors::radiusSquared)).toList();
 
     private static int radiusSquared(int i) {
@@ -29,7 +27,7 @@ final class BrushColors {
     private final List<Block> blocks;
     private final Pigments.Faces faces;
     private final String[] shades = new String[SHADES];
-    private final String[] grid = new String[SIDE * SIDE];
+    private final Block[] grid = new Block[CAPACITY + NEARBY];
     private String base;
     private BrushAtlas atlas;
     private int active = -1;
@@ -38,7 +36,7 @@ final class BrushColors {
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
         blocks = Pigments.suggestions(start, stock, Pigments.paletteShape(start), creative, Pigments.Group.ALL, faces)
-                .stream().map(id -> new Block(id, faces.tone(id))).toList();
+                .stream().map(id -> new Block(id, primary(id).tone(faces, id))).toList();
         center(start);
     }
 
@@ -51,9 +49,9 @@ final class BrushColors {
     boolean empty() { return blocks.isEmpty(); }
     String block(int index) {
         atlas();
-        return grid[index];
+        return grid[index] == null ? null : grid[index].id();
     }
-    boolean nearby(int index) { return EDGE.contains(index) && block(index) != null; }
+    boolean nearby(int index) { return index >= CAPACITY && block(index) != null; }
 
     // The home page needs only the shade strip. Build the map once when the browser opens.
     private BrushAtlas atlas() {
@@ -76,14 +74,27 @@ final class BrushColors {
         return atlas().members(index).stream().map(Block::id).toList();
     }
 
-    BrushColor colorFor(String id, int index) {
-        if (index == group(id)) return BrushColor.AVERAGE;
-        var pair = faces.components(id);
-        if (pair.isEmpty()) return BrushColor.AVERAGE;
-        return atlas.closest(pair.getFirst()) == index ? BrushColor.MAIN : BrushColor.ACCENT;
+    private BrushColor primary(String id) {
+        return faces.visibleAverage(id) ? BrushColor.AVERAGE : BrushColor.MAIN;
     }
 
-    void center(String id) { center(id, BrushColor.AVERAGE); }
+    Tone tone(int index) { return block(index) == null ? null : grid[index].tone(); }
+
+    int group(String id, BrushColor role) {
+        if (role == primary(id)) return group(id);
+        if (role == BrushColor.AVERAGE || faces.components(id).isEmpty()) return -1;
+        Tone target = role.tone(faces, id);
+        int index = atlas().closest(target);
+        return atlas.members(index).stream().anyMatch(b -> b.id.equals(id) && b.tone.equals(target))
+                ? index : -1;
+    }
+
+    BrushColor colorFor(String id, int index) {
+        if (index == group(id)) return primary(id);
+        return group(id, BrushColor.MAIN) == index ? BrushColor.MAIN : BrushColor.ACCENT;
+    }
+
+    void center(String id) { center(id, primary(id)); }
 
     void center(String id, BrushColor match) {
         if (id.equals(base) && match == color) return;
@@ -112,19 +123,16 @@ final class BrushColors {
 
     private void arrange(Tone target) {
         Arrays.fill(grid, null);
-        grid[CENTER] = base;
-        int index = atlas.group(base);
-        if (color != BrushColor.AVERAGE && !faces.components(base).isEmpty()) {
-            int match = atlas.closest(target);
-            if (atlas.members(match).stream().anyMatch(b -> b.id.equals(base))) index = match;
-        }
+        grid[CENTER] = new Block(base, target);
+        int index = group(base, color);
+        if (index < 0) index = atlas.group(base);
         active = index;
         var nearest = atlas.members(index).stream().filter(b -> !b.id.equals(base))
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
-        for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i).id();
+        for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i);
 
-        var nearby = new ArrayList<>(atlas.nearby(index, target, EDGE.size()));
+        var nearby = new ArrayList<>(atlas.nearby(index, target, NEARBY));
         nearby.sort(Comparator.comparingDouble((Block b) -> b.tone.l()).reversed());
-        for (int i = 0; i < nearby.size(); i++) grid[EDGE.get(i)] = nearby.get(i).id();
+        for (int i = 0; i < nearby.size(); i++) grid[CAPACITY + i] = nearby.get(i);
     }
 }

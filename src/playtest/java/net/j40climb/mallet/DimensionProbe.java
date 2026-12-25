@@ -3,15 +3,189 @@ package net.j40climb.mallet;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.edit.Engine;
+import net.j40climb.mallet.edit.Journal;
+import net.j40climb.mallet.edit.Plan;
+import net.j40climb.mallet.storage.PlayerMaterials;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /** Server-only probes in the scripted client. Run before any destination hover can replace the old session. */
 public final class DimensionProbe {
     private DimensionProbe() {}
+
+    /** Isolated history, real world writes. Fail the undo save only after the barrel was removed. */
+    public static final class BarrelHistory implements Engine.Store {
+        private final BlockPos barrel, guard;
+        private final ItemStack first = named("Left", 3), second = named("Right", 7);
+        private Journal journal = new Journal();
+        private final Engine engine = new Engine(this);
+        private final IllegalStateException failure = new IllegalStateException("Injected undo save failure");
+        private ServerPlayer rejectSave;
+        private long lastTick = -1;
+        private int step;
+
+        public BarrelHistory(BlockPos pos) {
+            barrel = pos;
+            guard = pos.east(2);
+        }
+
+        private static ItemStack named(String label, int count) {
+            var stack = new ItemStack(Items.DIAMOND, count);
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal(label));
+            return stack;
+        }
+
+        @Override public Journal load() { return journal; }
+        @Override public void save(Journal next) {
+            if (rejectSave != null) {
+                removed(rejectSave);
+                rejectSave = null;
+                throw failure;
+            }
+            journal = next;
+        }
+
+        private static Plan.Change place(BlockPos p, String block) {
+            return new Plan.Change(new Plan.Point(p.getX(), p.getY(), p.getZ()), Plan.EMPTY, new Plan.Cell(block, null));
+        }
+
+        public boolean advance(ServerPlayer player) {
+            ServerLevel level = player.level();
+            if (level.getGameTime() == lastTick) return false;
+            lastTick = level.getGameTime();
+            var world = new BuildService.World(level, player);
+            var stock = PlayerMaterials.resolve(player);
+            var inventory = player.getInventory();
+            if (!player.isCreative()) throw new AssertionError("Expected a Creative barrel edit");
+            switch (step++) {
+                case 0 -> {
+                    removed(player);
+                    noSpill(player, false);
+                    var plan = new Plan("texture", List.of(place(guard, "minecraft:stone"), place(barrel, "minecraft:barrel")));
+                    engine.apply(player.getUUID(), true, world, stock, plan);
+                    var box = contents(player, false);
+                    box.setItem(0, first.copy());
+                    box.setItem(26, second.copy());
+                    contents(player, true);
+                }
+                case 1 -> {
+                    contents(player, true);
+                    level.setBlock(guard, Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    try {
+                        engine.replay(player.getUUID(), true, world, stock, false);
+                        throw new AssertionError("Undo ignored a changed second cell");
+                    } catch (IllegalStateException e) {
+                        if (!e.getMessage().startsWith("Block or structure changed")) throw e;
+                    }
+                    contents(player, true);
+                    noSpill(player, false);
+                    level.setBlock(guard, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+                case 2 -> {
+                    contents(player, true);
+                    noSpill(player, false);
+                    rejectSave = player;
+                    try {
+                        engine.replay(player.getUUID(), true, world, stock, false);
+                        throw new AssertionError("Undo skipped journal save");
+                    } catch (IllegalStateException e) {
+                        if (e != failure || e.getSuppressed().length != 0) throw e;
+                    }
+                    contents(player, true);
+                    noSpill(player, false);
+                }
+                case 3 -> {
+                    contents(player, true);
+                    noSpill(player, false);
+                    engine.replay(player.getUUID(), true, world, stock, false);
+                    removed(player);
+                    spill(player);
+                }
+                case 4 -> {
+                    removed(player);
+                    var drops = spill(player);
+                    for (var drop : drops) {
+                        int slot = ItemStack.matches(first, drop.getItem()) ? 25 : 26;
+                        if (!inventory.getItem(slot).isEmpty()) throw new AssertionError("Occupied recovery slot");
+                        inventory.setItem(slot, drop.getItem().copy());
+                        drop.discard();
+                    }
+                    noSpill(player, true);
+                }
+                case 5 -> {
+                    noSpill(player, true);
+                    engine.replay(player.getUUID(), true, world, stock, true);
+                    contents(player, false);
+                    noSpill(player, true);
+                }
+                case 6 -> {
+                    contents(player, false);
+                    noSpill(player, true);
+                    engine.replay(player.getUUID(), true, world, stock, false);
+                    removed(player);
+                    noSpill(player, true);
+                }
+                case 7 -> {
+                    removed(player);
+                    noSpill(player, true);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private Container contents(ServerPlayer player, boolean filled) {
+            var level = player.level();
+            if (!level.getBlockState(barrel).is(Blocks.BARREL) || !(level.getBlockEntity(barrel) instanceof Container box))
+                throw new AssertionError("Missing barrel during step " + step);
+            for (int i = 0; i < box.getContainerSize(); i++) {
+                var expected = filled && i == 0 ? first : filled && i == 26 ? second : ItemStack.EMPTY;
+                if (!ItemStack.matches(expected, box.getItem(i)))
+                    throw new AssertionError("Wrong barrel contents at " + i + " during step " + step);
+            }
+            return box;
+        }
+
+        private void removed(ServerPlayer player) {
+            var level = player.level();
+            if (!level.getBlockState(barrel).isAir() || level.getBlockEntity(barrel) != null || !level.getBlockState(guard).isAir())
+                throw new AssertionError("Barrel edit was not removed during step " + step);
+        }
+
+        private List<ItemEntity> drops(ServerPlayer player) {
+            return player.level().getEntitiesOfClass(ItemEntity.class, new AABB(barrel).inflate(5));
+        }
+
+        private List<ItemEntity> spill(ServerPlayer player) {
+            var drops = drops(player);
+            if (player.getInventory().countItem(Items.DIAMOND) != 0 || drops.size() != 2
+                    || drops.stream().noneMatch(e -> ItemStack.matches(first, e.getItem()))
+                    || drops.stream().noneMatch(e -> ItemStack.matches(second, e.getItem())))
+                throw new AssertionError("Expected exactly the two named stacks after undo: " + drops);
+            return drops;
+        }
+
+        private void noSpill(ServerPlayer player, boolean recovered) {
+            var inventory = player.getInventory();
+            if (!drops(player).isEmpty() || inventory.countItem(Items.DIAMOND) != (recovered ? 10 : 0)
+                    || recovered && (!ItemStack.matches(first, inventory.getItem(25))
+                    || !ItemStack.matches(second, inventory.getItem(26))))
+                throw new AssertionError("Lost or duplicated barrel contents during step " + step);
+        }
+    }
 
     public static void latePreview(net.minecraft.world.level.Level level,
                                    net.j40climb.mallet.brush.BrushPreview old, BlockPos target) {

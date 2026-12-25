@@ -75,7 +75,10 @@ class SwatchSampleTest {
         var b = SwatchSample.measure(3, 1, (x, y) -> x == 2 ? gold : red);
         assertEquals(a, b);
         assertEquals(List.of(Tone.of(red & 0xffffff), Tone.of(gold & 0xffffff)), a.components());
-        assertTrue(SwatchSample.measure(2, 1, (x, y) -> x == 0 ? gold : red).components().isEmpty());
+        var equal = SwatchSample.measure(2, 1, (x, y) -> x == 0 ? gold : red);
+        assertEquals(2, equal.components().size());
+        assertFalse(equal.visibleAverage());
+        assertFalse(a.visibleAverage());
         assertTrue(SwatchSample.measure(3, 1, (x, y) -> x == 0 ? 0xffffffff : 0xff111111).components().isEmpty());
         assertTrue(SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0x01fbdb66 : red).components().isEmpty());
         assertEquals(a.components(), SwatchSample.measure(2, 1, (x, y) ->

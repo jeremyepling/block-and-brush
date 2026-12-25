@@ -27,7 +27,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -36,8 +35,10 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.Vec3;
 
 /** One paid wall, through the server handlers. The off-aim center is never a box corner. */
@@ -133,12 +134,19 @@ final class MaterialFreedomTests {
         var materials = WorkshopStates.materials();
         helper.assertTrue(materials.contains("minecraft:oak_trapdoor") && !materials.contains("minecraft:white_carpet"),
                 "The building picker should include trapdoors and omit carpet");
-        for (var name : List.of("barrier", "light", "structure_void", "command_block", "structure_block", "jigsaw")) {
+        for (var name : List.of("barrel", "furnace", "dispenser", "dropper", "tnt", "redstone_block")) {
+            var key = Identifier.withDefaultNamespace(name);
+            var block = BuiltInRegistries.BLOCK.getOptional(key).orElseThrow();
+            helper.assertTrue(materials.contains(key.toString()) && WorkshopStates.validSwatch(key.toString())
+                            && WorkshopStates.supported(block.defaultBlockState()), "Missing usable cube: " + key);
+        }
+        for (var name : List.of("barrier", "light", "structure_void", "command_block", "structure_block", "jigsaw",
+                "bedrock", "spawner", "trial_spawner", "vault", "suspicious_gravel", "suspicious_sand")) {
             var key = Identifier.withDefaultNamespace(name);
             var block = BuiltInRegistries.BLOCK.getOptional(key).orElseThrow();
             helper.assertTrue(!materials.contains(key.toString()) && !WorkshopStates.validSwatch(key.toString())
                             && !WorkshopStates.supported(block.defaultBlockState()),
-                    "Operator block exposed as a building material or editable source: " + key);
+                    "Protected block exposed as a building material or editable source: " + key);
         }
     }
 
@@ -551,19 +559,22 @@ final class MaterialFreedomTests {
     private void protectContainer() {
         helper.setBlock(CENTER, Blocks.BARREL);
         var original = helper.getBlockState(CENTER);
-        var barrel = (Container) helper.getLevel().getBlockEntity(helper.absolutePos(CENTER));
-        barrel.setItem(0, reserve.copy());
+        var barrel = (RandomizableContainerBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(CENTER));
+        barrel.setLootTable(BuiltInLootTables.SIMPLE_DUNGEON);
+        barrel.setLootTableSeed(541L);
         var journal = BuildService.journal(helper.getLevel());
         var before = journal.load();
         var cut = box("break");
         helper.assertTrue(!cut.message().isEmpty() && cut.blocked().contains(helper.absolutePos(CENTER)),
-                "Break offered a box containing a barrel: " + cut);
+                "Break offered a box containing unopened loot: " + cut);
         action(Action.BUILD);
         checkWall(0, original);
         helper.assertTrue(barrel == helper.getLevel().getBlockEntity(helper.absolutePos(CENTER))
-                        && ItemStack.matches(barrel.getItem(0), reserve) && before.equals(journal.load()),
-                "Rejected Break changed the barrel, its contents or history");
+                        && BuiltInLootTables.SIMPLE_DUNGEON.equals(barrel.getLootTable())
+                        && barrel.getLootTableSeed() == 541L && before.equals(journal.load()),
+                "Rejected Break changed the barrel, resolved its loot or changed history");
         balance(8, 8, 1);
+        barrel.setLootTable(null); // Keep fixture teardown from generating loot.
     }
 
     private void shulkerPayment() {
