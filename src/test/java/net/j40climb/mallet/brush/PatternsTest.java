@@ -53,7 +53,7 @@ class PatternsTest {
 
     @Test void organicPatchesGiveTheAnchorMostOfTheWallAndKeepTheirPlacementWhenExtending() {
         var cells = wall(128, 96);
-        var style = BrushSettings.defaults("texture", MIX, 29);
+        var style = tuned("patches", 100, 70, false);
         var painted = paint(cells, style);
         var shares = List.of(.7, .2, .1);
         for (int i = 0; i < MIX.size(); i++)

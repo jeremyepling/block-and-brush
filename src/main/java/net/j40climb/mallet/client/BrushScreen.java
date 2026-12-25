@@ -106,10 +106,14 @@ final class BrushScreen extends Screen {
     }
 
     private void restore(BrushHistory.Snapshot snapshot, boolean reset) {
+        boolean samePattern = draft.mode.equals(snapshot.settings().mode())
+                && draft.pattern.equals(snapshot.settings().pattern());
         draft = new BrushDraft(snapshot.settings());
         palette = snapshot.palette();
         suggestions = null;
-        open(reset ? BrushLayout.initialPage(draft.mode) : tab.equals("depth") ? "depth" : "home");
+        if (reset) open(BrushLayout.initialPage(draft.mode));
+        else if (tab.equals("depth") || tab.equals("pattern_advanced") && samePattern) open(tab);
+        else open("home");
         update("restore_preview");
     }
 
@@ -273,7 +277,8 @@ final class BrushScreen extends Screen {
         g.fill(EDGE + 24, y + 13, RIGHT - 24, y + 15, LINE);
         g.fill(EDGE + 24, y + 13, EDGE + 24 + (WIDTH - 48) * value / scale.max, y + 15, TEXT);
         if (region(EDGE + 19, y, WIDTH - 38, 16, null)) {
-            if (key.equals("weight")) tip = label(key + "_hint");
+            if (key.equals("reach")) tip = label(draft.pattern + "_reach_hint");
+            else if (key.equals("weight") || key.equals("size")) tip = label(key + "_hint");
             else if (scale == BrushSettings.Scale.PERCENT) tip = label("scroll");
         }
     }
@@ -365,15 +370,25 @@ final class BrushScreen extends Screen {
                 () -> change(() -> draft.seed++))) tip = label("shuffle_layout");
 
         int y = BrushLayout.PATTERN_SETTINGS;
-        if (draft.mode.equals("depth")) return;
-        for (String field : BrushSettings.axes(draft.mode, draft.pattern)) {
-            counter(g, y, field);
-            y += BrushLayout.SETTING_STEP;
-        }
+        if (BrushControls.hasReach(draft.mode, draft.pattern)) counter(g, y, "reach");
         if (gradient && draft.mix.size() > 1) {
             if (checkbox(g, EDGE, y, WIDTH, 16, label("reverse"), draft.ordered ? !draft.reversed : draft.reversed,
                     () -> change(() -> draft.reversed = !draft.reversed))) tip = label("reverse_hint");
         }
+        if (!BrushControls.advanced(draft.mode, draft.pattern).isEmpty()) {
+            button(g, EDGE, y + BrushLayout.SETTING_STEP, WIDTH, 17, label("advanced"), false,
+                    () -> open("pattern_advanced"));
+        }
+    }
+
+    private void patternAdvanced(GuiGraphicsExtractor g) {
+        heading(g, label("pattern_advanced", label(style())));
+        int y = BrushLayout.ADVANCED_SETTINGS;
+        for (String field : BrushControls.advanced(draft.mode, draft.pattern)) {
+            counter(g, y, field);
+            y += BrushLayout.SETTING_STEP;
+        }
+        costs(g, y);
     }
 
     private void shapeSettings(GuiGraphicsExtractor g) {
@@ -952,6 +967,7 @@ final class BrushScreen extends Screen {
             case "mixes" -> savedPalettes(g);
             case "palette_advanced" -> { paletteAdvanced(g); costs(g, 268); }
             case "style" -> styles(g);
+            case "pattern_advanced" -> patternAdvanced(g);
             case "depth" -> { depth(g); costs(g, 178); }
             case "overrides" -> { overrides(g); costs(g, 150); }
             case "picker" -> picker(g);
@@ -1060,13 +1076,14 @@ final class BrushScreen extends Screen {
             if (sidebar) resize(delta);
         } else if (tab.equals("depth")) {
             change(() -> draft.adjust("depth", delta));
-        } else if (tab.equals("home") && y / scale() < BrushLayout.DEPTH_TOP && !draft.mode.equals("depth")) {
-            var axes = BrushSettings.axes(draft.mode, draft.pattern);
-            if (!axes.isEmpty()) {
-                double row = (y / scale() - BrushLayout.PATTERN_SETTINGS) / BrushLayout.SETTING_STEP;
-                String field = axes.get(sidebar && row >= 0 && row < axes.size() ? (int) row : 0);
-                change(() -> draft.adjust(field, delta));
-            }
+        } else if (sidebar && tab.equals("pattern_advanced")) {
+            var axes = BrushControls.advanced(draft.mode, draft.pattern);
+            double row = (y / scale() - BrushLayout.ADVANCED_SETTINGS) / BrushLayout.SETTING_STEP;
+            if (row >= 0 && row < axes.size()) change(() -> draft.adjust(axes.get((int) row), delta));
+        } else if (sidebar && tab.equals("home") && BrushControls.hasReach(draft.mode, draft.pattern)
+                && y / scale() >= BrushLayout.PATTERN_SETTINGS
+                && y / scale() < BrushLayout.PATTERN_SETTINGS + BrushLayout.SETTING_STEP) {
+            change(() -> draft.adjust("reach", delta));
         }
         return true;
     }

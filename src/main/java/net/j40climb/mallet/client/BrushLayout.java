@@ -10,7 +10,7 @@ final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
 
     static final int PICKER_CONTROLS = 20;
-    static final int PATTERN_TOP = 174, PATTERN_SETTINGS = 199, SETTING_STEP = 20;
+    static final int PATTERN_TOP = 174, PATTERN_SETTINGS = 199, ADVANCED_SETTINGS = 64, SETTING_STEP = 20;
     static final int SWATCH_TOP = 44, SUGGESTIONS_TOP = 108, DEPTH_TOP = 244;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 

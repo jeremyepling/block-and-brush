@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
 import java.util.Map;
+import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -29,6 +30,7 @@ final class ControlsPlaytest {
             AIM.north().west().above(2), AIM.north().east().above(2));
     private final BrushPlaytest test;
     private long shortRevision;
+    private BrushPreview beforePatchWheel;
 
     ControlsPlaytest(BrushPlaytest test) {
         this.test = test;
@@ -296,29 +298,41 @@ final class ControlsPlaytest {
         test.client("recover the payable wall while aiming at the deselected blue column", mc ->
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
-        test.client("the sampled Patches wall starts on Size", mc -> {
-            require(BrushClient.selection().label().endsWith("20 blocks")
-                    && BrushClient.adjustments().equals(List.of("size", "weight"))
-                    && BrushClient.adjustment().equals("size"), "Unexpected Patches controls");
-            return ReachPlaytest.scroll(mc, 1, 0);
-        });
-        test.client("receive size four and cycle to Weight", mc -> {
-            if (BrushClient.selection().settings().size() != 4) return false;
-            KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
-            return true;
-        });
-        test.client("middle-click selects Weight without picking a block", mc -> screen(mc) == null
-                && BrushClient.adjustment().equals("weight") && PlaytestInput.slot(mc.player) == 0);
-        test.client("decrease Weight by one step", mc -> ReachPlaytest.scroll(mc, -1, 0));
-        test.client("receive 65% weight and cycle back to Size", mc -> {
+        test.openEditor();
+        test.patterns("open the pattern picker for the sampled blue wall");
+        test.click("choose Patches for the sampled blue wall", 131, 72);
+        test.client("receive Patches on the twenty selected cells", mc ->
+                BrushClient.selection().settings().pattern().equals("patches")
+                        && BrushClient.selection().label().endsWith("20 blocks"));
+        test.openPatternAdvanced();
+        test.click("increase Patches size for the sampled wall", 163, 72);
+        test.client("receive size four", mc -> BrushClient.selection().settings().size() == 4);
+        test.click("decrease Patches weight for the sampled wall", 14, 92);
+        test.client("receive 65% weight independently of size", mc -> {
             var settings = BrushClient.selection().settings();
             if (settings.tuning().weight() != 65) return false;
             require(settings.size() == 4, "Weight changed the size");
+            return true;
+        });
+        test.back("return home after adjusting sampled Patches");
+        test.minimize();
+        test.client("middle-click on the selected Patches wall", mc -> {
+            if (BrushClient.busySelecting()) return false;
+            beforePatchWheel = BrushClient.selection();
             KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
             return true;
         });
-        test.client("middle-click returns to Size", mc -> BrushClient.adjustment().equals("size")
-                && PlaytestInput.slot(mc.player) == 0);
+        test.client("scroll with Patches selected and no in-world adjustment", mc -> {
+            require(BrushClient.adjustments().isEmpty() && BrushClient.adjustment().isEmpty(),
+                    "Patches exposes size or weight on the in-world wheel");
+            return ReachPlaytest.scroll(mc, 1, 0);
+        });
+        int[] wheelTicks = {0};
+        test.client("middle-click and scroll leave the sampled Patches preview intact", mc -> {
+            require(screen(mc) == null && beforePatchWheel.equals(BrushClient.selection())
+                    && PlaytestInput.slot(mc.player) == 0, "In-world wheel changed Patches");
+            return ++wheelTicks[0] >= 4;
+        });
         test.client("double-tap C to return to Paint", mc -> {
             var c = PlaytestInput.binding(InputConstants.KEY_C);
             KeyMapping.click(c);
@@ -332,7 +346,8 @@ final class ControlsPlaytest {
         test.feedback("paintbrush · texture");
         test.client("Texture retained the sampled blue and size after switching modes", mc -> {
             var settings = BrushClient.selection().settings();
-            require(settings.mode().equals("texture") && settings.size() == 4 && settings.tuning().weight() == 65
+            require(settings.mode().equals("texture") && settings.pattern().equals("patches")
+                    && settings.size() == 4 && settings.tuning().weight() == 65
                     && settings.mix().getFirst().equals("minecraft:blue_wool"), "Lost the Texture mix " + settings);
             return true;
         });

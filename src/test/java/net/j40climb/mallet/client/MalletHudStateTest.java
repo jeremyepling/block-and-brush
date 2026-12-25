@@ -53,28 +53,35 @@ class MalletHudStateTest {
         assertFalse(hover.cancel());
         assertTrue(hover.scroll().isEmpty());
 
-        var mix = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
+        var mix = BrushSettings.defaults("weather", List.of("minecraft:stone"), 9L);
         var blocks = Map.of(new Point(0, 0, 0), "minecraft:stone");
         var preview = new BrushPreview(1, "Wall", mix, blocks, Map.of(), Map.of(), true, "", false);
-        var ready = MalletHudState.brush(preview, false, 2);
+        var count = BrushControls.options(mix).size();
+        var ready = MalletHudState.brush(preview, false, count);
         assertEquals("apply_edit", ready.useHint());
         assertEquals("ready", ready.stage());
         assertTrue(ready.enabled());
-        assertTrue(ready.cycle());
+        assertFalse(ready.cycle());
         assertTrue(ready.cancel());
         assertEquals("scroll_setting", ready.scroll());
         var controls = new BrushControls();
         controls.scroll(mix, -1);
         assertNotNull(controls.poll());
         assertTrue(controls.pending());
-        assertEquals(ready, MalletHudState.brush(preview, false, 2));
+        assertEquals(ready, MalletHudState.brush(preview, false, count));
+        var blend = BrushSettings.defaults("texture", mix.mix(), 9L);
+        var blended = new BrushPreview(4, "Wall", blend, blocks, Map.of(), Map.of(), true, "", false);
+        var noWheel = MalletHudState.brush(blended, false, BrushControls.options(blend).size());
+        assertEquals("apply_edit", noWheel.useHint());
+        assertFalse(noWheel.cycle());
+        assertTrue(noWheel.scroll().isEmpty());
         var original = MalletHudState.brush(preview, true, 0);
         assertEquals("original", original.stage());
         assertFalse(original.enabled());
         var invalid = new BrushPreview(2, "Wall", mix, blocks, Map.of(), Map.of(), false, "Shortage", false);
-        assertEquals("", MalletHudState.brush(invalid, false, 2).useHint());
+        assertEquals("", MalletHudState.brush(invalid, false, count).useHint());
         var empty = new BrushPreview(3, "Wall", mix, Map.of(), Map.of(), Map.of(), true, "", false);
-        assertEquals("", MalletHudState.brush(empty, false, 2).useHint());
+        assertEquals("", MalletHudState.brush(empty, false, count).useHint());
     }
 
     @Test void chiselKeepsTheDisplayedActionUntilThePlanChanges() {

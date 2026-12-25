@@ -125,12 +125,12 @@ class BrushUpgradeTest {
         assertNull(BrushMemory.locked(data,"depth"));
     }
 
-    @Test void freshBrushStartsWithPatchesAndExplicitPaintStillUsesOnlyTheFirstShade() {
+    @Test void freshBrushStartsWithBlendAndExplicitPaintStillUsesOnlyTheFirstShade() {
         var mix = List.of("minecraft:red_wool", "minecraft:white_wool");
         String initial = Tool.BRUSH.mode(null, null);
         var fresh = BrushSettings.defaults(initial, mix, 17);
         assertEquals("texture", fresh.mode());
-        assertEquals("patches", fresh.pattern());
+        assertEquals("blend", fresh.pattern());
         assertEquals(100, fresh.intensity());
         assertEquals(70, fresh.tuning().weight());
 

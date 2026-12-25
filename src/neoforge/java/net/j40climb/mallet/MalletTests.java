@@ -1105,10 +1105,10 @@ public final class MalletTests {
                         && new HashSet<>(BrushService.outline(player)).equals(front),
                 "J should select the exposed face across the wall and roof");
         var fresh = surface.settings();
-        helper.assertTrue(fresh.mode().equals("texture") && fresh.pattern().equals("patches")
+        helper.assertTrue(fresh.mode().equals("texture") && fresh.pattern().equals("blend")
                         && fresh.intensity() == 100 && fresh.tuning().weight() == 70
                         && fresh.mix().size() == 3 && fresh.mix().getFirst().equals(COBBLE),
-                "Fresh brush should start with a dominant Patches base: " + fresh);
+                "Fresh brush should start with Blend and 70% base weight: " + fresh);
         test.change("cancel", surface, null);
         var roofOnly = test.toggleRoofRows(2);
         helper.assertTrue(!roofOnly.open() && BrushService.outline(player).size() == 25

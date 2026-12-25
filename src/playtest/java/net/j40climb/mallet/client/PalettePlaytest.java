@@ -129,6 +129,15 @@ final class PalettePlaytest {
         var expected = first ? STONE : PaletteBuilder.generate(from, to, 7,
                 PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
         canvas(name);
+        if (first) {
+            test.client("the fresh Creative brush opens on Blend with five swatches", mc -> {
+                require(opening.settings().pattern().equals("blend") && opening.settings().mix().size() == 5,
+                        "Wrong opening brush: " + opening.settings());
+                return true;
+            });
+            test.frame("palette-opening-blend", image -> BrushPlaytest.home(image)
+                    && BrushPlaytest.buttonFace(image, 10, 227));
+        }
         test.editPalette();
         endpoint(from, 52);
         revision("generate from " + start, next -> require(next.settings().mix().contains(from)
@@ -149,11 +158,12 @@ final class PalettePlaytest {
         });
         test.back("return home from palette editing");
         if (first) {
+            pattern("patches", 131, 72);
             openPalettes();
             test.click("save the original Patches palette", 130, 233);
             revision("save Patches without editing the preview", next -> {
                 patches = preview;
-                require(next.settings().pattern().equals("patches"), "Expected the opening Patches pattern");
+                require(next.settings().pattern().equals("patches"), "Expected the chosen Patches pattern");
                 samePreview(patches, next);
             });
             test.server("the brush carries one complete Patches palette", p -> checkMemory(p, null, null, patches));
@@ -193,12 +203,23 @@ final class PalettePlaytest {
             return true;
         });
         test.waitForActionBar();
-        test.click("lower Patches weight before trying palettes", 14, 227);
+        test.frame("palette-patches-home", image -> BrushPlaytest.home(image)
+                && BrushPlaytest.buttonFace(image, 10, 227) && BrushPlaytest.gray(image, 14, 207, 0x20));
+        test.openPatternAdvanced();
+        test.frame("palette-patches-advanced", image -> BrushPlaytest.subpage(image)
+                && BrushPlaytest.buttonFace(image, 8, 72) && BrushPlaytest.buttonFace(image, 158, 72)
+                && BrushPlaytest.buttonFace(image, 8, 92) && BrushPlaytest.buttonFace(image, 158, 92));
+        test.click("lower Base weight in Advanced before trying palettes", 14, 92);
         revision("start with the seven stone colors at 65% weight", next -> {
             require(next.settings().tuning().weight() == 65 && next.settings().mix().equals(STONE)
                     && next.blocks().size() == CELLS && new HashSet<>(next.blocks().values()).size() > 1,
                     "Expected a wall with several distinct stone patches");
         });
+        test.back("return home from Patches Advanced");
+        checkLayoutShuffle("Patches");
+        test.previous("Previous after Patches layout shuffle");
+        revision("restore the Patches layout, settings and all preview cells", next -> samePreview(original, next));
+        unpainted("Patches layout shuffle and Previous");
         paletteEdit(history, "Blend", 32, 96);
         test.frame("palette-blend", image -> homeStyle(image, 6));
         paletteEdit(history, "Gradient", 89, 96);
@@ -271,7 +292,7 @@ final class PalettePlaytest {
     private void captureSidebar() {
         test.waitForActionBar();
         test.frame("palette-home", image -> homeStyle(image, 62)
-                && BrushPlaytest.buttonFace(image, 88, 6) && BrushPlaytest.buttonFace(image, 158, 207)
+                && BrushPlaytest.buttonFace(image, 88, 6) && BrushPlaytest.buttonFace(image, 10, 227)
                 && BrushPlaytest.paletteLockIcon(image, false) && footer(image) && painted(image, true));
         resizeBeforeClick("Shuffle colors", SHUFFLE_X, SHUFFLE_COLORS_Y);
         test.frame("palette-resize-restored", image -> homeStyle(image, 62) && painted(image, true));
@@ -368,9 +389,9 @@ final class PalettePlaytest {
         verifyTerrain(actual);
     }
 
-    private void checkHistory() {
+    private void checkLayoutShuffle(String pattern) {
         test.shuffleLayout();
-        revision("layout shuffle moves blocks while preserving all colors", next -> {
+        revision(pattern + " layout shuffle moves blocks while preserving all colors and tuning", next -> {
             original = preview;
             shuffled = next;
             var layout = new BrushDraft(original.settings());
@@ -379,6 +400,10 @@ final class PalettePlaytest {
                     "Layout shuffle changed colors or left the layout unchanged");
             verifyTerrain(next);
         });
+    }
+
+    private void checkHistory() {
+        checkLayoutShuffle("Gradient");
         openPalettes();
         test.frame("palette-duplicate-strip", image -> selectedRow(image, 0)
                 && BrushPlaytest.buttonFace(image, 10, 233) && BrushPlaytest.gray(image, 93, 233, 0x30));
@@ -460,7 +485,7 @@ final class PalettePlaytest {
         test.frame("palette-locked", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.paletteLockIcon(image, true) && painted(image, true));
         test.click("reset the paintbrush to the opening draft", 129, -34);
-        revision("Reset paintbrush restores the original five swatches and settings", next -> {
+        revision("Reset paintbrush restores Blend with the original five swatches and settings", next -> {
             samePreview(opening, next);
             require(next.paletteLocked(), "Reset lost the palette lock");
         });
@@ -492,10 +517,12 @@ final class PalettePlaytest {
 
     private void crossModeLoad() {
         // Solid has no layout controls. Give the draft distinct settings before switching.
-        test.click("increase Gradient size before switching to Solid", 163, 207);
+        test.openPatternAdvanced();
+        test.click("increase Gradient size in Advanced before switching to Solid", 163, 72);
         revision("change size independently of the locked strip", next -> {
             require(next.settings().size() == preview.settings().size() + 1, "Size did not increase");
         });
+        test.back("return home from Gradient Advanced");
         test.shuffleLayout();
         revision("give Solid a seed distinct from both saved palettes", next -> {
             long seed = next.settings().seed();

@@ -10,7 +10,26 @@ final class BrushControls {
     private BrushSettings desired, sent;
 
     static List<String> options(BrushSettings settings) {
-        return BrushSettings.axes(settings.mode(), settings.pattern());
+        if (settings.mode().equals("depth")) return List.of("depth");
+        return hasReach(settings.mode(), settings.pattern()) ? List.of("reach") : List.of();
+    }
+
+    // Older treatments can store a gradient or weathering pattern in Texture.
+    static boolean hasReach(String mode, String pattern) {
+        return mode.equals("weather") || mode.equals("texture")
+                && (pattern.equals("ground") || pattern.equals("shadow") || pattern.equals("runoff"));
+    }
+
+    static List<String> advanced(String mode, String pattern) {
+        return switch (mode) {
+            case "texture" -> switch (pattern) {
+                case "patches" -> List.of("size", "weight");
+                case "random" -> List.of();
+                default -> List.of("size");
+            };
+            case "gradient", "weather" -> List.of("size");
+            default -> List.of();
+        };
     }
 
     String field(BrushSettings settings) {

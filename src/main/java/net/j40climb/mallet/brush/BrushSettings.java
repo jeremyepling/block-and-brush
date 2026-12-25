@@ -40,20 +40,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         }
     }
 
-    public static List<String> axes(String mode, String pattern) {
-        return switch (mode) {
-            case "depth" -> List.of("depth");
-            case "paint", "single" -> List.of();
-            case "weather" -> List.of("size", "reach");
-            case "texture" -> switch (pattern) {
-                case "patches" -> List.of("size", "weight");
-                case "random" -> List.of();
-                default -> List.of("size");
-            };
-            default -> List.of("size");
-        };
-    }
-
     /** Range and variation are three-position controls. Old strokes retain their original distribution. */
     public record Tuning(int weight, int range, int variation, boolean reversed, boolean ordered) {
         public Tuning(int weight, int range, int variation, boolean reversed) {
@@ -230,6 +216,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         String pattern = switch(mode) {
             case "gradient" -> "vertical";
             case "weather" -> "ground";
+            case "texture" -> "blend";
             default -> "patches";
         };
         return new BrushSettings(mode,pattern,mix,false,100,

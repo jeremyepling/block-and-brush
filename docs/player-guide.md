@@ -127,11 +127,11 @@ The current clipboard clears on travel between dimensions or leaving the world. 
 
 ## Paintbrush
 
-A fresh Paintbrush starts in **Texture** with **Patches**. Solid, Patches, Random, Blend and gradients cover every targeted block. Ground, Shadow and Runoff affect just the parts of the surface exposed to each effect. The first swatch covers about 70% on a large wall. With three colors the other two cover roughly 20% and 10%. Smaller surfaces vary. Choose **Paint** for a solid fill.
+A fresh Paintbrush starts in **Texture** with **Blend**. Solid, Patches, Random, Blend and gradients cover every targeted block. Ground, Shadow and Runoff affect just the parts of the surface exposed to each effect. Choose **Paint** for a solid fill.
 
 In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
 
-With a selection locked, **middle-click** or tap **Backtick** to cycle the relevant settings. Scroll to change the highlighted value. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
+With a selection locked, scroll to adjust **Reach** for weathering or **Amount** in Depth. Other patterns keep their settings while you scroll. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
 
 The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your palette. Click any purple block to remove the group that first added it.
 
@@ -160,8 +160,11 @@ Click a swatch to open **Similar**. It shows the closest colors first and stays 
 See [palette exclusions](palette-exclusions.md) for blocks the picker omits and which ones you can use from your offhand.
 
 - In **Palette**, click a swatch to swap or remove it, or use **+** to add a material. A palette can hold up to nine materials. For each full block, the picker shows each distinct texture that can face the first selected surface matching your target. For example, choosing the end of a quartz pillar on a wall turns it toward the wall face. A fixed block only offers the face visible there. Looking away keeps the selection. New logs and stems point their cut ends out of each surface. Repainting an existing log or stem keeps its axis. Wood shows bark. Hover for the exact item name. Smithing tables show their underside on ceilings and are available for manual painting. Use the picker categories to switch views. **Inventory** starts enabled in Survival. Automatic palettes use the vanilla color catalog.
-- Click the current pattern in **Pattern** to choose solid paint, organic patches, scatter, blending, a gradient, ground weathering, shadows or runoff. Ground weathering follows outdoor terrain on walls and favors the eaves on roofs. Adjust **Patch size** to group colors into smaller or larger areas. **Reach** sets how far weathering extends. **Shuffle layout** changes the seed while keeping the palette. **Previous** brings the last layout back.
-- **Base weight** sets how much of a Patches treatment uses the first swatch. **Reverse** flips a gradient’s direction without rearranging your palette.
+- Click the current pattern to change how the colors go on the wall. Try **Shuffle layout** to move the colors around without changing the palette. **Previous** brings the last layout back. Solid uses the first swatch. Random scatters colors block by block.
+- Under **Pattern**, open **Advanced** to adjust **Patch size** for Blend, Patches, gradients and weathering. Larger values group neighboring colors into broader areas. The scale runs from 1 to 12 and starts at 3.
+- Patches also has **Base weight** in Advanced. The first swatch covers roughly 70% of a large wall by default. With three colors, the other two cover about 20% and 10%. Smaller surfaces vary.
+- On Vertical and Horizontal gradients, **Reverse** swaps the ends without rearranging your palette.
+- **Reach** sets the maximum distance in blocks for weathering, from 1 to 12, starting at 4. Ground spreads up from outdoor terrain or roof eaves. Shadow extends down from overhangs. Runoff draws streaks down from drip points.
 - Depth starts at 0%. Click **Depth** to open its page, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
 - Open **Saved palettes** at the top of the sidebar. Each brush holds up to 12 palettes shared across modes. Scroll through five rows at a time, newest first. **Save palette** adds the current colors unless they’re already saved in that order.
 - Click a row to select it. **Load palette** changes the colors and keeps your current pattern and adjustments. Loading updates the palette lock in the receiving mode if enabled.
@@ -209,7 +212,7 @@ For a **Mallet**, place three planks across the top, a plank on either side of a
 
 For a **Clear Lens**, put a glass pane between copper ingots. To craft the **Architect’s Camera**, put a Clear Lens between copper ingots in the top row, leather between any two planks in the middle and sticks in the bottom corners. Combine another Clear Lens with gray dye and an amethyst shard in any arrangement for a **Grayscale Lens**.
 
-Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved palettes and palette locks. Older brushes retain their presets. A separately saved strip appears as a Patches palette if its colors are unique.
+Upgrade the Mallet, Paintbrush or Chisel at a crafting table. Put it in the center with four gold ingots around it in a cross. Repeat with four diamonds to reach Masterwork. Both brush upgrades keep your saved palettes and palette locks. Older brushes retain their presets. A separately saved strip appears in Saved palettes if its colors are unique.
 
 Roof dimensions come from your two corners and overhang on every tier. The world height, loaded chunks and block protections still apply. A single preview and undo entry can currently hold up to 32,768 cells.
 
