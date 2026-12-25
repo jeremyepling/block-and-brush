@@ -6,29 +6,54 @@ import net.j40climb.mallet.client.BrushColors.Block;
 
 /** Quantize visible block colors in OKLab. Every tile is an eligible face, never a synthetic average. */
 final class BrushAtlas {
-    static final int COLUMNS = 16, ROWS = 6, SIZE = COLUMNS * ROWS;
+    static final int COLUMNS = 16;
+    private static final double RADIUS = .043;
 
-    private BrushAtlas() {}
+    private record Group(Block tile, List<Block> members) {}
 
-    static Block[] build(List<Block> blocks) {
-        var tiles = new Block[SIZE];
-        if (blocks.isEmpty()) return tiles;
-        // Shared textures (including waxed variants) should have no extra influence.
-        var unique = new TreeMap<Integer, Block>();
-        for (var b : blocks) unique.merge(b.tone().rgb(), b,
-                (a, other) -> a.id().compareTo(other.id()) < 0 ? a : other);
+    private final List<Group> groups;
+    private final Map<String, Integer> membership = new HashMap<>();
+
+    BrushAtlas(List<Block> blocks) {
         var bands = new ArrayList<List<Block>>(COLUMNS);
         for (int i = 0; i < COLUMNS; i++) bands.add(new ArrayList<>());
-        for (var block : unique.values()) bands.get(column(block.tone())).add(block);
+        for (var block : blocks) bands.get(column(block.tone())).add(block);
+        groups = new ArrayList<>();
         for (int col = 0; col < COLUMNS; col++) {
             var band = bands.get(col);
             if (band.isEmpty()) continue;
-            var shades = representatives(band);
-            shades.sort(Comparator.comparingDouble((Block b) -> b.tone().l()).reversed()
-                    .thenComparing(Block::id));
-            for (int row = 0; row < shades.size(); row++) tiles[row * COLUMNS + col] = shades.get(row);
+            // Stable input makes ties independent of registry order.
+            band.sort(Comparator.comparingInt((Block b) -> b.tone().rgb()).thenComparing(Block::id));
+            var shades = new ArrayList<Group>();
+            split(band, shades);
+            shades.sort(Comparator.comparingDouble((Group g) -> g.tile.tone().l()).reversed()
+                    .thenComparing(g -> g.tile.id()));
+            while (rows() < shades.size()) groups.addAll(Collections.nCopies(COLUMNS, null));
+            for (int row = 0; row < shades.size(); row++) {
+                int index = row * COLUMNS + col;
+                var group = shades.get(row);
+                groups.set(index, group);
+                for (var block : group.members) membership.put(block.id(), index);
+            }
         }
-        return tiles;
+    }
+
+    int rows() { return groups.size() / COLUMNS; }
+    int group(String id) { return membership.getOrDefault(id, -1); }
+
+    Block tile(int index) {
+        var group = groups.get(index);
+        return group == null ? null : group.tile;
+    }
+
+    List<Block> members(int index) {
+        return index < 0 ? List.of() : groups.get(index).members;
+    }
+
+    List<Block> nearby(int index, Tone target, int limit) {
+        var current = index < 0 ? null : groups.get(index);
+        return groups.stream().filter(g -> g != null && g != current).map(Group::tile)
+                .sorted(Comparator.comparingDouble(b -> b.distance(target))).limit(limit).toList();
     }
 
     // A fixed OKLCh hue interval stays in the same place even when the stock filter changes.
@@ -39,73 +64,63 @@ final class BrushAtlas {
         return 1 + (int) (((degrees + 360 - 17) % 360) * (COLUMNS - 1) / 360);
     }
 
-    private static List<Block> representatives(List<Block> band) {
-        var clusters = new PriorityQueue<Cluster>(Comparator.comparingDouble(Cluster::error).reversed()
-                .thenComparingInt(c -> c.members.getFirst().tone().rgb()));
-        clusters.add(new Cluster(band));
-        // Split only within this hue. Small families leave the bottom of their column empty.
-        while (clusters.size() < ROWS && clusters.element().error > 0) {
-            var group = clusters.remove();
-            var low = new ArrayList<Block>();
-            var high = new ArrayList<Block>();
-            for (var block : group.members)
-                (group.lower(block.tone()) ? low : high).add(block);
-            clusters.add(new Cluster(low));
-            clusters.add(new Cluster(high));
+    // Count identical RGBs only once when choosing a split or a tile, but keep every
+    // distinct block face browsable. Test the radius against the real selectable tile.
+    private static void split(List<Block> members, List<Group> result) {
+        var distinct = new ArrayList<Block>();
+        for (var b : members)
+            if (distinct.isEmpty() || b.tone().rgb() != distinct.getLast().tone().rgb()) distinct.add(b);
+        var mean = average(distinct);
+        var tile = distinct.stream().min(Comparator.comparingDouble(b -> b.distance(mean))).orElseThrow();
+        if (members.size() <= BrushColors.CAPACITY
+                && distinct.stream().allMatch(b -> b.distance(tile.tone()) <= RADIUS * RADIUS)) {
+            result.add(new Group(tile, List.copyOf(members)));
+            return;
         }
-        var shades = new ArrayList<Block>();
-        for (var group : clusters) shades.add(group.representative());
-        return shades;
-    }
-
-    private record Cluster(List<Block> members, Tone mean, int axis, double error) {
-        Cluster(List<Block> members) {
-            this(members, average(members));
-        }
-
-        private Cluster(List<Block> members, Tone mean) {
-            this(members, mean, variance(members, mean));
-        }
-
-        private Cluster(List<Block> members, Tone mean, double[] variance) {
-            this(members, mean, variance[0] >= Math.max(variance[1], variance[2]) ? 0
-                            : variance[1] >= variance[2] ? 1 : 2,
-                    members.size() > 1 && members.stream().anyMatch(b -> b.distance(mean) > .043 * .043)
-                            ? variance[0] + variance[1] + variance[2] : 0);
-        }
-
-        private static Tone average(List<Block> members) {
-            double l = 0, a = 0, b = 0;
-            for (Block block : members) {
-                l += block.tone().l();
-                a += block.tone().a();
-                b += block.tone().b();
+        if (distinct.size() == 1) {
+            // A resource pack can give many different items exactly the same texture.
+            for (int i = 0; i < members.size(); i += BrushColors.CAPACITY) {
+                var part = members.subList(i, Math.min(i + BrushColors.CAPACITY, members.size()));
+                result.add(new Group(part.getFirst(), List.copyOf(part)));
             }
-            int count = members.size();
-            return new Tone(0, l / count, a / count, b / count);
+            return;
         }
-
-        private static double[] variance(List<Block> members, Tone mean) {
-            double[] sum = new double[3];
-            for (Block block : members) {
-                Tone t = block.tone();
-                sum[0] += (t.l() - mean.l()) * (t.l() - mean.l());
-                sum[1] += (t.a() - mean.a()) * (t.a() - mean.a());
-                sum[2] += (t.b() - mean.b()) * (t.b() - mean.b());
-            }
-            return sum;
-        }
-
-        boolean lower(Tone t) {
-            return switch (axis) {
+        double[] spread = variance(distinct, mean);
+        int axis = spread[0] >= Math.max(spread[1], spread[2]) ? 0 : spread[1] >= spread[2] ? 1 : 2;
+        var low = new ArrayList<Block>();
+        var high = new ArrayList<Block>();
+        for (var block : members) {
+            Tone t = block.tone();
+            boolean lower = switch (axis) {
                 case 0 -> t.l() < mean.l();
                 case 1 -> t.a() < mean.a();
                 default -> t.b() < mean.b();
             };
+            (lower ? low : high).add(block);
         }
+        split(low, result);
+        split(high, result);
+    }
 
-        Block representative() {
-            return members.stream().min(Comparator.comparingDouble(b -> b.distance(mean))).orElseThrow();
+    private static Tone average(List<Block> members) {
+        double l = 0, a = 0, b = 0;
+        for (Block block : members) {
+            l += block.tone().l();
+            a += block.tone().a();
+            b += block.tone().b();
         }
+        int count = members.size();
+        return new Tone(0, l / count, a / count, b / count);
+    }
+
+    private static double[] variance(List<Block> members, Tone mean) {
+        double[] sum = new double[3];
+        for (Block block : members) {
+            Tone t = block.tone();
+            sum[0] += (t.l() - mean.l()) * (t.l() - mean.l());
+            sum[1] += (t.a() - mean.a()) * (t.a() - mean.a());
+            sum[2] += (t.b() - mean.b()) * (t.b() - mean.b());
+        }
+        return sum;
     }
 }

@@ -9,6 +9,12 @@ class BrushColorsTest {
     private static final Pigments.Faces FACES = new Pigments.Faces() {};
     private static final String STONE = "minecraft:stone";
 
+    private static BrushColors.Block[] tiles(BrushAtlas atlas) {
+        var result = new BrushColors.Block[atlas.rows() * BrushAtlas.COLUMNS];
+        Arrays.setAll(result, atlas::tile);
+        return result;
+    }
+
     @Test void atlasGroupsNearDuplicatesButSeparatesMutedAndSaturatedGreens() {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 50; i++) blocks.add(new BrushColors.Block("red" + i, Pigments.Tone.of(0xeb2121)));
@@ -16,19 +22,19 @@ class BrushColorsTest {
         blocks.add(new BrushColors.Block("green", Pigments.Tone.of(0x14b628)));
         blocks.add(new BrushColors.Block("sage", Pigments.Tone.of(0x89ac88)));
         blocks.add(new BrushColors.Block("pine", Pigments.Tone.of(0x08581a)));
-        var map = BrushAtlas.build(blocks);
+        var map = tiles(new BrushAtlas(blocks));
         var visible = Arrays.stream(map).filter(Objects::nonNull).toList();
         assertEquals(4, visible.size());
         assertEquals(3, visible.stream().filter(b -> b.tone().a() < 0).count());
         assertTrue(blocks.containsAll(visible));
         Collections.reverse(blocks);
-        assertArrayEquals(map, BrushAtlas.build(blocks));
+        assertArrayEquals(map, tiles(new BrushAtlas(blocks)));
     }
 
     @Test void independentHueBandsLeaveShortColumnsEmptyAndKeepNeutralsTogether() {
         var blocks = List.of(0xffffff, 0x757575, 0x161616, 0xde0000, 0x660000, 0x00ff00, 0x0000ff)
                 .stream().map(rgb -> new BrushColors.Block(rgb.toString(), Pigments.Tone.of(rgb))).toList();
-        var map = BrushAtlas.build(blocks);
+        var map = tiles(new BrushAtlas(blocks));
         int red = BrushAtlas.column(Pigments.Tone.of(0xde0000));
         int green = BrushAtlas.column(Pigments.Tone.of(0x00ff00));
         assertNotEquals(red, green);
@@ -45,7 +51,7 @@ class BrushColorsTest {
     @Test void mapIsStableAsTheBlockGridRecentersAndHighlightsTheClosestTile() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
         var snapshot = new ArrayList<BrushColors.Block>();
-        for (int i = 0; i < BrushAtlas.SIZE; i++) snapshot.add(browser.atlas(i));
+        for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) snapshot.add(browser.atlas(i));
         var populated = snapshot.stream().filter(Objects::nonNull).toList();
         assertTrue(populated.size() > 50);
         assertEquals(populated.size(), populated.stream().map(b -> b.tone().rgb()).distinct().count());
@@ -60,27 +66,78 @@ class BrushColorsTest {
             assertEquals(block.id(), browser.block(BrushColors.CENTER));
             assertSame(block, browser.atlas(i));
         }
-        assertTrue(Arrays.stream(BrushAtlas.build(List.of())).allMatch(Objects::isNull));
+        assertEquals(0, new BrushAtlas(List.of()).rows());
     }
 
-    @Test void centerIsTheExactBlockAndTheNearestEightAreAdjacent() {
+    @Test void tallBandsAndIdenticalTexturesKeepEveryFaceAccessible() {
+        var blocks = new ArrayList<BrushColors.Block>();
+        for (int i = 0; i < 160; i++) blocks.add(new BrushColors.Block("red" + i, Pigments.Tone.of(0xeb2121)));
+        for (int i = 0; i <= 20; i++) blocks.add(new BrushColors.Block("gray" + i,
+                new Pigments.Tone(i, i * .05, 0, 0)));
+        var atlas = new BrushAtlas(blocks);
+        assertEquals(21, atlas.rows());
+        for (var block : blocks) {
+            int index = atlas.group(block.id());
+            assertTrue(atlas.members(index).contains(block));
+            assertTrue(atlas.members(index).size() <= BrushColors.CAPACITY);
+        }
+    }
+
+    @Test void eachFaceIsInOneCompleteGroupAndOnlyOtherGroupsAppearAtTheEdge() {
+        var browser = new BrushColors(STONE, Set.of(), true, FACES);
+        var all = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, Pigments.Group.ALL, FACES);
+        var seen = new HashSet<String>();
+        for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
+            var tile = browser.atlas(i);
+            if (tile == null) continue;
+            browser.center(tile.id());
+            var neighbors = new HashSet<Integer>();
+            var matches = new HashSet<String>();
+            for (int slot = 0; slot < 81; slot++) {
+                String id = browser.block(slot);
+                if (id == null) continue;
+                if (browser.nearby(slot)) {
+                    assertTrue(slot < 9 || slot >= 72);
+                    int group = browser.group(id);
+                    assertNotEquals(i, group);
+                    assertTrue(neighbors.add(group));
+                    assertEquals(id, browser.atlas(group).id());
+                } else {
+                    assertTrue(matches.add(id));
+                    assertTrue(seen.add(id), id);
+                    assertEquals(i, browser.group(id));
+                    assertTrue(tile.distance(FACES.tone(id)) <= .043 * .043);
+                }
+            }
+            assertEquals(6, neighbors.size());
+            for (String id : matches) {
+                browser.center(id);
+                assertEquals(i, browser.highlighted());
+                assertEquals(id, browser.block(40));
+                var recentered = new HashSet<String>();
+                for (int slot = 0; slot < 81; slot++)
+                    if (browser.block(slot) != null && !browser.nearby(slot)) recentered.add(browser.block(slot));
+                assertEquals(matches, recentered);
+            }
+        }
+        assertEquals(Set.copyOf(all), seen);
+    }
+
+    @Test void nearbySlotsChooseTheSixClosestOtherGroupsInOklab() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
         for (String base : List.of(STONE, "minecraft:pink_wool", "minecraft:cyan_concrete")) {
             browser.center(base);
             assertEquals(base, browser.block(40));
             assertEquals(base, browser.shade(3));
-            var ids = new HashSet<String>();
-            double farthestInner = 0, nearestOuter = Double.POSITIVE_INFINITY;
-            for (int i = 0; i < 81; i++) {
-                String id = browser.block(i);
-                assertNotNull(id);
-                assertTrue(ids.add(id));
-                double d = Pigments.distance(id, base);
-                if (Math.max(Math.abs(i % 9 - 4), Math.abs(i / 9 - 4)) == 1)
-                    farthestInner = Math.max(farthestInner, d);
-                else if (i != 40) nearestOuter = Math.min(nearestOuter, d);
+            var distances = new ArrayList<Double>();
+            var displayed = new ArrayList<Double>();
+            for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
+                var tile = browser.atlas(i);
+                if (tile != null && i != browser.highlighted()) distances.add(tile.distance(FACES.tone(base)));
             }
-            assertTrue(farthestInner <= nearestOuter + 1e-10);
+            for (int slot = 0; slot < 81; slot++)
+                if (browser.nearby(slot)) displayed.add(browser.atlas(browser.group(browser.block(slot))).distance(FACES.tone(base)));
+            assertEquals(distances.stream().sorted().limit(6).toList(), displayed.stream().sorted().toList());
             double previous = -1;
             for (int i = 0; i < 7; i++) {
                 String shade = browser.shade(i);
@@ -96,7 +153,7 @@ class BrushColorsTest {
         var stock = Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool", "minecraft:oak_fence");
         var browser = new BrushColors(STONE, stock, false, FACES);
         var tiles = new HashSet<String>();
-        for (int i = 0; i < BrushAtlas.SIZE; i++) {
+        for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
             if (browser.atlas(i) != null) tiles.add(browser.atlas(i).id());
         }
         assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), tiles);
@@ -106,6 +163,8 @@ class BrushColorsTest {
         var visible = new ArrayList<String>();
         for (int i = 0; i < 81; i++) if (browser.block(i) != null) visible.add(browser.block(i));
         assertEquals(3, visible.size());
+        assertEquals(2, java.util.stream.IntStream.range(0, 81).filter(browser::nearby).count());
+        assertNull(browser.block(39));
         assertTrue(stock.containsAll(visible));
     }
 }

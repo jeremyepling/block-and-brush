@@ -182,6 +182,7 @@
   "brush.block_and_brush.unlock_first": "Unlock a palette to edit",
   "brush.block_and_brush.palette_steps": "Steps",
   "brush.block_and_brush.palette_color": "Browse block colors",
+  "brush.block_and_brush.nearby_color": "Nearby group · %s",
   "brush.block_and_brush.color_base": "Base · %s",
   "brush.block_and_brush.scheme_gradient": "Gradient",
   "brush.block_and_brush.try_palette": "Try this palette on the preview",
