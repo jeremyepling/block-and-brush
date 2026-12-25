@@ -110,7 +110,15 @@ class BrushColorsTest {
         var snapshot = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) snapshot.add(browser.atlas(i));
         var populated = snapshot.stream().filter(Objects::nonNull).toList();
-        assertTrue(populated.size() > 15);
+        // The number of tiles depends on the catalog. Each must offer six
+        // other tiles for the rim, and at least nine blocks of its own.
+        assertTrue(populated.size() >= 7);
+        var items = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, Pigments.Group.ALL, FACES);
+        var groups = new HashMap<Integer, Set<String>>();
+        for (var id : items) groups.computeIfAbsent(browser.group(id), k -> new HashSet<>()).add(Pigments.swatch(id));
+        assertEquals(populated.size(), groups.size());
+        assertFalse(groups.containsKey(-1));
+        groups.values().forEach(ids -> assertTrue(ids.size() >= 9));
         assertEquals(populated.size(), populated.stream().map(b -> b.tone().rgb()).distinct().count());
         for (int i = 0; i < snapshot.size(); i++) {
             var block = snapshot.get(i);
