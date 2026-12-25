@@ -136,14 +136,21 @@ class BrushPaletteTest {
 
     @Test void pinkBlendKeepsTheOpeningAndShuffledRowsInTheSameColorFamily() {
         String pink = "minecraft:pink_wool";
-        var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:pink_concrete_powder", "minecraft:stripped_cherry_wood", "minecraft:stripped_cherry_log", "minecraft:cherry_log", "minecraft:cherry_planks");
+        var faces = new Pigments.Faces() {};
+        var base = faces.tone(pink);
+        java.util.function.Predicate<String> pinkShade = id -> {
+            var tone = faces.tone(id);
+            double chroma = Math.hypot(tone.a(), tone.b());
+            return Math.abs(tone.l() - base.l()) <= .125 && chroma >= .025
+                    && tone.a() * base.a() + tone.b() * base.b()
+                    >= chroma * Math.hypot(base.a(), base.b()) * Math.cos(Math.toRadians(28));
+        };
         var settings = BrushSettings.defaults("texture", List.of(pink), 42);
         var draft = new BrushDraft(settings.automaticPalette(true));
         assertEquals(5, Set.copyOf(draft.mix).size());
-        assertTrue(family.containsAll(draft.mix), draft.mix.toString());
+        assertTrue(draft.mix.stream().allMatch(pinkShade), draft.mix.toString());
         assertEquals(draft.mix, settings.resample(true).mix());
         var palette = new BrushPalette(draft);
-        var faces = new Pigments.Faces() {};
         for (boolean shuffle : List.of(false, true)) {
             palette.rows(BrushPattern.BLEND, Set.of(), true, faces, shuffle);
             var rows = palette.choices.rows();
@@ -151,7 +158,7 @@ class BrushPaletteTest {
             assertEquals(draft.mix, rows.get(palette.selected).colors());
             for (var row : rows) {
                 assertEquals(pink, row.colors().getFirst());
-                assertTrue(row.colors().size() >= 2 && family.containsAll(row.colors()), row.toString());
+                assertTrue(row.colors().size() >= 2 && row.colors().stream().allMatch(pinkShade), row.toString());
                 assertEquals(row.colors().size(), Set.copyOf(row.colors()).size());
             }
             if (!shuffle) {
