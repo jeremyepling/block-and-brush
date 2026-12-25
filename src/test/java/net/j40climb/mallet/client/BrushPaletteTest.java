@@ -546,5 +546,14 @@ class BrushPaletteTest {
         assertEquals(ore, restored.locked.get(1));
         assertEquals(fresh.scheme, restored.scheme);
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
+        var shortRow = restored.current();
+        restored.rows.toggle(2, shortRow);
+        restored.resize(2);
+        assertEquals(4, restored.steps);
+        restored.choices = restored.rows.arrange(shortRow, 2, List.of());
+        restored.select(draft, 2);
+        assertEquals(2, restored.steps);
+        assertEquals(ore, restored.anchor(false));
+        assertEquals(gold, restored.pick().matching(faces).tone(ore));
     }
 }

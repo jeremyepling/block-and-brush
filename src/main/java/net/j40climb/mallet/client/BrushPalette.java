@@ -231,8 +231,11 @@ final class BrushPalette {
         end = choice.end();
         // A selected face parked at the last slot of a free palette is a pin.
         // Turning it into an explicit endpoint would silently switch Blend to Gradient.
-        if (end == null && !pick.face().equals(start) && colors.size() == steps
-                && pick.face().equals(colors.getLast())) locked.put(steps - 1, pick.face());
+        if (end == null && !pick.face().equals(start) && pick.face().equals(colors.getLast())) {
+            // A locked strip can be shorter than the current palette size.
+            steps = colors.size();
+            locked.put(steps - 1, pick.face());
+        }
         scheme = end == null ? BrushPattern.of(draft).scheme() : PaletteBuilder.Scheme.GRADIENT;
     }
 
