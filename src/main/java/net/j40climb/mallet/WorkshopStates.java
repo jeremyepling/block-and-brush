@@ -26,12 +26,15 @@ public final class WorkshopStates {
     private static final List<String> MATERIALS;
     // Full vanilla building blocks whose state can change independently of their shell.
     // Unknown block entities and world-progression blocks require their own custody rules.
-    private static final Set<String> SHELLS = new HashSet<>();
+    private static final Set<Block> SHELLS = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<String> ENTITIES = Set.of("barrel", "furnace", "blast_furnace", "smoker",
             "dispenser", "dropper", "crafter", "beehive", "bee_nest", "beacon", "jukebox", "chiseled_bookshelf",
             "sculk_catalyst", "creaking_heart", "potent_sulfur");
 
     private static boolean shell(Block block, BlockState state, String id) {
+        //? if <26.1 {
+        /*if (state.hasBlockEntity()) return false;
+        *///?}
         if (!id.startsWith("minecraft:")) return false;
         if (state.hasBlockEntity()) return ENTITIES.contains(id.substring("minecraft:".length()));
         return block == Blocks.HONEY_BLOCK || block instanceof SpongeBlock || block instanceof WetSpongeBlock
@@ -43,7 +46,7 @@ public final class WorkshopStates {
     }
 
     static boolean shell(BlockState state) {
-        return SHELLS.contains(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        return SHELLS.contains(state.getBlock());
     }
 
 
@@ -74,7 +77,7 @@ public final class WorkshopStates {
                         NAMES.put(state, id);
                 continue;
             }
-            if (shell) SHELLS.add(id);
+            if (shell) SHELLS.add(block);
             boolean shaped = shaped(block);
             var keys = base.getProperties();
             boolean rotatable = keys.size() == 1 && (keys.contains(BlockStateProperties.AXIS)

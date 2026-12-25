@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -30,16 +31,34 @@ final class BlockContents implements Engine.SideEffects {
                 || entity instanceof BaseContainerBlockEntity storage && !storage.canOpen(player)
                 || entity instanceof BeehiveBlockEntity hive && !hive.isEmpty())
             throw new IllegalStateException("Protected contents at " + pos);
+        if (entity instanceof BeaconBlockEntity && entity.saveCustomOnly(level.registryAccess()).contains("lock"))
+            throw new IllegalStateException("Locked beacon at " + pos);
+        //? if >=26.1 {
+        if (entity instanceof CreakingHeartBlockEntity && entity.saveCustomOnly(level.registryAccess()).contains("creaking"))
+            throw new IllegalStateException("Active creaking heart at " + pos);
+        //?}
         return entity;
+    }
+
+    static int writeFlags() {
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
+        //? if >=26.1 {
+        flags |= Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS | Block.UPDATE_SKIP_ON_PLACE;
+        //?}
+        return flags;
     }
 
     static Engine.SideEffects stage(ServerLevel level, ServerPlayer player, Plan plan) {
         var batch = new BlockContents(level);
         for (var change : plan.changes()) {
             var before = WorkshopStates.decode(change.before().block());
-            if (!before.hasBlockEntity() || before.getBlock() == WorkshopStates.decode(change.after().block()).getBlock())
-                continue;
+            if (!WorkshopStates.shell(before) || change.before().block().equals(change.after().block())) continue;
             var pos = BuildService.World.pos(change.point());
+            var live = level.getBlockState(pos);
+            if (!before.hasBlockEntity() || before.getBlock() == WorkshopStates.decode(change.after().block()).getBlock()) {
+                batch.removed.add(new Removed(pos, live, null, List.of()));
+                continue;
+            }
             var entity = validate(level, pos, player);
             var data = entity.saveWithFullMetadata(level.registryAccess());
             var stacks = new ArrayList<ItemStack>();
@@ -49,7 +68,7 @@ final class BlockContents implements Engine.SideEffects {
                     if (!stack.isEmpty()) stacks.add(stack.copy());
                 }
             }
-            batch.removed.add(new Removed(pos, level.getBlockState(pos), data, stacks));
+            batch.removed.add(new Removed(pos, live, data, stacks));
         }
         return batch;
     }
@@ -73,10 +92,13 @@ final class BlockContents implements Engine.SideEffects {
             var p = source.pos();
             if (level.getBlockState(p).getBlock() != source.state().getBlock())
                 throw new IllegalStateException("Missing storage shell at " + p);
+            if (level.getBlockState(p) != source.state()) {
+                level.setBlock(p, source.state(), writeFlags());
+                if (level.getBlockState(p) != source.state()) throw new IllegalStateException("Cannot restore state at " + p);
+            }
+            if (source.data() == null) continue;
             var entity = BlockEntity.loadStatic(p, source.state(), source.data(), level.registryAccess());
             if (entity == null) throw new IllegalStateException("Cannot restore contents at " + p);
-            if (level.getBlockState(p) != source.state())
-                level.setBlock(p, source.state(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
             level.setBlockEntity(entity);
             entity.setChanged();
         }

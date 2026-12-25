@@ -1948,6 +1948,7 @@ final class PalettePlaytest {
 
         void chooseAtlas(String name) {
             test.client("find the " + name + " group using visible block faces", mc -> {
+                var editor = (BrushScreen) screen(mc);
                 target = -1;
                 double best = Double.POSITIVE_INFINITY;
                 for (int i = 0; i < atlas.length; i++) {

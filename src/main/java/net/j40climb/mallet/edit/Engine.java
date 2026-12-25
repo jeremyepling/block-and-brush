@@ -18,6 +18,7 @@ public final class Engine {
         default void validateReplay(Plan plan) { validate(plan); }
         void set(Point point, String block);
         default SideEffects stage(Plan plan) { return SideEffects.NONE; }
+        default void committed(Plan plan) {}
     }
 
     /** Live contents exist only for this transaction and are never part of the journal. */
@@ -141,6 +142,7 @@ public final class Engine {
             } else {
                 stock.exchange(plan.costs(), () -> commit(world, plan, next, stale));
             }
+            world.committed(plan);
         } catch (Materials.RollbackFailure failure) {
             faulted = true;
             throw new IllegalStateException("Material recovery failed. Edits disabled for this dimension", failure);

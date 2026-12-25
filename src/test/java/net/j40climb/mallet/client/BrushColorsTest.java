@@ -37,8 +37,8 @@ class BrushColorsTest {
 
     @Test void twoSparseGroupsCanCombineBeforeJoiningDistantColors() {
         var blocks = new ArrayList<>(copies("red", 0xff0000, 9));
-        blocks.addAll(copies("gray", 0x909090, 5));
-        blocks.addAll(copies("lightGray", 0x999999, 4));
+        blocks.addAll(copies("gray", 0x858585, 5));
+        blocks.addAll(copies("lightGray", 0x909090, 4));
         var atlas = new BrushAtlas(blocks);
         assertEquals(atlas.group("gray0"), atlas.group("lightGray0"));
         assertNotEquals(atlas.group("red0"), atlas.group("lightGray0"));
@@ -268,7 +268,7 @@ class BrushColorsTest {
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
             if (browser.atlas(i) != null) tiles.add(browser.atlas(i).id());
         }
-        assertEquals(stock, tiles);
+        assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), tiles);
         assertEquals("minecraft:black_wool", browser.shade(2));
         assertEquals("minecraft:white_wool", browser.shade(4));
         assertNull(browser.shade(5));

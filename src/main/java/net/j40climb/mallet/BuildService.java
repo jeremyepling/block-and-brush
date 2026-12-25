@@ -230,6 +230,25 @@ public final class BuildService {
             return BlockContents.stage(level, player, plan);
         }
 
+        @Override public void committed(Plan plan) {
+            // Notify circuits only after the journal and payment can no longer roll back.
+            for (var change : plan.changes()) {
+                var before = WorkshopStates.decode(change.before().block());
+                var after = WorkshopStates.decode(change.after().block());
+                if (before == after || !(WorkshopStates.shell(before) || WorkshopStates.shell(after))) continue;
+                var p = pos(change.point());
+                if (before.isSignalSource() || after.isSignalSource()) {
+                    //? if >=26.1 {
+                    level.updateNeighborsAt(p, before.getBlock(), null);
+                    //?} else {
+                    /*level.updateNeighborsAt(p, before.getBlock());
+                    *///?}
+                }
+                if (before.hasAnalogOutputSignal() || after.hasAnalogOutputSignal())
+                    level.updateNeighbourForOutputSignal(p, after.getBlock());
+            }
+        }
+
         public void set(Point point, String id) {
             var p = pos(point);
             var state = WorkshopStates.decode(id);
@@ -237,10 +256,7 @@ public final class BuildService {
             // A tool edit must not fire a dispenser, absorb water, assemble a golem or
             // prime TNT as a side effect of a speculative write. Stage inventory separately.
             if (WorkshopStates.shell(state) || WorkshopStates.shell(level.getBlockState(p))) {
-                flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
-                //? if >=26.1 {
-                flags |= Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS | Block.UPDATE_SKIP_ON_PLACE;
-                //?}
+                flags = BlockContents.writeFlags();
             }
             // The journal writes connected shapes itself, including neighboring wall heights.
             if (BlockConnections.touchesConnector(level,p,state)) flags |= Block.UPDATE_KNOWN_SHAPE;

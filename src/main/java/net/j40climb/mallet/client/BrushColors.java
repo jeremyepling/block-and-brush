@@ -10,7 +10,7 @@ final class BrushColors {
 
     static final int CAPACITY = SIDE * SIDE, NEARBY = 6;
     private static final List<Integer> SLOTS = java.util.stream.IntStream.range(0, CAPACITY)
-            .filter(i -> i != CENTER)
+            .filter(i -> i != CENTER).boxed()
             .sorted(Comparator.comparingInt(BrushColors::radiusSquared)).toList();
 
     private static int radiusSquared(int i) {
