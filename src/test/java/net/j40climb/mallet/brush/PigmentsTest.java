@@ -54,10 +54,10 @@ class PigmentsTest {
         assertTrue(Pigments.paintable(table, false));
         assertFalse(Pigments.supports(table, true));
         assertEquals(List.of(table), Pigments.suggestions("minecraft:stone", Set.of(table), Shape.ALL, false, Group.ALL));
-        assertEquals(List.of("minecraft:stone"), Pigments.mix("minecraft:stone", Set.of(table), 20, false));
+        assertEquals(List.of("minecraft:stone"), Pigments.mix("minecraft:stone", Set.of(table)));
     }
 
-    @Test void everyCreativeSampleFillsEachSelectionSizeWithDistinctRelatedBlocks() {
+    @Test void everyCreativeSampleHasFiveDistinctAutomaticColors() {
         for (String sample : Pigments.catalog(true)) {
             for (Group group : Group.values()) {
                 var choices = Pigments.suggestions(sample, Set.of(), Shape.ALL, true, group);
@@ -65,16 +65,11 @@ class PigmentsTest {
                 assertTrue(choices.contains(sample), group + " " + sample);
                 if (group == Group.SIMILAR) assertEquals(sample, choices.getFirst());
             }
-            var large = Pigments.mix(sample, Set.of(), 144, true);
-            assertEquals(sample, large.getFirst());
-            assertEquals(5, new HashSet<>(large).size(), sample);
-            assertEquals(5, large.stream().map(Pigments::rgb).distinct().count(), sample);
-            assertTrue(Pigments.catalog(true, Shape.ALL).containsAll(large), sample);
-            assertEquals(large.subList(0, 2), Pigments.mix(sample, Set.of(), 16, true));
-            assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 17, true));
-            assertEquals(large.subList(0, 3), Pigments.mix(sample, Set.of(), 64, true));
-            assertEquals(large.subList(0, 4), Pigments.mix(sample, Set.of(), 65, true));
-            assertEquals(large.subList(0, 4), Pigments.mix(sample, Set.of(), 143, true));
+            var mix = Pigments.mix(sample, Set.of(), true);
+            assertEquals(sample, mix.getFirst());
+            assertEquals(5, mix.size(), sample);
+            assertEquals(5, mix.stream().map(Pigments::rgb).distinct().count(), sample);
+            assertTrue(Pigments.catalog(true, Shape.ALL).containsAll(mix), sample);
         }
     }
 
@@ -90,8 +85,8 @@ class PigmentsTest {
         assertFalse(Pigments.suggestions(red, stock, Shape.ALL, false, Group.ALL).contains("minecraft:diamond_block"));
         assertEquals(List.of("minecraft:oak_stairs"),
                 Pigments.suggestions(oak, stock, Shape.STAIRS, true, Group.SIMILAR));
-        assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), 144, true),
-                Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), 144, true));
+        assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), true),
+                Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), true));
     }
 
     @Test void similarUsesEightLightnessPointsOnBothSidesOfTheSample() {
@@ -139,8 +134,8 @@ class PigmentsTest {
         }
         for (String id : List.of("minecraft:gravel", "minecraft:chest", "minecraft:diamond_ore", "minecraft:bedrock"))
             assertFalse(Pigments.supports(id, true));
-        assertEquals(Pigments.mix("minecraft:stone_brick_stairs", Set.of(), 144, true),
-                Pigments.mix("minecraft:stone_brick_stairs[facing=east]", Set.of(), 144, true));
+        assertEquals(Pigments.mix("minecraft:stone_brick_stairs", Set.of(), true),
+                Pigments.mix("minecraft:stone_brick_stairs[facing=east]", Set.of(), true));
     }
 
     @Test void curatedShapeReferencesUseExactItems() {
@@ -165,7 +160,7 @@ class PigmentsTest {
         for (Shape shape : Shape.values()) {
             if (shape == Shape.ALL || shape == Shape.FULL) continue;
             for (String id : Pigments.catalog(false, shape)) {
-                var mix = Pigments.mix(id, Set.of(), 144);
+                var mix = Pigments.mix(id, Set.of());
                 assertEquals(id, mix.getFirst());
                 assertEquals(5, new HashSet<>(mix).size(), id);
                 assertTrue(mix.stream().allMatch(swatch -> Pigments.shape(swatch) == shape));
@@ -173,41 +168,38 @@ class PigmentsTest {
         }
         assertEquals(List.of("minecraft:oak_fence", "minecraft:spruce_fence"),
                 Pigments.mix("minecraft:oak_fence[north=true]",
-                        Set.of("minecraft:spruce_fence", "minecraft:oak_planks"), 144));
+                        Set.of("minecraft:spruce_fence", "minecraft:oak_planks")));
         assertEquals(List.of("minecraft:oak_log", "minecraft:brown_wool"),
-                Pigments.mix("minecraft:oak_log[axis=z]", Set.of("minecraft:brown_wool"), 144));
+                Pigments.mix("minecraft:oak_log[axis=z]", Set.of("minecraft:brown_wool")));
         assertEquals(List.of("minecraft:brown_wool", "minecraft:oak_log"),
-                Pigments.mix("minecraft:brown_wool", Set.of("minecraft:oak_log"), 144));
+                Pigments.mix("minecraft:brown_wool", Set.of("minecraft:oak_log")));
     }
 
-    @Test void remixKeepsPatternSeedAndDepthWhenAutomaticMixGrows() {
-        var small = Pigments.mix("minecraft:amethyst_block", Set.of(), 12, true);
-        var treatment = new BrushSettings("weather", "runoff", small, true, 60, 4, 5, 8792,
+    @Test void remixUsesFiveColorsAndKeepsPatternSeedAndDepth() {
+        var sample = List.of("minecraft:amethyst_block");
+        var treatment = new BrushSettings("weather", "runoff", sample, true, 60, 4, 5, 8792,
                 30, 1, true, "minecraft:oak_stairs", "", "",Shape.ALL,Tuning.DEFAULT);
-        var large = treatment.resample(144, true);
-        assertEquals(small, large.mix().subList(0, 2));
-        assertEquals(5, large.mix().size());
-        assertEquals(treatment, large.resample(12, true));
+        var remixed = treatment.resample(true);
+        assertEquals(sample.getFirst(), remixed.mix().getFirst());
+        assertEquals(5, remixed.mix().size());
+        assertEquals(treatment.withMix(remixed.mix()), remixed);
+        assertEquals(remixed, remixed.resample(true));
     }
 
-    @Test void everyMaterialCanAnchorDistinctAdaptiveMixes() {
+    @Test void everySurvivalMaterialCanAnchorFiveDistinctColors() {
         for (String sample : Pigments.catalog()) {
-            var small = Pigments.mix(sample, Set.of(), 64);
-            var medium = Pigments.mix(sample, Set.of(), 120);
-            var large = Pigments.mix(sample, Set.of(), 144);
-            assertEquals(sample, large.getFirst());
-            assertEquals(5, new HashSet<>(large).size(), sample);
-            assertEquals(small, large.subList(0, 3));
-            assertEquals(medium, large.subList(0, 4));
-            assertEquals(5, large.stream().map(Pigments::rgb).distinct().count(), sample);
+            var mix = Pigments.mix(sample, Set.of());
+            assertEquals(sample, mix.getFirst());
+            assertEquals(5, mix.size(), sample);
+            assertEquals(5, mix.stream().map(Pigments::rgb).distinct().count(), sample);
         }
     }
 
     @Test void rangeAndVariationChangeAutomaticPalettesIndependently() {
         String base = "minecraft:stone";
-        var quiet = Pigments.mix(base, Set.of(), 144, true, new Tuning(70,0,0,false), false);
-        var wide = Pigments.mix(base, Set.of(), 144, true, new Tuning(70,2,0,false), false);
-        var varied = Pigments.mix(base, Set.of(), 144, true, new Tuning(70,0,2,false), false);
+        var quiet = Pigments.mix(base, Set.of(), true, new Tuning(70,0,0,false), false);
+        var wide = Pigments.mix(base, Set.of(), true, new Tuning(70,2,0,false), false);
+        var varied = Pigments.mix(base, Set.of(), true, new Tuning(70,0,2,false), false);
         assertTrue(span(wide) > span(quiet) + .1);
         assertNotEquals(quiet, varied);
         assertEquals(base, varied.getFirst());
@@ -220,7 +212,7 @@ class PigmentsTest {
 
     @Test void automaticGradientKeepsAnchorAndEvenLightnessStepsNearBothLimits() {
         for (String sample : List.of("minecraft:stone", "minecraft:white_wool", "minecraft:black_wool")) {
-            var mix = Pigments.mix(sample, Set.of(), 144, true, Tuning.DEFAULT, true);
+            var mix = Pigments.mix(sample, Set.of(), true, Tuning.DEFAULT, true);
             assertEquals(sample, mix.getFirst());
             var ramp = Pigments.orderedGradient(BrushSettings.defaults("gradient", mix, 11));
             assertEquals(5, ramp.size());

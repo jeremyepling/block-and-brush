@@ -182,7 +182,7 @@ class BrushSelectionTest {
             // The row and its eight-neighbor perimeter, each read once.
             assertEquals(3 * (count + 2),reads.get());
             assertEquals(row, surface.cells());
-            var mix = Pigments.mix("minecraft:red_wool", stock, count);
+            var mix = Pigments.mix("minecraft:red_wool", stock);
             assertTrue(stock.containsAll(mix) && mix.size() >= 2);
             var style = new BrushSettings("texture","patches",mix,false,45,3,4,4183L,0,7,
                     false,"","","",BrushSettings.Shape.ALL,BrushSettings.Tuning.DEFAULT);

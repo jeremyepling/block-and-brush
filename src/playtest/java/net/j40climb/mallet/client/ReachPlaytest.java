@@ -184,7 +184,9 @@ final class ReachPlaytest {
         outline("13-survival-brush-30", ReachPlaytest::purple);
         test.chooseSolidPaint();
         click("right-click the distant wall in Survival", InputConstants.MOUSE_BUTTON_RIGHT);
-        test.client("render a distant stroke without opening the editor", mc ->
+        var controls = new ControlsPlaytest(test);
+        controls.paintSampleRed(20);
+        test.client("render a distant red stroke with the editor closed", mc ->
                 screen(mc) == null && BrushClient.ready() && BrushTerrain.current() != null
                         && BrushTerrain.current().size() == 20);
         test.openEditor();
@@ -242,14 +244,15 @@ final class ReachPlaytest {
         test.client("face the new red wall with white wool in the offhand", mc ->
                 mc.player.getOffhandItem().is(PlaytestWorld.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
         outline("15-creative-brush-28", ReachPlaytest::purple);
-        new ControlsPlaytest(test).sample("minecraft:red_wool");
+        controls.sample("minecraft:red_wool");
         test.openEditor();
-        test.client("sample three shades from the target instead of the offhand", mc -> {
+        test.client("sample five shades from the target instead of the offhand", mc -> {
             if (!(screen(mc) instanceof BrushScreen screen)) return false;
             var preview = screen.preview();
             var settings = preview.settings();
             require(preview.creative() && preview.label().endsWith("20 blocks") && settings.mode().equals("texture")
-                    && settings.mix().size() == 3 && settings.mix().getFirst().equals("minecraft:red_wool"),
+                    && screen.paletteSize() == 5 && settings.mix().size() == 5 && settings.mix().stream().distinct().count() == 5
+                    && settings.mix().getFirst().equals("minecraft:red_wool"),
                     "Unexpected Creative sample: " + preview);
             return true;
         });
@@ -993,7 +996,7 @@ final class ReachPlaytest {
         return matches >= 10;
     }
 
-    private static void readFace(Minecraft mc, String id, int[] face) {
+    static void readFace(Minecraft mc, String id, int[] face) {
         var texture = Identifier.parse("minecraft:textures/block/" + id + ".png");
         try (var input = mc.getResourceManager().open(texture); var image = NativeImage.read(input)) {
             require(image.getWidth() == 16 && image.getHeight() == 16, "Expected 16×16 block face " + texture);

@@ -11,7 +11,6 @@ import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.*;
-import net.minecraft.world.level.block.*;
 import static net.j40climb.mallet.BuildService.World.positions;
 import static net.j40climb.mallet.edit.Plan.*;
 
@@ -83,10 +82,6 @@ final class BrushService {
         ToolItem.rememberMode(player,settings.wheelMode());
     }
 
-    private BrushSettings pinned(String mode) {
-        return usable(BrushMemory.locked(session.brush,mode));
-    }
-
     private void setDraft(Draft draft) {
         session.settings = draft.settings().forTargets(session.shapes);
         session.automaticMix = draft.automatic();
@@ -98,18 +93,16 @@ final class BrushService {
         Point anchor = cells.containsKey(session.anchor) ? session.anchor : cells.keySet().iterator().next();
         session.anchor = anchor;
         var source = cells.get(anchor);
-        var lock = pinned(mode);
-        var fallback = forMode(mode,source,lock,sampleSurface);
-        setDraft(session.palettes.resolve(fallback,lock,sampleSurface ? source.block() : null,
+        var fallback = forMode(mode,source,sampleSurface);
+        setDraft(session.palettes.resolve(fallback,sampleSurface ? source.block() : null,
                 cells.values(),player.isCreative()));
     }
 
-    private Draft forMode(String mode, Cell source, BrushSettings lock, boolean sampleSurface) {
+    private Draft forMode(String mode, Cell source, boolean sampleSurface) {
         var recent = usable(MIXES.getOrDefault(session.brush,Map.of()).get(mode));
         if (recent != null) return new Draft(recent,false);
         var saved = usable(BrushMemory.read(session.brush,mode));
         if (saved != null) return new Draft(saved,false);
-        if (lock != null) return new Draft(lock,false);
         if (sampleSurface)
             return new Draft(BrushSettings.defaults(mode,List.of(sampleId(mode,source.block())),level.getGameTime()),false);
         var remembered = recall(source);
@@ -388,10 +381,9 @@ final class BrushService {
                 if (colorsOnly) {
                     var colors = selected.paletteStrip();
                     if (!colors.equals(session.settings.paletteStrip()))
-                        replaceSidebarDraft(session.settings.withColors(colors),true);
+                        replaceSidebarDraft(session.settings.withColors(colors));
                 } else {
                     setDraft(new Draft(selected,false));
-                    refreshLock(selected.wheelMode());
                     ToolItem.rememberMode(player,selected.wheelMode());
                 }
             }
@@ -399,13 +391,7 @@ final class BrushService {
                 // The editor sends an explicit snapshot. Only the wheel resolves a different mode's draft.
                 if (request.settings() == null) throw new IllegalArgumentException("Missing paint settings");
                 if (action.equals("restore_preview") && request.id() != session.revision) return preview(false);
-                replaceSidebarDraft(request.settings(),action.equals("sidebar"));
-            }
-            case "lock", "unlock" -> {
-                if (request.id() != session.revision) throw new IllegalStateException("Refresh the palette first");
-                BrushMemory.lock(session.brush,session.settings,action.equals("lock"));
-                player.inventoryMenu.broadcastChanges();
-                setDraft(new Draft(session.settings,false));
+                replaceSidebarDraft(request.settings());
             }
             case "update", "keep", "remix" -> {
                 if (action.equals("keep") && request.id() != session.revision) return preview(false);
@@ -414,16 +400,13 @@ final class BrushService {
                     var before = session.settings;
                     String mode = requested.wheelMode();
                     boolean switching = !mode.equals(before.wheelMode());
-                    var lock = pinned(mode);
                     if (switching && !requested.tuning().ordered()
-                            && (mode.equals("depth") || lock != null || requested.samePalette(before))) {
+                            && (mode.equals("depth") || requested.samePalette(before))) {
                         // The style picker sends the old mode's swatches. Resolve the destination first.
                         resolveMode(mode,true);
                         setDraft(editDraft(session.settings.withStyle(requested),false));
                     } else {
-                        var draft = editDraft(requested,action.equals("remix"));
-                        setDraft(draft);
-                        if (lock != null && !session.settings.samePalette(lock)) refreshLock(mode);
+                        setDraft(editDraft(requested,action.equals("remix")));
                     }
                     ToolItem.rememberMode(player,mode);
                 }
@@ -440,20 +423,10 @@ final class BrushService {
         return preview(false);
     }
 
-    private void replaceSidebarDraft(BrushSettings next, boolean updateLock) {
+    private void replaceSidebarDraft(BrushSettings next) {
         validate(next);
-        String mode = next.wheelMode();
-        boolean edited = updateLock && next.editsPaletteOf(session.settings);
         setDraft(new Draft(next,false));
-        if (edited) refreshLock(mode);
-        ToolItem.rememberMode(player,mode);
-    }
-
-    private void refreshLock(String mode) {
-        if (pinned(mode) == null) return;
-        BrushMemory.lock(session.brush,session.settings,true);
-        player.inventoryMenu.broadcastChanges();
-        setDraft(new Draft(session.settings,false));
+        ToolItem.rememberMode(player,next.wheelMode());
     }
 
     private void validate(BrushSettings settings) {
@@ -489,7 +462,7 @@ final class BrushService {
         }
         var settings = BrushSettings.defaults(mode,List.of(base),level.getGameTime());
         return settings.wheelMode().equals("texture")
-                ? new Draft(settings.automaticPalette(session.selection.cells().size(),player.isCreative()),true)
+                ? new Draft(settings.automaticPalette(player.isCreative()),true)
                 : new Draft(settings,false);
     }
 
@@ -568,20 +541,10 @@ final class BrushService {
         return loaded(at) && level.getBlockState(at).isSolidRender();
     }
 
-    private boolean terrain(Point p) {
-        var at = pos(p);
-        if (!loaded(at)) return false;
-        Block b = level.getBlockState(at).getBlock();
-        return b == Blocks.DIRT || b == Blocks.GRASS_BLOCK || b == Blocks.STONE || b == Blocks.GRAVEL
-                || b == Blocks.SAND || b == Blocks.COARSE_DIRT || b == Blocks.PODZOL || b == Blocks.MOSS_BLOCK
-                || b == Blocks.DIRT_PATH || b == Blocks.MUD || b == Blocks.MYCELIUM || b == Blocks.ROOTED_DIRT;
-    }
-
     private Draft editDraft(BrushSettings next, boolean remix) {
         validate(next);
         if (!session.settings.wheelMode().equals(next.wheelMode())) return new Draft(next,false);
-        return new Draft(session.settings,session.automaticMix).edit(next,
-                session.selection.cells().size(),player.isCreative(),remix);
+        return new Draft(session.settings,session.automaticMix).edit(next,player.isCreative(),remix);
     }
 
     private Plan plan(BrushSettings settings) {
@@ -591,8 +554,7 @@ final class BrushService {
         selection.check(this::read);
         selection = settings.runoff() ? selection.filtered(settings.shape(), this::opaque)
                 : selection.filtered(settings.shape());
-        var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,
-                this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)), this::opaque,
+        var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,this::opaque,
                 (before,color) -> Pigments.variant(before,color,WorkshopStates::validSwatch));
         var proposed = DepthPlanner.apply(selection.cells(),selection.normals(),colors,settings,level);
         return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).orElse(null);
@@ -624,8 +586,7 @@ final class BrushService {
                 .findFirst().orElseGet(() -> selection.cells().entrySet().iterator().next());
         return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
-                player.isCreative(),quote.message(),open,quote.blocked(),pinned(session.settings.wheelMode()) != null,
-                session.shapes,
+                player.isCreative(),quote.message(),open,quote.blocked(),session.shapes,
                 DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
     }
 

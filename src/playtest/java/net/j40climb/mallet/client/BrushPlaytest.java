@@ -120,7 +120,8 @@ public final class BrushPlaytest {
             if (!(screen(mc) instanceof BrushScreen screen)) return false;
             var settings = screen.preview().settings();
             require(settings.mode().equals("texture") && settings.pattern().equals("blend")
-                    && settings.intensity() == 100 && settings.tuning().weight() == 70 && settings.mix().size() == 3
+                    && settings.intensity() == 100 && settings.tuning().weight() == 70
+                    && screen.paletteSize() == 5 && settings.mix().size() == 5 && settings.mix().stream().distinct().count() == 5
                     && settings.mix().getFirst().equals(RED), "Wrong initial brush settings: " + settings);
             return true;
         });
@@ -162,7 +163,8 @@ public final class BrushPlaytest {
         back("return from Advanced before closing the sidebar");
         cancelPreview("cancel the initial Patches preview");
         client("release the initial selection", mc -> screen(mc) == null && BrushTerrain.current() == null);
-        new ControlsPlaytest(this).steps();
+        var controls = new ControlsPlaytest(this);
+        controls.steps();
         if (Files.exists(game.resolve("controls-only"))) return;
         server("stock a second payable wool color for the picker", p -> {
             require(p.getInventory().getItem(9).isEmpty(), "Expected a free slot for blue wool");
@@ -176,7 +178,8 @@ public final class BrushPlaytest {
             KeyMapping.click(mc.options.keyAttack.getDefaultKey());
             return true;
         });
-        client("render all 20 red blocks before opening the sidebar", mc -> screen(mc) == null
+        controls.paintSampleRed(20);
+        client("render all 20 red blocks before reopening the sidebar", mc -> screen(mc) == null
                 && BrushClient.selection() != null && BrushClient.selection().label().endsWith("20 blocks")
                 && terrain(PlaytestWorld.RED_WOOL) && BrushClient.ready());
         openPreview();
@@ -453,15 +456,22 @@ public final class BrushPlaytest {
     private void mixedPreview() {
         new ControlsPlaytest(this).sample("minecraft:white_wool");
         openEditor();
-        client("sample white wool and two related shades", mc -> {
+        client("sample white wool and four related shades", mc -> {
             if (!(screen(mc) instanceof BrushScreen screen)) return false;
             sampled = screen.preview();
             var settings = sampled.settings();
             require(settings.mode().equals("texture") && settings.pattern().equals("blend")
-                    && settings.intensity() == 100 && settings.tuning().weight() == 70 && settings.mix().size() == 3
+                    && settings.intensity() == 100 && settings.tuning().weight() == 70
+                    && screen.paletteSize() == 5 && settings.mix().size() == 5 && settings.mix().stream().distinct().count() == 5
                     && settings.mix().getFirst().equals(WHITE), "Wrong sample: " + settings);
             return true;
         });
+        for (int slot : List.of(4, 3)) {
+            swatch("edit the last generated shade", slot);
+            click("remove the last generated shade", 145, 54);
+            client("retain the first " + slot + " sampled shades", mc -> editor(mc).preview().settings().mix()
+                    .equals(sampled.settings().mix().subList(0, slot)));
+        }
         swatch("edit the third shade", 2);
         allStockedShades();
         click("choose the only stocked shade, red wool", 17, FIRST_SHADE_Y);
@@ -678,7 +688,6 @@ public final class BrushPlaytest {
     }
 
     void back(String name) { click(name, 14, 33); }
-    void toggleLock() { click("toggle the palette lock", 144, 77); }
     void previous(String name) { click(name, 45, -34); }
     void apply(String name) { click(name, 89, -14); }
 
@@ -857,12 +866,6 @@ public final class BrushPlaytest {
 
     static boolean tabIndicator(NativeImage image, int x, int y, boolean active) {
         return active ? mint(image, x, y) : gray(image, x, y, 0x47);
-    }
-
-    static boolean paletteLockIcon(NativeImage image, boolean locked) {
-        for (int x = 141; x <= 146; x++)
-            if (!(locked ? mint(image, x, 77) : gray(image, x, 77, 0xf5))) return false;
-        return true;
     }
 
     static boolean mint(NativeImage image, int x, int y) {

@@ -14,7 +14,8 @@ import net.j40climb.mallet.brush.Pigments;
 /** Builder controls live only for this editor. Only a generated mix reaches the brush. */
 final class BrushPalette {
     String start, end;
-    int steps = 7, seed, range = 1, shift = 1, texture = 1;
+    BrushRows rows = new BrushRows();
+    int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1, texture = 1;
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.GRADIENT;
     PaletteBuilder.Style style = PaletteBuilder.Style.TEXTURED;
     final Map<Integer, String> locked = new HashMap<>();
@@ -41,6 +42,7 @@ final class BrushPalette {
 
     BrushPalette copy() {
         var result = new BrushPalette(start);
+        result.rows = rows;
         result.end = end;
         result.steps = steps;
         result.seed = seed;
@@ -167,7 +169,13 @@ final class BrushPalette {
         if (shuffle) generation++;
         choices = BrushChoices.build(this, pattern == null ? BrushPattern.BLEND : pattern,
                 available, creative, faces, shuffle ? choices : null);
-        selected = Math.min(selected, choices.rows().size() - 1);
+        selected = rows.active(selected, colors);
+    }
+
+    boolean canShuffleRows() {
+        for (int i = 0; i < choices.rows().size(); i++)
+            if (i != selected && !rows.locked(i) && !choices.rows().get(i).colors().isEmpty()) return true;
+        return false;
     }
 
     void select(BrushDraft draft, int index) {

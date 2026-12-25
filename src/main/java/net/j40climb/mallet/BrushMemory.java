@@ -9,7 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
-/** Saved treatments travel with the brush. Locks are independent of the shared collection. */
+/** Only saved treatments travel with the brush. A row lock belongs to the open editor. */
 public final class BrushMemory {
     public static final int MAX_MIXES = 12;
     private static final Gson JSON = new Gson();
@@ -17,6 +17,7 @@ public final class BrushMemory {
 
     private static final String MIX = KEY + "_mix_";
     private static final String COLORS = KEY + "_colors";
+    private static final String LEGACY_LOCK = KEY + "_lock_";
 
     // Older items carried a single ordered strip without any painting settings.
     private static List<String> legacyColors(CompoundTag data) {
@@ -43,35 +44,21 @@ public final class BrushMemory {
         return true;
     }
 
-    static BrushSettings locked(ItemStack brush, String mode) {
-        return locked(data(brush),mode);
-    }
-
-    static BrushSettings locked(CompoundTag data, String mode) {
-        var saved = decode(string(data,KEY + "_lock_" + mode));
+    // A former per-mode lock is a loadable treatment only. It never selects a mode or
+    // supplies automatic colors. Keep it separate so even a full library loses nothing.
+    private static BrushSettings legacyLock(CompoundTag data, String mode) {
+        var saved = decode(string(data,LEGACY_LOCK + mode));
         return saved != null && saved.wheelMode().equals(mode) ? saved : null;
-    }
-
-    static void lock(ItemStack brush, BrushSettings settings, boolean enabled) {
-        var data = data(brush);
-        lock(data,settings,enabled);
-        write(brush,data);
-    }
-
-    static void lock(CompoundTag data, BrushSettings settings, boolean enabled) {
-        String key = KEY + "_lock_" + settings.wheelMode();
-        if (enabled) data.putString(key,JSON.toJson(settings));
-        else data.remove(key);
     }
 
     static void copyPresets(ItemStack source, ItemStack result) {
         var from = data(source);
         var to = data(result);
         for (String mode : Tool.BRUSH.modes) {
-            var pinned = locked(from,mode);
-            if (pinned != null) lock(to,pinned,true);
+            if (legacyLock(from,mode) != null)
+                to.putString(LEGACY_LOCK + mode,string(from,LEGACY_LOCK + mode));
         }
-        store(to,mixes(from));
+        store(to,presets(from));
         write(result,to);
     }
 
@@ -104,8 +91,18 @@ public final class BrushMemory {
         return mixes(data(brush));
     }
 
-    // Read legacy formats without mutating the stack. The next edit or upgrade migrates it.
     static List<BrushSettings> mixes(CompoundTag data) {
+        var result = presets(data);
+        for (String mode : Tool.BRUSH.modes) {
+            if (result.size() == MAX_MIXES) break;
+            var saved = legacyLock(data,mode);
+            if (saved != null && !result.contains(saved)) result.add(saved);
+        }
+        return List.copyOf(result);
+    }
+
+    // Read legacy formats without mutating the stack. The next edit or upgrade migrates them.
+    private static ArrayList<BrushSettings> presets(CompoundTag data) {
         var result = new ArrayList<BrushSettings>();
         if (data.contains(MIX + 0)) {
             for (int i = 0; i < MAX_MIXES; i++) {
@@ -126,7 +123,7 @@ public final class BrushMemory {
             if (!colors.isEmpty() && result.stream().noneMatch(s -> s.paletteStrip().equals(colors)))
                 result.add(BrushSettings.defaults("texture",colors,0).withColors(colors));
         }
-        return List.copyOf(result);
+        return result;
     }
 
     private static void store(CompoundTag data, List<BrushSettings> mixes) {
@@ -140,24 +137,27 @@ public final class BrushMemory {
     }
 
     static boolean save(CompoundTag data, BrushSettings settings) {
-        var entries = new ArrayList<>(mixes(data));
+        var entries = mixes(data);
         if (entries.contains(settings) || entries.size() >= MAX_MIXES) return false;
-        entries.addFirst(settings);
-        store(data,entries);
+        var saved = presets(data);
+        saved.addFirst(settings);
+        store(data,saved);
         return true;
     }
 
     static boolean deleteMix(CompoundTag data, BrushSettings selected) {
-        var entries = new ArrayList<>(mixes(data));
-        if (!entries.remove(selected)) return false;
-        store(data,entries);
+        if (!mixes(data).contains(selected)) return false;
+        var saved = presets(data);
+        if (saved.remove(selected)) store(data,saved);
+        if (selected.equals(legacyLock(data,selected.wheelMode())))
+            data.remove(LEGACY_LOCK + selected.wheelMode());
         return true;
     }
 
     static BrushSettings read(CompoundTag data, String mode) {
         // The wheel only needs the newest entry, including during repeated HUD queries.
         if (mode == null && data.contains(MIX + 0)) return decode(string(data,MIX + 0));
-        for (var entry : mixes(data)) {
+        for (var entry : presets(data)) {
             if (mode == null || entry.wheelMode().equals(BrushSettings.wheelMode(mode))) return entry;
         }
         return null;

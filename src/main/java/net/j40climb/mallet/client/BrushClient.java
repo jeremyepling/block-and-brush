@@ -24,6 +24,7 @@ public final class BrushClient {
     private static ClientLevel level;
     private static MalletWheelInput.Context owner;
     private static BrushPreview locked;
+    private static BrushRows paletteRows = new BrushRows();
     private static long boxTicket;
     private static BlockPos boxStart;
     private static final RenderedRevision revision = new RenderedRevision();
@@ -135,6 +136,7 @@ public final class BrushClient {
                         && !(screen instanceof BrushScreen)) {
             boundStack = null;
             locked = null;
+            paletteRows = new BrushRows();
             controls.reset();
             level = null;
             owner = null;
@@ -152,7 +154,7 @@ public final class BrushClient {
         if (!comparing) BrushTerrain.show(level, locked);
         if (screen instanceof BrushScreen editor) editor.refresh(preview);
         else if (preview.open() && (screen == null || screen instanceof MalletWheelScreen)) {
-            MalletWheelInput.setScreen(client, new BrushScreen(preview));
+            MalletWheelInput.setScreen(client, new BrushScreen(preview, paletteRows));
         }
         return true;
     }

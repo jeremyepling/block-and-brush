@@ -11,6 +11,9 @@ import net.j40climb.mallet.client.mixin.SpriteContentsAccessor;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
@@ -113,11 +116,41 @@ final class SwatchFace implements Pigments.Faces {
                 | BrushLayout.channel(green / weight) << 8 | BrushLayout.channel(blue / weight));
     }
 
-    void draw(GuiGraphicsExtractor g, String id, int x, int y) {
-        draw(g, id, x, y, 20);
+    private final Map<String, ItemStack> items = new HashMap<>();
+
+    ItemStack item(String id) {
+        id = Pigments.swatch(id);
+        //? if >=26.1 {
+        return items.computeIfAbsent(id, key -> new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(key))));
+        //?} else {
+        /*return items.computeIfAbsent(id, key -> new ItemStack(BuiltInRegistries.ITEM.get(Identifier.parse(key))));
+        *///?}
+    }
+
+    @FunctionalInterface
+    interface Overlay {
+        void draw(int index, String id, int x, int y, int size, boolean available);
+    }
+
+    /** Same left-to-right order, spacing and textures in every palette view. Returns the right edge. */
+    int drawStrip(GuiGraphicsExtractor g, List<String> colors, int left, int centerY, Overlay overlay) {
+        int stride = BrushLayout.swatchStride(colors.size());
+        int size = Math.min(16, stride), y = centerY - size / 2;
+        int x = left;
+        for (int i = 0; i < colors.size(); i++, x += stride) {
+            String id = colors.get(i);
+            boolean available = WorkshopStates.validSwatch(id);
+            if (available) draw(g, id, x, y, size);
+            if (overlay != null) overlay.draw(i, id, x, y, size, available);
+        }
+        return x;
     }
 
     void draw(GuiGraphicsExtractor g, String id, int x, int y, int size) {
+        if (Pigments.shape(id) != BrushSettings.Shape.FULL) {
+            g.item(item(id), x + size / 2 - 8, y + size / 2 - 8);
+            return;
+        }
         var sprite = texture(id);
         //? if >=26.4 {
         /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, size, size);

@@ -876,7 +876,7 @@ public final class MalletTests {
         var preset = BrushSettings.defaults("texture", List.of("minecraft:oak_planks"), 937);
         BrushMemory.save(player.getMainHandItem(), preset);
         var first = test.aim("toggle", BREAK, Direction.SOUTH);
-        helper.assertTrue(!first.paletteLocked() && first.settings().mix().getFirst().equals(white),
+        helper.assertTrue(first.settings().mix().size() == 5 && first.settings().mix().getFirst().equals(white),
                 "New stroke used the saved oak or red offhand: " + first);
         // Keep the painted red endpoint on top so both the side and top face can be sampled later.
         var gradient = new BrushSettings("gradient", "vertical", List.of(white, RED), false, 100, 3, 4, 348,
@@ -902,20 +902,17 @@ public final class MalletTests {
         helper.setBlock(BREAK, block(blue));
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected the gradient to consume the only red wool");
         var recovered = test.aim("toggle", endpoint, Direction.SOUTH);
-        helper.assertTrue(!recovered.paletteLocked() && recovered.settings().wheelMode().equals("texture")
+        helper.assertTrue(recovered.settings().wheelMode().equals("texture")
                         && recovered.settings().mix().equals(List.of(RED, blue))
                         && Set.copyOf(BrushService.outline(player)).equals(Set.of(helper.absolutePos(endpoint), helper.absolutePos(BREAK))),
                 "Expected the live red and blue face after replacing white: " + recovered);
-        var locked = test.change("lock", recovered, null);
-        test.change("cancel", locked, null);
-        var pinned = test.aim("toggle", column, Direction.SOUTH);
-        helper.assertTrue(pinned.paletteLocked() && pinned.settings().mix().equals(recovered.settings().mix()),
-                "Locked palette did not override the blue surface: " + pinned);
-        var unlocked = test.change("unlock", pinned, null);
-        test.change("cancel", unlocked, null);
+        var loaded = test.change("load", recovered, preset);
+        helper.assertTrue(loaded.settings().equals(preset), "Explicit Load lost the saved oak mix: " + loaded);
+        test.change("cancel", loaded, null);
         var fresh = test.aim("toggle", stone, Direction.UP);
-        helper.assertTrue(!fresh.paletteLocked() && fresh.settings().mix().getFirst().equals(COBBLE),
-                "Unlock failed to sample a fresh face: " + fresh);
+        helper.assertTrue(fresh.settings().mix().size() == 5 && fresh.settings().mix().getFirst().equals(COBBLE)
+                        && BrushMemory.mixes(player.getMainHandItem()).equals(List.of(preset)),
+                "A previous selection or saved palette overrode the live cobblestone sample: " + fresh);
         test.change("cancel", fresh, null);
 
         var top = test.aim("toggle", endpoint, Direction.UP);
@@ -1107,7 +1104,7 @@ public final class MalletTests {
         var fresh = surface.settings();
         helper.assertTrue(fresh.mode().equals("texture") && fresh.pattern().equals("blend")
                         && fresh.intensity() == 100 && fresh.tuning().weight() == 70
-                        && fresh.mix().size() == 3 && fresh.mix().getFirst().equals(COBBLE),
+                        && fresh.mix().size() == 5 && fresh.mix().getFirst().equals(COBBLE),
                 "Fresh brush should start with Blend and 70% base weight: " + fresh);
         test.change("cancel", surface, null);
         var roofOnly = test.toggleRoofRows(2);

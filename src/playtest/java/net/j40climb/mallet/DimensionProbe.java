@@ -1,7 +1,6 @@
 package net.j40climb.mallet;
 
 import java.util.List;
-import java.util.Objects;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -60,24 +59,19 @@ public final class DimensionProbe {
     }
 
     /** A fresh stack keeps earlier saved palettes and drafts out of this controlled stroke. */
-    public static void freshLockedBrush(ServerPlayer player, BrushSettings settings) {
+    public static void freshPresetBrush(ServerPlayer player, BrushSettings settings) {
         var brush = new ItemStack(player.getMainHandItem().getItem());
-        lockPalette(brush, settings);
+        savePreset(brush, settings);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, brush);
         ToolItem.rememberMode(player, Tool.BRUSH, settings.wheelMode());
         player.inventoryMenu.broadcastChanges();
     }
 
-    /** Configure actual brush locks before the player selects any cells. */
-    public static void lockPalette(net.minecraft.world.item.ItemStack brush,
-                                   net.j40climb.mallet.brush.BrushSettings settings) {
-        BrushMemory.lock(brush, settings, true);
+    public static void savePreset(ItemStack brush, BrushSettings settings) {
+        if (!BrushMemory.save(brush, settings)) throw new AssertionError("Cannot save " + settings);
     }
 
-    /** Read the real item before any further editor action can repair a lost or overwritten lock. */
-    public static void brushMemory(ItemStack brush, BrushSettings texture, BrushSettings paint, List<BrushSettings> expected) {
-        if (!Objects.equals(texture, BrushMemory.locked(brush, "texture"))) throw new AssertionError("Changed Texture lock");
-        if (!Objects.equals(paint, BrushMemory.locked(brush, "paint"))) throw new AssertionError("Changed Paint lock");
+    public static void brushMemory(ItemStack brush, List<BrushSettings> expected) {
         var actual = BrushMemory.mixes(brush);
         if (!expected.equals(actual)) throw new AssertionError("Wrong saved palettes or order: " + actual);
     }

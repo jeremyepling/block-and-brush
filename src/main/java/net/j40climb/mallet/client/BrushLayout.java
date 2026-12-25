@@ -17,7 +17,7 @@ final class BrushLayout {
     private BrushLayout() {}
 
     static int swatchStride(int count) {
-        int available = WIDTH - 2 * EDGE - 4 - BrushIcon.BUTTON;
+        int available = WIDTH - 2 * EDGE - 4 - 2 * BrushIcon.BUTTON;
         return Math.min(17, available / count);
     }
 
@@ -47,11 +47,6 @@ final class BrushLayout {
             case FULL, LEAVES -> true;
             default -> false;
         }).toList();
-    }
-
-    /** Convert a neutral OKLab lightness to a display gray, independent of the world shader. */
-    static int gray(double lightness) {
-        return 0xff000000 | channel(lightness * lightness * lightness) * 0x010101;
     }
 
     static int channel(double linear) {

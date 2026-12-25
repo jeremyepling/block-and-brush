@@ -13,15 +13,15 @@ class StrokePalettesTest {
         var automatic = new Draft(BrushSettings.defaults("texture",colors,1),true);
         var gradient = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,0,7,false,
                 "","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(70,1,1,true,true));
-        var built = automatic.edit(gradient,144,true,false);
+        var built = automatic.edit(gradient,true,false);
         assertEquals(new Draft(gradient,false),built);
-        assertEquals(gradient,automatic.edit(gradient,144,false,false).settings());
-        var remixed = built.edit(gradient,144,true,true);
+        assertEquals(gradient,automatic.edit(gradient,false,false).settings());
+        var remixed = built.edit(gradient,true,true);
         assertTrue(remixed.automatic());
         assertFalse(remixed.settings().tuning().ordered());
         assertEquals(5,remixed.settings().mix().size());
-        var sample = new StrokePalettes().resolve(built,null,WHITE,wall(20),true);
-        assertEquals(PaletteBuilder.automatic(WHITE,3,true),sample.settings().mix());
+        var sample = new StrokePalettes().resolve(built,WHITE,wall(20),true);
+        assertEquals(PaletteBuilder.automatic(WHITE,5,true),sample.settings().mix());
         assertTrue(sample.settings().tuning().ordered());
     }
 
@@ -42,18 +42,19 @@ class StrokePalettesTest {
 
     private static List<Cell> wall(int n) { return Collections.nCopies(n,new Cell(WHITE,null)); }
 
-    @Test void newStrokeUsesLockThenLiveWallOrEditorDefault() {
+    @Test void newStrokeSamplesTheLiveWallOrUsesTheEditorDefault() {
         var stroke = new StrokePalettes();
         for (String mode : List.of("paint","depth","texture")) {
             var control = BrushSettings.defaults(mode,List.of(RED),29);
             var fallback = new Draft(control,false);
-            var fresh = stroke.resolve(fallback,null,WHITE,wall(65),true);
+            var fresh = stroke.resolve(fallback,WHITE,wall(65),true);
             assertEquals(WHITE,fresh.settings().mix().getFirst());
-            assertEquals(mode.equals("texture") ? 4 : 1,fresh.settings().mix().size());
+            assertEquals(mode.equals("texture") ? 5 : 1,fresh.settings().mix().size());
+            for (int size : List.of(1, 16, 17, 64, 143, 144))
+                assertEquals(fresh, stroke.resolve(fallback,WHITE,wall(size),true));
             assertEquals(mode.equals("texture"),fresh.automatic());
             assertEquals(29,fresh.settings().seed());
-            assertEquals(fallback,stroke.resolve(fallback,null,null,wall(65),true));
-            assertEquals(fallback,stroke.resolve(fallback,control,WHITE,wall(144),true));
+            assertEquals(fallback,stroke.resolve(fallback,null,wall(65),true));
         }
     }
 
@@ -64,7 +65,7 @@ class StrokePalettesTest {
         assertEquals(colors,StrokePalettes.palette(wall,WHITE));
         assertEquals(colors,StrokePalettes.palette(wall.reversed(),WHITE));
         var fresh = new Draft(BrushSettings.defaults("texture",List.of(RED),31),true);
-        var result = new StrokePalettes().resolve(fresh,null,WHITE,wall,false);
+        var result = new StrokePalettes().resolve(fresh,WHITE,wall,false);
         assertEquals(colors,result.settings().mix());
         assertFalse(result.automatic());
     }
@@ -78,51 +79,50 @@ class StrokePalettesTest {
         stroke.put(texture,true);
         var freshPaint = new Draft(BrushSettings.defaults("paint",List.of(WHITE),41),false);
         var freshTexture = new Draft(BrushSettings.defaults("texture",List.of(WHITE),43),false);
-        assertEquals(new Draft(paint,false),stroke.resolve(freshPaint,null,WHITE,wall(20),true));
-        var restored = stroke.resolve(freshTexture,null,WHITE,wall(144),true);
+        assertEquals(new Draft(paint,false),stroke.resolve(freshPaint,WHITE,wall(20),true));
+        var restored = stroke.resolve(freshTexture,WHITE,wall(144),true);
         assertEquals(new Draft(texture,true),restored);
         var gradient = restored.settings().withStyle(BrushSettings.defaults("gradient",List.of(RED),1));
         assertEquals("vertical",gradient.pattern());
         assertEquals(4,gradient.size());
         assertEquals(texture.mix(),gradient.mix());
         stroke.clear();
-        assertEquals(WHITE,stroke.resolve(freshPaint,null,WHITE,wall(20),true).settings().mix().getFirst());
-        assertEquals(WHITE,stroke.resolve(freshTexture,null,WHITE,wall(20),true).settings().mix().getFirst());
+        assertEquals(WHITE,stroke.resolve(freshPaint,WHITE,wall(20),true).settings().mix().getFirst());
+        assertEquals(WHITE,stroke.resolve(freshTexture,WHITE,wall(20),true).settings().mix().getFirst());
     }
 
-    @Test void sidebarAndWheelUseLockedDepthOverridesEvenWhenOnlyTheShapeChanged() {
+    @Test void wheelRestoresDepthDraftAndClearingTheStrokeDropsItsOverrides() {
         var stroke = new StrokePalettes();
         var before = BrushSettings.defaults("depth",List.of(WHITE),23);
         var shaped = new BrushSettings("depth","patches",List.of(WHITE),false,100,3,4,17,
                 35,7,false,"minecraft:oak_stairs","minecraft:cobblestone_wall","minecraft:stone_slab");
         assertFalse(before.samePalette(shaped));
-        stroke.put(before,false);
-        var wheel = stroke.resolve(new Draft(before,false),shaped,BLUE,wall(20),true);
-        assertTrue(shaped.samePalette(wheel.settings()));
-        assertEquals(23,wheel.settings().seed());
-        var sidebar = wheel.settings().withStyle(BrushSettings.defaults("depth",List.of(RED),7));
-        assertEquals(wheel.settings(),sidebar);
+        stroke.put(shaped,false);
+        var fallback = new Draft(before,false);
+        assertEquals(new Draft(shaped,false),stroke.resolve(fallback,BLUE,wall(20),true));
+        stroke.clear();
+        assertEquals(new Draft(before.withMix(List.of(BLUE)),false),stroke.resolve(fallback,BLUE,wall(20),true));
     }
 
     @Test void selectingGradientKeepsAllSwatchesUntilExplicitRemix() {
         var start = BrushSettings.defaults("texture",List.of("minecraft:stone","minecraft:cobblestone"),7);
         var gradient = start.withStyle(BrushSettings.defaults("gradient",start.mix(),9));
         for (boolean creative : List.of(false,true)) {
-            var auto = new Draft(start,true).edit(gradient,150,creative,false);
+            var auto = new Draft(start,true).edit(gradient,creative,false);
             assertTrue(auto.automatic());
             assertEquals(gradient,auto.settings());
             assertEquals(start.mix(),auto.settings().mix());
             var saved = new Draft(start,false);
-            assertEquals(gradient,saved.edit(gradient,150,creative,false).settings());
-            assertEquals(gradient.resample(150,creative),saved.edit(gradient,150,creative,true).settings());
+            assertEquals(gradient,saved.edit(gradient,creative,false).settings());
+            assertEquals(gradient.resample(creative),saved.edit(gradient,creative,true).settings());
             var custom = gradient.withMix(List.of("minecraft:stone","minecraft:andesite"));
-            assertEquals(new Draft(custom,false),new Draft(start,true).edit(custom,150,creative,false));
+            assertEquals(new Draft(custom,false),new Draft(start,true).edit(custom,creative,false));
         }
     }
 
     @Test void unmeasuredMaterialRemainsAUsableSwatch() {
         var ore = "minecraft:diamond_ore";
-        var result = BrushSettings.defaults("texture",List.of(ore),11).resample(25,false);
+        var result = BrushSettings.defaults("texture",List.of(ore),11).resample(false);
         assertEquals(List.of(ore),result.mix());
     }
 }

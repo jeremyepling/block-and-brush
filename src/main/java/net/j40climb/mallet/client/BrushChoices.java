@@ -17,7 +17,8 @@ record BrushChoices(List<Suggestion> rows) {
     static BrushChoices build(BrushPalette palette, BrushPattern goal, Set<String> available,
                               boolean creative, Pigments.Faces faces, BrushChoices previous) {
         var selected = new Suggestion(palette.seed, palette.colors);
-        if (palette.inventory && available.isEmpty()) return new BrushChoices(List.of(selected));
+        if (palette.rows.full() || palette.inventory && available.isEmpty())
+            return palette.rows.arrange(selected, palette.selected, List.of());
         var choices = new ArrayList<Suggestion>();
         var seen = new HashSet<List<String>>();
         seen.add(selected.colors());
@@ -80,8 +81,7 @@ record BrushChoices(List<Suggestion> rows) {
             if (choices.size() == COUNT - 1) break;
             if (!row.colors().equals(selected.colors())) choices.add(row);
         }
-        choices.add(Math.min(palette.selected, choices.size()), selected);
-        return new BrushChoices(List.copyOf(choices));
+        return palette.rows.arrange(selected, palette.selected, choices);
     }
 
     // Try shorter mixes before repeating an old row. Only reuse choices generated from

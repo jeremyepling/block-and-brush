@@ -1,6 +1,7 @@
 package net.j40climb.mallet.brush;
 
 import java.util.*;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import static net.j40climb.mallet.edit.Noise.*;
 import static net.j40climb.mallet.edit.Plan.*;
@@ -11,20 +12,12 @@ public final class Patterns {
 
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid) {
-        return paint(cells, normals, settings, solid, solid, p -> true);
+        return paint(cells, normals, settings, solid, cells::containsKey, Pigments::replacement);
     }
 
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid,
-                                          Predicate<Point> terrain, Predicate<Point> openSky) {
-        return paint(cells,normals,settings,solid,terrain,openSky,cells::containsKey,Pigments::replacement);
-    }
-
-    public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
-                                          BrushSettings settings, Predicate<Point> solid,
-                                          Predicate<Point> terrain, Predicate<Point> openSky,
-                                          Predicate<Point> opaque,
-                                          java.util.function.BiFunction<String,String,String> variant) {
+                                          Predicate<Point> opaque, BiFunction<String,String,String> variant) {
         String pattern = switch (settings.mode()) {
             case "single", "paint" -> "flat";
             case "gradient" -> settings.pattern().equals("horizontal") ? "horizontal" : "vertical";
@@ -44,6 +37,8 @@ public final class Patterns {
                 .thenComparing(Comparator.naturalOrder())).toList();
         var variations = shades.stream().filter(id -> !id.equals(mix.getFirst())).toList();
         var spans = new HashMap<Point, IntSummaryStatistics>();
+        boolean ground = pattern.equals("ground");
+        var bases = new HashMap<Point, Integer>();
         var eaves = new HashMap<Piece, Integer>();
         boolean horizontal = pattern.equals("horizontal");
         for (var entry : cells.entrySet()) {
@@ -52,15 +47,21 @@ public final class Patterns {
                 Point axis = axis(normal(normals, p), horizontal);
                 spans.computeIfAbsent(axis, ignored -> new IntSummaryStatistics()).accept(coordinate(p, axis));
             }
-            Piece piece = entry.getValue().piece();
-            if (piece != null && piece.role() == Role.ROOF) eaves.merge(piece, p.y(), Math::min);
+            if (ground) {
+                Piece piece = entry.getValue().piece();
+                if (piece != null && piece.role() == Role.ROOF) eaves.merge(piece, p.y(), Math::min);
+                else if (wall(normal(normals, p), piece)) {
+                    // A window or a gap above the bottom of a column is not a second base.
+                    bases.merge(column(p), p.y(), Math::min);
+                }
+            }
         }
         var drips = new HashMap<Point, Integer>();
         if (settings.runoff()) {
             for (Point sill : Runoff.sills(cells.keySet(), normals, opaque))
                 drips.put(sill, Runoff.length(sill, settings.seed(), settings.reach()));
         }
-        var exposure = new Exposure(cells, solid, terrain, openSky, eaves, drips, settings.reach(), settings.seed());
+        var exposure = new Exposure(cells, solid, bases, eaves, drips, settings.reach(), settings.seed());
         var result = new LinkedHashMap<Point,String>();
         for (var entry : cells.entrySet()) {
             Point p = entry.getKey();
@@ -72,6 +73,7 @@ public final class Patterns {
             long seed = settings.seed();
             String source = Pigments.swatch(original);
 
+            boolean wallBase = false;
             String color;
             if (gradient) {
                 Point axis = axis(face, horizontal);
@@ -107,20 +109,33 @@ public final class Patterns {
                     if (!pattern.equals("patches")) {
                         double influence = exposure.influence(p, face, cell.piece(), pattern);
                         if (influence <= 0) continue;
+                        wallBase = ground && influence == 1 && (cell.piece() == null || cell.piece().role() != Role.ROOF);
                         value = .55 * value + .45 * (1 - influence);
                     }
                     color = tone(alternatives, value);
                 }
             }
-            String replacement = settings.preserveShape() ? variant.apply(original,color) : color;
-            if (replacement != null) {
-                if (!source.equals(replacement)) result.put(p, replacement);
-            } else if (settings.similar() && Pigments.shape(color) == BrushSettings.Shape.FULL) {
-                // A matching stair, slab or wall inherits its own geometry, never the cube's axis.
-                result.put(p, Pigments.swatch(color));
+            String replacement = replacement(original, color, settings, variant);
+            // Even a one-row wall should show Ground when its darkest stop is the wall itself.
+            if (wallBase && (replacement == null || source.equals(replacement))) {
+                for (String other : shades) {
+                    if (other.equals(color)) continue;
+                    replacement = replacement(original, other, settings, variant);
+                    if (replacement != null && !source.equals(replacement)) break;
+                }
             }
+            if (replacement != null && !source.equals(replacement)) result.put(p, replacement);
         }
         return result;
+    }
+
+    private static String replacement(String original, String color, BrushSettings settings,
+                                      BiFunction<String,String,String> variant) {
+        if (!settings.preserveShape()) return color;
+        String match = variant.apply(original, color);
+        // A matching stair, slab or wall inherits its own geometry, never the cube's axis.
+        return match == null && settings.similar() && Pigments.shape(color) == BrushSettings.Shape.FULL
+                ? Pigments.swatch(color) : match;
     }
 
     // The two inner edge slots carry accents. Their footprint must survive a color shuffle,
@@ -187,17 +202,24 @@ public final class Patterns {
         return p.x() * axis.x() + p.y() * axis.y() + p.z() * axis.z();
     }
 
-    private record Exposure(Map<Point,Cell> cells, Predicate<Point> solid, Predicate<Point> terrain,
-                            Predicate<Point> openSky, Map<Piece,Integer> eaves, Map<Point,Integer> drips,
-                            int reach, long seed) {
+    private static Point column(Point p) {
+        return new Point(p.x(), 0, p.z());
+    }
+
+    private static boolean wall(Point face, Piece piece) {
+        return face.y() == 0 && (piece == null || piece.role() != Role.FLOOR);
+    }
+
+    private record Exposure(Map<Point,Cell> cells, Predicate<Point> solid, Map<Point,Integer> bases,
+                            Map<Piece,Integer> eaves, Map<Point,Integer> drips, int reach, long seed) {
         double influence(Point p, Point face, Piece piece, String pattern) {
             if (piece != null && piece.role() == Role.ROOF && pattern.equals("ground")) {
                 return 1 - (p.y() - eaves.get(piece)) / (double) reach;
             }
-            if (face.y() != 0 || piece != null && piece.role() == Role.FLOOR) return 0;
+            if (!wall(face, piece)) return 0;
+            if (pattern.equals("ground")) return 1 - (p.y() - bases.get(column(p))) / (double) reach;
             Point outside = p.offset(face.x(), 0, face.z());
             if (solid.test(outside)) return 0;
-            if (pattern.equals("ground")) return ground(outside, face);
             for (int d = 1; d <= reach; d++) {
                 if (!drips.isEmpty()) {
                     Integer length = drips.get(p.offset(0, d - 1, 0));
@@ -218,34 +240,6 @@ public final class Patterns {
                 }
             }
             return 0;
-        }
-
-        private double ground(Point outside, Point face) {
-            for (int d = 1; d <= reach; d++) {
-                Point top = outside.offset(0, -d, 0);
-                if (!solid.test(top)) continue;
-                if (!supported(top)) return 0;
-                // Follow a slope up or down one block per column. A shallow eave may cover the first.
-                for (int i = 0; i < 2; i++) {
-                    top = nearby(top.offset(face.x(), 0, face.z()));
-                    if (top == null) return 0;
-                    if (openSky.test(top.offset(0, 1, 0))) return 1 - (d - 1.0) / reach;
-                }
-                return 0;
-            }
-            return 0;
-        }
-
-        private Point nearby(Point p) {
-            for (int y = 1; y >= -1; y--) {
-                Point top = p.offset(0, y, 0);
-                if (!solid.test(top.offset(0, 1, 0)) && supported(top)) return top;
-            }
-            return null;
-        }
-
-        private boolean supported(Point p) {
-            return terrain.test(p) && terrain.test(p.offset(0, -1, 0));
         }
     }
 }

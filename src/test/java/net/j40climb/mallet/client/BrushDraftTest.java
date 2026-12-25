@@ -40,15 +40,6 @@ class BrushDraftTest {
     }
 
     @Test
-    void onlyPaletteEditsInTheCurrentWheelModeRefreshItsLock() {
-        var paint = BrushSettings.defaults("paint", List.of(RED), 9);
-        assertFalse(paint.editsPaletteOf(START));
-        var layout = BrushSettings.defaults("paint", List.of(RED), 21);
-        assertFalse(layout.editsPaletteOf(paint));
-        assertTrue(layout.withColors(List.of(WOOL)).editsPaletteOf(layout));
-    }
-
-    @Test
     void advancedControlsClampWithoutResamplingOrChangingTheSeed() {
         var draft = new BrushDraft(START);
         draft.adjust("weight", 10);

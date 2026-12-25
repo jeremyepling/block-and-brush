@@ -76,9 +76,9 @@ class BrushPaletteTest {
         String pink = "minecraft:pink_wool";
         var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
         var settings = BrushSettings.defaults("texture", List.of(pink), 42);
-        var draft = new BrushDraft(settings.automaticPalette(144, true));
+        var draft = new BrushDraft(settings.automaticPalette(true));
         assertEquals(family, Set.copyOf(draft.mix));
-        assertEquals(draft.mix, settings.resample(144, true).mix());
+        assertEquals(draft.mix, settings.resample(true).mix());
         var palette = new BrushPalette(draft);
         var faces = new Pigments.Faces() {};
         for (boolean shuffle : List.of(false, true)) {
@@ -115,7 +115,7 @@ class BrushPaletteTest {
 
     @Test void sparseBlendBandOffersSevenRealPalettesEvenOnMagenta() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:magenta_concrete"), 42)
-                .automaticPalette(144, true));
+                .automaticPalette(true));
         var palette = new BrushPalette(draft);
         var faces = new Pigments.Faces() {};
         assertEquals(5, Set.copyOf(draft.mix).size());
@@ -197,7 +197,7 @@ class BrushPaletteTest {
         assertEquals(List.of(DARK), draft.mix);
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
         var settings = draft.settings();
-        assertEquals(7, settings.mix().size());
+        assertEquals(5, settings.mix().size());
         assertEquals(123, settings.seed());
         assertEquals(BrushSettings.DEFAULT_DEPTH, settings.depth());
         assertEquals("minecraft:tuff_stairs", settings.stairs());
@@ -236,6 +236,7 @@ class BrushPaletteTest {
     void changingAnAnchorReplacesItsPinButShrinkingCannotDiscardPins() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 321));
         var palette = new BrushPalette(DARK);
+        palette.resize(2);
         palette.anchor(false, LIGHT);
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
         assertTrue(draft.reversed);

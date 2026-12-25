@@ -147,7 +147,7 @@ class PatternsTest {
 
     @Test void blendClustersMoreThanRandomAndUsesEveryShade() {
         var cells = wall(64, 32);
-        var mix = Pigments.mix(BASE, Set.of(), cells.size());
+        var mix = Pigments.mix(BASE, Set.of());
         var random = paint(cells, settings("random", mix, 100, false, 12));
         var blend = paint(cells, settings("blend", mix, 100, false, 12));
         assertEquals(Set.copyOf(mix), new HashSet<>(random.values()));
@@ -215,16 +215,54 @@ class PatternsTest {
         }
     }
 
-    @Test void outdoorGroundFollowsSlopesAndSkipsDecksAndIndoors() {
-        var cells = wall(7, 6);
-        Predicate<Point> solid = p -> p.y() <= (p.z() == -1 ? -1 : 0) && (p.x() != 1 || p.y() >= -1);
-        Predicate<Point> terrain = p -> solid.test(p) && p.x() != 2;
-        Predicate<Point> openSky = p -> p.z() == -3 && p.x() != 3 && p.y() == 1;
-        var weather = Patterns.paint(cells, Map.of(), settings("ground", MIX, 100, false, 2),
-                solid, terrain, openSky);
-        for (Point p : cells.keySet()) {
-            assertEquals(p.x() > 0 || p.y() >= 3, weather.get(p).equals(BASE), p.toString());
+    @Test void groundStartsAtEachFloatingWallColumnAndIgnoresHolesAndSurroundings() {
+        var cells = new LinkedHashMap<Point,Cell>();
+        var normals = new HashMap<Point,Point>();
+        var east = new Point(1,0,0);
+        for (int z = -2; z <= 2; z++) {
+            var foot = new Point(9,80 + Math.abs(z),z);
+            for (int dy : List.of(0,1,2,3,5,6)) {
+                Point p = foot.offset(0,dy,0);
+                cells.put(p, new Cell(dy % 2 == 0 ? BASE : LIGHT, null));
+                normals.put(p, east);
+            }
+            Point floor = foot.offset(0,-1,0);
+            cells.put(floor, new Cell(BASE, z < 0 ? Piece.create(Role.FLOOR) : null));
+            normals.put(floor, z < 0 ? east : UP);
         }
+        var style = settings("ground", List.of(DARK), 100, false, 2);
+        Predicate<Point> unexpected = p -> fail("Ground inspected a surrounding block at " + p);
+        var result = Patterns.paint(cells, normals, style, unexpected, unexpected, Pigments::replacement);
+        assertEquals(result, Patterns.paint(cells.reversed(), normals, style, p -> true));
+        cells.forEach((p, cell) -> {
+            int height = p.y() - (80 + Math.abs(p.z()));
+            assertEquals(height >= 0 && height < 3 ? DARK : cell.block(), result.get(p), p.toString());
+        });
+    }
+
+    @Test void groundFadesTowardTheTopOfReachAndStopsThere() {
+        var cells = wall(256, 5);
+        var colors = List.of(LIGHT, DARK);
+        var style = settings("ground", colors, 100, false, 2).withColors(colors);
+        var result = paint(cells, style);
+        int[] dark = new int[3];
+        result.forEach((p, color) -> {
+            if (p.y() >= style.reach()) assertEquals(BASE, color);
+            else if (DARK.equals(color)) dark[p.y()]++;
+            else assertEquals(LIGHT, color);
+        });
+        assertTrue(dark[0] > dark[1] && dark[1] > dark[2], Arrays.toString(dark));
+    }
+
+    @Test void groundUsesAnotherCompatibleColorWhenTheBaseWouldRemainUnchanged() {
+        var p = new Point(0,0,0);
+        var colors = List.of("minecraft:oak_planks", "minecraft:diamond_block", BASE);
+        var style = settings("ground", colors, 100, false, -1).withColors(colors).withPreserveShape(true);
+        var stair = "minecraft:stone_brick_stairs[facing=east,half=bottom]";
+        var cells = Map.of(p, new Cell(stair, null));
+        assertEquals("minecraft:oak_stairs", paint(cells, style).get(p));
+        assertEquals(stair, paint(cells, style.withMix(List.of(BASE, "minecraft:diamond_block"))).get(p));
+        assertEquals(DARK, paint(wall(1, 1), style.withMix(List.of(DARK, BASE))).get(p));
     }
 
     @Test void shufflingOneColorRunoffMovesDripsButKeepsTheRestOfTheWall() {
@@ -283,8 +321,7 @@ class PatternsTest {
         var cells = wall(11, 9);
         cells.remove(new Point(0, 5, 0));
         var brush = settings("runoff", List.of(DARK), 100, false, 17);
-        var intact = Patterns.paint(cells, Map.of(), brush, p -> false, p -> false, p -> true,
-                p -> true, Pigments::replacement);
+        var intact = Patterns.paint(cells, Map.of(), brush, p -> false, p -> true, Pigments::replacement);
         assertTrue(intact.values().stream().allMatch(BASE::equals));
         for (int x = 1; x <= 5; x++) cells.remove(new Point(x,5,0));
         assertTrue(paint(cells, brush).values().stream().allMatch(BASE::equals));

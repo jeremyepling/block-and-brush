@@ -7,14 +7,14 @@ import net.j40climb.mallet.edit.Plan.Cell;
 public final class StrokePalettes {
     public record Draft(BrushSettings settings, boolean automatic) {
         /** The hover trial and committed picker choice must resolve to the same palette. */
-        public Draft edit(BrushSettings requested, int cells, boolean creative, boolean remix) {
+        public Draft edit(BrushSettings requested, boolean creative, boolean remix) {
             if (requested.tuning().ordered() && !remix) return new Draft(requested,false);
             boolean same = settings.mix().equals(requested.mix());
             boolean anchorOnly = !same && settings.mix().size() == requested.mix().size()
                     && settings.mix().subList(1,settings.mix().size()).equals(requested.mix().subList(1,requested.mix().size()));
             boolean regenerate = remix || automatic && creative && anchorOnly;
             if (regenerate && requested.wheelMode().equals("texture"))
-                return new Draft(requested.resample(cells,creative),true);
+                return new Draft(requested.resample(creative),true);
             return new Draft(requested,automatic && same);
         }
     }
@@ -37,22 +37,20 @@ public final class StrokePalettes {
         String anchor = Pigments.swatch(clicked);
         return counts.keySet().stream().sorted(Comparator.<String>comparingInt(counts::get).reversed()
                 .thenComparing(id -> !id.equals(anchor)).thenComparing(Comparator.naturalOrder()))
-                .limit(5).toList();
+                .limit(BrushSettings.DEFAULT_MIX_SIZE).toList();
     }
 
-    public Draft resolve(Draft fallback, BrushSettings lock, String clicked, Collection<Cell> cells, boolean creative) {
+    public Draft resolve(Draft fallback, String clicked, Collection<Cell> cells, boolean creative) {
         var controls = fallback.settings();
         var mode = controls.wheelMode();
         var draft = drafts.get(mode);
-        if (draft != null) controls = draft.settings();
-        if (lock != null) return new Draft(controls.withPalette(lock),false);
         if (draft != null) return draft;
         if (clicked == null) return fallback;
         if (mode.equals("texture")) {
             var mix = palette(cells,clicked);
             var sampled = controls.sampled(mix);
             return mix.size() > 1 ? new Draft(sampled,false)
-                    : new Draft(sampled.automaticPalette(cells.size(),creative),true);
+                    : new Draft(sampled.automaticPalette(creative),true);
         }
         String base = mode.equals("depth") ? Pigments.base(clicked) : Pigments.swatch(clicked);
         return new Draft(controls.sampled(List.of(base)),false);

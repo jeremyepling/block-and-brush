@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.j40climb.mallet.BrushMemory;
+import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
@@ -47,12 +49,12 @@ final class BoxPlaytest {
             bag.clearContent();
             bag.setItem(0, tool("mallet"));
             var brush = tool("paintbrush");
-            DimensionProbe.lockPalette(brush, BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 71));
-            DimensionProbe.lockPalette(brush, new BrushSettings("texture", "vertical",
+            DimensionProbe.savePreset(brush, BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 71));
+            DimensionProbe.savePreset(brush, new BrushSettings("texture", "vertical",
                     List.of("minecraft:blue_wool", "minecraft:red_wool", "minecraft:white_wool"),
                     false, 100, 3, 4, 71, 0, 7, false, "", "", "",
                     BrushSettings.Shape.ALL, BrushSettings.Tuning.DEFAULT));
-            DimensionProbe.lockPalette(brush, new BrushSettings("depth", "patches", List.of("minecraft:stone"),
+            DimensionProbe.savePreset(brush, new BrushSettings("depth", "patches", List.of("minecraft:stone"),
                     false, 100, 3, 4, 71, 100, 1, false, "minecraft:stone_stairs", "", ""));
             bag.setItem(1, brush);
             p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED, 32));
@@ -185,6 +187,22 @@ final class BoxPlaytest {
                 return ReachPlaytest.scroll(mc, -1, 0);
             });
         }
+        if (scene.brush) {
+            long[] sampled = {0};
+            test.client(mode + " load the complete saved treatment on the sampled Box", mc -> {
+                var selection = BrushClient.selection();
+                if (selection == null || BrushClient.busySelecting()) return false;
+                require(selection.settings().wheelMode().equals(mode) && WorkshopTarget.selectedCount() == 27
+                        && selection.source().equals("minecraft:stone"), "Wrong initial Box " + selection);
+                sampled[0] = selection.id();
+                var preset = BrushMemory.mixes(mc.player.getMainHandItem()).stream()
+                        .filter(entry -> entry.wheelMode().equals(mode)).findFirst().orElseThrow();
+                BrushNetwork.send("load", sampled[0], preset);
+                return true;
+            });
+            test.client(mode + " receive the loaded Box", mc -> BrushClient.selection() != null
+                    && BrushClient.selection().id() > sampled[0]);
+        }
         test.client(mode + " rendered the expected Box preview", mc -> preview(scene));
         test.server(mode + " preview spent nothing and changed no cells", p -> {
             require(scene.matches(p.level(), false), mode + " edited before Use");
@@ -216,7 +234,7 @@ final class BoxPlaytest {
         if (scene.brush) {
             var selection = BrushClient.selection();
             if (selection == null) return false;
-            require(selection.settings().wheelMode().equals(scene.mode) && selection.paletteLocked()
+            require(selection.settings().wheelMode().equals(scene.mode)
                     && selection.face() == Direction.NORTH && selection.label().equals("Box · 27 blocks")
                     && WorkshopTarget.selectedCount() == 27 && selection.message().isBlank(),
                     scene.mode + " wrong brush Box " + selection);

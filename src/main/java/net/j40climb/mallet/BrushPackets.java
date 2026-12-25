@@ -110,7 +110,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v20"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v21"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -133,7 +133,6 @@ public final class BrushPackets {
                     b.writeBoolean(v.creative());
                     b.writeUtf(v.message(),1024);
                     b.writeBoolean(v.open());
-                    b.writeBoolean(v.paletteLocked());
                     b.writeEnum(v.face());
                     b.writeUtf(v.source(),256);
                     int shapes = 0;
@@ -161,7 +160,6 @@ public final class BrushPackets {
                     boolean creative = b.readBoolean();
                     String message = b.readUtf(1024);
                     boolean open = b.readBoolean();
-                    boolean locked = b.readBoolean();
                     Direction face = b.readEnum(Direction.class);
                     String source = b.readUtf(256);
                     int mask = b.readVarInt();
@@ -176,7 +174,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,locked,shapes,face,source),aim,outline,"",ticket);
+                            creative,message,open,blocked,shapes,face,source),aim,outline,"",ticket);
                 }));
     }
 

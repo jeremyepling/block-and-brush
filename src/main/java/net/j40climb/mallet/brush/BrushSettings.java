@@ -9,6 +9,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public enum Shape { ALL, FULL, FENCE, WALL, LEAVES, STAIRS, SLAB, PANE, TRAPDOOR, GATE }
 
     public static final int MAX_MIX = 9;
+    public static final int DEFAULT_MIX_SIZE = 5;
     public static final int DEFAULT_DEPTH = 0;
 
     /** The editor, wheel, HUD and saved-preset validator use these same bounds. */
@@ -152,13 +153,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         return tuning.reversed() ? ramp : ramp.reversed();
     }
 
-    /** A sidebar pattern switch carries the preview across modes without editing their locks. */
-    public boolean editsPaletteOf(BrushSettings previous) {
-        return wheelMode().equals(previous.wheelMode())
-                && (!paletteStrip().equals(previous.paletteStrip()) || !stairs.equals(previous.stairs)
-                || !walls.equals(previous.walls) || !slabs.equals(previous.slabs));
-    }
-
     /** Replace only colors. Keep placement, depth overrides, and the user's direction. */
     public BrushSettings withColors(List<String> colors) {
         var ordered = new Tuning(tuning.weight(), tuning.range(), tuning.variation(),
@@ -167,19 +161,20 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
                 similar,stairs,walls,slabs,shape,ordered,preserveShape);
     }
 
-    public BrushSettings automaticPalette(int cells, boolean creative) {
+    public BrushSettings automaticPalette(boolean creative) {
         var anchor = mix.getFirst();
         if (!Pigments.paintable(anchor,creative)) return this;
-        int steps = Pigments.automaticSize(cells);
-        return withColors(blend() ? automaticBlend(steps, creative) : PaletteBuilder.automatic(anchor, steps, creative));
+        return withColors(blend() ? automaticBlend(creative)
+                : PaletteBuilder.automatic(anchor, DEFAULT_MIX_SIZE, creative));
     }
 
     private boolean blend() {
         return mode.equals("texture") && (pattern.equals("blend") || pattern.equals("patches") || pattern.equals("random"));
     }
 
-    private List<String> automaticBlend(int steps, boolean creative) {
-        return PaletteBuilder.blend(mix.getFirst(), Map.of(), Set.of(), creative, Pigments.CATALOG_FACES).roll(steps, 0);
+    private List<String> automaticBlend(boolean creative) {
+        return PaletteBuilder.blend(mix.getFirst(), Map.of(), Set.of(), creative, Pigments.CATALOG_FACES)
+                .roll(DEFAULT_MIX_SIZE, 0);
     }
 
     public boolean samePalette(BrushSettings other) {
@@ -187,14 +182,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
                 && (!tuning.ordered() || tuning.reversed() == other.tuning.reversed())
                 && stairs.equals(other.stairs)
                 && walls.equals(other.walls) && slabs.equals(other.slabs);
-    }
-
-    BrushSettings withPalette(BrushSettings palette) {
-        var locked = palette.tuning.ordered()
-                ? new Tuning(tuning.weight(),tuning.range(),tuning.variation(),palette.tuning.reversed(),true)
-                : tuning.sampled();
-        return new BrushSettings(mode,pattern,palette.mix,darker,intensity,size,reach,seed,depth,mask,
-                similar,palette.stairs,palette.walls,palette.slabs,shape,locked,preserveShape);
     }
 
     BrushSettings sampled(List<String> colors) {
@@ -215,14 +202,14 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         return mode.equals("gradient") || mode.equals("texture") && (pattern.equals("vertical") || pattern.equals("horizontal"));
     }
 
-    public BrushSettings resample(int cells, boolean creative) {
+    public BrushSettings resample(boolean creative) {
         // Generating a new palette opts into current weighting and gradient ordering.
         // Simply opening, applying or saving an older treatment still uses its original settings.
         var active = tuning.weight() >= 0 ? tuning.sampled()
                 : new Tuning(Tuning.DEFAULT.weight(),tuning.range(),tuning.variation(),tuning.reversed());
         var colors = blend() && Pigments.paintable(mix.getFirst(), creative)
-                ? automaticBlend(Pigments.automaticSize(cells), creative)
-                : Pigments.mix(mix.getFirst(),Set.of(),cells,creative,active,gradient());
+                ? automaticBlend(creative)
+                : Pigments.mix(mix.getFirst(),Set.of(),creative,active,gradient());
         return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,depth,mask,
                 similar,stairs,walls,slabs,shape,active,preserveShape);
     }

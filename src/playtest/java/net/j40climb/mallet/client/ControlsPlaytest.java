@@ -354,7 +354,7 @@ final class ControlsPlaytest {
         test.client("sample the white wall even with red in the offhand", mc -> {
             var preview = BrushClient.selection();
             if (preview == null) return false;
-            require(screen(mc) == null && preview.label().endsWith("20 blocks") && !preview.paletteLocked()
+            require(screen(mc) == null && preview.label().endsWith("20 blocks")
                     && preview.settings().mode().equals("paint")
                     && preview.settings().mix().equals(List.of("minecraft:white_wool"))
                     && preview.blocks().isEmpty() && !BrushClient.ready(), "Wrong first sample " + preview);
@@ -419,6 +419,13 @@ final class ControlsPlaytest {
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
         test.openEditor();
+        test.client("keep the five-color target without padding the scarce blue sample", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var mix = editor.preview().settings().mix();
+            require(editor.paletteSize() == 5 && mix.size() == 3 && mix.contains("minecraft:blue_concrete")
+                    && mix.contains("minecraft:lapis_block"), "Unexpected Blue Wool palette " + mix);
+            return true;
+        });
         test.pattern("patches");
         test.client("receive Patches on the twenty selected cells", mc ->
                 BrushClient.selection().settings().pattern().equals("patches")
@@ -476,7 +483,6 @@ final class ControlsPlaytest {
         selected(20);
         test.noAdjustments("Solid", 20);
         test.openPreview();
-        paletteLock(true);
         test.minimize();
         test.client("Escape in the world drops the selection", mc -> key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS));
         test.client("release Escape", mc -> key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE));
@@ -487,6 +493,7 @@ final class ControlsPlaytest {
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
+        paintSampleRed(20);
         selected(20);
         restartAfterEscape();
         toggle(AIM, 0);
@@ -515,7 +522,7 @@ final class ControlsPlaytest {
         test.client("press Escape and Use the same brush before the cancel reply", mc -> {
             var held = mc.player.getMainHandItem();
             require(aimed(mc, AIM) && PlaytestInput.slot(mc.player) == 0 && BrushClient.ready()
-                    && BrushClient.selection().paletteLocked(), "Expected the payable red wall before Escape");
+                    && BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")), "Expected the payable red wall before Escape");
             cancelled[0] = BrushClient.selection().id();
             key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS);
             key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE);
@@ -531,10 +538,11 @@ final class ControlsPlaytest {
             require(aimed(mc, AIM) && (preview != null || BrushClient.busySelecting()),
                     "The cancel reply swallowed the first Use after Escape");
             if (preview == null) return false;
-            require(preview.id() > cancelled[0] && preview.paletteLocked(), "Restored the cancelled stroke " + preview);
+            require(preview.id() > cancelled[0] && preview.settings().mix().equals(List.of("minecraft:white_wool"))
+                    && preview.blocks().isEmpty(), "Restored the cancelled stroke " + preview);
             return true;
         });
-        selected(20);
+        whiteSample(20);
         test.server("Escape and immediate Use only previewed the wall", p -> {
             require(BrushPlaytest.state(p, false), "The restarted preview changed wool or stock");
             return true;
@@ -582,14 +590,32 @@ final class ControlsPlaytest {
     private void chooseStockedRed() {
         test.swatch("edit the current Paint swatch", 0);
         test.allStockedShades();
-        test.click("choose the stocked red offhand wool", 17, BrushPlaytest.FIRST_SHADE_Y);
+        test.client("choose red offhand wool even when refunded white is in stock", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            int slot = editor.choiceIndex("minecraft:red_wool");
+            require(slot >= 0 && slot < 7, "Expected stocked red wool in the first row");
+            return PlaytestInput.click(editor, (17 + 24 * slot) * editor.scale(), BrushPlaytest.FIRST_SHADE_Y * editor.scale());
+        });
     }
 
-    private void paletteLock(boolean lock) {
-        test.toggleLock();
-        test.client("receive palette lock " + lock, mc -> screen(mc) instanceof BrushScreen editor
-                && editor.preview().paletteLocked() == lock
-                && editor.preview().settings().mix().equals(List.of("minecraft:red_wool")));
+    private void whiteSample(int count) {
+        test.client("sample " + count + " fresh white cells with no pending payment", mc -> {
+            var preview = BrushClient.selection();
+            if (preview == null || BrushClient.busySelecting()) return false;
+            require(screen(mc) == null && preview.label().endsWith(count + " blocks")
+                    && preview.settings().mode().equals("paint") && preview.settings().mix().equals(List.of("minecraft:white_wool"))
+                    && preview.blocks().isEmpty() && !BrushClient.ready(), "Expected a fresh white sample " + preview);
+            return true;
+        });
+    }
+
+    void paintSampleRed(int count) {
+        whiteSample(count);
+        test.openEditor();
+        chooseStockedRed();
+        test.client("receive red for the new selection", mc -> BrushClient.selection().blocks().size() == count
+                && BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
+        test.minimize();
     }
 
     private void confirmPair() {
@@ -605,13 +631,14 @@ final class ControlsPlaytest {
         });
         for (int i = 0; i < 2; i++) {
             aim(STROKES.get(i));
-            toggle(STROKES.get(i), i + 1);
+            attack(STROKES.get(i));
+            if (i == 0) paintSampleRed(1);
+            selected(i + 1);
         }
         test.openEditor();
         test.client("start with two red blocks", mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
-        paletteLock(false);
         test.swatch("open the red swatch", 0);
         test.allStockedShades();
         test.click("choose blue for both selected cells", 41, BrushPlaytest.FIRST_SHADE_Y);
@@ -680,14 +707,16 @@ final class ControlsPlaytest {
                     BrushClient.selection().settings().mix().equals(List.of("minecraft:blue_wool")));
             chooseStockedRed();
             test.client("restore solid red", mc -> BrushClient.selection().settings().mix().equals(List.of("minecraft:red_wool")));
-            paletteLock(true);
             test.minimize();
-        } else test.client("use the brush on " + target, mc -> {
-            if (!aimed(mc, target) || !(mc.hitResult instanceof BlockHitResult hit)
-                    || !hit.getBlockPos().equals(target)) return false;
-            KeyMapping.click(mc.options.keyUse.getDefaultKey());
-            return true;
-        });
+        } else {
+            test.client("use the brush on " + target, mc -> {
+                if (!aimed(mc, target) || !(mc.hitResult instanceof BlockHitResult hit)
+                        || !hit.getBlockPos().equals(target)) return false;
+                KeyMapping.click(mc.options.keyUse.getDefaultKey());
+                return true;
+            });
+            paintSampleRed(1);
+        }
         test.client("only the aimed block is in the preview", mc -> {
             require(screen(mc) == null, "Use opened an editor");
             if (!BrushClient.ready()) return false;

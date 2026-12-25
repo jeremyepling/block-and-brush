@@ -491,19 +491,15 @@ final class MalletHud {
         }
 
         var settings = preview.settings();
-        var palette = settings.mix();
+        var palette = wheel.equals("texture") ? settings.paletteStrip() : List.of(settings.mix().getFirst());
         if (swatches == null || !swatches.matches(preview)) swatches = new SwatchFace(preview);
-        int shades = wheel.equals("texture") ? palette.size() : 1;
-        int stride = Math.min(21, (RIGHT - LEFT - 72) / shades);
-        int left = RIGHT - shades * stride;
-        for (int i = 0; i < shades; i++)
-            swatches.draw(g, palette.get(i), left + i * stride, y + (21 - stride) / 2, stride - 1);
+        int labelX = swatches.drawStrip(g, palette, LEFT, y + 10, null) + 4;
         if (wheel.equals("texture")) {
             String pattern = Component.translatable("brush.block_and_brush." + settings.pattern()).getString();
-            text(g, font, pattern, LEFT, y + 1, left - LEFT - 3, TEXT);
+            text(g, font, pattern, labelX, y + 1, RIGHT - labelX, TEXT);
         }
         text(g, font, count > 0 ? label("selected", count) : preview.label(),
-                LEFT, y + (wheel.equals("texture") ? 12 : 6), left - LEFT - 3, TEXT);
+                labelX, y + (wheel.equals("texture") ? 12 : 6), RIGHT - labelX, TEXT);
         y = adjustments.draw(g, font, y + 24, null);
         y = warning(g, font, warning, y);
         resources(g, font, y, label("change_count", changed), impact, 0, preview.creative(), preview.costs(),
