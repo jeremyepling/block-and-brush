@@ -187,7 +187,19 @@ final class BrushPalette {
         selected = index;
         var choice = choices.rows().get(index);
         choose(draft, choice);
+        restoreGenerator(choice, draft);
+    }
+
+    void attachRows(BrushRows selection, BrushDraft draft, boolean opening) {
+        rows = selection;
+        if (opening) steps = rows.openingSize(colors);
+        var lockedRow = rows.matching(colors);
+        if (lockedRow != null) restoreGenerator(lockedRow, draft);
+    }
+
+    private void restoreGenerator(Suggestion choice, BrushDraft draft) {
         steps = Math.max(steps, colors.size());
+        seed = choice.seed();
         start = choice.base();
         end = choice.end();
         scheme = end == null ? BrushPattern.of(draft).scheme() : PaletteBuilder.Scheme.GRADIENT;

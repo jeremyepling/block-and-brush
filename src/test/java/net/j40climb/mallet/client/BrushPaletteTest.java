@@ -33,6 +33,29 @@ class BrushPaletteTest {
         assertTrue(palette.rows.reserved(shortRow.colors()));
     }
 
+    @Test void reopeningALockedGradientKeepsItsDarkGeneratorBase() {
+        var draft = new BrushDraft(BrushSettings.defaults("gradient", List.of(DARK), 8)
+                .withColors(List.of(LIGHT, DARK)));
+        var lock = new BrushPalette.Suggestion(17, List.of(LIGHT, DARK), DARK, null);
+        var rows = new BrushRows();
+        rows.toggle(3, lock);
+        var reopened = new BrushPalette(draft);
+        reopened.attachRows(rows, draft, true);
+        var faces = new Pigments.Faces() {};
+        reopened.rows(BrushPattern.GRADIENT, Set.of(), true, faces, false);
+        assertEquals(3, reopened.selected);
+        assertEquals(DARK, reopened.anchor(true));
+        assertEquals(lock, reopened.choices.rows().get(3));
+        reopened.select(draft, 0);
+        reopened.select(draft, 3);
+        assertEquals(DARK, reopened.anchor(true));
+        assertEquals(17, reopened.seed);
+        reopened.resize(1);
+        reopened.generate(draft, Set.of(), true, faces);
+        assertTrue(reopened.colors.contains(DARK));
+        assertTrue(rows.reserved(lock.colors()));
+    }
+
     @Test void fullLocksOnlyAllowHistoryThatFitsAnExistingRow() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT), 91));
         var palette = new BrushPalette(draft);

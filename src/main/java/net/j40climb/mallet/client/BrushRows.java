@@ -37,9 +37,12 @@ final class BrushRows {
         locks.values().forEach(row -> seen.add(row.colors()));
     }
 
-    boolean reserved(List<String> colors) {
-        return locks.values().stream().anyMatch(row -> row.colors().equals(colors));
+    Suggestion matching(List<String> colors) {
+        for (var row : locks.values()) if (row.colors().equals(colors)) return row;
+        return null;
     }
+
+    boolean reserved(List<String> colors) { return matching(colors) != null; }
 
     int active(int preferred, List<String> colors) {
         for (var entry : locks.entrySet())
@@ -53,7 +56,7 @@ final class BrushRows {
         int active = active(preferred, current.colors());
         var rows = new ArrayList<>(Collections.nCopies(BrushChoices.COUNT, EMPTY));
         locks.forEach(rows::set);
-        if (active >= 0) rows.set(active, current);
+        if (active >= 0 && !locked(active)) rows.set(active, current);
         int slot = 0;
         for (var row : candidates) {
             if (row.colors().isEmpty() || reserved(row.colors()) || row.colors().equals(current.colors())) continue;

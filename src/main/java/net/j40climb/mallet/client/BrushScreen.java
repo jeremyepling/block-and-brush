@@ -94,8 +94,7 @@ final class BrushScreen extends Screen {
             String source = Pigments.swatch(preview.source());
             String start = newSession && WorkshopStates.materials().contains(source) ? source : draft.mix.getFirst();
             palette = new BrushPalette(draft, start);
-            palette.rows = rows;
-            if (newSession) palette.steps = rows.openingSize(palette.colors);
+            palette.attachRows(rows, draft, newSession);
             palette.inventory = !preview.creative();
             if (newSession) history.begin(draft, palette);
         } else {
