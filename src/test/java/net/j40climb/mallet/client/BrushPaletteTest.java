@@ -543,6 +543,8 @@ class BrushPaletteTest {
         var restored = new BrushPalette(draft);
         restored.attachRows(fresh.rows, draft, true);
         assertEquals(ore, restored.anchor(false));
+        assertEquals(ore, restored.locked.get(1));
+        assertEquals(fresh.scheme, restored.scheme);
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
     }
 }

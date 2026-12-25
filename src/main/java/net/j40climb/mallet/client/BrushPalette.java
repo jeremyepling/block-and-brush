@@ -179,15 +179,8 @@ final class BrushPalette {
         }
     }
 
-    // Swapping the chosen face into the last slot pins it there even on a free ramp.
-    private Suggestion suggestion(int nextSeed, List<String> strip) {
-        var match = pick();
-        String last = match.face().equals(anchor(false)) ? anchor(false) : end;
-        return new Suggestion(nextSeed, strip, anchor(true), last, match);
-    }
-
     Suggestion current() {
-        return suggestion(seed, colors);
+        return new Suggestion(seed, colors, anchor(true), end, pick());
     }
 
     void pattern(BrushDraft draft, BrushPattern goal) {
@@ -236,6 +229,10 @@ final class BrushPalette {
         start = choice.base();
         pick = choice.pick();
         end = choice.end();
+        // A selected face parked at the last slot of a free palette is a pin.
+        // Turning it into an explicit endpoint would silently switch Blend to Gradient.
+        if (end == null && !pick.face().equals(start) && colors.size() == steps
+                && pick.face().equals(colors.getLast())) locked.put(steps - 1, pick.face());
         scheme = end == null ? BrushPattern.of(draft).scheme() : PaletteBuilder.Scheme.GRADIENT;
     }
 
@@ -247,7 +244,7 @@ final class BrushPalette {
             next = next.stream().sorted(Comparator.comparingDouble(
                     (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
         }
-        return suggestion(nextSeed, next);
+        return new Suggestion(nextSeed, next, anchor(true), end, pick());
     }
 
     void choose(BrushDraft draft, Suggestion suggestion) {
