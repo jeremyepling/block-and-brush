@@ -80,7 +80,12 @@ record BrushChoices(List<Suggestion> rows) {
         // Prefer keeping the old alternatives to inventing stock or duplicating rows.
         if (!blend && previous != null) for (var row : previous.rows()) {
             if (choices.size() == COUNT - 1) break;
-            if (!row.colors().equals(selected.colors())) choices.add(row);
+            if (row.colors().isEmpty() || row.colors().equals(selected.colors()) || palette.rows.reserved(row.colors()))
+                continue;
+            // A former manual selection may be unavailable or unsupported as a suggestion.
+            if (row.colors().stream().map(Pigments::swatch)
+                    .allMatch(id -> (available.isEmpty() || available.contains(id)) && faces.supported(id)))
+                choices.add(row);
         }
         return palette.rows.arrange(selected, palette.selected, choices);
     }

@@ -161,6 +161,23 @@ class BrushPaletteTest {
         }
     }
 
+    @Test void shuffleCannotRecycleAnUnsupportedOrMissingManualChoice() {
+        String gravel = "minecraft:gravel", stone = "minecraft:stone";
+        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(gravel), 42));
+        var palette = new BrushPalette(draft);
+        var faces = new Pigments.Faces() {
+            @Override public boolean supported(String id) { return !id.equals(gravel); }
+        };
+        palette.inventory = true;
+        palette.rows(BrushPattern.SOLID, Set.of(gravel, stone, LIGHT), false, faces, false);
+        int index = palette.choices.rows().stream().map(BrushPalette.Suggestion::colors).toList().indexOf(List.of(stone));
+        palette.select(draft, index);
+        palette.rows(BrushPattern.SOLID, Set.of(gravel, stone), false, faces, true);
+        assertEquals(index, palette.selected);
+        assertEquals(List.of(stone), palette.choices.rows().stream()
+                .flatMap(row -> row.colors().stream()).toList());
+    }
+
     @Test void sparseBlendKeepsTheManualSelectionAndPinButNeverFillsFromUnmatchedStock() {
         String pink = "minecraft:pink_wool", concrete = "minecraft:pink_concrete";
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(pink, DARK, LIGHT), 42));

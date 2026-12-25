@@ -68,11 +68,11 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
     static String companion(String base, Iterable<String> choices,
                             java.util.function.Function<String, Pigments.Tone> tones) {
         var source = tones.apply(base);
-        var shape = Pigments.shape(base);
+        var shape = Pigments.paletteShape(base);
         double best = Double.POSITIVE_INFINITY;
         String result = base;
         for (String item : choices) {
-            if (item.equals(base) || Pigments.shape(item) != shape) continue;
+            if (item.equals(base) || Pigments.paletteShape(item) != shape) continue;
             var c = tones.apply(item);
             double tint = Math.hypot(c.a() - source.a(), c.b() - source.b());
             // Aim for a small but visible change of value, keeping the hue close.

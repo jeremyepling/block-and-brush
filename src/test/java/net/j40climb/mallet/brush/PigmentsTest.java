@@ -153,6 +153,15 @@ class PigmentsTest {
         }
     }
 
+    @Test void leavesShareTheFullBlockPaletteInBothDirections() {
+        String leaves = "minecraft:oak_leaves", stone = "minecraft:stone";
+        var stock = Set.of(leaves, stone, "minecraft:oak_slab");
+        for (var anchor : List.of(leaves, stone)) {
+            assertEquals(Set.of(leaves, stone), Set.copyOf(Pigments.suggestions(anchor, stock, Shape.FULL, true, Group.ALL)));
+            assertEquals(Set.of(leaves, stone), Set.copyOf(Pigments.mix(anchor, stock)));
+        }
+    }
+
     @Test void sampledTextureMixAndStockRespectTheExactShape() {
         for (Shape shape : Shape.values()) {
             if (shape == Shape.ALL || shape == Shape.FULL) continue;
@@ -160,7 +169,7 @@ class PigmentsTest {
                 var mix = Pigments.mix(id, Set.of());
                 assertEquals(id, mix.getFirst());
                 assertEquals(5, new HashSet<>(mix).size(), id);
-                assertTrue(mix.stream().allMatch(swatch -> Pigments.shape(swatch) == shape));
+                assertTrue(mix.stream().allMatch(swatch -> Pigments.paletteShape(swatch) == Pigments.paletteShape(id)));
             }
         }
         assertEquals(List.of("minecraft:oak_fence", "minecraft:spruce_fence"),

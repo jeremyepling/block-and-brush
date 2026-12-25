@@ -1451,11 +1451,14 @@ final class PalettePlaytest {
             String anchor = preview.settings().paletteStrip().getFirst();
             // Enumerate registry faces independently: both picker and generator use Pigments.candidates.
             var picker = new HashSet<String>();
-            for (String item : WorkshopStates.materials())
-                if (Pigments.shape(item) == BrushSettings.Shape.FULL) picker.addAll(faces.variants(item, anchor));
+            for (String item : WorkshopStates.materials()) {
+                var shape = Pigments.shape(item);
+                if (shape == BrushSettings.Shape.FULL || shape == BrushSettings.Shape.LEAVES)
+                    picker.addAll(faces.variants(item, anchor));
+            }
             for (String id : picker)
                 require(editor.choiceIndex(id) >= 0, "Missing full-block face in All: " + id);
-            for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood",
+            for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood", "oak_leaves",
                     "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
                     "crafting_table", "smithing_table", "white_glazed_terracotta", "quartz_pillar[axis=z]"))
                 require(picker.contains("minecraft:" + item), "Missing manual choice " + item);

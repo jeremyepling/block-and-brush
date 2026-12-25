@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.j40climb.mallet.brush.PaletteBuilder;
+import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
@@ -39,10 +40,7 @@ final class BrushLayout {
 
     static List<String> visibleBlocks(List<String> matches, boolean showShapes) {
         if (showShapes) return matches;
-        return matches.stream().filter(id -> switch (Pigments.shape(id)) {
-            case FULL, LEAVES -> true;
-            default -> false;
-        }).toList();
+        return matches.stream().filter(id -> Pigments.paletteShape(id) == BrushSettings.Shape.FULL).toList();
     }
 
     static int channel(double linear) {

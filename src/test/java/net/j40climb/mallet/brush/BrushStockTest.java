@@ -11,6 +11,10 @@ class BrushStockTest {
         String tooLong = "minecraft:" + "a".repeat(71);
         balances.put(tooLong, 10);
         shapes.add(tooLong);
+        shapes.add("minecraft:oak_log");
+        shapes.add("minecraft:red_wool");
+        shapes.add("other:custom");
+        balances.put("other:custom", 4);
         for (int i = 0; i < 1500; i++) {
             shapes.add("minecraft:shape_" + i);
             balances.put("minecraft:shape_" + i, 3);
@@ -24,7 +28,8 @@ class BrushStockTest {
         assertEquals(Integer.MAX_VALUE, stock.get("minecraft:red_wool"));
         assertEquals(1,stock.get("minecraft:oak_log"));
         assertFalse(stock.containsKey(tooLong));
-        assertTrue(stock.keySet().stream().allMatch(id -> id.startsWith("minecraft:")));
+        assertEquals(4, stock.get("other:custom"));
+        assertFalse(stock.keySet().stream().anyMatch(id -> id.startsWith("other:ignored_")));
         assertEquals(1, BrushStock.visible(balances, Map.of(), true, shapes).get("minecraft:oak_log"));
     }
 }
