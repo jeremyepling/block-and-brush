@@ -73,14 +73,15 @@ final class BrushScreen extends Screen {
     void refresh(BrushPreview next) {
         hover(null);
         boolean newSession = preview == null || next.open() && awaiting == 0;
-        if (palette != null && (!preview.stock().equals(next.stock()) || preview.creative() != next.creative())) {
+        if (palette != null && (!preview.stock().equals(next.stock()) || preview.creative() != next.creative()
+                || !swatches.matches(next))) {
+            history.invalidateSuggestions();
             palette.choices = null;
             browser = null;
         }
         preview = next;
         if (swatches == null || !swatches.matches(next)) {
             swatches = new SwatchFace(next);
-            if (palette != null) palette.choices = null;
             browser = null;
         }
         if (next.creative() && materialsOpen) back();

@@ -31,6 +31,12 @@ final class BrushHistory {
         previews.addLast(new Snapshot(draft.settings(), palette.copy()));
     }
 
+    // Previous keeps the explicit preview, but its alternatives must fit the current wall and stock.
+    void invalidateSuggestions() {
+        if (opening != null) opening.palette().choices = null;
+        for (var snapshot : previews) snapshot.palette().choices = null;
+    }
+
     boolean hasPrevious() {
         return !previews.isEmpty();
     }

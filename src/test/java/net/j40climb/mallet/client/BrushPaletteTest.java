@@ -451,4 +451,19 @@ class BrushPaletteTest {
         history.begin(draft, palette);
         assertFalse(history.hasPrevious());
     }
+
+    @Test void losingSupportInvalidatesOnlyTheCachedAlternativesInHistory() {
+        var history = new BrushHistory();
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:pink_wool"), 10));
+        var palette = new BrushPalette(draft);
+        palette.rows(BrushPattern.BLEND, Set.of(), true, new Pigments.Faces() {}, false);
+        assertNotNull(palette.choices);
+        history.begin(draft, palette);
+        history.remember(draft, palette);
+        history.invalidateSuggestions();
+        var previous = history.previous().palette();
+        assertNull(previous.choices);
+        assertEquals(palette.colors, previous.colors);
+        assertNull(history.reset(draft, palette).palette().choices);
+    }
 }
