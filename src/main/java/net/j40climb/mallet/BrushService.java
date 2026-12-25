@@ -36,6 +36,7 @@ final class BrushService {
         BrushSettings settings;
         final StrokePalettes palettes = new StrokePalettes();
         boolean automaticMix;
+        boolean requestPalette;
         final PreviewOffer<Plan> offers = new PreviewOffer<>();
         PreviewBinding<ItemStack> binding;
 
@@ -85,6 +86,7 @@ final class BrushService {
     private void setDraft(Draft draft) {
         session.settings = draft.settings();
         session.automaticMix = draft.automatic();
+        session.requestPalette = draft.automatic();
         session.palettes.put(session.settings,session.automaticMix);
     }
 
@@ -194,6 +196,16 @@ final class BrushService {
             return;
         }
         Session active = SESSIONS.get(player);
+        if (request.action().equals("suggest") || request.action().equals("suggest_open")) {
+            tick(player);
+            // A late texture reply cannot consume another selection or a pending box corner.
+            if (active == null || SESSIONS.get(player) != active || active.corner != null
+                    || active.selection == null || !active.requestPalette || request.target() != null
+                    || !new Draft(active.settings, active.automaticMix).accepts(active.revision, request.id(), request.settings())) {
+                restore(player, request.ticket());
+                return;
+            }
+        }
         if ((request.action().equals("confirm") || request.action().equals("apply"))
                 && (active == null || request.id() != active.revision || request.target() != null)) {
             restore(player,request.ticket());
@@ -363,6 +375,12 @@ final class BrushService {
                 return apply(request.id());
             }
             case "edit" -> { return preview(true); }
+            case "suggest", "suggest_open" -> {
+                validate(request.settings());
+                setDraft(new Draft(request.settings(), true));
+                session.requestPalette = false;
+                return preview(action.equals("suggest_open"));
+            }
             case "load", "load_colors", "delete_mix" -> {
                 // An index can point to a different mix after another save. Match the exact entry.
                 var selected = request.settings();
@@ -609,7 +627,7 @@ final class BrushService {
         return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
-                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported);
+                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported,session.requestPalette);
     }
 
     private BrushPreview apply(long id) {

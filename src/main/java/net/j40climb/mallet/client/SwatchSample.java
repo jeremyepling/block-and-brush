@@ -1,34 +1,65 @@
 package net.j40climb.mallet.client;
 
-import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntBinaryOperator;
 import net.j40climb.mallet.brush.Pigments.Tone;
+import static net.j40climb.mallet.brush.ColorMatch.squared;
 
-/** Alpha-weighted OKLab population variances over the full source image, before tint or lighting. */
-public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components) {
+/** Alpha-weighted OKLab population variances over the full source image, including all source frames. */
+public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
+                           Tone average) {
+    /** Same pixels as the mean and components. Retain the texture style's normalized scale. */
+    public double contrast() { return Math.min(1, 8 * Math.sqrt(lightnessVariance)); }
+
     private static final double MIN_SEPARATION = .08;
     private static final double MIN_ACCENT_SHARE = .02;
 
     public static SwatchSample measure(int width, int height, IntBinaryOperator argb) {
-        // One native read per pixel. Repeated colors share a conversion and a clustering vote.
-        var counts = new Int2LongOpenHashMap();
-        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
-            int pixel = argb.applyAsInt(x, y);
-            int alpha = pixel >>> 24;
-            if (alpha != 0) counts.addTo(pixel & 0xffffff, alpha);
+        return new Histogram().add(width, height, argb, 0xffffff, 1).finish();
+    }
+
+    /** Variant probability is independent of source resolution and number of frames. */
+    static final class Histogram {
+        private final Int2DoubleOpenHashMap counts = new Int2DoubleOpenHashMap();
+        private long pixels;
+
+        Histogram add(int width, int height, IntBinaryOperator argb, int tint, double probability) {
+            if (probability <= 0) return this;
+            long area = (long) width * height;
+            pixels += area;
+            double scale = probability / area;
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                int pixel = argb.applyAsInt(x, y);
+                int alpha = pixel >>> 24;
+                if (alpha == 0) continue;
+                int rgb = pixel & 0xffffff;
+                if ((tint & 0xffffff) != 0xffffff)
+                    rgb = multiply(pixel >> 16, tint >> 16) << 16 | multiply(pixel >> 8, tint >> 8) << 8
+                            | multiply(pixel, tint);
+                counts.addTo(rgb, alpha * scale);
+            }
+            return this;
         }
-        long pixels = (long) width * height;
-        if (counts.isEmpty()) return new SwatchSample(pixels, 0, 0, List.of());
+
+        private static int multiply(int a, int b) { return ((a & 255) * (b & 255) + 127) / 255; }
+
+        SwatchSample finish() { return analyze(counts, pixels); }
+    }
+
+    private static SwatchSample analyze(Int2DoubleOpenHashMap counts, long pixels) {
+        if (counts.isEmpty()) return new SwatchSample(pixels, 0, 0, List.of(), null);
+        var total = new Cluster();
         int[] keys = counts.keySet().toIntArray();
         Arrays.sort(keys);
         var colors = new Tone[keys.length];
-        var weights = new long[keys.length];
+        var weights = new double[keys.length];
         double weight = 0, meanL = 0, meanA = 0, meanB = 0, lightness = 0, color = 0;
         for (int i = 0; i < keys.length; i++) {
             Tone t = colors[i] = Tone.of(keys[i]);
-            long alpha = weights[i] = counts.get(keys[i]);
+            double alpha = weights[i] = counts.get(keys[i]);
+            total.add(t, alpha);
             // Weighted Welford update keeps color spread independent of brightness.
             double dl = t.l() - meanL, da = t.a() - meanA, db = t.b() - meanB;
             double fraction = alpha / (weight + alpha);
@@ -41,11 +72,11 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             weight += alpha;
         }
         var mean = new Tone(0, meanL, meanA, meanB);
-        return new SwatchSample(pixels, color / weight, lightness / weight, split(colors, weights, mean));
+        return new SwatchSample(pixels, color / weight, lightness / weight, split(colors, weights, mean), total.tone());
     }
 
     // Deterministic two-means in OKLab. Main and accent are extra search keys only.
-    private static List<Tone> split(Tone[] colors, long[] weights, Tone mean) {
+    private static List<Tone> split(Tone[] colors, double[] weights, Tone mean) {
         if (colors.length < 2) return List.of();
         Tone second = farthest(colors, mean), first = farthest(colors, second);
         var left = new Cluster();
@@ -55,7 +86,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             right.clear();
             for (int i = 0; i < colors.length; i++) {
                 Tone t = colors[i];
-                var side = distance(first, t) <= distance(second, t) ? left : right;
+                var side = squared(first, t) <= squared(second, t) ? left : right;
                 side.add(t, weights[i]);
             }
             if (left.weight == 0 || right.weight == 0) return List.of();
@@ -69,7 +100,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         Cluster main = left.weight >= right.weight ? left : right;
         Cluster accent = main == left ? right : left;
         // A tiny speck or a nearly transparent edge should not add a search result.
-        if (main.weight < 2 * accent.weight
+        if (main.weight + 1e-12 < 2 * accent.weight
                 || accent.weight < MIN_ACCENT_SHARE * (main.weight + accent.weight)) return List.of();
         return List.of(main.tone(), accent.tone());
     }
@@ -78,7 +109,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         Tone result = colors[0];
         double best = -1;
         for (Tone t : colors) {
-            double d = distance(t, target);
+            double d = squared(t, target);
             if (d > best) {
                 result = t;
                 best = d;
@@ -87,13 +118,8 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         return result;
     }
 
-    private static double distance(Tone x, Tone y) {
-        double l = x.l() - y.l(), a = x.a() - y.a(), b = x.b() - y.b();
-        return l * l + a * a + b * b;
-    }
-
     private static final class Cluster {
-        long weight;
+        double weight;
         double l, a, b, red, green, blue;
 
         void clear() {
@@ -101,7 +127,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             l = a = b = red = green = blue = 0;
         }
 
-        void add(Tone t, long w) {
+        void add(Tone t, double w) {
             weight += w;
             l += t.l() * w;
             a += t.a() * w;

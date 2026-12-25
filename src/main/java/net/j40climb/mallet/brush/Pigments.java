@@ -380,7 +380,7 @@ public final class Pigments {
     public static double distance(String first, String second) {
         Tone x = TONES.get(base(first)), y = TONES.get(base(second));
         if (x == null || y == null) return Double.POSITIVE_INFINITY;
-        return Math.hypot(x.l - y.l, Math.hypot(x.a - y.a, x.b - y.b));
+        return ColorMatch.distance(x, y);
     }
 
     /** The sample remains the first slot even when no matching replacements are in stock. */
@@ -453,7 +453,7 @@ public final class Pigments {
         for (String choice : candidates(sample, available, filter, creative, faces, false)) {
             Tone other = faces.tone(choice);
             choices.add(new Choice(choice, other, other.l - source.l,
-                    Math.hypot(other.a - source.a, other.b - source.b)));
+                    ColorMatch.tint(other, source)));
         }
         return choices;
     }
@@ -471,7 +471,7 @@ public final class Pigments {
         Tone source = faces.tone(sample);
         var sorted = switch (group) {
             case SIMILAR -> candidates.filter(Choice::similar).sorted(Comparator.comparingDouble(c ->
-                    c.id.equals(sample) ? -1 : Math.hypot(c.delta, c.tint)));
+                    c.id.equals(sample) ? -1 : ColorMatch.squared(source, c.tone)));
             case SHADES -> candidates.filter(c -> c.sameHue(source)).sorted(Comparator.comparingDouble(Choice::delta));
             case VALUE -> candidates.filter(Choice::sameValue).sorted(Comparator.comparingDouble(c ->
                     Math.atan2(c.tone.b, c.tone.a)));

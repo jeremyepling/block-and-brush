@@ -98,7 +98,7 @@ public final class PaletteBuilder {
         double light = Math.abs(anchor.l() - other.l());
         double base = Math.hypot(anchor.a(), anchor.b());
         double chroma = Math.hypot(other.a(), other.b());
-        if (base < .025) return light <= .08 && chroma <= .032 && distance(anchor, other) <= .03;
+        if (base < .025) return light <= .08 && chroma <= .032 && ColorMatch.tint(anchor, other) <= .03;
         return light <= .125 && Math.abs(base - chroma) <= .065
                 && chroma >= Math.max(.025, .45 * base) && chroma <= 2 * base
                 && anchor.a() * other.a() + anchor.b() * other.b() >= base * chroma * Math.cos(Math.toRadians(28));
@@ -124,24 +124,26 @@ public final class PaletteBuilder {
             double light = Math.abs(base.l() - other.l());
             boolean eligible = switch (style) {
                 case TONAL -> blends(base, other);
-                case TEXTURE -> light <= .13 && distance(base, other) <= .055;
-                case ARTISTIC -> light <= .20 && distance(base, other) <= .135;
+                case TEXTURE -> light <= .13 && ColorMatch.tint(base, other) <= .055;
+                case ARTISTIC -> light <= .20 && ColorMatch.tint(base, other) <= .135;
             };
             if (eligible && !used.contains(other.rgb()))
                 byColor.computeIfAbsent(other.rgb(), rgb -> new ArrayList<>()).add(id);
         }
         var pool = new ArrayList<>(byColor.values().stream().map(List::getFirst).toList());
+        if (style == Style.TONAL)
+            pool = new ArrayList<>(neighborhood(anchor, pool, faces, BrushSettings.MAX_MIX - 1));
         // Interleave near matches with contrasting textures or accents. Keep both in the shuffle pool.
         if (style != Style.TONAL) {
             var accents = new ArrayList<>(pool);
             accents.sort(Comparator.comparingDouble(id -> {
                 Tone c = tone(id, faces);
                 double contrast = Math.abs(faces.contrast(anchor) - faces.contrast(id));
-                return style == Style.TEXTURE ? Math.hypot(c.l() - base.l(), distance(base, c)) - .14 * contrast
-                        : Math.abs(c.l() - base.l()) + Math.abs(distance(base, c) - .095);
+                return style == Style.TEXTURE ? ColorMatch.distance(base, c) - .14 * contrast
+                        : Math.abs(c.l() - base.l()) + Math.abs(ColorMatch.tint(base, c) - .095);
             }));
             var mixed = new LinkedHashSet<String>();
-            for (int i = 0; i < pool.size() && mixed.size() < 20; i++) {
+            for (int i = 0; i < pool.size(); i++) {
                 mixed.add(pool.get(i));
                 mixed.add(accents.get(i));
             }
@@ -149,7 +151,7 @@ public final class PaletteBuilder {
         }
         // Rank colors once, then roll a block within each chosen color. Identical
         // sprites neither crowd out other shades nor permanently hide an item.
-        var choices = pool.stream().limit(style == Style.TONAL ? 14 : 20)
+        var choices = pool.stream()
                 .map(id -> List.copyOf(byColor.get(tone(id, faces).rgb()))).toList();
         return new Blend(anchor, Map.copyOf(locked), choices);
     }
@@ -175,10 +177,6 @@ public final class PaletteBuilder {
         }
     }
 
-    private static double distance(Tone a, Tone b) {
-        return Math.hypot(a.a() - b.a(), a.b() - b.b());
-    }
-
     public static double lightness(String id, Pigments.Faces faces) {
         return tone(id, faces).l();
     }
@@ -197,10 +195,11 @@ public final class PaletteBuilder {
         Tone base = tone(anchor, faces);
         return candidates(anchor, available, creative, faces).stream()
                 .filter(id -> !anchor.equals(id))
-                .sorted(Comparator.comparingDouble(id -> {
-                    Tone candidate = tone(id, faces);
-                    return Math.hypot(base.l() - candidate.l(), 1.5 * distance(base, candidate));
-                })).toList();
+                .sorted(Comparator.comparingDouble(id -> ColorMatch.squared(base, tone(id, faces)))).toList();
+    }
+
+    public static List<String> neighborhood(String anchor, List<String> sorted, Pigments.Faces faces, int needed) {
+        return ColorMatch.neighborhood(sorted, tone(anchor, faces), id -> tone(id, faces), needed);
     }
 
     /** Weathering fades from a darker end back into the wall. Keep the original hue when possible. */
@@ -208,10 +207,8 @@ public final class PaletteBuilder {
                                     Pigments.Faces faces, boolean moss, int seed) {
         Tone base = tone(anchor, faces);
         double target = Math.max(.16, base.l() - .15 - .055 * Math.floorMod(seed, 5));
-        String best = null;
-        double score = Double.POSITIVE_INFINITY;
-        var ties = new SplittableRandom(seed);
-        int matches = 0;
+        var best = new ColorMatch.Best(seed, .105);
+        var aim = new Tone(0, target, moss ? -.055 : base.a(), moss ? .065 : base.b());
         for (String id : candidates(anchor, available, creative, faces)) {
             if (anchor.equals(id)) continue;
             Tone c = tone(id, faces);
@@ -220,32 +217,22 @@ public final class PaletteBuilder {
             double hue = Math.toDegrees(Math.atan2(c.b(), c.a()));
             boolean green = hue >= 105 && hue <= 165 && Math.hypot(c.a(), c.b()) >= .035;
             if (green != moss || !moss && c.l() >= base.l() - .06) continue;
-            double tint = moss ? Math.hypot(c.a() + .055, c.b() - .065) : distance(c, base);
-            double cost = Math.abs(c.l() - target) + 1.45 * tint + new SplittableRandom(seed ^ c.rgb()).nextDouble() * .105;
-            if (cost < score) matches = 1;
-            if (cost < score || cost == score && seed != 0 && ties.nextInt(++matches) == 0) {
-                best = id;
-                score = cost;
-            }
+            best.consider(id, c, ColorMatch.distance(aim, c));
         }
-        return best;
+        return best.orElse(null);
     }
 
     private record Controls(int colorShift, int seed, Pigments.Faces faces, Style style) {
         String closest(List<String> options, Set<Integer> used, Tone aim, String previous, boolean accent,
                        double darkest, double lightest) {
-            String best = previous;
-            double score = Double.POSITIVE_INFINITY;
-            var ties = new SplittableRandom(seed);
-            int matches = 0;
-
+            var closest = new ColorMatch.Best(seed, .065);
             double shift = (colorShift == 2 ? .04 : colorShift * .012) + (style == Style.ARTISTIC ? .055 : 0);
             boolean neutral = Math.hypot(aim.a(), aim.b()) < .025;
             for (String id : options) {
                 Tone c = tone(id, faces);
                 if (used.contains(c.rgb())) continue;
-                double tint = Math.hypot(c.a() - aim.a(), c.b() - aim.b());
-                double cost = Math.hypot(c.l() - aim.l(), 1.25 * (tint - shift));
+                double tint = ColorMatch.tint(c, aim);
+                double cost = Math.hypot(c.l() - aim.l(), tint - shift);
                 // Keep interior shades between the anchors when stock permits. A sparse
                 // inventory may still need an outside shade to avoid repeating a block.
                 // Nearly equal anchors still need a neighborhood to shuffle through.
@@ -255,18 +242,10 @@ public final class PaletteBuilder {
                 if (style == Style.TEXTURE) {
                     cost += .065 * Math.abs(faces.contrast(id) - (accent ? .85 : .2));
                 }
-                // Seed zero gives the closest mix. Rerolling ranks close alternatives
-                // consistently even when the player's stock changes order.
-                if (seed != 0) cost += new SplittableRandom(seed ^ c.rgb()).nextDouble() * .065;
-                // Reservoir sampling lets equally good faces rotate without rewarding
-                // colors that happen to have many duplicate materials.
-                if (cost < score) matches = 1;
-                if (cost < score || cost == score && seed != 0 && ties.nextInt(++matches) == 0) {
-                    score = cost;
-                    best = id;
-                }
+                closest.consider(id, c, cost);
             }
             // Once stock runs out, extend the neighboring shade rather than moving a lock.
+            String best = closest.orElse(previous);
             used.add(tone(best, faces).rgb());
             return best;
         }

@@ -666,6 +666,13 @@ final class BrushScreen extends Screen {
     }
 
     @Override public void tick() {
+        if (!swatches.current()) {
+            swatches = new SwatchFace(preview);
+            browser = null;
+            palette.choices = null;
+            history.invalidateSuggestions();
+            if ("picker".equals(tab)) choices();
+        }
         // Coalesce pointer movement within a tick. A stationary cursor sends just one request.
         if (sendTrial) {
             sendTrial = false;

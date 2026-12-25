@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushPackets;
 import net.j40climb.mallet.Tool;
+import net.j40climb.mallet.WorkshopStates;
+import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -111,6 +113,18 @@ public final class BrushClient {
             boxStart = result.outline().getFirst();
             WorkshopTarget.refreshBox();
             return;
+        }
+        // Hold back the provisional catalog render and its Apply acknowledgement. Only the
+        // server's validated result may populate the world preview or open the sidebar.
+        if (reply == BrushRequests.Reply.ACCEPT && preview != null && preview.requestPalette()
+                && brush(context) && client.level != null && !requests.pending()
+                && WorkshopStates.validSwatch(preview.settings().mix().getFirst())) {
+            var faces = BrushColor.Pick.AUTO.matching(new SwatchFace(preview));
+            var proposal = preview.settings().automaticPalette(preview.creative(), Set.of(), faces);
+            if (!proposal.equals(preview.settings())) {
+                BrushNetwork.send(preview.open() ? "suggest_open" : "suggest", preview.id(), proposal, beginRequest(client));
+                return;
+            }
         }
         boolean accepted = receive(reply == BrushRequests.Reply.CANCEL ? null : preview);
         WorkshopTarget.lock(accepted ? result.outline() : List.of());

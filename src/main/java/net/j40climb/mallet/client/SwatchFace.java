@@ -20,6 +20,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 //? if >=26.1 {
 import java.util.ArrayList;
+import net.j40climb.mallet.client.mixin.WeightedVariantsAccessor;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 //? if <26.4 {
@@ -37,15 +38,23 @@ final class SwatchFace implements Pigments.Faces {
     private final Direction target;
     private final boolean supportsFalling;
     //? if >=26.1 {
-    private final Map<BlockStateModel, Face> sprites = new IdentityHashMap<>();
+    private final Object models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+    private final Map<BlockStateModel, Map<Face, Double>> sprites = new IdentityHashMap<>();
     //?} else {
-    /*private final Map<BakedModel, Face> sprites = new IdentityHashMap<>();
+    /*private final Map<BakedModel, Map<Face, Double>> sprites = new IdentityHashMap<>();
     *///?}
 
     private final String source;
     private final Map<String, BlockState> states = new HashMap<>();
-    private record Sample(Pigments.Tone tone, double contrast) {}
-    private final Map<TextureAtlasSprite, Sample> colors = new IdentityHashMap<>();
+    private final Map<String, SwatchSample> colors = new HashMap<>();
+
+    boolean current() {
+        //? if >=26.1 {
+        return models == Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+        //?} else {
+        /*return true;
+        *///?}
+    }
 
     SwatchFace(BrushPreview preview) {
         target = preview.face();
@@ -54,7 +63,7 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     boolean matches(BrushPreview preview) {
-        return supportsFalling == preview.supportsFalling() && target == preview.face() && source.equals(preview.source());
+        return current() && supportsFalling == preview.supportsFalling() && target == preview.face() && source.equals(preview.source());
     }
 
     private BlockState state(String id) {
@@ -66,16 +75,24 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     private Face face(String id) {
+        return variants(id).entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
+    }
+
+    private Map<Face, Double> variants(String id) {
         BlockState state = state(id);
         Direction side = Pigments.shape(id) == BrushSettings.Shape.LEAVES && target.getAxis().isVertical()
                 ? Direction.NORTH : target;
         var minecraft = Minecraft.getInstance();
         //? if >=26.1 {
         var model = minecraft.getModelManager().getBlockStateModelSet().get(state);
-        return sprites.computeIfAbsent(model, key -> sprite(key, side));
+        return sprites.computeIfAbsent(model, key -> {
+            var result = new LinkedHashMap<Face, Double>();
+            collect(key, side, 1, result);
+            return result;
+        });
         //?} else {
         /*var model = minecraft.getBlockRenderer().getBlockModel(state);
-        return sprites.computeIfAbsent(model, key -> sprite(key, state, side));
+        return sprites.computeIfAbsent(model, key -> Map.of(sprite(key, state, side), 1.0));
         *///?}
     }
 
@@ -99,53 +116,39 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     @Override public Pigments.Tone tone(String id) {
-        // Foliage is biome tinted. Shaped items use the color of their base material.
-        var known = Pigments.Faces.super.tone(id);
-        if (known != null && Pigments.shape(id) != BrushSettings.Shape.FULL) return known;
-        return sample(id).tone();
+        var tone = measured(id).average();
+        // Fully transparent sprites have no color. Keep them usable for explicit selections.
+        return tone != null ? tone : Pigments.Tone.of(Pigments.rgb(id));
     }
 
-    @Override public List<Pigments.Tone> components(String id) {
-        var sample = metadata(id);
-        return sample == null ? List.of() : sample.components();
-    }
+    @Override public List<Pigments.Tone> components(String id) { return measured(id).components(); }
 
-    @Override public double contrast(String id) {
-        return sample(id).contrast();
-    }
-
-    private Sample sample(String id) {
-        return colors.computeIfAbsent(texture(id), SwatchFace::average);
-    }
+    @Override public double contrast(String id) { return measured(id).contrast(); }
 
     SwatchSample metadata(String id) {
         return ((SwatchSprite) texture(id).contents()).workshop$metadata();
     }
 
-    // Preserve the palette's existing first-frame sampling and contrast score.
-    private static Sample average(TextureAtlasSprite sprite) {
-        var contents = sprite.contents();
-        var spritePixels = (SwatchSprite) contents;
-        int w = Math.min(32, contents.width()), h = Math.min(32, contents.height());
-        double red = 0, green = 0, blue = 0, weight = 0, sum = 0, squares = 0;
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-            int u = (2 * x + 1) * contents.width() / (2 * w);
-            int v = (2 * y + 1) * contents.height() / (2 * h);
-            int pixel = spritePixels.workshop$pixel(u, v);
-            int alpha = pixel >>> 24;
-            red += Pigments.Tone.linear(pixel >> 16) * alpha;
-            green += Pigments.Tone.linear(pixel >> 8) * alpha;
-            blue += Pigments.Tone.linear(pixel) * alpha;
-            double value = (.2126 * (pixel >> 16 & 255) + .7152 * (pixel >> 8 & 255) + .0722 * (pixel & 255)) / 255;
-            sum += value * alpha;
-            squares += value * value * alpha;
-            weight += alpha;
+    SwatchSample measured(String id) {
+        // Preserve orientation on full blocks. Construction shapes inherit the parent's entire profile.
+        String parent = Pigments.base(id);
+        String key = !parent.equals(Pigments.swatch(id)) && WorkshopStates.validSwatch(parent) ? parent : id;
+        return colors.computeIfAbsent(key, this::measure);
+    }
+
+    private SwatchSample measure(String id) {
+        var variants = variants(id);
+        if (variants.size() == 1 && tint(id, variants.keySet().iterator().next()) == -1) {
+            var sample = metadata(id);
+            if (sample != null) return sample;
         }
-        if (weight == 0) return new Sample(Pigments.Tone.of(0x808080), 0);
-        double mean = sum / weight;
-        double deviation = Math.sqrt(Math.max(0, squares / weight - mean * mean));
-        return new Sample(Pigments.Tone.of(BrushLayout.channel(red / weight) << 16
-                | BrushLayout.channel(green / weight) << 8 | BrushLayout.channel(blue / weight)), Math.min(1, deviation * 8));
+        var pixels = new SwatchSample.Histogram();
+        variants.forEach((face, probability) -> {
+            var data = (SwatchSprite) face.sprite().contents();
+            var image = data.workshop$originalImage();
+            pixels.add(image.getWidth(), image.getHeight(), data::workshop$pixel, tint(id, face), probability);
+        });
+        return pixels.finish();
     }
 
     private final Map<String, ItemStack> items = new HashMap<>();
@@ -185,18 +188,7 @@ final class SwatchFace implements Pigments.Faces {
         }
         Face face = face(id);
         var sprite = face.sprite();
-        int color = 0xffffffff;
-        if (face.tintIndex() >= 0 && Pigments.shape(id) == BrushSettings.Shape.LEAVES) {
-            // Use the model's inventory tint. Precolored leaves need no second tint.
-            var state = state(id);
-            var colors = Minecraft.getInstance().getBlockColors();
-            //? if >=26.1 {
-            var tint = colors.getTintSource(state, face.tintIndex());
-            if (tint != null) color = 0xff000000 | tint.color(state);
-            //?} else {
-            /*color = 0xff000000 | colors.getColor(state, null, null, face.tintIndex());
-            *///?}
-        }
+        int color = tint(id, face);
         //? if >=26.4 {
         /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, size, size, color);
         *///?} else if >=26.1 {
@@ -207,10 +199,42 @@ final class SwatchFace implements Pigments.Faces {
         *///?}
     }
 
+    private int tint(String id, Face face) {
+        int color = 0xffffffff;
+        if (face.tintIndex() >= 0) {
+            // Use the model's inventory tint. Precolored faces need no second tint.
+            var state = state(id);
+            var colors = Minecraft.getInstance().getBlockColors();
+            //? if >=26.1 {
+            var tint = colors.getTintSource(state, face.tintIndex());
+            if (tint != null) color = 0xff000000 | tint.color(state);
+            //?} else {
+            /*color = 0xff000000 | colors.getColor(state, null, null, face.tintIndex());
+            *///?}
+        }
+        return color;
+    }
+
+    //? if >=26.1 {
+    private void collect(BlockStateModel model, Direction side, double weight, Map<Face, Double> result) {
+        if (model instanceof WeightedVariantsAccessor weighted) {
+            var entries = weighted.workshop$variants().unwrap();
+            int total = entries.stream().mapToInt(entry -> entry.weight()).sum();
+            if (total > 0) {
+                for (var entry : entries) if (entry.weight() > 0)
+                    collect(entry.value(), side, weight * entry.weight() / total, result);
+                return;
+            }
+        }
+        // Rotations sharing a sprite contribute to its probability only once.
+        result.merge(sprite(model, side), weight, Double::sum);
+    }
+    //?}
+
     //? if >=26.1 {
     private Face sprite(BlockStateModel model, Direction face) {
         var parts = new ArrayList<BlockStateModelPart>();
-        model.collectParts(RandomSource.create(42L), parts);
+        model.collectParts(RandomSource.create(0L), parts);
         for (var part : parts) {
             var quads = part.getQuads(face);
             if (!quads.isEmpty()) {
@@ -227,9 +251,9 @@ final class SwatchFace implements Pigments.Faces {
     }
     //?} else {
     /*private Face sprite(BakedModel model, BlockState state, Direction face) {
-        var quads = model.getQuads(state, face, RandomSource.create(42L));
+        var quads = model.getQuads(state, face, RandomSource.create(0L));
         if (!quads.isEmpty()) return new Face(quads.getFirst().getSprite(), quads.getFirst().getTintIndex());
-        for (var quad : model.getQuads(state, null, RandomSource.create(42L)))
+        for (var quad : model.getQuads(state, null, RandomSource.create(0L)))
             if (quad.getDirection() == face) return new Face(quad.getSprite(), quad.getTintIndex());
         return new Face(model.getParticleIcon(), -1);
     }

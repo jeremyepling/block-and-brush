@@ -8,6 +8,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StrokePalettesTest {
+    @Test void textureProposalRequiresCurrentAutomaticAnchorAndUnmodifiedControls() {
+        var base = BrushSettings.defaults("texture",List.of(WHITE),17);
+        var draft = new Draft(base,true);
+        var colors = base.withColors(List.of(WHITE, "minecraft:calcite"));
+        assertTrue(draft.accepts(5,5,colors));
+        assertFalse(draft.accepts(6,5,colors));
+        assertFalse(new Draft(base,false).accepts(5,5,colors));
+        assertFalse(draft.accepts(5,5,base.withColors(colors.mix().reversed())));
+        assertFalse(draft.accepts(5,5,BrushSettings.defaults("texture",List.of(WHITE),18).withColors(colors.mix())));
+    }
+
     @Test void explicitStopsSurviveAutomaticDraftAndRemixReturnsToOrdinarySampling() {
         var colors = List.of(RED,WHITE,BLUE);
         var automatic = new Draft(BrushSettings.defaults("texture",colors,1),true);

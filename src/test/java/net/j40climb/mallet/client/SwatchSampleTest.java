@@ -27,9 +27,24 @@ class SwatchSampleTest {
     }
 
     @Test void flatColorsAndUnseenPixelsHaveNoVariation() {
-        assertEquals(new SwatchSample(256, 0, 0, List.of()), SwatchSample.measure(16, 16, (x, y) -> 0xff428c72));
-        assertEquals(new SwatchSample(2, 0, 0, List.of()), SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff00ff00 : 0x00ff0000));
-        assertEquals(new SwatchSample(2, 0, 0, List.of()), SwatchSample.measure(2, 1, (x, y) -> 0x00ffffff));
+        assertEquals(new SwatchSample(256, 0, 0, List.of(), Tone.of(0x428c72)), SwatchSample.measure(16, 16, (x, y) -> 0xff428c72));
+        assertEquals(new SwatchSample(2, 0, 0, List.of(), Tone.of(0x00ff00)), SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff00ff00 : 0x00ff0000));
+        assertEquals(new SwatchSample(2, 0, 0, List.of(), null), SwatchSample.measure(2, 1, (x, y) -> 0x00ffffff));
+    }
+
+    @Test void tintAndVariantWeightsApplyToAllMeasurementsAcrossFramesAndResolutions() {
+        var blended = new SwatchSample.Histogram()
+                .add(1, 1, (x,y) -> 0xffffffff, 0x652929, .75)
+                .add(128, 256, (x,y) -> 0xfffbdb66, 0xffffff, .25).finish();
+        var expected = SwatchSample.measure(4, 1, (x,y) -> x == 0 ? 0xfffbdb66 : 0xff652929);
+        assertEquals(expected.average(), blended.average());
+        assertEquals(expected.components(), blended.components());
+        assertEquals(expected.contrast(), blended.contrast(), 1e-12);
+        assertEquals(expected.colorVariance(), blended.colorVariance(), 1e-12);
+        assertEquals(1 + 128 * 256, blended.pixelCount());
+        var frames = SwatchSample.measure(64, 128, (x,y) -> y < 64 ? 0xff000000 : 0xffffffff);
+        assertEquals(0xbcbcbc, frames.average().rgb());
+        assertEquals(1, frames.contrast());
     }
 
     @Test void contrastIsUncappedAndPartialOpacityWeightsEachPixel() {

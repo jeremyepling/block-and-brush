@@ -123,8 +123,13 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     public BrushSettings automaticPalette(boolean creative, Set<String> available) {
         var anchor = mix.getFirst();
         if (!Pigments.paintable(anchor,creative)) return this;
-        return withColors(blend() ? automaticBlend(creative, available)
-                : PaletteBuilder.generate(anchor, null, DEFAULT_MIX_SIZE, 0, Map.of(), available, creative));
+        return automaticPalette(creative, available, Pigments.CATALOG_FACES);
+    }
+
+    /** The client can supply the active resource pack's faces for the very first stroke. */
+    public BrushSettings automaticPalette(boolean creative, Set<String> available, Pigments.Faces faces) {
+        return withColors(PaletteBuilder.generate(mix.getFirst(), null, DEFAULT_MIX_SIZE, 0, Map.of(),
+                available, creative, 1, 1, faces, blend() ? PaletteBuilder.Scheme.BLEND : PaletteBuilder.Scheme.GRADIENT));
     }
 
     private boolean blend() {

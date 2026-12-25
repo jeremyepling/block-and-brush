@@ -26,6 +26,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
@@ -188,7 +189,10 @@ final class PalettePlaytest {
         test.openEditor();
         test.client("remember the initial " + name + " draft", mc -> {
             preview = ((BrushScreen) screen(mc)).preview();
-            if (name.equals("stone")) opening = preview;
+            if (name.equals("stone")) {
+                automaticBlend(preview, "minecraft:magenta_concrete", false);
+                opening = preview;
+            }
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
@@ -1352,6 +1356,52 @@ final class PalettePlaytest {
         test.cancelPreview("leave the full-lock history check without painting");
     }
 
+    private static void automaticBlend(BrushPreview shown, String anchor, boolean distinguishCatalog) {
+        var faces = new SwatchFace(shown);
+        var expected = PaletteBuilder.blend(anchor, Map.of(), Set.of(), shown.creative(),
+                BrushColor.MAIN.forPalette(faces, anchor)).roll(5, 0);
+        if (distinguishCatalog) {
+            var catalog = BrushSettings.defaults("texture", List.of(anchor), 0).automaticPalette(true).mix();
+            require(!expected.equals(catalog), "The wall no longer distinguishes client colors from " + catalog);
+        }
+        require(shown.creative() && shown.source().equals(anchor) && shown.settings().pattern().equals("blend")
+                && shown.settings().mix().equals(expected) && shown.blocked().isEmpty()
+                && shown.message().isBlank() && !shown.blocks().isEmpty(),
+                "Wrong first live Blend for " + anchor + ": " + shown.settings() + ", expected " + expected);
+        verifyTerrain(shown);
+    }
+
+    private void attackPinkWall(String pink) {
+        BrushPreview[] first = {null};
+        test.client("attack the fresh pink wall before opening any sidebar", mc -> {
+            require(screen(mc) == null && BrushClient.selection() == null && BrushTerrain.current() == null
+                    && !BrushClient.ready(), "Previous brush preview leaked into the first Attack");
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+            return true;
+        });
+        test.client("only the live face Blend reaches terrain and becomes actionable before J", mc -> {
+            var shown = BrushClient.selection();
+            require(screen(mc) == null, "Attack unexpectedly opened the editor");
+            if (shown == null) {
+                require(first[0] == null && BrushTerrain.current() == null && !BrushClient.ready(),
+                        "Missing or orphaned automatic preview");
+                return false;
+            }
+            if (first[0] == null) {
+                automaticBlend(shown, pink, true);
+                first[0] = shown;
+            }
+            require(first[0].equals(shown), "First automatic preview was replaced before becoming actionable");
+            verifyTerrain(shown);
+            return BrushClient.ready();
+        });
+        test.openEditor();
+        test.client("J preserves the first actionable automatic preview", mc -> {
+            samePreview(first[0], ((BrushScreen) screen(mc)).preview());
+            return true;
+        });
+    }
+
     private void pinkBlend() {
         String pink = "minecraft:pink_wool";
         var wool = WorkshopStates.decode(pink);
@@ -1366,7 +1416,7 @@ final class PalettePlaytest {
             var hit = ToolTarget.pick(mc.player);
             return hit != null && hit.getBlockPos().equals(CENTER) && mc.player.getOffhandItem().isEmpty();
         });
-        test.openEditor();
+        attackPinkWall(pink);
         int[] ticks = {0};
         test.client("settle the fresh Pink Wool preview", mc -> {
             preview = ((BrushScreen) screen(mc)).preview();
@@ -1440,6 +1490,7 @@ final class PalettePlaytest {
             preview = ((BrushScreen) screen(mc)).preview();
             require(preview.source().equals(pink) && preview.settings().mode().equals("texture")
                     && preview.settings().pattern().equals("blend"), "Expected a fresh Pink Wool Texture preview");
+            automaticBlend(preview, pink, false);
             actionableWithoutFalling(preview);
             PlaytestInput.move(mc, 300, 150);
             return true;
@@ -1501,6 +1552,36 @@ final class PalettePlaytest {
         return WorkshopStates.decode(Pigments.swatch(id)).getBlock() instanceof FallingBlock;
     }
 
+    private static void checkFaceMeasurements(Minecraft mc, SwatchFace faces) {
+        String oak = "minecraft:oak_leaves";
+        var sprite = AtlasReload.read(mc, "oak_leaves");
+        var state = WorkshopStates.decode(oak);
+        //? if >=26.1 {
+        int tint = mc.getBlockColors().getTintSource(state, 0).color(state);
+        //?} else {
+        /*int tint = mc.getBlockColors().getColor(state, null, null, 0);
+        *///?}
+        // Apply the inventory tint to the actual leaf pixels, independently of the swatch cache.
+        var expected = SwatchSample.measure(sprite.image().getWidth(), sprite.image().getHeight(), (x, y) -> {
+            int pixel = PlaytestFrame.pixel(sprite.image(), x, y);
+            int tinted = pixel & 0xff000000;
+            for (int shift = 0; shift <= 16; shift += 8)
+                tinted |= Math.round((pixel >> shift & 255) * (tint >> shift & 255) / 255f) << shift;
+            return tinted;
+        });
+        require(faces.metadata(oak) == sprite.sample() && !expected.average().equals(sprite.sample().average())
+                && expected.equals(faces.measured(oak)), "Oak foliage lost its inventory tint or changed the raw sprite");
+        for (String id : List.of(oak, "minecraft:oak_stairs", "minecraft:oak_slab", "minecraft:prismarine_wall")) {
+            var sample = faces.measured(id);
+            if (!id.equals(oak)) {
+                String parent = id.endsWith("_wall") ? "minecraft:prismarine" : "minecraft:oak_planks";
+                require(sample == faces.measured(parent), "Shape did not inherit the full parent profile: " + id);
+            }
+            require(faces.tone(id).equals(sample.average()) && faces.contrast(id) == sample.contrast()
+                    && faces.components(id).equals(sample.components()), "Wrong effective matching data for " + id);
+        }
+    }
+
     private void checkPickerFaces(boolean supported) {
         test.swatch("inspect the Pink Wool anchor", 0);
         test.click("show all manual choices", 156, 75);
@@ -1508,6 +1589,7 @@ final class PalettePlaytest {
             var editor = (BrushScreen) screen(mc);
             require(preview.creative() && preview.supportsFalling() == supported, "Wrong Pink Wool wall support");
             var faces = new SwatchFace(preview);
+            if (supported) checkFaceMeasurements(mc, faces);
             String anchor = preview.settings().paletteStrip().getFirst();
             // Enumerate registry faces independently: both picker and generator use Pigments.candidates.
             var picker = new HashSet<String>();

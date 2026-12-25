@@ -6,6 +6,14 @@ import net.j40climb.mallet.edit.Plan.Cell;
 /** Drafts belong to a single selection. A fresh stroke reads only its live selection. */
 public final class StrokePalettes {
     public record Draft(BrushSettings settings, boolean automatic) {
+        /** A texture proposal can change only the companions of the current automatic anchor. */
+        public boolean accepts(long revision, long offered, BrushSettings proposal) {
+            return automatic && revision == offered && proposal != null
+                    && proposal.mix().size() <= BrushSettings.DEFAULT_MIX_SIZE
+                    && settings.mix().getFirst().equals(proposal.mix().getFirst())
+                    && settings.withColors(proposal.mix()).equals(proposal);
+        }
+
         /** The hover trial and committed picker choice must resolve to the same palette. */
         public Draft edit(BrushSettings requested, boolean creative, boolean remix) {
             if (requested.tuning().ordered() && !remix) return new Draft(requested,false);

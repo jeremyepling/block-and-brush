@@ -59,7 +59,7 @@ record BrushChoices(List<Suggestion> rows) {
                         double delta = light - PaletteBuilder.lightness(id, faces);
                         return (darker ? delta : Math.abs(delta)) < .10;
                     });
-                    var pool = ends.subList(0, Math.min(24, ends.size()));
+                    var pool = new ArrayList<>(PaletteBuilder.neighborhood(palette.anchor(true), ends, faces, COUNT - 1));
                     Collections.shuffle(pool, new Random(first));
                     for (String end : pool) {
                         var next = palette.roll(first++, available, creative, faces, end);
@@ -67,7 +67,7 @@ record BrushChoices(List<Suggestion> rows) {
                         if (choices.size() == COUNT - 1) break;
                     }
                 } else {
-                    var pool = new ArrayList<>(neighbors.subList(0, Math.min(neighbors.size(), 24)));
+                    var pool = new ArrayList<>(PaletteBuilder.neighborhood(palette.anchor(true), neighbors, faces, COUNT - 1));
                     Collections.shuffle(pool, new Random(first));
                     for (String id : pool) {
                         if (seen.add(List.of(id))) choices.add(new Suggestion(first++, List.of(id)));

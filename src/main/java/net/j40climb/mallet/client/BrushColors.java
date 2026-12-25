@@ -22,9 +22,8 @@ final class BrushColors {
 
     record Block(String id, Tone tone) {
         double distance(Tone target) {
-            return squared(tone.l() - target.l()) + squared(tone.a() - target.a()) + squared(tone.b() - target.b());
+            return net.j40climb.mallet.brush.ColorMatch.squared(tone, target);
         }
-        private static double squared(double v) { return v * v; }
     }
 
     private final List<Block> blocks;
