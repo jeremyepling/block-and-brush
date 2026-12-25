@@ -535,5 +535,14 @@ class BrushPaletteTest {
         var fresh = new BrushPalette(draft);
         fresh.attachRows(new BrushRows(), draft, true);
         assertEquals(BrushColor.MAIN, fresh.pick().forFace(ore));
+        fresh.startWith(ore, BrushColor.ACCENT);
+        fresh.replace(draft, 1, ore);
+        assertEquals(ore, fresh.anchor(false));
+        assertEquals(gold, fresh.pick().matching(faces).tone(ore));
+        fresh.rows.rememberSize(fresh);
+        var restored = new BrushPalette(draft);
+        restored.attachRows(fresh.rows, draft, true);
+        assertEquals(ore, restored.anchor(false));
+        assertEquals(gold, restored.pick().matching(faces).tone(ore));
     }
 }

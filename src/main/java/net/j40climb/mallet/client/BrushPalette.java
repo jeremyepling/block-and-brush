@@ -96,15 +96,15 @@ final class BrushPalette {
     void editEndpoints(String first, String last) {
         start = first;
         end = last;
-        pick = pick.forEndpoints(first, last);
+        pick = pick();
     }
 
     void anchor(boolean first, String id) {
         if (first) start = id;
         else end = id;
-        pick = pick.forEndpoints(start, end);
         // Choosing an endpoint explicitly replaces a lock in that slot.
         locked.remove(first ? 0 : steps - 1);
+        pick = pick();
     }
 
     boolean canResize(int delta) {
@@ -179,8 +179,15 @@ final class BrushPalette {
         }
     }
 
+    // Swapping the chosen face into the last slot pins it there even on a free ramp.
+    private Suggestion suggestion(int nextSeed, List<String> strip) {
+        var match = pick();
+        String last = match.face().equals(anchor(false)) ? anchor(false) : end;
+        return new Suggestion(nextSeed, strip, anchor(true), last, match);
+    }
+
     Suggestion current() {
-        return new Suggestion(seed, colors, anchor(true), end, pick());
+        return suggestion(seed, colors);
     }
 
     void pattern(BrushDraft draft, BrushPattern goal) {
@@ -240,7 +247,7 @@ final class BrushPalette {
             next = next.stream().sorted(Comparator.comparingDouble(
                     (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
         }
-        return new Suggestion(nextSeed, next, anchor(true), end, pick());
+        return suggestion(nextSeed, next);
     }
 
     void choose(BrushDraft draft, Suggestion suggestion) {
