@@ -11,8 +11,7 @@ class StrokePalettesTest {
     @Test void explicitStopsSurviveAutomaticDraftAndRemixReturnsToOrdinarySampling() {
         var colors = List.of(RED,WHITE,BLUE);
         var automatic = new Draft(BrushSettings.defaults("texture",colors,1),true);
-        var gradient = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,0,7,false,
-                "","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(70,1,1,true,true));
+        var gradient = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,new BrushSettings.Tuning(70,1,1,true,true));
         var built = automatic.edit(gradient,true,false);
         assertEquals(new Draft(gradient,false),built);
         assertEquals(gradient,automatic.edit(gradient,false,false).settings());
@@ -25,26 +24,13 @@ class StrokePalettesTest {
         assertTrue(sample.settings().tuning().ordered());
     }
 
-    @Test void switchingToGradientKeepsTheActiveFilterAndOlderPresetsStartUnfiltered() {
-        var preset = BrushSettings.defaults("texture",List.of("minecraft:oak_fence"),42);
-        var style = BrushSettings.defaults("gradient",List.of("minecraft:birch_fence"),1)
-                .withShape(BrushSettings.Shape.FENCE);
-        var result = preset.withStyle(style);
-        assertEquals(BrushSettings.Shape.FENCE,result.shape());
-        assertEquals(preset.mix(),result.mix());
-        var gson = new com.google.gson.Gson();
-        var old = gson.toJsonTree(result).getAsJsonObject();
-        old.remove("shape");
-        assertEquals(BrushSettings.Shape.ALL,gson.fromJson(old,BrushSettings.class).shape());
-    }
-
     private static final String WHITE = "minecraft:white_wool", RED = "minecraft:red_wool", BLUE = "minecraft:blue_wool";
 
     private static List<Cell> wall(int n) { return Collections.nCopies(n,new Cell(WHITE,null)); }
 
     @Test void newStrokeSamplesTheLiveWallOrUsesTheEditorDefault() {
         var stroke = new StrokePalettes();
-        for (String mode : List.of("paint","depth","texture")) {
+        for (String mode : List.of("paint","texture")) {
             var control = BrushSettings.defaults(mode,List.of(RED),29);
             var fallback = new Draft(control,false);
             var fresh = stroke.resolve(fallback,WHITE,wall(65),true);
@@ -73,8 +59,7 @@ class StrokePalettesTest {
     @Test void resetAndManualSampleSurviveModeChangesOnlyDuringThisStroke() {
         var stroke = new StrokePalettes();
         var paint = BrushSettings.defaults("paint",List.of(RED),31);
-        var texture = new BrushSettings("texture","patches",List.of(BLUE,WHITE,RED),false,45,4,4,37,
-                0,7,false,"","","");
+        var texture = new BrushSettings("texture","patches",List.of(BLUE,WHITE,RED),false,45,4,4,37);
         stroke.put(paint,false);
         stroke.put(texture,true);
         var freshPaint = new Draft(BrushSettings.defaults("paint",List.of(WHITE),41),false);
@@ -89,19 +74,6 @@ class StrokePalettesTest {
         stroke.clear();
         assertEquals(WHITE,stroke.resolve(freshPaint,WHITE,wall(20),true).settings().mix().getFirst());
         assertEquals(WHITE,stroke.resolve(freshTexture,WHITE,wall(20),true).settings().mix().getFirst());
-    }
-
-    @Test void wheelRestoresDepthDraftAndClearingTheStrokeDropsItsOverrides() {
-        var stroke = new StrokePalettes();
-        var before = BrushSettings.defaults("depth",List.of(WHITE),23);
-        var shaped = new BrushSettings("depth","patches",List.of(WHITE),false,100,3,4,17,
-                35,7,false,"minecraft:oak_stairs","minecraft:cobblestone_wall","minecraft:stone_slab");
-        assertFalse(before.samePalette(shaped));
-        stroke.put(shaped,false);
-        var fallback = new Draft(before,false);
-        assertEquals(new Draft(shaped,false),stroke.resolve(fallback,BLUE,wall(20),true));
-        stroke.clear();
-        assertEquals(new Draft(before.withMix(List.of(BLUE)),false),stroke.resolve(fallback,BLUE,wall(20),true));
     }
 
     @Test void selectingGradientKeepsAllSwatchesUntilExplicitRemix() {

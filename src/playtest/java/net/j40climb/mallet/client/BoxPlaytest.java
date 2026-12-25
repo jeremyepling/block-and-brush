@@ -26,14 +26,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Two real face hits from a single viewpoint, followed by Use and Survival Undo. */
 final class BoxPlaytest {
     private static final BlockPos FIRST = new BlockPos(6, 151, 6), LAST = FIRST.offset(2, 2, 2);
     private static final Block RED = PlaytestWorld.RED_WOOL, BLUE = PlaytestWorld.BLUE_WOOL, WHITE = PlaytestWorld.WHITE_WOOL;
-    private static final List<Block> STOCK = List.of(RED, BLUE, WHITE, Blocks.STONE, Blocks.STONE_STAIRS);
+    private static final List<Block> STOCK = List.of(RED, BLUE, WHITE, Blocks.STONE);
     private final BrushPlaytest test;
     private ItemStack original, replacement;
 
@@ -41,7 +40,7 @@ final class BoxPlaytest {
 
     void steps() {
         test.select(0);
-        test.server("stock Survival Box materials once for all five edits", p -> {
+        test.server("stock Survival Box materials once for all four edits", p -> {
             var level = PlaytestWorld.level(p);
             level.setBlockAndUpdate(new BlockPos(12, 150, 1), Blocks.STONE.defaultBlockState());
             PlaytestWorld.teleport(p, level, 12.5, 151, 1.5, 0);
@@ -52,10 +51,7 @@ final class BoxPlaytest {
             DimensionProbe.savePreset(brush, BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 71));
             DimensionProbe.savePreset(brush, new BrushSettings("texture", "vertical",
                     List.of("minecraft:blue_wool", "minecraft:red_wool", "minecraft:white_wool"),
-                    false, 100, 3, 4, 71, 0, 7, false, "", "", "",
-                    BrushSettings.Shape.ALL, BrushSettings.Tuning.DEFAULT));
-            DimensionProbe.savePreset(brush, new BrushSettings("depth", "patches", List.of("minecraft:stone"),
-                    false, 100, 3, 4, 71, 100, 1, false, "minecraft:stone_stairs", "", ""));
+                    false, 100, 3, 4, 71, BrushSettings.Tuning.DEFAULT));
             bag.setItem(1, brush);
             p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED, 32));
             for (int i = 1; i < STOCK.size(); i++) bag.setItem(i + 8, new ItemStack(STOCK.get(i), 32));
@@ -64,7 +60,7 @@ final class BoxPlaytest {
         });
         test.client("arrive at the Box platform", mc -> screen(mc) == null
                 && Math.abs(mc.player.getY() - 151) < .01 && mc.player.getOffhandItem().getCount() == 32);
-        for (String mode : List.of("outline", "extrude", "paint", "texture", "depth")) run(new Scene(mode));
+        for (String mode : List.of("outline", "extrude", "paint", "texture")) run(new Scene(mode));
         test.server("Block & Brush Box complete", p -> balanced(p, Map.of()));
     }
 
@@ -102,7 +98,6 @@ final class BoxPlaytest {
                     before.put(p, Blocks.STONE);
                     if (mode.equals("paint")) changes.put(p, RED);
                     if (mode.equals("texture")) changes.put(p, List.of(BLUE, RED, WHITE).get(y));
-                    if (mode.equals("depth") && z == 0 && (x == 1 || y == 1)) changes.put(p, Blocks.STONE_STAIRS);
                 }
             }
             changes.forEach((p, block) -> {
@@ -138,8 +133,7 @@ final class BoxPlaytest {
     }
 
     private static boolean matchesBlock(BlockState state, Block block) {
-        return state != null && state.is(block)
-                && (block != Blocks.STONE_STAIRS || state.getValue(StairBlock.FACING) == Direction.SOUTH);
+        return state != null && state.is(block);
     }
 
     private static boolean balanced(ServerPlayer p, Map<Block, Integer> cost) {

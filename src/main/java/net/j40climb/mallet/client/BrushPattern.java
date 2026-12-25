@@ -174,7 +174,6 @@ enum BrushPattern {
         return switch (draft.mode) {
             case "single", "paint" -> SOLID;
             case "gradient" -> GRADIENT;
-            case "depth" -> null;
             default -> switch (draft.pattern) {
                 case "vertical", "horizontal" -> GRADIENT;
                 case "patches" -> PATCHES;

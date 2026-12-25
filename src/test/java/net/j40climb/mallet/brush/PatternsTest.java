@@ -24,7 +24,7 @@ class PatternsTest {
     }
 
     private static BrushSettings settings(String pattern, List<String> mix, int intensity, boolean darker, long seed) {
-        return new BrushSettings("texture", pattern, mix, darker, intensity, 4, 3, seed, 0, 7, false, "", "", "");
+        return new BrushSettings("texture", pattern, mix, darker, intensity, 4, 3, seed);
     }
 
     private static Map<Point,String> paint(Map<Point,Cell> cells, BrushSettings s) {
@@ -47,8 +47,7 @@ class PatternsTest {
     private static BrushSettings tuned(String pattern, int intensity, int weight, boolean reverse) {
         boolean solid = pattern.equals("flat");
         return new BrushSettings(solid ? "paint" : "texture", solid ? "patches" : pattern, MIX, false,
-                intensity, 3, 4, 29, 0, 7, false, "", "", "",
-                BrushSettings.Shape.ALL, new Tuning(weight, 1, 1, reverse));
+                intensity, 3, 4, 29, new Tuning(weight, 1, 1, reverse));
     }
 
     @Test void organicPatchesGiveTheAnchorMostOfTheWallAndKeepTheirPlacementWhenExtending() {
@@ -107,8 +106,7 @@ class PatternsTest {
         var b = List.of("minecraft:spruce_planks","minecraft:red_wool","minecraft:oak_planks",
                 "minecraft:quartz_block","minecraft:granite","minecraft:deepslate","minecraft:birch_planks");
         for (String pattern : List.of("vertical","horizontal","patches","blend","random","ground","shadow","runoff")) {
-            var style = new BrushSettings("texture",pattern,a,false,100,3,5,29,0,7,false,
-                    "","","",BrushSettings.Shape.ALL,new Tuning(35,1,1,true,true));
+            var style = new BrushSettings("texture",pattern,a,false,100,3,5,29,new Tuning(35,1,1,true,true));
             var before = paint(wall,style);
             var after = paint(wall,style.withMix(b));
             before.forEach((p,id) -> assertEquals(id.equals(BASE) ? BASE : b.get(a.indexOf(id)),
@@ -121,8 +119,7 @@ class PatternsTest {
                 PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
         var cells = wall(256, 19);
         for (boolean reverse : List.of(false, true)) {
-            var style = new BrushSettings("gradient", "vertical", mix, false, 100, 3, 4, 29, 0, 7, false,
-                    "", "", "", BrushSettings.Shape.ALL, new Tuning(70, 1, 1, reverse, true));
+            var style = new BrushSettings("gradient", "vertical", mix, false, 100, 3, 4, 29, new Tuning(70, 1, 1, reverse, true));
             var ramp = reverse ? mix.reversed() : mix;
             assertEquals(ramp, Pigments.orderedGradient(style));
             var painted = paint(cells, style);
@@ -184,22 +181,20 @@ class PatternsTest {
         assertEquals(DARK, east.get(new Point(5,0,4)));
     }
 
-    @Test void gradientUsesExactItemsAndLeavesIncompatibleShapesAlone() {
+    @Test void gradientUsesExactItemsAcrossTheEntireSelection() {
         String before = "minecraft:oak_fence[north=true,waterlogged=false]";
         String low = "minecraft:birch_fence", high = "minecraft:spruce_fence";
         var cells = wall(1, 9);
         cells.replaceAll((p,c) -> new Cell(p.y() == 4 ? BASE : before, c.piece()));
-        var gradient = paint(cells, settings("vertical", List.of(low, high), 100, false, 42).withPreserveShape(true));
+        var gradient = paint(cells, settings("vertical", List.of(low, high), 100, false, 42));
         assertEquals(low, gradient.get(new Point(0,0,0)));
         assertEquals(high, gradient.get(new Point(0,8,0)));
-        assertEquals(BASE, gradient.get(new Point(0,4,0)));
+        assertTrue(Set.of(low,high).contains(gradient.get(new Point(0,4,0))));
         var paint = BrushSettings.defaults("paint", List.of("minecraft:oak_planks"), 5);
         assertEquals(Set.of("minecraft:oak_planks"),new HashSet<>(paint(cells,paint).values()));
-        var matching = paint(cells,paint.withPreserveShape(true));
-        assertEquals(before, matching.get(new Point(0,0,0)));
     }
 
-    @Test void textureRecognizesAnExactBaseAndProjectsLegacyFullBlockColors() {
+    @Test void textureRecognizesAnExactBase() {
         for (String path : List.of("oak_fence", "oak_stairs", "oak_slab", "stone_brick_wall",
                 "oak_leaves", "oak_log")) {
             String id = "minecraft:" + path;
@@ -208,10 +203,6 @@ class PatternsTest {
             cells.replaceAll((p,c) -> new Cell(id, null));
             var patches = paint(cells, settings("patches", List.of(id, alternate), 100, false, 11));
             assertEquals(Set.of(alternate), new HashSet<>(patches.values()), id);
-            if (!Pigments.base(id).equals(id)) {
-                var legacy = settings("patches", List.of(Pigments.base(id), Pigments.base(alternate)), 100, false, 11);
-                assertEquals(patches, paint(cells, legacy.withPreserveShape(true)));
-            }
         }
     }
 
@@ -232,7 +223,7 @@ class PatternsTest {
         }
         var style = settings("ground", List.of(DARK), 100, false, 2);
         Predicate<Point> unexpected = p -> fail("Ground inspected a surrounding block at " + p);
-        var result = Patterns.paint(cells, normals, style, unexpected, unexpected, Pigments::replacement);
+        var result = Patterns.paint(cells, normals, style, unexpected, unexpected);
         assertEquals(result, Patterns.paint(cells.reversed(), normals, style, p -> true));
         cells.forEach((p, cell) -> {
             int height = p.y() - (80 + Math.abs(p.z()));
@@ -254,15 +245,12 @@ class PatternsTest {
         assertTrue(dark[0] > dark[1] && dark[1] > dark[2], Arrays.toString(dark));
     }
 
-    @Test void groundUsesAnotherCompatibleColorWhenTheBaseWouldRemainUnchanged() {
+    @Test void groundUsesAnotherColorWhenTheBaseWouldRemainUnchanged() {
         var p = new Point(0,0,0);
-        var colors = List.of("minecraft:oak_planks", "minecraft:diamond_block", BASE);
-        var style = settings("ground", colors, 100, false, -1).withColors(colors).withPreserveShape(true);
-        var stair = "minecraft:stone_brick_stairs[facing=east,half=bottom]";
-        var cells = Map.of(p, new Cell(stair, null));
-        assertEquals("minecraft:oak_stairs", paint(cells, style).get(p));
-        assertEquals(stair, paint(cells, style.withMix(List.of(BASE, "minecraft:diamond_block"))).get(p));
-        assertEquals(DARK, paint(wall(1, 1), style.withMix(List.of(DARK, BASE))).get(p));
+        var colors = List.of(DARK, BASE);
+        var style = settings("ground", colors, 100, false, -1).withColors(colors);
+        assertEquals(DARK, paint(wall(1, 1), style).get(p));
+        assertEquals(BASE, paint(wall(1, 1), style.withMix(List.of(BASE))).get(p));
     }
 
     @Test void shufflingOneColorRunoffMovesDripsButKeepsTheRestOfTheWall() {
@@ -321,7 +309,7 @@ class PatternsTest {
         var cells = wall(11, 9);
         cells.remove(new Point(0, 5, 0));
         var brush = settings("runoff", List.of(DARK), 100, false, 17);
-        var intact = Patterns.paint(cells, Map.of(), brush, p -> false, p -> true, Pigments::replacement);
+        var intact = Patterns.paint(cells, Map.of(), brush, p -> false, p -> true);
         assertTrue(intact.values().stream().allMatch(BASE::equals));
         for (int x = 1; x <= 5; x++) cells.remove(new Point(x,5,0));
         assertTrue(paint(cells, brush).values().stream().allMatch(BASE::equals));
@@ -349,7 +337,7 @@ class PatternsTest {
             cells.put(at, cell);
             normals.put(at, new Point(1,0,0));
         });
-        var brush = new BrushSettings("weather","runoff",List.of(DARK),false,100,3,1,17,0,7,false,"","","");
+        var brush = new BrushSettings("weather","runoff",List.of(DARK),false,100,3,1,17);
         var result = Patterns.paint(cells, normals, brush, p -> false);
         result.forEach((p, color) -> assertEquals(Math.abs(p.z()) < 4 && p.y() == 3 + Math.abs(p.z()) ? DARK : BASE, color));
     }
@@ -368,6 +356,5 @@ class PatternsTest {
         }
         var result = Patterns.paint(cells, normals, settings("ground", MIX, 100, false, 8), p -> false);
         for (Point p : cells.keySet()) assertEquals(p.x() >= 3, result.get(p).equals(stair));
-        assertEquals(Set.of(stair), new HashSet<>(paint(cells, BrushSettings.defaults("depth", MIX, 6)).values()));
     }
 }

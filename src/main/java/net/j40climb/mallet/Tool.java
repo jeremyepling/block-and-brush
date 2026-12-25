@@ -6,7 +6,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
     MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
-    BRUSH("paintbrush", "paint", "texture", "depth"),
+    BRUSH("paintbrush", "paint", "texture"),
     CHISEL("sculptors_chisel", "branch", "form", "foliage", "trail"),
     SKETCHBOOK("architects_sketchbook", "copy", "cut", "paste");
 
@@ -58,7 +58,7 @@ public enum Tool {
 
     public static boolean canSwitchSelection(String mode) {
         return switch (mode) {
-            case "line", "extrude", "paint", "texture", "depth" -> true;
+            case "line", "extrude", "paint", "texture" -> true;
             default -> false;
         };
     }

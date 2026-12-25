@@ -25,6 +25,23 @@ class BrushColorsTest {
         assertArrayEquals(map, BrushAtlas.build(blocks));
     }
 
+    @Test void independentHueBandsLeaveShortColumnsEmptyAndKeepNeutralsTogether() {
+        var blocks = List.of(0xffffff, 0x757575, 0x161616, 0xde0000, 0x660000, 0x00ff00, 0x0000ff)
+                .stream().map(rgb -> new BrushColors.Block(rgb.toString(), Pigments.Tone.of(rgb))).toList();
+        var map = BrushAtlas.build(blocks);
+        int red = BrushAtlas.column(Pigments.Tone.of(0xde0000));
+        int green = BrushAtlas.column(Pigments.Tone.of(0x00ff00));
+        assertNotEquals(red, green);
+        assertEquals(blocks.get(2), map[2 * BrushAtlas.COLUMNS]);
+        assertEquals(blocks.get(3), map[red]);
+        assertEquals(blocks.get(4), map[BrushAtlas.COLUMNS + red]);
+        assertEquals(blocks.get(5), map[green]);
+        assertNull(map[BrushAtlas.COLUMNS + green]);
+        assertNull(map[2 * BrushAtlas.COLUMNS + red]);
+        assertEquals(BrushAtlas.column(new Pigments.Tone(0, .5, .1, -.001)),
+                BrushAtlas.column(new Pigments.Tone(0, .5, .1, .001)));
+    }
+
     @Test void mapIsStableAsTheBlockGridRecentersAndHighlightsTheClosestTile() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
         var snapshot = new ArrayList<BrushColors.Block>();
@@ -35,6 +52,7 @@ class BrushColorsTest {
         for (int i = 0; i < snapshot.size(); i++) {
             var block = snapshot.get(i);
             if (block == null) continue;
+            assertEquals(i % BrushAtlas.COLUMNS, BrushAtlas.column(block.tone()));
             if (i >= BrushAtlas.COLUMNS)
                 assertTrue(snapshot.get(i - BrushAtlas.COLUMNS).tone().l() >= block.tone().l());
             browser.center(block.id());

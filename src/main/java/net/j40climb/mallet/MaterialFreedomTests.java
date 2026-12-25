@@ -208,12 +208,14 @@ final class MaterialFreedomTests {
         checkWall(0, Blocks.DIAMOND_ORE.defaultBlockState());
         balance(8, 8, 2);
 
-        // The slab is the only shaped cell. The target filter leaves its eight neighbors in the selection.
+        // Paint just the center slab with a one-block box.
         helper.setBlock(CENTER, Blocks.STONE_SLAB);
-        var surface = select(CENTER);
-        var settings = BrushSettings.defaults("paint", List.of(LOG), 89).withShape(BrushSettings.Shape.SLAB);
-        var log = BrushService.dispatch(player, new Request("update", surface.id(), settings, null, null));
-        helper.assertTrue(!log.settings().preserveShape() && Set.copyOf(BrushService.outline(player)).equals(wall)
+        var center = helper.absolutePos(CENTER);
+        long ticket = ++id;
+        BrushService.dispatch(player, new Request("box_start", 0, null, center, Direction.SOUTH, ticket));
+        var surface = BrushService.dispatch(player, new Request("box_finish", ticket, null, center, Direction.SOUTH, ++id));
+        var log = paintWith(surface, LOG);
+        helper.assertTrue(Set.copyOf(BrushService.outline(player)).equals(Set.of(center))
                         && log.message().isEmpty() && log.costs().equals(Map.of(LOG, 1, "minecraft:stone_slab", -1)),
                 "Default Paint should replace the center slab with one stripped log: " + log);
         change(log, "apply");
@@ -511,10 +513,8 @@ final class MaterialFreedomTests {
         checkBoxRestored();
         helper.assertTrue(before.equals(journal.load()), "Interrupted brush boxes wrote history");
 
-        for (var mode : List.of("paint", "texture", "depth")) {
+        for (var mode : List.of("paint", "texture")) {
             if (!mode.equals("paint")) ToolItem.setMode(player, mode);
-            boolean depth = mode.equals("depth");
-            if (depth) player.getInventory().add(new ItemStack(Blocks.STONE_STAIRS.asItem(), 2));
             long first;
             if (mode.equals("texture")) {
                 // A would select only the center, its east neighbor and FRONT. B must keep all seven cells.
@@ -530,28 +530,21 @@ final class MaterialFreedomTests {
                     "Expected the seven non-air cells and the first face in " + mode + ": " + result);
             if (mode.equals("texture")) helper.assertTrue(preview.settings().mix().equals(List.of(STONE, LOG)),
                     "Texture did not sample the mixed Box");
-            var settings = depth
-                    ? new BrushSettings("depth", "patches", List.of(STONE), false, 100, 3, 4, 71,
-                            100, 1, false, "minecraft:stone_stairs", "", "")
-                    : BrushSettings.defaults(mode, List.of(ORE), 71);
+            var settings = BrushSettings.defaults(mode, List.of(ORE), 71);
             var quote = BrushService.dispatch(player, new Request("update", preview.id(), settings, null, null));
-            var costs = depth ? Map.of("minecraft:stone_stairs", 2, LOG, -1, STONE, -1) : Map.of(ORE, 7, LOG, -1, STONE, -6);
+            var costs = Map.of(ORE, 7, LOG, -1, STONE, -6);
             helper.assertTrue(quote.message().isEmpty() && quote.costs().equals(costs), "Wrong Box exchange: " + quote);
             BrushService.packet(player, new Request("seen", quote.id(), null, null, null));
             BrushService.packet(player, new Request("confirm", quote.id(), null, null, null));
             helper.assertTrue(BrushService.outline(player).isEmpty(), "Confirmed Box retained a selection");
             for (var p : BlockPos.betweenClosed(FIRST, LAST.south())) {
                 var expected = p.getZ() == FRONT.getZ() && !p.equals(FRONT) ? Blocks.AIR : Blocks.STONE;
-                if (depth && (p.equals(CENTER) || p.equals(CENTER.below()))) expected = Blocks.STONE_STAIRS;
-                if (!depth && BOX.contains(p)) expected = Blocks.DIAMOND_ORE;
+                if (BOX.contains(p)) expected = Blocks.DIAMOND_ORE;
                 helper.assertBlockPresent(expected, p);
             }
-            balance(depth ? 9 : 14, depth ? 8 : 1, 2);
-            helper.assertTrue(player.getInventory().countItem(Blocks.STONE_STAIRS.asItem()) == 0, "Unpaid Depth stairs");
+            balance(14, 1, 2);
             replay(false);
             checkBoxRestored();
-            if (depth) helper.assertTrue(player.getInventory().countItem(Blocks.STONE_STAIRS.asItem()) == 2,
-                    "Depth Undo lost stairs");
         }
     }
 

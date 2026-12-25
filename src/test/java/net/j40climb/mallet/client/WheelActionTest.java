@@ -29,12 +29,12 @@ class WheelActionTest {
     }
 
     @Test
-    void brushWheelHasThreeModesAndOneImmediateSampleAction() {
+    void brushWheelHasTwoModesAndOneImmediateSampleAction() {
         var actions = WheelAction.forTool(Tool.BRUSH);
-        assertEquals(List.of("paint", "texture", "depth", "sample"),
+        assertEquals(List.of("paint", "texture", "sample"),
                 actions.stream().map(WheelAction::id).toList());
-        assertEquals(List.of("mallet mode paint", "mallet mode texture", "mallet mode depth"),
-                actions.stream().limit(3).map(WheelAction::command).toList());
+        assertEquals(List.of("mallet mode paint", "mallet mode texture"),
+                actions.stream().limit(2).map(WheelAction::command).toList());
         assertSame(WheelAction.SAMPLE, actions.getLast());
         assertTrue(WheelAction.SAMPLE.command().isEmpty());
     }

@@ -28,12 +28,6 @@ class BrushLayoutTest {
     }
 
     @Test
-    void sidebarOpensOnTheControlsForTheCurrentBrushMode() {
-        for (var mode : BrushSettings.MODES)
-            assertEquals(mode.equals("depth") ? "depth" : "home", BrushLayout.initialPage(mode));
-    }
-
-    @Test
     void sidebarAcceptsOnlyMinecraftLeftClickOutsideComparison() {
         assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, false));
         assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT, false));
@@ -79,7 +73,7 @@ class BrushLayoutTest {
         for (int height = BrushLayout.MIN_HEIGHT; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
-            assertTrue(footer > 284); // Save and load colors and depth overrides end here.
+            assertTrue(footer > 284);
             assertTrue(pager + 16 <= footer);
             int shades = BrushLayout.pickerRows(height);
             assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager - BrushLayout.PICKER_CONTROLS);
@@ -108,42 +102,5 @@ class BrushLayoutTest {
         assertTrue(BrushLayout.canShuffleColors(palette));
         palette.resize(-1);
         assertFalse(BrushLayout.canShuffleColors(palette));
-    }
-
-    @Test
-    void shuffleFollowsRunoffAndTheNumberOfContributingPatchColors() {
-        var draft = new BrushDraft(BrushSettings.defaults("weather", List.of("minecraft:stone"), 42));
-        assertFalse(BrushLayout.canShuffle(draft));
-        draft.pattern = "runoff";
-        assertTrue(BrushLayout.canShuffle(draft));
-        draft.mode = "texture";
-        draft.pattern = "patches";
-        draft.mix.add("minecraft:andesite");
-        assertTrue(BrushLayout.canShuffle(draft));
-        draft.weight = 100;
-        assertFalse(BrushLayout.canShuffle(draft));
-        draft.weight = 0;
-        assertFalse(BrushLayout.canShuffle(draft));
-        draft.mix.add("minecraft:tuff");
-        assertTrue(BrushLayout.canShuffle(draft));
-    }
-
-    @Test
-    void shuffleRequiresASeedDependentTreatment() {
-        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of("minecraft:red_wool"), 1));
-        assertFalse(BrushLayout.canShuffle(draft));
-        draft.mode = "gradient";
-        draft.pattern = "horizontal";
-        assertFalse(BrushLayout.canShuffle(draft));
-        draft.mix.add("minecraft:white_wool");
-        assertTrue(BrushLayout.canShuffle(draft));
-        draft.mode = "paint";
-        assertFalse(BrushLayout.canShuffle(draft));
-        draft.depth = 35;
-        draft.mask = 7;
-        assertTrue(BrushLayout.canShuffle(draft));
-        draft.mode = "depth";
-        draft.mask = 0;
-        assertFalse(BrushLayout.canShuffle(draft));
     }
 }

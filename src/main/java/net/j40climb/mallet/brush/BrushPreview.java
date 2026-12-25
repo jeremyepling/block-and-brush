@@ -7,11 +7,11 @@ import net.minecraft.core.Direction;
 public record BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                            Map<String,Integer> costs, Map<String,Integer> stock,
                            boolean creative, String message, boolean open, Set<Point> blocked,
-                           Set<BrushSettings.Shape> shapes, Direction face, String source) {
+                           Direction face, String source) {
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                         Map<String,Integer> costs, Map<String,Integer> stock,
                         boolean creative, String message, boolean open, Set<Point> blocked) {
-        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,Set.of(),
+        this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,
                 Direction.NORTH, "minecraft:air");
     }
 
@@ -22,7 +22,6 @@ public record BrushPreview(long id, String label, BrushSettings settings, Map<Po
     }
 
     public BrushPreview {
-        shapes = Set.copyOf(shapes);
         blocks = Collections.unmodifiableMap(new LinkedHashMap<>(blocks));
         blocked = Collections.unmodifiableSet(new HashSet<>(blocked));
         costs = Map.copyOf(costs);

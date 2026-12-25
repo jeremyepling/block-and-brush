@@ -447,13 +447,9 @@ final class MalletHud {
         boolean switchSelection = WorkshopTarget.canSwitchSelection();
         if (!selected && start == null && !switchSelection && WorkshopTarget.lines().isEmpty()) return;
         var font = mc.font;
-        List<String> options = selected && !BrushClient.comparing() ? BrushClient.adjustments() : List.of();
-        var hud = MalletHudState.brush(selected ? preview : null, BrushClient.comparing(), options.size());
+        var hud = MalletHudState.brush(selected ? preview : null, BrushClient.comparing());
         String wheel = preview == null ? WorkshopTarget.brushMode() : preview.settings().wheelMode();
         var warning = warningLines(font, selected ? preview.message() : "");
-        var adjustments = new Settings<>(options, BrushClient.adjustment(), key -> new Setting(
-                Component.translatable("brush.block_and_brush." + key).getString(),
-                MalletHudState.brushValue(preview.settings(), key)));
         boolean canTarget = BrushClient.showTargetHint();
         String attack = box ? (selected ? "toggle_box" : MalletHudState.cornerAction(false, start == null ? 0 : 1))
                 : selected ? "toggle_surface" : "select_surface";
@@ -463,7 +459,7 @@ final class MalletHud {
         String hint = selected ? BrushClient.compareHint().getString() : "";
         boolean edit = BrushClient.showEditHint();
         int controls = actions.height() + (edit || !hint.isEmpty() ? CONTROL_ROW : 0);
-        int height = controls + DIVIDER + (selected ? 24 + adjustments.height() + warning.size() * 12 : 18);
+        int height = controls + DIVIDER + (selected ? 24 + warning.size() * 12 : 18);
         int count = WorkshopTarget.selectedCount();
         int changed = selected ? preview.blocks().size() : 0;
         var impact = selected ? new MalletImpact(0, 0, 0, Math.max(0, count - changed), preview.blocked().size()) : null;
@@ -500,7 +496,7 @@ final class MalletHud {
         }
         text(g, font, count > 0 ? label("selected", count) : preview.label(),
                 labelX, y + (wheel.equals("texture") ? 12 : 6), RIGHT - labelX, TEXT);
-        y = adjustments.draw(g, font, y + 24, null);
+        y += 24;
         y = warning(g, font, warning, y);
         resources(g, font, y, label("change_count", changed), impact, 0, preview.creative(), preview.costs(),
                 preview.stock(), changed == 0 ? "no_change" : "no_cost");

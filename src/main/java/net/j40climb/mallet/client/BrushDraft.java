@@ -3,35 +3,25 @@ package net.j40climb.mallet.client;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 
 /** Mutable only inside one editor. A server revision must match the draft before confirmation. */
 final class BrushDraft {
     String mode, pattern;
-    BrushSettings.Shape shape;
     final List<String> mix;
-    boolean similar, preserveShape;
-    int size, reach, depth, mask;
+    int size, reach;
     long seed;
-    final String[] overrides;
     int weight, range, variation;
     boolean reversed, ordered;
 
     BrushDraft(BrushSettings value) {
         mode = value.mode();
         pattern = value.pattern();
-        shape = value.shape();
         mix = new ArrayList<>(value.mix());
         size = value.size();
         reach = value.reach();
-        depth = value.depth();
         seed = value.seed();
-        mask = value.mask();
-        similar = value.similar();
-        preserveShape = value.preserveShape();
-        overrides = new String[] { value.stairs(), value.walls(), value.slabs() };
         var tuning = value.tuning();
         weight = tuning.weight();
         range = tuning.range();
@@ -41,16 +31,8 @@ final class BrushDraft {
     }
 
     BrushSettings settings() {
-        return new BrushSettings(mode, pattern, mix, false, 100, size, reach, seed, depth, mask,
-                similar, overrides[0], overrides[1], overrides[2], shape,
-                new BrushSettings.Tuning(weight, range, variation, reversed, ordered), preserveShape);
-    }
-
-    void cycleShape(Set<BrushSettings.Shape> present) {
-        var options = BrushSettings.Shape.values();
-        do {
-            shape = options[(shape.ordinal() + 1) % options.length];
-        } while (shape != BrushSettings.Shape.ALL && !present.contains(shape));
+        return new BrushSettings(mode, pattern, mix, false, 100, size, reach, seed,
+                new BrushSettings.Tuning(weight, range, variation, reversed, ordered));
     }
 
     void colors(List<String> colors) {
@@ -71,35 +53,6 @@ final class BrushDraft {
 
     void remove(int index) {
         if (mix.size() > 1) mix.remove(index);
-    }
-
-    int value(String key) {
-        return switch (key) {
-            case "depth" -> depth;
-            case "size" -> size;
-            case "reach" -> reach;
-            case "weight" -> baseWeight();
-            case "range" -> range;
-            case "variation" -> variation;
-            default -> throw new IllegalArgumentException(key);
-        };
-    }
-
-    void adjust(String key, int delta) {
-        int next = BrushSettings.Scale.of(key).adjust(value(key), delta);
-        switch (key) {
-            case "depth" -> depth = next;
-            case "size" -> size = next;
-            case "reach" -> reach = next;
-            case "weight" -> weight = next;
-            case "range" -> range = next;
-            case "variation" -> variation = next;
-            default -> throw new IllegalArgumentException(key);
-        }
-    }
-
-    int baseWeight() {
-        return weight < 0 ? BrushSettings.Tuning.DEFAULT.weight() : weight;
     }
 
     static int missing(BrushPreview preview, String id) {

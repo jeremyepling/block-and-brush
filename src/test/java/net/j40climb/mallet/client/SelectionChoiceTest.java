@@ -7,13 +7,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SelectionChoiceTest {
-    @Test void onlyOutlineExtrudeAndTheThreeBrushTreatmentsCanSwitch() {
+    @Test void onlyOutlineExtrudeAndBothBrushTreatmentsCanSwitch() {
         var choice = new SelectionChoice();
         assertFalse(choice.cycle());
         for (var tool : Tool.values()) for (String mode : tool.modes) {
             choice.mode(mode);
             boolean fixedBox = List.of("break","move","copy","cut").contains(mode);
-            boolean canSwitch = List.of("line","extrude","paint","texture","depth").contains(mode);
+            boolean canSwitch = List.of("line","extrude","paint","texture").contains(mode);
             assertEquals(fixedBox,choice.box(),mode);
             assertEquals(canSwitch,choice.cycle(),mode);
             assertEquals(fixedBox || canSwitch,choice.box(),mode);
@@ -31,7 +31,6 @@ class SelectionChoiceTest {
         assertEquals("selection_surface",choice.label());
         choice.cycle();
         choice.mode("texture",true);
-        choice.mode("depth",true);
         assertEquals("selection_box",choice.label());
         choice.mode("line",true);
         assertEquals("selection_path",choice.label());

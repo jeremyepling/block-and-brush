@@ -37,10 +37,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.phys.Vec3;
@@ -855,11 +853,6 @@ public final class MalletTests {
         return BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
     }
 
-    private static BrushSettings depth(int mask) {
-        return new BrushSettings("depth", "patches", List.of(COBBLE), false, 100, 3, 4, 42,
-                100, mask, false, "", "", "");
-    }
-
     private static void exerciseSamples(GameTestHelper helper, ServerPlayer player) {
         equip(helper, player, "paintbrush");
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(RED_WOOL.asItem()));
@@ -880,7 +873,7 @@ public final class MalletTests {
                 "New stroke used the saved oak or red offhand: " + first);
         // Keep the painted red endpoint on top so both the side and top face can be sampled later.
         var gradient = new BrushSettings("gradient", "vertical", List.of(white, RED), false, 100, 3, 4, 348,
-                0, 7, false, "", "", "", BrushSettings.Shape.ALL, new BrushSettings.Tuning(70, 1, 1, true));
+                new BrushSettings.Tuning(70, 1, 1, true));
         var paint = test.change("update", first, gradient);
         helper.assertTrue(paint.costs().equals(Map.of(RED, 1, white, -1)), "Expected one red endpoint: " + paint);
         test.change("apply", paint, null);
@@ -1018,9 +1011,7 @@ public final class MalletTests {
         var test = new BrushCase(helper, player, ItemStack.EMPTY);
         var settings = BrushSettings.defaults("paint", List.of(RED), 91827);
         var texture = BrushSettings.defaults("gradient", List.of(RED, COBBLE), 25);
-        var depth = BrushSettings.defaults("depth", List.of(COBBLE), 37);
         BrushMemory.save(player.getMainHandItem(), texture);
-        BrushMemory.save(player.getMainHandItem(), depth);
         var kept = test.change("keep", test.aim("click", BREAK, Direction.SOUTH), settings);
         helper.assertTrue(kept.blocks().size() == 1 && kept.message().isEmpty(), "Missing saved stroke: " + kept);
         var other = Identifier.parse("minecraft:the_nether");
@@ -1052,7 +1043,6 @@ public final class MalletTests {
             helper.assertTrue(upgraded.is(BuiltInRegistries.ITEM.getValue(output)) && upgraded.getCount() == 1
                             && settings.equals(BrushMemory.read(upgraded)) && ItemStack.matches(before, source)
                             && texture.equals(BrushMemory.read(upgraded, "texture"))
-                            && depth.equals(BrushMemory.read(upgraded, "depth"))
                             && recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty),
                     "Wrong output, source, preset or remainder crafting " + output);
             player.setItemInHand(InteractionHand.MAIN_HAND, upgraded);
@@ -1073,12 +1063,12 @@ public final class MalletTests {
         var reserved = new ItemStack(block(STAIRS).asItem(), 2);
         reserved.set(DataComponents.CUSTOM_NAME, Component.literal("Reserved for the porch"));
         inventory.setItem(1, reserved.copy());
-        inventory.setItem(9, new ItemStack(block(STAIRS).asItem(), 11));
+        inventory.setItem(9, new ItemStack(block(STAIRS).asItem(), 24));
         inventory.setItem(10, new ItemStack(RED_WOOL.asItem(), 45));
         inventory.setItem(11, new ItemStack(block(SLAB).asItem()));
         inventory.setItem(12, new ItemStack(block(POST).asItem()));
         var test = new BrushCase(helper, player, reserved);
-        var stock = Map.of(COBBLE, 19, STAIRS, 11, RED, 45, SLAB, 1, POST, 1);
+        var stock = Map.of(COBBLE, 19, STAIRS, 24, RED, 45, SLAB, 1, POST, 1);
         var eave = new BlockPos(2, 5, 6);
         var both = new HashMap<BlockPos, BlockState>();
         var pitch = new HashMap<BlockPos, BlockState>();
@@ -1087,11 +1077,7 @@ public final class MalletTests {
             for (int z = 2; z <= 6; z++) {
                 var pos = new BlockPos(x, 7 - Math.abs(x - 4), z);
                 both.put(pos, RED_WOOL.defaultBlockState());
-                // The ridge and exposed gable tips stay solid. Each slope faces uphill.
-                if (x != 4 && z > 2 && z < 6) {
-                    pitch.put(pos, block(STAIRS).defaultBlockState().setValue(StairBlock.HALF, Half.BOTTOM)
-                            .setValue(StairBlock.FACING, x < 4 ? Direction.EAST : Direction.WEST));
-                }
+                pitch.put(pos, block(STAIRS).defaultBlockState());
             }
         }
         var surface = test.aim("open", WALL, Direction.SOUTH);
@@ -1148,14 +1134,13 @@ public final class MalletTests {
         edit(helper, player, "undo", WALL);
 
         var roof = test.toggleRoofRows(2);
-        // Like the sidebar, switch to Depth, adjust its own controls, then save the resulting draft.
-        var depthMode = test.change("update", roof, depth(1));
-        var adjusted = test.change("update", depthMode, depth(1));
+        var chosen = BrushSettings.defaults("paint", List.of(STAIRS), 42);
+        var adjusted = test.change("update", roof, chosen);
         var kept = test.change("keep", adjusted, null);
         helper.assertTrue(kept.stock().equals(stock), "Named stairs counted as stock: " + kept.stock());
-        helper.assertTrue(kept.settings().equals(depth(1)) && kept.costs().equals(Map.of(STAIRS,12,COBBLE,-12))
+        helper.assertTrue(kept.settings().equals(chosen) && kept.costs().equals(Map.of(STAIRS,25,COBBLE,-25))
                         && kept.message().equals("Missing 1 " + STAIRS),
-                "Expected twelve stairs at full depth, one short: " + kept);
+                "Expected all 25 chosen stairs, one short: " + kept);
         var retry = BrushService.respond(player, new Request("apply", kept.id(), null, null, null));
         helper.assertTrue(retry != null && retry.open() && retry.id() > kept.id()
                         && retry.blocks().equals(kept.blocks()) && retry.message().equals(kept.message()),
@@ -1164,37 +1149,39 @@ public final class MalletTests {
         test.checkStock(stock, "unpaid roof");
         for (var pos : both.keySet()) helper.assertBlockPresent(block(COBBLE), pos);
 
-        // An intervening world edit must invalidate the preview, even outside its changed cells.
-        inventory.setItem(9, new ItemStack(block(STAIRS).asItem(), 12));
+        // An intervening world edit must invalidate the preview.
+        inventory.setItem(9, new ItemStack(block(STAIRS).asItem(), 25));
         helper.setBlock(eave, RED_WOOL);
         test.refuse(retry, "Surface changed");
         helper.assertBlockPresent(RED_WOOL, eave);
         helper.setBlock(eave, block(COBBLE));
         test.change("cancel", retry, null);
         player.setItemInHand(InteractionHand.MAIN_HAND, player.getMainHandItem().copy());
-        var restored = test.toggleRoofRows(2);
-        helper.assertTrue(depth(1).equals(restored.settings()), "Copied brush lost the saved settings");
-        test.roundTrip(restored, pitch, Map.of(COBBLE, 19, STAIRS, 12, RED, 45, SLAB, 1, POST, 1),
-                Map.of(STAIRS, 12, COBBLE, -12));
+        var restored = test.change("load", test.toggleRoofRows(2), chosen);
+        helper.assertTrue(chosen.equals(restored.settings()), "Copied brush lost the saved settings");
+        test.roundTrip(restored, pitch, Map.of(COBBLE, 19, STAIRS, 25, RED, 45, SLAB, 1, POST, 1),
+                Map.of(STAIRS, 25, COBBLE, -25));
         for (var pos : both.keySet()) if (!pitch.containsKey(pos)) helper.assertBlockPresent(block(COBBLE), pos);
         equip(helper, player, "paintbrush");
         var sampled = test.aim("sample", eave, Direction.UP);
-        helper.assertTrue(depth(1).equals(sampled.settings()), "New brush failed to sample the redone piece");
+        helper.assertTrue(chosen.equals(sampled.settings()), "New brush failed to sample the redone piece");
         test.change("cancel", sampled, null);
 
         var slab = new BlockPos(7, 2, 2);
         helper.setBlock(slab, block(COBBLE));
-        var floor = test.change("update", test.aim("click", slab, Direction.UP), depth(4));
+        var floor = test.change("update", test.aim("click", slab, Direction.UP),
+                BrushSettings.defaults("paint", List.of(SLAB), 43));
         test.roundTrip(floor, Map.of(slab, block(SLAB).defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM)),
-                Map.of(COBBLE, 31, RED, 45, SLAB, 1, POST, 1), Map.of(SLAB, 1, COBBLE, -1));
+                Map.of(COBBLE, 44, RED, 45, SLAB, 1, POST, 1), Map.of(SLAB, 1, COBBLE, -1));
 
         var post = new BlockPos(1, 2, 2);
         helper.setBlock(post, block(COBBLE));
         helper.setBlock(post.north(), Blocks.STONE);
-        var backed = test.change("update", test.aim("click", post, Direction.SOUTH), depth(2));
+        var backed = test.change("update", test.aim("click", post, Direction.SOUTH),
+                BrushSettings.defaults("paint", List.of(POST), 44));
         var connected = block(POST).defaultBlockState().setValue(WallBlock.NORTH, WallSide.LOW)
                 .setValue(WallBlock.UP, true);
-        test.roundTrip(backed, Map.of(post, connected), Map.of(COBBLE, 32, RED, 45, POST, 1),
+        test.roundTrip(backed, Map.of(post, connected), Map.of(COBBLE, 45, RED, 45, POST, 1),
                 Map.of(POST, 1, COBBLE, -1));
         helper.assertBlockPresent(Blocks.STONE, post.north());
 
@@ -1207,7 +1194,7 @@ public final class MalletTests {
         helper.assertTrue(!color.open() && reopened.open() && reopened.settings().equals(color.settings()),
                 "Reopening the editor lost the original stroke");
         test.roundTrip(reopened, Map.of(detail, RED_WOOL.defaultBlockState()),
-                Map.of(COBBLE, 33, RED, 45), Map.of(RED, 1, COBBLE, -1));
+                Map.of(COBBLE, 46, RED, 45), Map.of(RED, 1, COBBLE, -1));
 
         // Cobblestone is available but replacing the soil would uproot the sapling.
         var soil = new BlockPos(6, 2, 4);
@@ -1225,7 +1212,7 @@ public final class MalletTests {
         helper.assertBlockPresent(sapling, soil.above());
         helper.assertTrue(inventory.countItem(Blocks.DIRT.asItem()) == 0 && inventory.countItem(sapling.asItem()) == 0,
                 "Refused stroke returned the sapling or its soil");
-        test.checkStock(Map.of(COBBLE, 34, RED, 44), "protected soil");
+        test.checkStock(Map.of(COBBLE, 47, RED, 44), "protected soil");
         test.change("cancel", refused, null);
     }
 

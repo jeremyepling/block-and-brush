@@ -2,7 +2,6 @@ package net.j40climb.mallet;
 
 import net.j40climb.mallet.BrushPackets.*;
 import net.j40climb.mallet.brush.BrushSettings;
-import net.j40climb.mallet.brush.BrushSettings.Shape;
 import net.j40climb.mallet.edit.ChiselSettings;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
@@ -384,12 +383,12 @@ final class ChiselTests {
         helper.setBlock(leaf, leaves);
         var selection = new LinkedHashMap<>(branch);
         selection.put(leaf, leaves);
-        recolor(selection, Shape.FENCE, 0, Map.of(tip, Blocks.BIRCH_FENCE.defaultBlockState()
+        recolor(selection, 0, Map.of(tip, Blocks.BIRCH_FENCE.defaultBlockState()
                 .setValue(BlockStateProperties.NORTH, true).setValue(BlockStateProperties.WEST, true)));
-        recolor(selection, Shape.WALL, 2, Map.of(CENTER, branchState(Blocks.COBBLESTONE_WALL, CENTER, false)));
+        recolor(selection, 2, Map.of(CENTER, branchState(Blocks.COBBLESTONE_WALL, CENTER, false)));
         var spruce = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
-        recolor(selection, Shape.FULL, 3, Map.of(CENTER.west(), spruce, CENTER.east(), spruce));
-        recolor(selection, Shape.LEAVES, 2, Map.of(leaf, Blocks.SPRUCE_LEAVES.defaultBlockState()
+        recolor(selection, 3, Map.of(CENTER.west(), spruce, CENTER.east(), spruce));
+        recolor(selection, 2, Map.of(leaf, Blocks.SPRUCE_LEAVES.defaultBlockState()
                 .setValue(LeavesBlock.PERSISTENT, true)));
 
         player.setItemInHand(InteractionHand.MAIN_HAND, chisel);
@@ -401,7 +400,7 @@ final class ChiselTests {
         count(Items.OAK_FENCE, 1);
     }
 
-    private void recolor(Map<BlockPos, BlockState> selection, Shape shape, int originalCount,
+    private void recolor(Map<BlockPos, BlockState> selection, int originalCount,
                          Map<BlockPos, BlockState> replacements) {
         var pos = replacements.keySet().iterator().next();
         var original = selection.get(pos).getBlock().asItem();
@@ -412,40 +411,40 @@ final class ChiselTests {
         var stock = new ItemStack(replacement, amount);
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected an empty offhand before supplying " + to);
         player.setItemInHand(InteractionHand.OFF_HAND, stock);
-        // One face spans the leaf, both logs, the intervening wall and the fence.
-        long id = BrushService.dispatch(player, new Request("toggle", 0, null, helper.absolutePos(CENTER), Direction.SOUTH)).id();
-        helper.assertTrue(java.util.Set.copyOf(BrushService.outline(player)).equals(
-                selection.keySet().stream().map(helper::absolutePos).collect(java.util.stream.Collectors.toSet())),
-                "Incomplete mixed brush selection");
-        var settings = BrushSettings.defaults("paint", List.of(to), 29).withShape(shape).withPreserveShape(true);
-        // With the same palette, excluding the fence must hide its otherwise compatible swatch.
-        if (shape == Shape.FENCE) {
-            var excluded = BrushService.dispatch(player, new Request("update", id, settings.withShape(Shape.WALL), null, null));
-            helper.assertTrue(excluded.blocks().isEmpty() && excluded.costs().isEmpty(), "Wall filter painted a fence");
-            id = excluded.id();
+        // Select just the branch members to repaint. The two logs straddle an unchanged wall.
+        long id = 0, ticket = 1;
+        for (var member : replacements.keySet()) {
+            var target = helper.absolutePos(member);
+            BrushService.dispatch(player, new Request("box_start", id, null, target, Direction.SOUTH, ticket));
+            id = BrushService.dispatch(player, new Request("box_finish", ticket, null, target, Direction.SOUTH, ticket + 1)).id();
+            ticket += 2;
         }
+        helper.assertTrue(java.util.Set.copyOf(BrushService.outline(player)).equals(
+                replacements.keySet().stream().map(helper::absolutePos).collect(java.util.stream.Collectors.toSet())),
+                "Incomplete branch selection");
+        var settings = BrushSettings.defaults("paint", List.of(to), 29);
         var preview = BrushService.dispatch(player, new Request("update", id, settings, null, null));
         helper.assertTrue(preview.message().isEmpty() && preview.blocks().size() == amount
                         && preview.costs().equals(Map.of(from, -amount, to, amount)),
-                "Unexpected filtered " + shape + " quote " + preview);
+                "Unexpected " + to + " quote " + preview);
         replacements.forEach((member, state) -> {
             var hit = helper.absolutePos(member);
             var encoded = preview.blocks().get(new Point(hit.getX(), hit.getY(), hit.getZ()));
             helper.assertTrue(encoded != null && WorkshopStates.decode(encoded) == state,
-                    "Incorrect filtered preview at " + member + ": " + encoded);
+                    "Incorrect preview at " + member + ": " + encoded);
         });
         selection.forEach(this::assertState);
         count(original, originalCount);
         count(replacement, amount);
         long applyId = preview.id();
-        if (shape == Shape.FENCE) {
+        if (replacement == Items.BIRCH_FENCE) {
             var journal = BuildService.journal(helper.getLevel());
             var before = journal.load();
             player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
             var retry = BrushService.respond(player, new Request("apply", applyId, null, null, null));
             helper.assertTrue(retry != null && retry.open() && retry.id() > applyId && retry.settings().equals(settings)
                             && retry.message().equals("Missing 1 " + to) && retry.blocks().equals(preview.blocks()),
-                    "Missing fence should reopen the filtered draft: " + retry);
+                    "Missing fence should reopen the Paint draft: " + retry);
             selection.forEach(this::assertState);
             count(original, originalCount);
             count(replacement, 0);
@@ -454,11 +453,11 @@ final class ChiselTests {
             applyId = retry.id();
         }
         helper.assertTrue(BrushService.respond(player, new Request("apply", applyId, null, null, null)) == null,
-                "Filtered brush did not apply " + shape);
+                "Paintbrush did not apply " + to);
         selection.forEach((member, state) -> assertState(member, replacements.getOrDefault(member, state)));
         count(original, originalCount + amount);
         count(replacement, 0);
-        if (shape == Shape.FENCE) {
+        if (replacement == Items.BIRCH_FENCE) {
             // Unlike the original branch, this single-cell Paint used to require a nearby changed block.
             var brush = player.getMainHandItem();
             var mallet = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet");

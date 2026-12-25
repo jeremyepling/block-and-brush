@@ -32,7 +32,6 @@ final class BrushService {
         BrushSelection.Corner corner;
         boolean boxes;
         BrushSelection selection;
-        Set<BrushSettings.Shape> shapes = Set.of();
         BrushSettings settings;
         final StrokePalettes palettes = new StrokePalettes();
         boolean automaticMix;
@@ -83,7 +82,7 @@ final class BrushService {
     }
 
     private void setDraft(Draft draft) {
-        session.settings = draft.settings().forTargets(session.shapes);
+        session.settings = draft.settings();
         session.automaticMix = draft.automatic();
         session.palettes.put(session.settings,session.automaticMix);
     }
@@ -104,7 +103,7 @@ final class BrushService {
         var saved = usable(BrushMemory.read(session.brush,mode));
         if (saved != null) return new Draft(saved,false);
         if (sampleSurface)
-            return new Draft(BrushSettings.defaults(mode,List.of(sampleId(mode,source.block())),level.getGameTime()),false);
+            return new Draft(BrushSettings.defaults(mode,List.of(Pigments.swatch(source.block())),level.getGameTime()),false);
         var remembered = recall(source);
         if (remembered != null && remembered.wheelMode().equals(mode) && player.getOffhandItem().isEmpty())
             return new Draft(remembered,false);
@@ -377,7 +376,7 @@ final class BrushService {
                 }
                 boolean colorsOnly = action.equals("load_colors");
                 if (!BrushMemory.mixes(session.brush).contains(selected)
-                        || WorkshopStates.unavailable(selected,colorsOnly) != null) return preview(false);
+                        || WorkshopStates.unavailable(selected) != null) return preview(false);
                 if (colorsOnly) {
                     var colors = selected.paletteStrip();
                     if (!colors.equals(session.settings.paletteStrip()))
@@ -401,7 +400,7 @@ final class BrushService {
                     String mode = requested.wheelMode();
                     boolean switching = !mode.equals(before.wheelMode());
                     if (switching && !requested.tuning().ordered()
-                            && (mode.equals("depth") || requested.samePalette(before))) {
+                            && requested.samePalette(before)) {
                         // The style picker sends the old mode's swatches. Resolve the destination first.
                         resolveMode(mode,true);
                         setDraft(editDraft(session.settings.withStyle(requested),false));
@@ -430,7 +429,7 @@ final class BrushService {
     }
 
     private void validate(BrushSettings settings) {
-        String missing = WorkshopStates.unavailable(settings,false);
+        String missing = WorkshopStates.unavailable(settings);
         if (missing != null) throw new IllegalStateException("Unavailable material " + missing);
     }
 
@@ -438,7 +437,7 @@ final class BrushService {
     // stored, but never open an uneditable preview with unavailable materials.
     private BrushSettings usable(BrushSettings stored) {
         if (stored == null) return null;
-        return WorkshopStates.unavailable(stored,false) == null ? stored : null;
+        return WorkshopStates.unavailable(stored) == null ? stored : null;
     }
 
     private BrushSettings recall(Cell c) {
@@ -449,16 +448,12 @@ final class BrushService {
         return usable(BrushMemory.read(player.getMainHandItem()));
     }
 
-    private static String sampleId(String mode, String block) {
-        return mode.equals("depth") ? Pigments.base(block) : Pigments.swatch(block);
-    }
-
     private Draft defaults(Cell c, String mode, boolean sample) {
-        String base = sampleId(mode,c.block());
+        String base = Pigments.swatch(c.block());
         var offhand = player.getOffhandItem().getItem();
         if (!sample && offhand instanceof BlockItem block) {
             String id = BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString();
-            if (WorkshopStates.validSwatch(id)) base = sampleId(mode,id);
+            if (WorkshopStates.validSwatch(id)) base = Pigments.swatch(id);
         }
         var settings = BrushSettings.defaults(mode,List.of(base),level.getGameTime());
         return settings.wheelMode().equals("texture")
@@ -504,8 +499,6 @@ final class BrushService {
             session.selection = extending ? session.selection.plus(selected) : selected;
             if (!extending) session.boxes = corner != null;
         }
-        session.shapes = session.selection.shapes();
-        if (extending) setDraft(new Draft(session.settings, session.automaticMix));
         if (sample) {
             // Sampling another face changes the treatment, never the selected wall's anchor.
             if (session.anchor == null) session.anchor = p;
@@ -552,12 +545,25 @@ final class BrushService {
         validate(settings);
         selection.checkReach(p -> ToolTarget.nearby(player,pos(p)));
         selection.check(this::read);
-        selection = settings.runoff() ? selection.filtered(settings.shape(), this::opaque)
-                : selection.filtered(settings.shape());
-        var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,this::opaque,
-                (before,color) -> Pigments.variant(before,color,WorkshopStates::validSwatch));
-        var proposed = DepthPlanner.apply(selection.cells(),selection.normals(),colors,settings,level);
+        if (settings.runoff()) selection = selection.filtered(this::opaque);
+        var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,this::opaque);
+        var proposed = new LinkedHashMap<Point,String>();
+        for (var entry : colors.entrySet()) {
+            var point = entry.getKey();
+            String before = selection.cells().get(point).block(), color = entry.getValue();
+            if (before.equals(color)) continue;
+            var face = direction(selection.normals().get(point));
+            String after = WorkshopStates.encode(WorkshopStates.swatchState(before,color,face));
+            if (!before.equals(after)) proposed.put(point,after);
+        }
         return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).orElse(null);
+    }
+
+    private static Direction direction(Point normal) {
+        for (Direction d : Direction.values()) {
+            if (normal.x() == d.getStepX() && normal.y() == d.getStepY() && normal.z() == d.getStepZ()) return d;
+        }
+        throw new IllegalStateException("Invalid surface normal");
     }
 
     private String label() {
@@ -581,13 +587,11 @@ final class BrushService {
         if (quote.retryable() != null) session.offers.offer(session.revision,quote.retryable());
         session.binding = PreviewBinding.capture(player,session.revision);
         var selection = session.selection;
-        var anchor = selection.cells().entrySet().stream()
-                .filter(e -> Pigments.matches(e.getValue().block(), session.settings.shape()))
-                .findFirst().orElseGet(() -> selection.cells().entrySet().iterator().next());
+        var anchor = selection.cells().entrySet().iterator().next();
         return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
-                player.isCreative(),quote.message(),open,quote.blocked(),session.shapes,
-                DepthPlanner.direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
+                player.isCreative(),quote.message(),open,quote.blocked(),
+                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
     }
 
     private BrushPreview apply(long id) {

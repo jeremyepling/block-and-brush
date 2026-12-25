@@ -46,8 +46,8 @@ class MalletHudStateTest {
         assertEquals("scroll_rows", ExtrudeSetting.ROWS.scroll(2));
     }
 
-    @Test void brushHintsDescribeTheDisplayedPlanWhileEditsArePending() {
-        var hover = MalletHudState.brush(null, false, 0);
+    @Test void brushOffersApplyAndComparisonWithoutAdjustmentHints() {
+        var hover = MalletHudState.brush(null, false);
         assertEquals("preview_surface", hover.use());
         assertTrue(hover.enabled());
         assertFalse(hover.cancel());
@@ -56,32 +56,26 @@ class MalletHudStateTest {
         var mix = BrushSettings.defaults("weather", List.of("minecraft:stone"), 9L);
         var blocks = Map.of(new Point(0, 0, 0), "minecraft:stone");
         var preview = new BrushPreview(1, "Wall", mix, blocks, Map.of(), Map.of(), true, "", false);
-        var count = BrushControls.options(mix).size();
-        var ready = MalletHudState.brush(preview, false, count);
+        var ready = MalletHudState.brush(preview, false);
         assertEquals("apply_edit", ready.useHint());
         assertEquals("ready", ready.stage());
         assertTrue(ready.enabled());
         assertFalse(ready.cycle());
         assertTrue(ready.cancel());
-        assertEquals("scroll_setting", ready.scroll());
-        var controls = new BrushControls();
-        controls.scroll(mix, -1);
-        assertNotNull(controls.poll());
-        assertTrue(controls.pending());
-        assertEquals(ready, MalletHudState.brush(preview, false, count));
+        assertTrue(ready.scroll().isEmpty());
         var blend = BrushSettings.defaults("texture", mix.mix(), 9L);
         var blended = new BrushPreview(4, "Wall", blend, blocks, Map.of(), Map.of(), true, "", false);
-        var noWheel = MalletHudState.brush(blended, false, BrushControls.options(blend).size());
+        var noWheel = MalletHudState.brush(blended, false);
         assertEquals("apply_edit", noWheel.useHint());
         assertFalse(noWheel.cycle());
         assertTrue(noWheel.scroll().isEmpty());
-        var original = MalletHudState.brush(preview, true, 0);
+        var original = MalletHudState.brush(preview, true);
         assertEquals("original", original.stage());
         assertFalse(original.enabled());
         var invalid = new BrushPreview(2, "Wall", mix, blocks, Map.of(), Map.of(), false, "Shortage", false);
-        assertEquals("", MalletHudState.brush(invalid, false, count).useHint());
+        assertEquals("", MalletHudState.brush(invalid, false).useHint());
         var empty = new BrushPreview(3, "Wall", mix, Map.of(), Map.of(), Map.of(), true, "", false);
-        assertEquals("", MalletHudState.brush(empty, false, count).useHint());
+        assertEquals("", MalletHudState.brush(empty, false).useHint());
     }
 
     @Test void chiselKeepsTheDisplayedActionUntilThePlanChanges() {
@@ -107,15 +101,6 @@ class MalletHudStateTest {
         assertEquals(positive.scroll(), negative.scroll());
         assertEquals("", MalletHudState.of("extrude", false, 0, 0, 0, false, true, false).useHint());
         assertEquals("", MalletHudState.of("extrude", false, 0, 3, 1, false, false, false).useHint());
-    }
-
-    @Test void brushSettingsKeepWeightAndDistanceUnitsDistinct() {
-        var texture = BrushSettings.defaults("texture", List.of("minecraft:stone"), 9L);
-        assertEquals("70%", MalletHudState.brushValue(texture, "weight"));
-        assertEquals("3", MalletHudState.brushValue(texture, "size"));
-        assertEquals("4", MalletHudState.brushValue(texture, "reach"));
-        var depth = BrushSettings.defaults("depth", texture.mix(), 9L);
-        assertEquals("0%", MalletHudState.brushValue(depth, "depth"));
     }
 
     @Test void paintEditorShowsAllMaterialsAndHudShowsThreeOnlyInSurvival() {

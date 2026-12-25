@@ -40,14 +40,14 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 | --- | --- |
 | Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected faces by a distance, or builds up to an obstacle or your position. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
 | Architect's Sketchbook | **Copy** captures a design. **Cut** prepares a move. **Paste** places it. **Library** saves and loads blueprints. |
-| Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering, **Depth** for relief and **Sample** to pick a treatment once. |
+| Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering and **Sample** to pick a treatment once. |
 | Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Cluster** grows tufts of leaves or solid blocks and **Trail** follows the ground. |
 
 ### Choosing a selection
 
-Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint**, **Texture** and **Depth** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
+Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint** and **Texture** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
 
-With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. Once the selection is locked, middle-click and Backtick cycle the available settings. Right-click to apply the preview.
+With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. On the Mallet, middle-click and Backtick cycle the available settings after selection. Right-click to apply the preview.
 
 * **Outline** draws the twelve edges of a hollow frame. Flat corners draw a perimeter. Left-click again to change the second corner.
 * **Extrude** takes the outermost occupied block in each column facing the direction of your first click. A stepped wall keeps its different depths. Scroll to adjust the extrusion as usual.
@@ -131,19 +131,17 @@ A fresh Paintbrush starts in **Texture** with **Blend**. Solid, Patches, Random,
 
 In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
 
-With a selection locked, scroll to adjust **Reach** for weathering or **Amount** in Depth. Other patterns keep their settings while you scroll. The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
+The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
 
 The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your palette. Click any purple block to remove the group that first added it.
 
-The first left-click samples the current build. **Paint** and **Depth** start with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. If you change blocks by hand, the next selection reads the new materials.
+The first left-click samples the current build. **Paint** starts with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. If you change blocks by hand, the next selection reads the new materials.
 
 Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Click the padlock on any palette row to keep its exact colors and position for this selection. Locks survive closing and reopening **J**. Applying or cancelling the selection clears them. Use **Saved palettes** to keep colors for another build.
 
 Choose **Sample** on the wheel to pick a block. Automatic palettes start at five steps for any wall size. Use **−** or **+** beside **Palette** to request two to nine steps. Adding or removing surfaces keeps the palette. Choose **Texture** to preview a palette right away. **Paint** starts with a solid color and uses only the first swatch until you choose a different pattern.
 
-In **Paint** or **Texture**, open the pattern selector to see **Target** when your selection includes more than one shape. Cycle between **All** and the shapes you selected. The brush uses the block you choose, so painting a stair with stone replaces it with a full block. Enable **Preserve shape** to use the matching variant and skip blocks without a match. Repainting two blocks of the same shape keeps their orientation.
-
-For a custom tree, select the limbs and canopy in one stroke. Choose **Fence** and try a spruce and dark oak gradient, then use **Leaves** in a new stroke to mix oak and birch. The preview quotes the actual items you need.
+The brush uses the exact block you choose. Painting stairs with stone replaces them with full blocks. Repainting two blocks of the same shape keeps their orientation. Select the limbs and canopy of a custom tree separately if you want to paint each with different materials.
 
 ### Try a palette on the wall
 
@@ -151,7 +149,7 @@ Press **J** and hover over the eight **Pattern** icons for their names. Choose B
 
 Click any other row to preview it. **Shuffle unlocked alternatives** changes the other unlocked rows and leaves your selection and the wall untouched. Changing the size or base color keeps every locked row intact. Editing a locked palette puts your changes in a free row. Unlock one first if all seven are locked. A limited inventory or several pinned swatches can reduce the number of choices. Blend keeps automatically chosen blocks close to the base hue. When there are few good matches, expect shorter rows.
 
-The middle block in the shade strip below the palettes is the base. Click a darker block on the left or a lighter one on the right to regenerate the palette. Click the rainbow to browse more colors. The color map groups similar block faces into up to 96 tiles. Look for grays on the left and lighter shades at the top of each column. Muted and vivid colors share the same map. Click a tile to put its block at the center of the 9×9 grid below. Click any block to center it and update the wall preview immediately. **Back** keeps your last choice. **Previous** undoes one choice.
+The middle block in the shade strip below the palettes is the base. Click a darker block on the left or a lighter one on the right to regenerate the palette. Click the rainbow to browse more colors. The left column holds neutral grays. Each remaining column groups a single hue, with lighter shades at the top. Muted and vivid blocks share the same hue band. A shorter column means there are fewer distinct shades to choose from. Click a tile to put its block at the center of the 9×9 grid below. Click any block to center it and update the wall preview immediately. **Back** keeps your last choice. **Previous** undoes one choice.
 
 For a stone wall, click **Gradient**, then the pencil on the highlighted palette. Set **Steps** to seven, **Start** to Calcite and **End** to Tuff. The strip above the controls previews the blocks in order. **Lightness** changes how the intermediate shades are spaced. **Color shift** lets those shades vary in hue. Try other pattern icons on the same colors.
 
@@ -159,23 +157,19 @@ Click a swatch in the highlighted row to replace, pin, move or remove it. Replac
 
 Hover over a replacement to preview it on the build. Move away or go Back to restore your palette. Click to choose a replacement, then use **Apply** to change the world.
 
-Click a swatch to open **Similar**. It shows the closest colors first and stays within eight lightness points of the selected swatch. **Shades** follows related hues from dark to light. **Value** shows different hues at about the same lightness. **All** lists blocks and leaves from light to dark. Check **Show shapes** to include stairs, slabs, walls, fences, panes, gates and trapdoors for this editor session. An explicit shape target always shows its matching items. The views overlap, and a mint outline marks the swatch you’re editing. Palette suggestions compare perceived lightness, tint and texture detail across materials. For full blocks, the picker compares the visible texture in your resource pack before world lighting. Leaf and shape colors are estimates.
+Click a swatch to open **Similar**. It shows the closest colors first and stays within eight lightness points of the selected swatch. **Shades** follows related hues from dark to light. **Value** shows different hues at about the same lightness. **All** lists blocks and leaves from light to dark. Check **Show shapes** to include stairs, slabs, walls, fences, panes, gates and trapdoors for this editor session. The views overlap, and a mint outline marks the swatch you’re editing. Palette suggestions compare perceived lightness, tint and texture detail across materials. For full blocks, the picker compares the visible texture in your resource pack before world lighting. Leaf and shape colors are estimates.
 
 See [palette exclusions](palette-exclusions.md) for blocks the picker omits and which ones you can use from your offhand.
 
 - In **Palette**, click a selected swatch to swap or remove it, or increase **Steps** to add a shade. The pencil stays visible on your selected row. Hover over another row and click its pencil to select and edit it in one step. A palette can hold up to nine materials. For each full block, the picker shows each distinct texture that can face the first selected surface matching your target. For example, choosing the end of a quartz pillar on a wall turns it toward the wall face. A fixed block only offers the face visible there. Looking away keeps the selection. New logs and stems point their cut ends out of each surface. Repainting an existing log or stem keeps its axis. Wood shows bark. Hover for the exact item name. Smithing tables show their underside on ceilings and are available for manual painting. Use the picker categories to switch views. **Inventory** starts enabled in Survival. Automatic palettes use the vanilla color catalog.
-- Open **Advanced** and try **Shuffle layout** to move the colors around without changing the palette. **Previous** brings the last layout back. Solid uses the first swatch. Random scatters colors block by block.
-- Open **Advanced** to adjust **Patch size** for Blend, Patches, gradients and weathering. Larger values group neighboring colors into broader areas. The scale runs from 1 to 12 and starts at 3.
-- Patches also has **Base weight** in Advanced. The first swatch covers roughly 70% of a large wall by default. With three colors, the other two cover about 20% and 10%. Smaller surfaces vary.
-- For **Gradient**, choose **Vertical** or **Horizontal** in **Advanced**. **Reverse** swaps the ends without rearranging your palette.
-- In **Advanced**, **Reach** sets the maximum distance in blocks for weathering, from 1 to 12, starting at 4. Ground starts at the lowest selected block in each wall column, even on floating walls. On roofs it starts at the eaves. Shadow extends down from overhangs. Runoff draws streaks below ledges and across the entire sill of a framed opening. Empty windows, glass, panes and scaffolding stay intact. Streaks vary in length. Shuffle layout changes their lengths within Reach.
-- Depth starts at 0%. Choose **Advanced → Depth** to open its page, set **Amount** and toggle stairs, walls and slabs. **Advanced** lets you override automatic choices and enable similar colors. Try cobblestone stairs on a cobblestone roof. The brush keeps the ridge and points stairs uphill. Vertical walls need backing for slab and wall substitutions.
+- Solid uses the first swatch. Random scatters colors block by block. Patches gives the first swatch the most space. Gradient follows the order of the palette from top to bottom.
+- Ground starts at the lowest selected block in each wall column, even on floating walls. On roofs it starts at the eaves. Shadow extends down from overhangs. Runoff draws streaks below ledges and across the entire sill of a framed opening. Empty windows, glass, panes and scaffolding stay intact. Streaks vary in length.
 - Open **Saved palettes** at the top of the sidebar. Each brush holds up to 12 palettes shared across modes. Scroll through five rows at a time, newest first. **Save palette** adds the current colors unless they’re already saved in that order.
 - Click a row to select it. **Load palette** changes the colors and keeps your current pattern and adjustments.
-- **Delete palette** asks for confirmation and leaves the preview and locks alone. A question mark marks an unavailable block. If only a depth material is missing, you can still load the colors.
+- **Delete palette** asks for confirmation and leaves the preview and locks alone. A question mark marks an unavailable block.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
-Scroll over a pattern setting or the depth amount to adjust it. Use your normal movement keys to walk, sprint, jump, sneak or fly while the sidebar is open. Drag outside the sidebar to look around. The preview stays on your selection. Hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Use your normal movement keys to walk, sprint, jump, sneak or fly while the sidebar is open. Drag outside the sidebar to look around. The preview stays on your selection. Hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 ## Sculptor’s Chisel
 

@@ -8,19 +8,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PigmentsTest {
-    @Test void preservationFindsRegistryVariantsOutsideTheColorReferenceTable() {
-        var items = Set.of("minecraft:red_stained_glass_pane","minecraft:cut_copper_stairs",
-                "minecraft:oak_trapdoor","mod:tile_slab");
-        assertEquals("minecraft:red_stained_glass_pane",Pigments.variant("minecraft:glass_pane",
-                "minecraft:red_stained_glass",items::contains));
-        assertEquals("minecraft:cut_copper_stairs",Pigments.variant("minecraft:stone_stairs",
-                "minecraft:cut_copper",items::contains));
-        assertEquals("minecraft:oak_trapdoor",Pigments.variant("minecraft:iron_trapdoor",
-                "minecraft:oak_planks",items::contains));
-        assertEquals("mod:tile_slab",Pigments.variant("minecraft:oak_slab","mod:tile",items::contains));
-        assertNull(Pigments.variant("minecraft:stone_stairs","minecraft:diamond_ore",items::contains));
-    }
-
     @Test void livePickerAcceptsShortRegistryIdsWithoutAServerColorEntry() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, Shape filter) { return List.of("mod:tile"); }
@@ -175,10 +162,9 @@ class PigmentsTest {
                 Pigments.mix("minecraft:brown_wool", Set.of("minecraft:oak_log")));
     }
 
-    @Test void remixUsesFiveColorsAndKeepsPatternSeedAndDepth() {
+    @Test void remixUsesFiveColorsAndKeepsPatternAndSeed() {
         var sample = List.of("minecraft:amethyst_block");
-        var treatment = new BrushSettings("weather", "runoff", sample, true, 60, 4, 5, 8792,
-                30, 1, true, "minecraft:oak_stairs", "", "",Shape.ALL,Tuning.DEFAULT);
+        var treatment = new BrushSettings("weather", "runoff", sample, true, 60, 4, 5, 8792, Tuning.DEFAULT);
         var remixed = treatment.resample(true);
         assertEquals(sample.getFirst(), remixed.mix().getFirst());
         assertEquals(5, remixed.mix().size());

@@ -17,12 +17,34 @@ final class BrushAtlas {
         var unique = new TreeMap<Integer, Block>();
         for (var b : blocks) unique.merge(b.tone().rgb(), b,
                 (a, other) -> a.id().compareTo(other.id()) < 0 ? a : other);
+        var bands = new ArrayList<List<Block>>(COLUMNS);
+        for (int i = 0; i < COLUMNS; i++) bands.add(new ArrayList<>());
+        for (var block : unique.values()) bands.get(column(block.tone())).add(block);
+        for (int col = 0; col < COLUMNS; col++) {
+            var band = bands.get(col);
+            if (band.isEmpty()) continue;
+            var shades = representatives(band);
+            shades.sort(Comparator.comparingDouble((Block b) -> b.tone().l()).reversed()
+                    .thenComparing(Block::id));
+            for (int row = 0; row < shades.size(); row++) tiles[row * COLUMNS + col] = shades.get(row);
+        }
+        return tiles;
+    }
+
+    // A fixed OKLCh hue interval stays in the same place even when the stock filter changes.
+    // Center the red band near 29 degrees so warm reds stay together across the spectrum.
+    static int column(Tone tone) {
+        if (Math.hypot(tone.a(), tone.b()) < .025) return 0;
+        double degrees = Math.toDegrees(Math.atan2(tone.b(), tone.a()));
+        return 1 + (int) (((degrees + 360 - 17) % 360) * (COLUMNS - 1) / 360);
+    }
+
+    private static List<Block> representatives(List<Block> band) {
         var clusters = new PriorityQueue<Cluster>(Comparator.comparingDouble(Cluster::error).reversed()
                 .thenComparingInt(c -> c.members.getFirst().tone().rgb()));
-        clusters.add(new Cluster(List.copyOf(unique.values())));
-        // Split the group with the most color variation. Dense ranges get finer steps,
-        // but a stack of almost identical shades cannot fill the map.
-        while (clusters.size() < SIZE && clusters.element().error > 0) {
+        clusters.add(new Cluster(band));
+        // Split only within this hue. Small families leave the bottom of their column empty.
+        while (clusters.size() < ROWS && clusters.element().error > 0) {
             var group = clusters.remove();
             var low = new ArrayList<Block>();
             var high = new ArrayList<Block>();
@@ -31,24 +53,9 @@ final class BrushAtlas {
             clusters.add(new Cluster(low));
             clusters.add(new Cluster(high));
         }
-        var colors = new ArrayList<Block>();
-        for (var group : clusters) colors.add(group.representative());
-        colors.sort(Comparator.comparingDouble(BrushAtlas::hue).thenComparing(Block::id));
-        int columns = Math.min(COLUMNS, colors.size());
-        for (int col = 0; col < columns; col++) {
-            var stripe = colors.subList(col * colors.size() / columns, (col + 1) * colors.size() / columns);
-            stripe.sort(Comparator.comparingDouble((Block b) -> b.tone().l()).reversed());
-            for (int row = 0; row < stripe.size(); row++) tiles[row * COLUMNS + col] = stripe.get(row);
-        }
-        return tiles;
-    }
-
-    // Separate grays before ordering hue so minute tints do not scatter the stone shades.
-    private static double hue(Block block) {
-        Tone t = block.tone();
-        if (Math.hypot(t.a(), t.b()) < .025) return -1;
-        double h = Math.atan2(t.b(), t.a());
-        return h < 0 ? h + Math.PI * 2 : h;
+        var shades = new ArrayList<Block>();
+        for (var group : clusters) shades.add(group.representative());
+        return shades;
     }
 
     private record Cluster(List<Block> members, Tone mean, int axis, double error) {
@@ -63,7 +70,7 @@ final class BrushAtlas {
         private Cluster(List<Block> members, Tone mean, double[] variance) {
             this(members, mean, variance[0] >= Math.max(variance[1], variance[2]) ? 0
                             : variance[1] >= variance[2] ? 1 : 2,
-                    members.size() > 1 && members.stream().anyMatch(b -> b.distance(mean) > .016 * .016)
+                    members.size() > 1 && members.stream().anyMatch(b -> b.distance(mean) > .043 * .043)
                             ? variance[0] + variance[1] + variance[2] : 0);
         }
 

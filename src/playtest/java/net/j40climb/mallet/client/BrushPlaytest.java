@@ -54,7 +54,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 164, SHUFFLE_ROWS_Y = 77, SHUFFLE_LAYOUT_Y = 33;
+    static final int SHUFFLE_X = 164, SHUFFLE_ROWS_Y = 77;
     static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
@@ -139,28 +139,6 @@ public final class BrushPlaytest {
             require(editor(mc).preview().equals(initialPatches), "Scrolling changed Patches from the home page");
             return ++ticks[0] >= 4;
         });
-        openPatternAdvanced();
-        click("increase Patches size in Advanced", 163, 72);
-        client("receive size four without changing the weight", mc -> {
-            var settings = editor(mc).preview().settings();
-            return settings.size() == 4 && settings.tuning().weight() == 70;
-        });
-        click("decrease Patches weight in Advanced", 14, 92);
-        client("receive 65% weight independently of size", mc -> {
-            var settings = editor(mc).preview().settings();
-            return settings.tuning().weight() == 65 && settings.size() == 4;
-        });
-        previous("undo just the Patches weight");
-        client("restore 70% while keeping size four", mc -> {
-            var settings = editor(mc).preview().settings();
-            return settings.tuning().weight() == 70 && settings.size() == 4;
-        });
-        previous("undo the Patches size");
-        client("restore the initial settings and layout", mc -> {
-            var restored = editor(mc).preview();
-            return restored.settings().equals(initialPatches.settings()) && restored.blocks().equals(initialPatches.blocks());
-        });
-        back("return from Advanced before closing the sidebar");
         cancelPreview("cancel the initial Patches preview");
         client("release the initial selection", mc -> screen(mc) == null && BrushTerrain.current() == null);
         var controls = new ControlsPlaytest(this);
@@ -237,22 +215,13 @@ public final class BrushPlaytest {
             KeyMapping.resetMapping();
             return true;
         });
-        openDepth();
-        click("increase depth", 161, 87);
-        client("receive 5% depth", mc -> editor(mc).preview().settings().depth() == 5);
-        frame("02-depth", image -> depthPage(image)
-                && mint(image, 10, 109) && mint(image, 66, 109) && mint(image, 122, 109));
-        click("restore flat depth", 15, 87);
-        client("restore the flat preview", mc -> editor(mc).preview().settings().depth() == 0 && preview(mc));
         click("inspect the material list", 35, -65);
         frame("03-materials", image -> materials(image) && wallRendered(image, true, 40, 60));
         server("preview left the world and inventory untouched", p -> {
             require(state(p, false), "World changed or materials spent before Apply");
             return true;
         });
-        back("return from Materials to Depth");
-        back("return from Depth to Advanced");
-        back("return to the palette and pattern");
+        back("return from Materials to the palette and pattern");
         hoverSwatch();
         // No draft updates or reopening the editor between the rejected hover and Apply.
         applyAndUndo();
@@ -487,13 +456,12 @@ public final class BrushPlaytest {
         frame("05-patterns", BrushPlaytest::home);
         pattern("vertical");
         client("receive vertical gradient", mc -> editor(mc).preview().settings().pattern().equals("vertical"));
-        shuffleLayout();
-        client("keep the gradient and refresh the seed", mc -> {
+        client("the gradient keeps the seed and paints the top red", mc -> {
             var result = editor(mc).preview();
             var settings = result.settings();
-            if (settings.seed() != sampled.settings().seed() + 1) return false;
+            require(settings.seed() == sampled.settings().seed(), "Gradient changed the stroke seed");
             require(settings.mode().equals("gradient") && settings.pattern().equals("vertical")
-                    && settings.intensity() == 100 && settings.mix().equals(List.of(RED, WHITE)), "Shuffle changed the style");
+                    && settings.intensity() == 100 && settings.mix().equals(List.of(RED, WHITE)), "Unexpected gradient settings");
             for (int x = 5; x <= 9; x++) {
                 require(RED.equals(result.blocks().get(new Point(x, 104, 4))), "Missing red top");
                 require(!result.blocks().containsKey(new Point(x, 101, 4)), "White base should not be replaced");
@@ -501,20 +469,7 @@ public final class BrushPlaytest {
             return true;
         });
         frame("06-gradient", image -> wallRendered(image, true, 8, 16) && wallRendered(image, false, 68, 75));
-        openPatternAdvanced();
-        click("reverse the gradient", 88, 92);
-        client("flip both endpoints while preserving the stored swatches", mc -> {
-            var result = editor(mc).preview();
-            if (result.settings().tuning().reversed()) return false;
-            require(result.settings().mix().equals(List.of(RED, WHITE)), "Reverse changed the stored mix");
-            for (int x = 5; x <= 9; x++) {
-                require(!result.blocks().containsKey(new Point(x, 104, 4)), "White top should not be replaced");
-                require(RED.equals(result.blocks().get(new Point(x, 101, 4))), "Missing red base");
-            }
-            return true;
-        });
-        back("return from Gradient Advanced");
-        groundReach();
+        groundPreview();
         narrowSidebar();
         cancelPreview("cancel the gradient without spending");
         client("close the sidebar and remove the preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
@@ -530,41 +485,25 @@ public final class BrushPlaytest {
         });
     }
 
-    private void groundReach() {
-        var drafts = new ArrayDeque<BrushPreview>();
-        client("remember the reversed Gradient before checking Ground", mc -> {
-            drafts.push(editor(mc).preview());
+    private void groundPreview() {
+        client("remember the Gradient before checking Ground", mc -> {
+            lockedPaint = editor(mc).preview();
             return true;
         });
         pattern("ground");
-        client("receive the Ground preview", mc -> {
+        client("receive Ground with the same colors", mc -> {
             var ground = editor(mc).preview();
             if (!ground.settings().pattern().equals("ground")) return false;
-            drafts.push(ground);
+            require(ground.settings().mix().equals(lockedPaint.settings().mix()), "Ground changed the gradient colors");
             return true;
         });
-        openPatternAdvanced();
-        frame("06-ground-reach", image -> subpage(image) && buttonFace(image, 158, 92));
-        click("increase Ground Reach in Advanced", 163, 92);
-        client("Ground Reach increases by one and preserves the other settings", mc -> {
-            var current = editor(mc).preview().settings();
-            var expected = new BrushDraft(drafts.peek().settings());
-            if (current.reach() == expected.reach) return false;
-            expected.reach++;
-            require(current.equals(expected.settings()), "Ground Reach changed other settings: " + current);
+        previous("undo the Ground pattern");
+        client("restore every Gradient cell after Ground", mc -> {
+            var current = editor(mc).preview();
+            if (!current.settings().equals(lockedPaint.settings())) return false;
+            require(current.blocks().equals(lockedPaint.blocks()), "Previous changed the gradient layout");
             return true;
         });
-        for (String edit : List.of("Ground Reach", "Ground pattern")) {
-            previous("undo " + edit);
-            client("restore the draft before " + edit, mc -> {
-                var current = editor(mc).preview();
-                var expected = drafts.peek();
-                if (!current.settings().equals(expected.settings())) return false;
-                require(current.blocks().equals(expected.blocks()), "Previous changed the layout before " + edit);
-                drafts.pop();
-                return true;
-            });
-        }
     }
 
     private void narrowSidebar() {
@@ -576,21 +515,12 @@ public final class BrushPlaytest {
         client("lay out the sidebar at 340 by 240", mc -> editor(mc).width == 340 && editor(mc).height == 240);
         frame("07-narrow-paint", image -> image.getWidth() == 680 && image.getHeight() == 480
                 && home(image));
-        openPatternAdvanced();
-        frame("08-narrow-patterns", image -> subpage(image) && buttonFace(image, 158, 72));
-        click("increase Gradient size in Advanced at narrow width", 163, 72);
-        client("receive the new size on the same Gradient", mc -> {
-            var settings = editor(mc).preview().settings();
-            return settings.pattern().equals("vertical") && settings.size() == sampled.settings().size() + 1;
-        });
-        back("return from Advanced at narrow width");
-        openDepth();
-        frame("09-narrow-depth", BrushPlaytest::depthPage);
-        click("inspect Materials from Depth", 35, -65);
+        editPalette();
+        frame("08-narrow-edit", image -> subpage(image) && buttonFace(image, 158, 82));
+        click("inspect Materials from Edit at narrow width", 35, -65);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
-        frame("12-narrow-depth-restored", BrushPlaytest::depthPage);
-        back("return to Advanced from Depth at narrow width");
+        frame("12-narrow-edit-restored", image -> subpage(image) && buttonFace(image, 158, 82));
         back("return home at narrow width");
     }
 
@@ -668,23 +598,11 @@ public final class BrushPlaytest {
         click("choose " + name, 16 + 21 * index, 51);
     }
 
-    void openDepth() {
-        openPatternAdvanced();
-        click("open Depth", 90, 150);
-    }
-
-    void openPatternAdvanced() { click("open Advanced pattern settings", 90, 263); }
     void editPalette() {
         client("open Edit with the selected row's pencil", mc -> {
             var editor = editor(mc);
             return PlaytestInput.click(editor, 164 * editor.scale(), (99 + 20 * editor.selectedRow()) * editor.scale());
         });
-    }
-
-    void shuffleLayout() {
-        openPatternAdvanced();
-        click("shuffle layout", SHUFFLE_X, SHUFFLE_LAYOUT_Y);
-        back("return home after layout shuffle");
     }
 
     void back(String name) { click(name, 14, 33); }
@@ -695,8 +613,7 @@ public final class BrushPlaytest {
         client("scroll in the world with " + name + " selected", mc -> {
             if (screen(mc) != null || !BrushClient.ready()) return false;
             lockedPaint = BrushClient.selection();
-            require(lockedPaint.blocks().size() == cells && BrushClient.adjustments().isEmpty()
-                    && BrushClient.adjustment().isEmpty(), "Unexpected adjustment for " + name);
+            require(lockedPaint.blocks().size() == cells, "Unexpected preview coverage for " + name);
             return ReachPlaytest.scroll(mc, -1, 0);
         });
         int[] ticks = {0};
@@ -838,7 +755,7 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        if (!panel(image) || !buttonFace(image, 10, 263)) return false;
+        if (!panel(image) || !(buttonFace(image, 86, 77) || gray(image, 86, 77, 0x30))) return false;
         for (int row = 0; row < 7; row++)
             if (mint(image, 7, 99 + row * 20)) return true;
         return false;
@@ -848,12 +765,8 @@ public final class BrushPlaytest {
         return panel(image) && buttonFace(image, 8, 27);
     }
 
-    static boolean depthPage(NativeImage image) {
-        return subpage(image) && buttonFace(image, 168, 166) && buttonFace(image, 158, 87);
-    }
-
     private static boolean materials(NativeImage image) {
-        return subpage(image) && gray(image, 168, 166, 0x20);
+        return subpage(image) && gray(image, 158, 175, 0x20) && gray(image, 158, 199, 0x20);
     }
 
     static boolean buttonFace(NativeImage image, int x, int y) {

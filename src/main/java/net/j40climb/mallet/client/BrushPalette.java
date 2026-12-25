@@ -36,7 +36,7 @@ final class BrushPalette {
     BrushPalette(BrushDraft draft, String source) {
         this(draft.ordered ? draft.mix.getFirst() : source);
         var pattern = BrushPattern.of(draft);
-        if (pattern != null) scheme = pattern.scheme();
+        scheme = pattern.scheme();
         sync(draft);
     }
 
@@ -167,7 +167,7 @@ final class BrushPalette {
     void rows(BrushPattern pattern, Set<String> available, boolean creative, Pigments.Faces faces, boolean shuffle) {
         if (choices != null && !shuffle) return;
         if (shuffle) generation++;
-        choices = BrushChoices.build(this, pattern == null ? BrushPattern.BLEND : pattern,
+        choices = BrushChoices.build(this, pattern,
                 available, creative, faces, shuffle ? choices : null);
         selected = rows.active(selected, colors);
     }

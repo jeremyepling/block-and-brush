@@ -152,8 +152,8 @@ class BrushPaletteTest {
         }
     }
 
-    @Test void sparseInventoryCannotInventGreenMaterialsAndDepthCanReturnHome() {
-        var draft = new BrushDraft(BrushSettings.defaults("depth", List.of(LIGHT), 9));
+    @Test void sparseInventoryCannotInventGreenMaterials() {
+        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(LIGHT), 9));
         var palette = new BrushPalette(draft);
         palette.inventory = true;
         var faces = new Pigments.Faces() {};
@@ -187,9 +187,8 @@ class BrushPaletteTest {
     }
 
     @Test
-    void generateChangesColorsWithoutReplacingDepthOrChoosingAPattern() {
-        var draft = new BrushDraft(BrushSettings.defaults("depth", List.of(DARK), 123));
-        draft.overrides[0] = "minecraft:tuff_stairs";
+    void generateChangesColorsWithoutChangingThePattern() {
+        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 123));
         var palette = new BrushPalette(LIGHT);
         assertEquals(PaletteBuilder.Style.TEXTURED, palette.style);
         assertNull(palette.end);
@@ -199,9 +198,7 @@ class BrushPaletteTest {
         var settings = draft.settings();
         assertEquals(5, settings.mix().size());
         assertEquals(123, settings.seed());
-        assertEquals(BrushSettings.DEFAULT_DEPTH, settings.depth());
-        assertEquals("minecraft:tuff_stairs", settings.stairs());
-        assertEquals("depth", settings.mode());
+        assertEquals("paint", settings.mode());
         assertEquals("patches", settings.pattern());
         assertTrue(settings.tuning().ordered());
         assertEquals(LIGHT, settings.mix().getFirst());

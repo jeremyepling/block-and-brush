@@ -149,11 +149,6 @@ public final class WorkshopStates {
         return 0;
     }
 
-    public static List<String> shapes(int mask) {
-        return BLOCKS.entrySet().stream().filter(entry -> (kind(entry.getValue()) & mask) != 0)
-                .map(Map.Entry::getKey).toList();
-    }
-
     static Block block(String id) { return BLOCKS.get(id); }
 
     /** Only registry-backed orientations of an eligible cube can be chosen explicitly. */
@@ -166,13 +161,8 @@ public final class WorkshopStates {
     }
 
     /** A saved treatment can outlive the mod that supplied one of its blocks. */
-    public static String unavailable(BrushSettings settings, boolean colorsOnly) {
+    public static String unavailable(BrushSettings settings) {
         for (String id : settings.mix()) if (!validSwatch(id)) return id;
-        if (!colorsOnly) {
-            if (!settings.stairs().isEmpty() && shape(settings.stairs(),1) == null) return settings.stairs();
-            if (!settings.walls().isEmpty() && shape(settings.walls(),2) == null) return settings.walls();
-            if (!settings.slabs().isEmpty() && shape(settings.slabs(),4) == null) return settings.slabs();
-        }
         return null;
     }
 
@@ -199,11 +189,6 @@ public final class WorkshopStates {
         if (!state.hasProperty(BlockStateProperties.AXIS)) return false;
         String path = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
         return path.endsWith("_log") || path.endsWith("_stem");
-    }
-
-    static Block shape(String id, int kind) {
-        Block block = BLOCKS.get(id);
-        return kind(block) == kind ? block : null;
     }
 
     static String encode(BlockState state) {

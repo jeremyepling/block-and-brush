@@ -2,7 +2,6 @@ package net.j40climb.mallet.client;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.BrushSettings.Shape;
@@ -12,16 +11,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class BrushDraftTest {
     private static final String WOOL = "minecraft:white_wool", RED = "minecraft:red_wool";
     private static final BrushSettings START = BrushSettings.defaults("texture", List.of(WOOL, RED), 9182);
-
-    @Test
-    void shapeCycleChangesOnlyTheFilterAndWrapsToAll() {
-        var draft = new BrushDraft(START);
-        assertEquals(Shape.ALL, draft.settings().shape());
-        for (var next : List.of(Shape.FULL, Shape.WALL, Shape.SLAB, Shape.ALL)) {
-            draft.cycleShape(Set.of(Shape.SLAB, Shape.WALL, Shape.FULL));
-            assertEquals(START.withShape(next), draft.settings());
-        }
-    }
 
     @Test
     void editingLegacyGradientsUsesTheSameVisibleStopsInEitherDirection() {
@@ -40,29 +29,13 @@ class BrushDraftTest {
     }
 
     @Test
-    void advancedControlsClampWithoutResamplingOrChangingTheSeed() {
-        var draft = new BrushDraft(START);
-        draft.adjust("weight", 10);
-        draft.adjust("range", -3);
-        draft.adjust("variation", 2);
-        assertEquals(new BrushSettings.Tuning(100, 0, 2, false), draft.settings().tuning());
-        draft.adjust("weight", -30);
-        draft.adjust("range", 3);
-        draft.adjust("variation", -4);
-        var result = new BrushDraft(draft.settings()).settings();
-        assertEquals(new BrushSettings.Tuning(0, 2, 0, false), result.tuning());
-        assertEquals(START.mix(), result.mix());
-        assertEquals(START.seed(), result.seed());
-    }
-
-    @Test
     void gradientTrialsKeepExactItemsAndThePreviousDraft() {
         for (var entry : Map.of(Shape.FENCE, List.of("minecraft:oak_fence", "minecraft:spruce_fence"),
                 Shape.WALL, List.of("minecraft:cobblestone_wall", "minecraft:stone_brick_wall"),
                 Shape.LEAVES, List.of("minecraft:oak_leaves", "minecraft:birch_leaves"),
                 Shape.FULL, List.of("minecraft:oak_wood", "minecraft:stripped_spruce_log")).entrySet()) {
             var pair = entry.getValue();
-            var first = BrushSettings.defaults("gradient", List.of(pair.getFirst()), 24).withShape(entry.getKey());
+            var first = BrushSettings.defaults("gradient", List.of(pair.getFirst()), 24);
             var draft = new BrushDraft(first);
             var trial = new BrushDraft(draft.settings());
             trial.choose(1, pair.getLast());
@@ -92,25 +65,12 @@ class BrushDraftTest {
     }
 
     @Test
-    void maximumMixAndDepthOverridesSurviveAShuffle() {
+    void paletteEditsStopAtTheMaximumMixSize() {
         var draft = new BrushDraft(START);
         for (var id : List.of("stone", "andesite", "granite", "diorite", "calcite", "tuff", "birch_wood", "dirt"))
             draft.choose(draft.mix.size(), "minecraft:" + id);
         assertEquals(BrushSettings.MAX_MIX, draft.settings().mix().size());
         assertFalse(draft.mix.contains("minecraft:dirt"));
-        draft.depth = 35;
-        draft.mask = 3;
-        draft.overrides[0] = "minecraft:stone_stairs";
-        draft.overrides[1] = "minecraft:cobblestone_wall";
-        draft.similar = true;
-        draft.seed++;
-        var result = draft.settings();
-        assertEquals(9183, result.seed());
-        assertEquals(35, result.depth());
-        assertEquals(3, result.mask());
-        assertEquals("minecraft:stone_stairs", result.stairs());
-        assertEquals("minecraft:cobblestone_wall", result.walls());
-        assertTrue(result.similar());
     }
 
     @Test

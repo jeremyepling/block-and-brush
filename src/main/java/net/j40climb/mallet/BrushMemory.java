@@ -17,6 +17,7 @@ public final class BrushMemory {
 
     private static final String MIX = KEY + "_mix_";
     private static final String COLORS = KEY + "_colors";
+    private static final List<String> LEGACY_MODES = List.of("paint","texture","depth");
     private static final String LEGACY_LOCK = KEY + "_lock_";
 
     // Older items carried a single ordered strip without any painting settings.
@@ -48,13 +49,13 @@ public final class BrushMemory {
     // supplies automatic colors. Keep it separate so even a full library loses nothing.
     private static BrushSettings legacyLock(CompoundTag data, String mode) {
         var saved = decode(string(data,LEGACY_LOCK + mode));
-        return saved != null && saved.wheelMode().equals(mode) ? saved : null;
+        return saved != null && saved.wheelMode().equals(BrushSettings.wheelMode(mode)) ? saved : null;
     }
 
     static void copyPresets(ItemStack source, ItemStack result) {
         var from = data(source);
         var to = data(result);
-        for (String mode : Tool.BRUSH.modes) {
+        for (String mode : LEGACY_MODES) {
             if (legacyLock(from,mode) != null)
                 to.putString(LEGACY_LOCK + mode,string(from,LEGACY_LOCK + mode));
         }
@@ -93,7 +94,7 @@ public final class BrushMemory {
 
     static List<BrushSettings> mixes(CompoundTag data) {
         var result = presets(data);
-        for (String mode : Tool.BRUSH.modes) {
+        for (String mode : LEGACY_MODES) {
             if (result.size() == MAX_MIXES) break;
             var saved = legacyLock(data,mode);
             if (saved != null && !result.contains(saved)) result.add(saved);
@@ -113,9 +114,9 @@ public final class BrushMemory {
             var active = string(data,KEY);
             var single = decode(active);
             if (single != null) result.add(single);
-            for (String mode : Tool.BRUSH.modes) {
+            for (String mode : LEGACY_MODES) {
                 var saved = decode(string(data,KEY + "_" + mode));
-                if (saved == null || !mode.equals(saved.wheelMode()) || result.contains(saved)) continue;
+                if (saved == null || !BrushSettings.wheelMode(mode).equals(saved.wheelMode()) || result.contains(saved)) continue;
                 if (mode.equals(active)) result.addFirst(saved);
                 else result.add(saved);
             }
@@ -129,7 +130,7 @@ public final class BrushMemory {
     private static void store(CompoundTag data, List<BrushSettings> mixes) {
         data.remove(KEY);
         data.remove(COLORS);
-        for (String mode : Tool.BRUSH.modes) data.remove(KEY + "_" + mode);
+        for (String mode : LEGACY_MODES) data.remove(KEY + "_" + mode);
         for (int i = 0; i < MAX_MIXES; i++) {
             if (i < mixes.size()) data.putString(MIX + i,JSON.toJson(mixes.get(i)));
             else data.remove(MIX + i);
@@ -149,8 +150,9 @@ public final class BrushMemory {
         if (!mixes(data).contains(selected)) return false;
         var saved = presets(data);
         if (saved.remove(selected)) store(data,saved);
-        if (selected.equals(legacyLock(data,selected.wheelMode())))
-            data.remove(LEGACY_LOCK + selected.wheelMode());
+        for (String mode : LEGACY_MODES) {
+            if (selected.equals(legacyLock(data,mode))) data.remove(LEGACY_LOCK + mode);
+        }
         return true;
     }
 

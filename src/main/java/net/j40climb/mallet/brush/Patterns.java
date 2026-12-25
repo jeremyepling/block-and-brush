@@ -1,7 +1,6 @@
 package net.j40climb.mallet.brush;
 
 import java.util.*;
-import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import static net.j40climb.mallet.edit.Noise.*;
 import static net.j40climb.mallet.edit.Plan.*;
@@ -12,12 +11,12 @@ public final class Patterns {
 
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid) {
-        return paint(cells, normals, settings, solid, cells::containsKey, Pigments::replacement);
+        return paint(cells, normals, settings, solid, cells::containsKey);
     }
 
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid,
-                                          Predicate<Point> opaque, BiFunction<String,String,String> variant) {
+                                          Predicate<Point> opaque) {
         String pattern = switch (settings.mode()) {
             case "single", "paint" -> "flat";
             case "gradient" -> settings.pattern().equals("horizontal") ? "horizontal" : "vertical";
@@ -68,7 +67,6 @@ public final class Patterns {
             Cell cell = entry.getValue();
             String original = cell.block();
             result.put(p, original);
-            if (settings.mode().equals("depth")) continue;
             Point face = normal(normals, p);
             long seed = settings.seed();
             String source = Pigments.swatch(original);
@@ -103,8 +101,7 @@ public final class Patterns {
                     value += (random(p, seed + 2) - .5) * .42 / shades.size();
                     color = tone(shades, value);
                 } else {
-                    var alternatives = !ordered && source.equals(settings.preserveShape()
-                            ? variant.apply(original,mix.getFirst()) : mix.getFirst()) ? variations : shades;
+                    var alternatives = !ordered && source.equals(mix.getFirst()) ? variations : shades;
                     if (alternatives.isEmpty()) continue;
                     if (!pattern.equals("patches")) {
                         double influence = exposure.influence(p, face, cell.piece(), pattern);
@@ -115,27 +112,18 @@ public final class Patterns {
                     color = tone(alternatives, value);
                 }
             }
-            String replacement = replacement(original, color, settings, variant);
             // Even a one-row wall should show Ground when its darkest stop is the wall itself.
-            if (wallBase && (replacement == null || source.equals(replacement))) {
+            if (wallBase && source.equals(color)) {
                 for (String other : shades) {
-                    if (other.equals(color)) continue;
-                    replacement = replacement(original, other, settings, variant);
-                    if (replacement != null && !source.equals(replacement)) break;
+                    if (!source.equals(other)) {
+                        color = other;
+                        break;
+                    }
                 }
             }
-            if (replacement != null && !source.equals(replacement)) result.put(p, replacement);
+            if (!source.equals(color)) result.put(p,color);
         }
         return result;
-    }
-
-    private static String replacement(String original, String color, BrushSettings settings,
-                                      BiFunction<String,String,String> variant) {
-        if (!settings.preserveShape()) return color;
-        String match = variant.apply(original, color);
-        // A matching stair, slab or wall inherits its own geometry, never the cube's axis.
-        return match == null && settings.similar() && Pigments.shape(color) == BrushSettings.Shape.FULL
-                ? Pigments.swatch(color) : match;
     }
 
     // The two inner edge slots carry accents. Their footprint must survive a color shuffle,

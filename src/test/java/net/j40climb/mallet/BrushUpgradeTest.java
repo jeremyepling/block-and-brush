@@ -48,7 +48,7 @@ class BrushUpgradeTest {
         var mixes = BrushMemory.mixes(data);
         assertEquals(BrushMemory.MAX_MIXES,mixes.size());
         assertFalse(BrushMemory.save(data,mixes.getFirst()));
-        assertFalse(BrushMemory.save(data,BrushSettings.defaults("depth",List.of("minecraft:tuff"),4)));
+        assertFalse(BrushMemory.save(data,BrushSettings.defaults("paint",List.of("minecraft:tuff"),4)));
         assertEquals(before,data);
         assertTrue(BrushMemory.deleteMix(data,mixes.getLast()));
         assertFalse(BrushMemory.save(data,mixes.getFirst()));
@@ -58,8 +58,7 @@ class BrushUpgradeTest {
         var data = new CompoundTag();
         var mix = List.of("minecraft:red_wool","minecraft:white_wool","minecraft:black_wool");
         for (boolean reverse : List.of(true,false)) {
-            var original = new BrushSettings("gradient","vertical",mix,false,100,3,4,23,0,7,true,"","","",
-                    BrushSettings.Shape.ALL,new BrushSettings.Tuning(50,1,1,reverse),false);
+            var original = new BrushSettings("gradient","vertical",mix,false,100,3,4,23,new BrushSettings.Tuning(50,1,1,reverse));
             BrushMemory.save(data,original);
             var colors = BrushMemory.mixes(data).getFirst().paletteStrip();
             assertEquals(List.of(mix.get(1),mix.get(0),mix.get(2)),colors);
@@ -80,22 +79,19 @@ class BrushUpgradeTest {
             assertThrows(IllegalArgumentException.class, () -> BrushSettings.defaults("paint", List.of(invalid), 23));
     }
 
-    @Test void exactPaintCanReplaceStairsAndPreservationUsesTheShapeFamily() {
+    @Test void exactPaintCanReplaceStairsAndCubesWithTheChosenFace() {
         String end = "minecraft:quartz_pillar[axis=z]";
-        var paint = new BrushSettings("paint","patches",List.of(end),false,100,3,4,23,0,7,true,"","","");
+        var paint = new BrushSettings("paint","patches",List.of(end),false,100,3,4,23);
         var cube = new Point(0,0,0);
         var step = new Point(1,0,0);
         var cells = Map.of(cube,new Cell("minecraft:stone",null),step,new Cell("minecraft:stone_stairs",null));
         assertEquals(Map.of(cube,end,step,end),Patterns.paint(cells,Map.of(),paint,p -> false));
-        assertEquals(Map.of(cube,end,step,"minecraft:quartz_pillar"),
-                Patterns.paint(cells,Map.of(),paint.withPreserveShape(true),p -> false));
     }
 
     @Test void formerLocksAreLoadableButNeverSupplyTheDefaultPaletteOrWheelMode() {
         var data = new CompoundTag();
         var legacy = new BrushSettings("gradient", "horizontal", List.of("minecraft:tuff","minecraft:stone"),
-                false,100,4,6,937,25,1,true,"minecraft:oak_stairs","","",
-                BrushSettings.Shape.STAIRS, new BrushSettings.Tuning(45,2,1,true,true), true);
+                false,100,4,6,937, new BrushSettings.Tuning(45,2,1,true,true));
         var other = BrushSettings.defaults("paint",List.of("minecraft:calcite"),2);
         var json = new Gson();
         data.putString("block_and_brush:brush_lock_texture",json.toJson(legacy));
@@ -165,10 +161,10 @@ class BrushUpgradeTest {
         assertEquals("outline", Tool.MALLET.shortcut());
         assertEquals("line", Tool.MALLET.select("roof", Tool.MALLET.shortcut()));
         assertEquals("line", Tool.MALLET.select("roof", "line"));
-        assertEquals("paint", Tool.BRUSH.select("depth", Tool.BRUSH.shortcut()));
-        assertEquals("depth", Tool.BRUSH.select("texture", "next"));
-        assertEquals("paint", Tool.BRUSH.select("depth", "next"));
-        for (String action : List.of("sample", "single", "gradient", "weather"))
+        assertEquals("paint", Tool.BRUSH.select("texture", Tool.BRUSH.shortcut()));
+        assertEquals("texture", Tool.BRUSH.select("paint", "next"));
+        assertEquals("paint", Tool.BRUSH.select("texture", "next"));
+        for (String action : List.of("sample", "single", "gradient", "weather", "depth"))
             assertThrows(IllegalStateException.class, () -> Tool.BRUSH.select("paint", action));
         for (String removed : List.of("wall","single","opening","floor","edit"))
             assertThrows(IllegalStateException.class, () -> Tool.MALLET.select("line",removed));
@@ -190,14 +186,12 @@ class BrushUpgradeTest {
         var mix = List.of("minecraft:white_wool", "minecraft:red_wool");
         var gradient = BrushSettings.defaults("gradient", mix, 91);
         var paint = BrushSettings.defaults("paint", List.of("minecraft:blue_wool"), 32);
-        var depth = BrushSettings.defaults("depth", List.of("minecraft:stone"), 63);
         tag.putString("block_and_brush:brush", new Gson().toJson(gradient));
         assertEquals(gradient, BrushMemory.read(tag, null));
         assertEquals(gradient, BrushMemory.read(tag, "texture"));
         assertNull(BrushMemory.read(tag, "paint"));
         BrushMemory.save(tag, paint);
-        BrushMemory.save(tag, depth);
-        assertEquals(depth, BrushMemory.read(tag, null));
+        assertEquals(paint, BrushMemory.read(tag, null));
         assertEquals(gradient, BrushMemory.read(tag, "texture"));
         assertEquals(paint, BrushMemory.read(tag, "paint"));
         var weather = BrushSettings.defaults("weather", mix, 137);
@@ -208,13 +202,33 @@ class BrushUpgradeTest {
         assertEquals(weather, BrushMemory.read(tag, null));
         BrushMemory.deleteMix(tag,weather);
         assertEquals(gradient, BrushMemory.read(tag, "texture"));
-        assertEquals(depth, BrushMemory.read(tag, null));
-        assertEquals(depth, BrushMemory.read(tag, "depth"));
+        assertEquals(gradient, BrushMemory.read(tag, null));
+    }
+
+    @Test void retiredDepthPresetsKeepOnlyAUsableColorTreatment() {
+        var colors = List.of("minecraft:stone", "minecraft:tuff");
+        var expected = BrushSettings.defaults("texture", colors, 63);
+        var old = new Gson().toJsonTree(expected).getAsJsonObject();
+        old.addProperty("mode", "depth");
+        old.addProperty("pattern", "patches");
+        old.addProperty("depth", 100);
+        old.addProperty("mask", 1);
+        old.addProperty("stairs", "missing:oak_stairs");
+        old.addProperty("shape", "STAIRS");
+        old.addProperty("preserveShape", true);
+        assertEquals(expected, BrushMemory.decode(old.toString()));
+        for (String key : List.of("brush_depth", "brush_lock_depth", "brush_mix_0")) {
+            var tag = new CompoundTag();
+            tag.putString("block_and_brush:" + key, old.toString());
+            assertEquals(List.of(expected), BrushMemory.mixes(tag));
+            assertTrue(BrushMemory.deleteMix(tag,expected));
+            assertTrue(BrushMemory.mixes(tag).isEmpty());
+        }
     }
 
     @Test void savedMixRestoresItsOwnDistributionAndOldBrushesKeepTheirCoverage() {
         var saved = new BrushSettings("gradient","horizontal",List.of("minecraft:stone","minecraft:tuff"),
-                false,85,4,2,53,0,7,false,"","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(55,2,0,true));
+                false,85,4,2,53,new BrushSettings.Tuning(55,2,0,true));
         var tag = new CompoundTag();
         BrushMemory.save(tag,saved);
         assertEquals(saved,BrushMemory.read(tag,"texture"));
@@ -234,8 +248,7 @@ class BrushUpgradeTest {
         var colors = List.of("minecraft:calcite","minecraft:birch_wood","minecraft:diorite",
                 "minecraft:smooth_stone","minecraft:andesite","minecraft:stone",
                 "minecraft:mossy_cobblestone","minecraft:tuff","minecraft:deepslate");
-        var ramp = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,0,7,false,
-                "","","",BrushSettings.Shape.ALL,new BrushSettings.Tuning(70,1,1,true,true));
+        var ramp = new BrushSettings("gradient","vertical",colors,false,100,3,4,8,new BrushSettings.Tuning(70,1,1,true,true));
         BrushMemory.save(tag,ramp);
         assertEquals(ramp,BrushMemory.read(tag,"texture"));
 
@@ -248,8 +261,7 @@ class BrushUpgradeTest {
 
     @Test void savedDarkerMixKeepsItsPaletteAndModeWithoutRestoringTheBias() {
         var tag = new CompoundTag();
-        var preset = BrushSettings.defaults("weather", List.of("minecraft:white_wool", "minecraft:blue_wool"), 137)
-                .withShape(BrushSettings.Shape.FULL);
+        var preset = BrushSettings.defaults("weather", List.of("minecraft:white_wool", "minecraft:blue_wool"), 137);
         var legacy = new Gson().toJsonTree(preset).getAsJsonObject();
         legacy.addProperty("darker", true);
         tag.putString("block_and_brush:brush", "texture");
@@ -265,9 +277,9 @@ class BrushUpgradeTest {
         assertEquals("paint", Tool.BRUSH.mode("paint", loaded.mode()));
     }
 
-    @Test void readsOnlyValidPresetsIncludingTheOriginalSeedAndDepthOverride() {
+    @Test void readsOnlyValidPresetsIncludingTheOriginalSeed() {
         var preset = new BrushSettings("texture", "patches", List.of("minecraft:red_wool", "minecraft:stone"),
-                false, 48, 5, 6, Long.MIN_VALUE, 15, 1, false, "minecraft:stone_stairs", "", "");
+                false, 48, 5, 6, Long.MIN_VALUE);
         String saved = new Gson().toJson(preset);
         assertEquals(preset, BrushMemory.decode(saved));
         assertNull(BrushMemory.decode("{}"));

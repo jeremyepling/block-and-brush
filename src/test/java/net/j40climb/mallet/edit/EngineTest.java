@@ -358,8 +358,8 @@ class EngineTest {
     }
 
     @Test
-    void depthExchangesPlainItemsAndChecksExactStateAcrossReload(@TempDir Path dir) {
-        var file = new FileStore(dir.resolve("depth.json"));
+    void paintingStairsExchangesPlainItemsAndChecksExactStateAcrossReload(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("painting-stairs.json"));
         engine = new Engine(file);
         String stair = "minecraft:oak_stairs";
         String east = stair + "[facing=east,half=top,shape=straight,waterlogged=false]";
@@ -367,7 +367,7 @@ class EngineTest {
         bag.items.put(WHITE, 1);
         apply(Planner.build("single", START, 0, 1, WHITE, read));
         Cell before = read.apply(START);
-        var plan = new Plan("depth", List.of(new Change(START, before, before.painted(east))));
+        var plan = new Plan("paint", List.of(new Change(START, before, before.painted(east))));
         assertEquals(Map.of(WHITE, -1, stair, 1), plan.costs());
         assertTrue(new Plan("turn", List.of(new Change(START, before.painted(east), before.painted(west))))
                 .costs().isEmpty());

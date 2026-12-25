@@ -52,7 +52,7 @@ public final class StrokePalettes {
             return mix.size() > 1 ? new Draft(sampled,false)
                     : new Draft(sampled.automaticPalette(creative),true);
         }
-        String base = mode.equals("depth") ? Pigments.base(clicked) : Pigments.swatch(clicked);
+        String base = Pigments.swatch(clicked);
         return new Draft(controls.sampled(List.of(base)),false);
     }
 }

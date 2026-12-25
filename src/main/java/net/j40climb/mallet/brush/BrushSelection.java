@@ -23,29 +23,16 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, Ma
         return single ? "Surface" : "Surfaces";
     }
 
-    /** Inspect all selected sources, including unchanged blocks and those hidden by the current filter. */
-    public Set<BrushSettings.Shape> shapes() {
-        var result = EnumSet.noneOf(BrushSettings.Shape.class);
-        for (var cell : cells.values()) result.add(Pigments.shape(cell.block()));
-        return Set.copyOf(result);
-    }
-
     private static void limit(long n) {
         if (n > MAX_CELLS) throw new IllegalStateException("Select a smaller surface (maximum " + MAX_CELLS + ")");
     }
 
-    /** Keep the original selection intact so cycling the filter can restore every surface. */
-    public BrushSelection filtered(BrushSettings.Shape shape) {
-        if (shape == BrushSettings.Shape.ALL) return this;
-        return filtered(shape, p -> true);
-    }
-
-    public BrushSelection filtered(BrushSettings.Shape shape, Predicate<Point> eligible) {
+    public BrushSelection filtered(Predicate<Point> eligible) {
         var selected = new LinkedHashMap<Point,Cell>();
         cells.forEach((p,c) -> {
-            if (Pigments.matches(c.block(),shape) && eligible.test(p)) selected.put(p,c);
+            if (eligible.test(p)) selected.put(p,c);
         });
-        if (selected.isEmpty()) throw new IllegalStateException("No matching shapes in selection");
+        if (selected.isEmpty()) throw new IllegalStateException("No opaque blocks in selection");
         var faces = new HashMap<>(normals);
         var membership = new HashMap<>(groups);
         faces.keySet().retainAll(selected.keySet());

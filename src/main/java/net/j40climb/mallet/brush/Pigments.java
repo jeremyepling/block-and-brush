@@ -174,7 +174,6 @@ public final class Pigments {
 
     // Color references for automatic mixes. The live picker uses the block registry.
     private static final Map<String, String> FAMILIES = new LinkedHashMap<>();
-    private static final Map<Shape, Map<String,String>> VARIANTS = new EnumMap<>(Shape.class);
     private static final Set<String> WOOD = new HashSet<>();
     private static final List<String> PAINT, CREATIVE_PAINT;
     static {
@@ -232,7 +231,6 @@ public final class Pigments {
         steps("minecraft:quartz", "minecraft:quartz_block");
         FAMILIES.put("minecraft:smooth_stone_slab", "minecraft:smooth_stone");
 
-        FAMILIES.forEach((id, base) -> VARIANTS.computeIfAbsent(shape(id), ignored -> new HashMap<>()).put(base, id));
         var all = new ArrayList<>(TONES.keySet());
         all.addAll(FAMILIES.keySet());
         CREATIVE_PAINT = List.copyOf(all);
@@ -312,40 +310,6 @@ public final class Pigments {
 
     public static boolean matches(String encoded, Shape filter) {
         return filter == Shape.ALL || shape(encoded) == filter;
-    }
-
-    /** Exact items apply to their own shape. Full-block palettes also work on matching variants. */
-    static String replacement(String before, String color) {
-        Shape target = shape(before);
-        if (target == shape(color)) return color;
-        return VARIANTS.getOrDefault(target, Map.of()).get(swatch(color));
-    }
-
-    /** Newer families and other namespaces may not have a precomputed color reference.
-     * Resolve conventional variant names only when the live registry confirms the item. */
-    public static String variant(String before, String color, java.util.function.Predicate<String> available) {
-        String mapped = replacement(before,color);
-        if (mapped != null && available.test(mapped)) return mapped;
-        if (shape(color) != Shape.FULL) return null;
-        String family = swatch(color);
-        if (family.endsWith("_planks")) family = family.substring(0,family.length() - 7);
-        String suffix = switch (shape(before)) {
-            case STAIRS -> "_stairs";
-            case SLAB -> "_slab";
-            case WALL -> "_wall";
-            case FENCE -> "_fence";
-            case TRAPDOOR -> "_trapdoor";
-            case GATE -> "_fence_gate";
-            case PANE -> "_pane";
-            default -> null;
-        };
-        if (suffix == null) return null;
-        if (available.test(family + suffix)) return family + suffix;
-        if (family.endsWith("s")) {
-            String singular = family.substring(0,family.length() - 1) + suffix;
-            if (available.test(singular)) return singular;
-        }
-        return null;
     }
 
     private static final java.util.regex.Pattern ORIENTED = java.util.regex.Pattern.compile(

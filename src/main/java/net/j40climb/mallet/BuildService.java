@@ -171,22 +171,17 @@ public final class BuildService {
                 if (!level.getEntities(player, bounds).isEmpty()) throw new IllegalStateException("Occupied at " + p);
                 if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
             }
-            if (!stable(level, p, before, after, true))
+            if (!stable(level, p, before, after))
                 throw new IllegalStateException("Check attachments, backing and nearby shapes at " + p);
         }
 
         // Only allow changes whose neighbors will keep their recorded states during sequential writes.
-        static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after) {
-            return stable(level,p,before,after,false);
-        }
-
-        private static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after,
-                                      boolean resolveConnections) {
+        private static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after) {
             for (Direction d : Direction.values()) {
                 var neighbor = p.relative(d);
                 if (!level.hasChunkAt(neighbor)) return false;
                 var state = level.getBlockState(neighbor);
-                if (resolveConnections && BlockConnections.connector(state) && state.getFluidState().isEmpty()) continue;
+                if (BlockConnections.connector(state) && state.getFluidState().isEmpty()) continue;
                 if (!compatible(before, after, state, d)) return false;
                 if (state.isAir() || WorkshopStates.kind(state.getBlock()) != 0) continue;
                 // A falling block depends only on the block directly below it. Glass
@@ -195,18 +190,16 @@ public final class BuildService {
                     if (d == Direction.DOWN && !after.isAir()) return false;
                     continue;
                 }
-                if (state.getBlock() instanceof FallingBlock) {
-                    // Projected operations have already checked the final column, including whole stacks.
-                    if (!resolveConnections && d == Direction.UP && FallingBlock.isFree(before) != FallingBlock.isFree(after))
-                        return false;
-                } else if (WorkshopStates.supported(state) && !BlockConnections.connector(state)) {
+                // Projected operations already checked the final column, including whole stacks.
+                if (state.getBlock() instanceof FallingBlock) continue;
+                if (WorkshopStates.supported(state) && !BlockConnections.connector(state)) {
                     if (!WorkshopStates.buildingMaterial(state) && WorkshopStates.supportDirection(state) == d.getOpposite())
                         return false;
                 } else if (!state.isSolidRender() && !state.is(Blocks.GLASS)
                         && !(state.getBlock() instanceof StainedGlassBlock) && !state.is(Blocks.TINTED_GLASS)) return false;
             }
             return Block.updateFromNeighbourShapes(before, level, p) == before
-                    && (resolveConnections && BlockConnections.connector(after)
+                    && (BlockConnections.connector(after)
                         || Block.updateFromNeighbourShapes(after, level, p) == after);
         }
 

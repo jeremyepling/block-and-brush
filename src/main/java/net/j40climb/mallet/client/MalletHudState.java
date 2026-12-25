@@ -2,17 +2,15 @@ package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.brush.BrushPreview;
-import net.j40climb.mallet.brush.BrushSettings;
 
 /** Describes the displayed plan. Only the input handlers check whether it can be committed this tick. */
 record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean cornerBox) {
-    static MalletHudState brush(BrushPreview preview, boolean comparing, int settings) {
+    static MalletHudState brush(BrushPreview preview, boolean comparing) {
         if (preview == null)
             return new MalletHudState("aiming", "preview_surface", true, false, "", false, false);
         boolean canApply = !comparing && preview.message().isBlank() && !preview.blocks().isEmpty();
         String stage = comparing ? "original" : canApply ? "ready" : "selection";
-        return new MalletHudState(stage, "apply_edit", canApply, settings > 1,
-                settings > 0 ? "scroll_setting" : "", true, false);
+        return new MalletHudState(stage, "apply_edit", canApply, false, "", true, false);
     }
 
     static MalletHudState chisel(boolean pinned, boolean path, boolean valid) {
@@ -23,16 +21,6 @@ record MalletHudState(String stage, String use, boolean enabled, boolean cycle, 
 
     String useHint() {
         return enabled || use.equals("no_change") ? use : "";
-    }
-
-    static String brushValue(BrushSettings settings, String key) {
-        return switch (key) {
-            case "weight" -> settings.tuning().weight() < 0 ? "—" : settings.tuning().weight() + "%";
-            case "depth" -> settings.depth() + "%";
-            case "size" -> Integer.toString(settings.size());
-            case "reach" -> Integer.toString(settings.reach());
-            default -> throw new IllegalArgumentException("Unknown brush setting " + key);
-        };
     }
 
     static String cornerAction(boolean anchored, int points) {
