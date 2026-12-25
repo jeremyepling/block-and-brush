@@ -210,6 +210,8 @@ public final class PaletteBuilder {
         double target = Math.max(.16, base.l() - .15 - .055 * Math.floorMod(seed, 5));
         String best = null;
         double score = Double.POSITIVE_INFINITY;
+        var ties = new SplittableRandom(seed);
+        int matches = 0;
         for (String id : candidates(anchor, available, creative, faces)) {
             if (anchor.equals(id)) continue;
             Tone c = tone(id, faces);
@@ -220,7 +222,8 @@ public final class PaletteBuilder {
             if (green != moss || !moss && c.l() >= base.l() - .06) continue;
             double tint = moss ? Math.hypot(c.a() + .055, c.b() - .065) : distance(c, base);
             double cost = Math.abs(c.l() - target) + 1.45 * tint + new SplittableRandom(seed ^ c.rgb()).nextDouble() * .105;
-            if (cost < score) {
+            if (cost < score) matches = 1;
+            if (cost < score || cost == score && seed != 0 && ties.nextInt(++matches) == 0) {
                 best = id;
                 score = cost;
             }
@@ -233,6 +236,8 @@ public final class PaletteBuilder {
                        double darkest, double lightest) {
             String best = previous;
             double score = Double.POSITIVE_INFINITY;
+            var ties = new SplittableRandom(seed);
+            int matches = 0;
 
             double shift = (colorShift == 2 ? .04 : colorShift * .012) + (style == Style.ARTISTIC ? .055 : 0);
             boolean neutral = Math.hypot(aim.a(), aim.b()) < .025;
@@ -253,7 +258,10 @@ public final class PaletteBuilder {
                 // Seed zero gives the closest mix. Rerolling ranks close alternatives
                 // consistently even when the player's stock changes order.
                 if (seed != 0) cost += new SplittableRandom(seed ^ c.rgb()).nextDouble() * .065;
-                if (cost < score) {
+                // Reservoir sampling lets equally good faces rotate without rewarding
+                // colors that happen to have many duplicate materials.
+                if (cost < score) matches = 1;
+                if (cost < score || cost == score && seed != 0 && ties.nextInt(++matches) == 0) {
                     score = cost;
                     best = id;
                 }

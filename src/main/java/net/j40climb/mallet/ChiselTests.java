@@ -24,6 +24,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -67,6 +68,7 @@ final class ChiselTests {
             test.thinBranch(10, Blocks.MUD_BRICK_WALL);
             test.taperedBranchAndPaint();
             test.woolCluster();
+            test.paneClusterMix();
             test.foliage();
             helper.runAfterDelay(3, () -> {
                 try (fixture) {
@@ -303,7 +305,7 @@ final class ChiselTests {
 
     private boolean lightNeutral(String id, BlockPos absolutePos) {
         int rgb = Pigments.paintable(id, true) ? Pigments.rgb(id)
-                : WorkshopStates.decode(id).getMapColor(helper.getLevel(), absolutePos).col;
+                : WorkshopStates.block(id).defaultBlockState().getMapColor(helper.getLevel(), absolutePos).col;
         int red = rgb >> 16 & 255, green = rgb >> 8 & 255, blue = rgb & 255;
         int darkest = Math.min(red, Math.min(green, blue));
         int lightest = Math.max(red, Math.max(green, blue));
@@ -555,6 +557,24 @@ final class ChiselTests {
         count(wool.asItem(), 2);
         count(Items.OAK_LEAVES, 2);
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected an empty offhand for the leaf control");
+    }
+
+    private void paneClusterMix() {
+        var settings = ChiselSettings.defaults(ChiselSettings.Mode.FOLIAGE).adjust("mix", 1);
+        for (String id : List.of("minecraft:iron_bars", "minecraft:glass_pane")) {
+            var sample = WorkshopStates.block(id).defaultBlockState();
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(sample.getBlock().asItem()));
+            var mix = ChiselMaterials.of(player, settings);
+            helper.assertTrue(Plan.item(mix.base()).equals(id) && !Plan.item(mix.accent()).equals(id),
+                    "Expected a distinct Cluster accent for " + id + ", got " + mix);
+            var base = WorkshopStates.decode(mix.base());
+            var accent = WorkshopStates.decode(mix.accent());
+            helper.assertTrue(base.getBlock() == sample.getBlock() && accent.getBlock() instanceof IronBarsBlock
+                            && WorkshopStates.encode(base).equals(mix.base())
+                            && WorkshopStates.encode(accent).equals(mix.accent()),
+                    "Cluster mix did not resolve two registered pane states: " + mix);
+        }
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
     }
 
     private void foliage() {

@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -246,7 +247,15 @@ public final class ChiselService {
         var changes = new ArrayList<Change>();
         var supports = new HashMap<Point, BlockState>();
         boolean remove = settings.subtract() || mode == Mode.TRAIL && settings.trail() == Trail.CARVE;
-        for (var voxel : ChiselPlanner.plan(settings,points)) {
+        var voxels = ChiselPlanner.plan(settings,points);
+        var accent = settings.mix() && !remove ? WorkshopStates.block(Plan.item(materials.accent())) : null;
+        // Only a falling accent needs a second choice. Support may come from this
+        // same volume, even when its lower voxel has not yet been visited.
+        var filling = new HashSet<Point>();
+        if (accent instanceof FallingBlock)
+            for (var v : voxels) if (!world.occupied(v.point())) filling.add(v.point());
+        String stable = null;
+        for (var voxel : voxels) {
             Point p = voxel.point();
             if (mode == Mode.TRAIL) {
                 p = terrain(world,p,settings.trail());
@@ -262,11 +271,17 @@ public final class ChiselService {
             }
             var before = engine.read(world,p);
             String block = remove ? AIR : materials.block(voxel);
-            // A floating patch must not turn an otherwise valid volume into a falling edit.
-            if (!remove && settings.mix() && !block.equals(materials.base())
-                    && WorkshopStates.block(Plan.item(block)) instanceof FallingBlock
-                    && FallingBlock.isFree(level.getBlockState(pos(p).below())))
-                block = materials.base();
+            if (accent instanceof FallingBlock && !block.equals(materials.base())) {
+                boolean supported = filling.contains(p.offset(0,-1,0))
+                        || !FallingBlock.isFree(level.getBlockState(pos(p).below()));
+                if (accent instanceof ConcretePowderBlock)
+                    for (var side : Direction.values())
+                        if (!level.getBlockState(pos(p).relative(side)).getFluidState().isEmpty()) supported = false;
+                if (!supported) {
+                    if (stable == null) stable = materials.stableAccent();
+                    block = stable;
+                }
+            }
             if (!remove && block.equals(AIR) || before.block().equals(block)) continue;
             if (mode == Mode.TRAIL && settings.trail() == Trail.ABOVE)
                 supports.put(p, level.getBlockState(pos(p).below()));

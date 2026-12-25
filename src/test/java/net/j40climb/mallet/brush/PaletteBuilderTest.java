@@ -170,6 +170,28 @@ class PaletteBuilderTest {
         }
     }
 
+    @Test void equallyRankedFacesCanBothAppearInGradientsAndWeathering() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("first", "second");
+            }
+            @Override public Pigments.Tone tone(String id) {
+                return Pigments.Tone.of(id.equals(START) ? 0xeeeeee : id.equals(END) ? 0x111111 : 0x888888);
+            }
+        };
+        for (var style : PaletteBuilder.Style.values()) {
+            var gradients = new HashSet<String>();
+            var weather = new HashSet<String>();
+            for (int seed = 1; seed <= 32; seed++) {
+                gradients.add(generate(START, END, 3, seed, Map.of(), Set.of(), true, 1, 1,
+                        faces, Scheme.GRADIENT, style, PaletteBuilder.Curve.SMOOTH).get(1));
+                weather.add(PaletteBuilder.weatherEnd(START, Set.of(), true, faces, false, seed));
+            }
+            assertEquals(Set.of("first", "second"), gradients);
+            assertEquals(gradients, weather);
+        }
+    }
+
     @Test void theClosestVisibleColorWinsRegardlessOfMaterialName() {
         for (String path : List.of("stripped_oak_log", "stripped_oak_wood", "gravel", "smithing_table",
                 "bookshelf", "fletching_table", "white_glazed_terracotta", "dead_brain_coral_block", "diorite")) {

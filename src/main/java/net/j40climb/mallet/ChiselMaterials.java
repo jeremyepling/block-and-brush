@@ -61,7 +61,7 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
     // and the registered map color for blocks outside the measured set.
     private static Pigments.Tone tone(String item) {
         if (Pigments.paintable(item, true)) return Pigments.Tone.of(Pigments.rgb(item));
-        var state = WorkshopStates.decode(item);
+        var state = WorkshopStates.block(item).defaultBlockState();
         return Pigments.Tone.of(state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col);
     }
 
@@ -83,6 +83,14 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
             }
         }
         return result;
+    }
+
+    String stableAccent() {
+        var choices = WorkshopStates.materials().stream()
+                .filter(item -> !(WorkshopStates.block(item) instanceof net.minecraft.world.level.block.FallingBlock))
+                .toList();
+        String choice = companion(Plan.item(base), choices, ChiselMaterials::tone);
+        return WorkshopStates.material(WorkshopStates.block(choice));
     }
 
     static String fenceItem(String state) {
