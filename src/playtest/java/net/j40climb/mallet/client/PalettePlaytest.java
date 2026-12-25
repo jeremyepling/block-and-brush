@@ -1545,13 +1545,26 @@ final class PalettePlaytest {
             pixels = new int[atlas.length];
             for (int i = 0; i < atlas.length; i++) atlas[i] = editor.atlasBlock(i);
             verifyAtlas(atlas, pixels, faces);
+            var resampled = new SwatchFace(preview);
+            boolean colorVaries = false, lightnessVaries = false;
             String base = editor.colorBase();
             for (String id : Pigments.suggestions(base, Set.of(), Pigments.shape(base), true, Pigments.Group.ALL, faces)) {
                 int group = editor.colorGroup(id);
                 require(group >= 0 && group < atlas.length && atlas[group] != null, "No group for " + id);
                 members.computeIfAbsent(group, k -> new HashSet<>()).add(id);
-                LogUtils.getLogger().info("Color face {} rgb {}", id, faces.tone(id).rgb() & 0xffffff);
+                var sample = faces.metadata(id);
+                double color = sample.colorVariance(), lightness = sample.lightnessVariance();
+                require(sample == faces.metadata(id), "Sprite metadata was not cached for " + id);
+                require(sample.equals(resampled.metadata(id)), "Unstable sprite measurements for " + id);
+                require(sample.pixelCount() > 0 && Double.isFinite(color) && color >= 0
+                        && Double.isFinite(lightness) && lightness >= 0,
+                        "Invalid sprite measurements for " + id + ": " + sample);
+                colorVaries |= color > 0;
+                lightnessVaries |= lightness > 0;
+                LogUtils.getLogger().info("Color face {} rgb {} pixelCount {} colorVariance {} lightnessVariance {} contrast {}",
+                        id, faces.tone(id).rgb() & 0xffffff, sample.pixelCount(), color, lightness, faces.contrast(id));
             }
+            require(colorVaries && lightnessVaries, "Expected both color and lightness variation across the atlas");
             for (int i = 0; i < atlas.length; i++) if (atlas[i] != null)
                 require(members.containsKey(i) && members.get(i).contains(atlas[i]), "Unrepresented atlas group " + i);
             require(members.values().stream().flatMap(Set::stream).collect(java.util.stream.Collectors.toSet())

@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.IdentityHashMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -34,8 +35,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 
 /** One editor's swatches. A resource reload supplies new model identities and fresh sprites. */
 final class SwatchFace implements Pigments.Faces {
-    private static final double[] LINEAR = java.util.stream.IntStream.range(0, 256)
-            .mapToDouble(Pigments.Tone::linear).toArray();
     private final Direction target;
     private final boolean supportsFalling;
     //? if >=26.1 {
@@ -48,6 +47,7 @@ final class SwatchFace implements Pigments.Faces {
     private final Map<String, BlockState> states = new HashMap<>();
     private record Sample(Pigments.Tone tone, double contrast) {}
     private final Map<TextureAtlasSprite, Sample> colors = new IdentityHashMap<>();
+    private final Map<TextureAtlasSprite, SwatchSample> metadata = new IdentityHashMap<>();
 
     SwatchFace(BrushPreview preview) {
         target = preview.face();
@@ -109,7 +109,25 @@ final class SwatchFace implements Pigments.Faces {
         return colors.computeIfAbsent(texture(id), SwatchFace::average);
     }
 
-    // Sample up to 32x32 texels per sprite on first use, even with a high-resolution pack.
+    // A full scan is only needed by metadata readers. Sharing the sprite cache key
+    // means different block IDs using the same face pay for that scan just once.
+    SwatchSample metadata(String id) {
+        return metadata.computeIfAbsent(texture(id), sprite -> {
+            var image = ((SpriteContentsAccessor) (Object) sprite.contents()).workshop$originalImage();
+            return SwatchSample.measure(image.getWidth(), image.getHeight(), (x, y) -> pixel(image, x, y));
+        });
+    }
+
+    private static int pixel(NativeImage image, int x, int y) {
+        //? if >=26.1 {
+        return image.getPixel(x, y);
+        //?} else {
+        /*int abgr = image.getPixelRGBA(x, y);
+        return (abgr & 0xff00ff00) | (abgr & 255) << 16 | (abgr >>> 16 & 255);
+        *///?}
+    }
+
+    // Preserve the palette's existing first-frame sampling and contrast score.
     private static Sample average(TextureAtlasSprite sprite) {
         var contents = sprite.contents();
         var image = ((SpriteContentsAccessor) (Object) contents).workshop$originalImage();
@@ -118,16 +136,11 @@ final class SwatchFace implements Pigments.Faces {
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             int u = (2 * x + 1) * contents.width() / (2 * w);
             int v = (2 * y + 1) * contents.height() / (2 * h);
-            //? if >=26.1 {
-            int pixel = image.getPixel(u, v);
-            //?} else {
-            /*int abgr = image.getPixelRGBA(u, v);
-            int pixel = (abgr & 0xff00ff00) | (abgr & 255) << 16 | (abgr >>> 16 & 255);
-            *///?}
+            int pixel = pixel(image, u, v);
             int alpha = pixel >>> 24;
-            red += LINEAR[pixel >> 16 & 255] * alpha;
-            green += LINEAR[pixel >> 8 & 255] * alpha;
-            blue += LINEAR[pixel & 255] * alpha;
+            red += Pigments.Tone.linear(pixel >> 16) * alpha;
+            green += Pigments.Tone.linear(pixel >> 8) * alpha;
+            blue += Pigments.Tone.linear(pixel) * alpha;
             double value = (.2126 * (pixel >> 16 & 255) + .7152 * (pixel >> 8 & 255) + .0722 * (pixel & 255)) / 255;
             sum += value * alpha;
             squares += value * value * alpha;

@@ -285,8 +285,15 @@ public final class Pigments {
 
     // OKLab separates the lightness of a shade from its tint.
     public record Tone(int rgb, double l, double a, double b) {
+        private static final double[] LINEAR = java.util.stream.IntStream.range(0, 256)
+                .mapToDouble(Tone::decodeChannel).toArray();
+
         public static double linear(int channel) {
-            double c = (channel & 255) / 255.0;
+            return LINEAR[channel & 255];
+        }
+
+        private static double decodeChannel(int channel) {
+            double c = channel / 255.0;
             return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
         }
 
