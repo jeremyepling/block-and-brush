@@ -51,6 +51,15 @@ public final class DimensionProbe {
         player.inventoryMenu.broadcastChanges();
     }
 
+    /** A fresh stack keeps earlier saved palettes and drafts out of this controlled stroke. */
+    public static void freshLockedBrush(ServerPlayer player, BrushSettings settings) {
+        var brush = new ItemStack(player.getMainHandItem().getItem());
+        lockPalette(brush, settings);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, brush);
+        ToolItem.rememberMode(player, Tool.BRUSH, settings.wheelMode());
+        player.inventoryMenu.broadcastChanges();
+    }
+
     /** Configure actual brush locks before the player selects any cells. */
     public static void lockPalette(net.minecraft.world.item.ItemStack brush,
                                    net.j40climb.mallet.brush.BrushSettings settings) {

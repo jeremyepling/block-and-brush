@@ -109,23 +109,7 @@ enum BrushPattern {
             "5525555655555655",
             "5655555555525555",
             "5555655555555556"),
-    SOLID("paint", "flat",
-            "6666666666666665",
-            "6555555555555553",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6544444444444443",
-            "6533333333333333",
-            "5322222222222222"),
+    SOLID("paint", "flat", "4444444444444444"),
     RANDOM("texture", "random",
             "1133226611332255",
             "1133226611332255",
@@ -159,9 +143,9 @@ enum BrushPattern {
         this.mode = mode;
         this.pattern = pattern;
         var pixels = new ArrayList<Run>();
-        if (rows.length != 16) throw new IllegalArgumentException(pattern);
+        if (rows.length != 1 && rows.length != 16) throw new IllegalArgumentException(pattern);
         for (int y = 0; y < 16; y++) {
-            String row = rows[y];
+            String row = rows.length == 1 ? rows[0] : rows[y];
             if (row.length() != 16) throw new IllegalArgumentException(pattern);
             for (int x = 0; x < 16;) {
                 int start = x++;

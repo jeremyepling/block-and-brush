@@ -17,12 +17,13 @@ public final class Patterns {
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid,
                                           Predicate<Point> terrain, Predicate<Point> openSky) {
-        return paint(cells,normals,settings,solid,terrain,openSky,Pigments::replacement);
+        return paint(cells,normals,settings,solid,terrain,openSky,cells::containsKey,Pigments::replacement);
     }
 
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid,
                                           Predicate<Point> terrain, Predicate<Point> openSky,
+                                          Predicate<Point> opaque,
                                           java.util.function.BiFunction<String,String,String> variant) {
         String pattern = switch (settings.mode()) {
             case "single", "paint" -> "flat";
@@ -54,7 +55,12 @@ public final class Patterns {
             Piece piece = entry.getValue().piece();
             if (piece != null && piece.role() == Role.ROOF) eaves.merge(piece, p.y(), Math::min);
         }
-        var exposure = new Exposure(cells, solid, terrain, openSky, eaves, settings.reach(), settings.seed());
+        var drips = new HashMap<Point, Integer>();
+        if (settings.runoff()) {
+            for (Point sill : Runoff.sills(cells.keySet(), normals, opaque))
+                drips.put(sill, Runoff.length(sill, settings.seed(), settings.reach()));
+        }
+        var exposure = new Exposure(cells, solid, terrain, openSky, eaves, drips, settings.reach(), settings.seed());
         var result = new LinkedHashMap<Point,String>();
         for (var entry : cells.entrySet()) {
             Point p = entry.getKey();
@@ -182,7 +188,8 @@ public final class Patterns {
     }
 
     private record Exposure(Map<Point,Cell> cells, Predicate<Point> solid, Predicate<Point> terrain,
-                            Predicate<Point> openSky, Map<Piece,Integer> eaves, int reach, long seed) {
+                            Predicate<Point> openSky, Map<Piece,Integer> eaves, Map<Point,Integer> drips,
+                            int reach, long seed) {
         double influence(Point p, Point face, Piece piece, String pattern) {
             if (piece != null && piece.role() == Role.ROOF && pattern.equals("ground")) {
                 return 1 - (p.y() - eaves.get(piece)) / (double) reach;
@@ -192,6 +199,10 @@ public final class Patterns {
             if (solid.test(outside)) return 0;
             if (pattern.equals("ground")) return ground(outside, face);
             for (int d = 1; d <= reach; d++) {
+                if (!drips.isEmpty()) {
+                    Integer length = drips.get(p.offset(0, d - 1, 0));
+                    if (length != null) return d <= length ? 1 - (d - 1.0) / length : 0;
+                }
                 Point lip = outside.offset(0, d, 0);
                 if (solid.test(lip)) {
                     double influence = 1 - (d - 1.0) / reach;

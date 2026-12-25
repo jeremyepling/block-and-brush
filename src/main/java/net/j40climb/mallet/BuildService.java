@@ -154,6 +154,9 @@ public final class BuildService {
                     var above = p.above();
                     if (!level.hasChunkAt(above)) throw new IllegalStateException("Unloaded neighbor");
                     var supported = level.getBlockState(above);
+                    // Scaffolding stays supported when the sill keeps its sturdy top face.
+                    if (supported.is(Blocks.SCAFFOLDING) && before.isFaceSturdy(level, p, Direction.UP)
+                            && after.isFaceSturdy(level, p, Direction.UP)) return;
                     if (!supported.isAir() && !supported.isCollisionShapeFullBlock(level,above)
                             && !(WorkshopStates.supported(supported) && WorkshopStates.buildingMaterial(supported)))
                         throw new IllegalStateException("Remove the supported plant or attachment above " + p);

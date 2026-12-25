@@ -24,7 +24,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** A non-pausing sidebar. Closing it leaves the selection locked. */
 final class BrushScreen extends Screen {
-    private static final int EDGE = 6, WIDTH = BrushLayout.WIDTH - EDGE * 2, RIGHT = EDGE + WIDTH;
+    private static final int EDGE = BrushLayout.EDGE, WIDTH = BrushLayout.WIDTH - EDGE * 2, RIGHT = EDGE + WIDTH;
     private static final int PANEL = 0xff202020, LINE = 0xff474747, FACE = 0xff393939, HOVER = 0xff525252;
     private static final int ACCENT = 0xff8de3cc;
     private static final int TEXT = 0xfff5f5f5, QUIET = 0xffbcbcbc, RED = 0xffff9898;
@@ -164,7 +164,7 @@ final class BrushScreen extends Screen {
             materialsOpen = false;
             page = pickerPage;
         } else if (tab.equals("picker") && shape >= 0) open("overrides");
-        else if (pickingAnchor) open("palette_advanced");
+        else if (pickingAnchor || tab.equals("picker") && editing == palette.colors.size()) open("palette_advanced");
         else if (tab.equals("overrides")) open("depth");
         else if (tab.equals("depth") && !draft.mode.equals("depth")) open("pattern_advanced");
         else if (!tab.equals("home")) open("home");
@@ -309,7 +309,7 @@ final class BrushScreen extends Screen {
     }
 
     private void patternStrip(GuiGraphicsExtractor g, BrushPattern current) {
-        text(g, label("patterns"), EDGE, 28, TEXT);
+        text(g, label("pattern"), EDGE, 28, TEXT);
         String title = label(current == null ? "depth_only" : current.labelKey());
         text(g, title, RIGHT - font.width(title), 28, ACCENT);
         for (BrushPattern goal : BrushPattern.STRIP) {
@@ -326,8 +326,7 @@ final class BrushScreen extends Screen {
 
     private void paletteHeader(GuiGraphicsExtractor g, BrushPattern current) {
         int y = 69, lock = RIGHT - 2 * BrushIcon.BUTTON - 4;
-        text(g, label("palettes"), EDGE, y + 4, TEXT);
-        action(g, EDGE + 74, y, 51, label("edit"), () -> open("palette_advanced"));
+        text(g, label("palette"), EDGE, y + 4, TEXT);
         boolean locked = preview.paletteLocked();
         String actionKey = locked ? "unlock" : "lock";
         boolean hover = button(g, lock, y, BrushIcon.BUTTON, BrushIcon.BUTTON, "", locked,
@@ -344,12 +343,17 @@ final class BrushScreen extends Screen {
     private void paletteRow(GuiGraphicsExtractor g, int row, List<String> colors) {
         int y = BrushLayout.SUGGESTIONS_TOP + row * BrushLayout.ROW_STEP;
         boolean selected = row == palette.selected;
+        boolean edit = region(RIGHT - BrushIcon.BUTTON, y + 1, BrushIcon.BUTTON, BrushIcon.BUTTON, () -> {
+            if (!selected) change(() -> palette.select(draft, row));
+            open("palette_advanced");
+        });
         boolean hover = region(EDGE, y, WIDTH, 18, selected ? null : () -> change(() -> palette.select(draft, row)));
         g.fill(EDGE, y, RIGHT, y + 18, selected ? ACCENT : hover ? HOVER : FACE);
         if (selected) g.fill(EDGE + 2, y + 1, RIGHT - 1, y + 17, 0xff304b46);
         if (hover && !selected) tip = label("try_palette");
+        int stride = BrushLayout.swatchStride(colors.size());
         for (int i = 0; i < colors.size(); i++) {
-            int x = EDGE + 4 + i * BrushLayout.SWATCH_STEP, index = i;
+            int x = EDGE + 4 + i * stride, index = i;
             String id = colors.get(i);
             boolean pinned = palette.locked.containsKey(i);
             if (grayscale) {
@@ -371,10 +375,8 @@ final class BrushScreen extends Screen {
                 if (selected && pinned) tip += "\n" + label("pinned");
             }
         }
-        if (selected && colors.size() < BrushSettings.MAX_MIX) {
-            int x = EDGE + 4 + colors.size() * BrushLayout.SWATCH_STEP;
-            if (icon(g, x, y + 1, BrushIcon.PLUS, () -> picker(colors.size(), -1))) tip = label("add_shade");
-        }
+        if (selected || hover) BrushIcon.PENCIL.draw(g, RIGHT - 8, y + 9, edit ? ACCENT : TEXT);
+        if (edit) tip = label("edit");
     }
 
     private void patternAdvanced(GuiGraphicsExtractor g) {
@@ -485,6 +487,8 @@ final class BrushScreen extends Screen {
 
     private void paletteAdvanced(GuiGraphicsExtractor g) {
         heading(g, label("palette"));
+        if (palette.colors.size() < BrushSettings.MAX_MIX && icon(g, RIGHT - BrushIcon.BUTTON, 25,
+                BrushIcon.PLUS, () -> picker(palette.colors.size(), -1))) tip = label("add_shade");
         for (var scheme : PaletteBuilder.Scheme.values()) {
             String key = "scheme_" + scheme.name().toLowerCase(Locale.ROOT);
             if (button(g, EDGE + 56 * scheme.ordinal(), 42, 54, 17, label(key), palette.scheme == scheme,

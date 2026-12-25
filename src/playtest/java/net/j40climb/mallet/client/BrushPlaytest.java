@@ -663,7 +663,12 @@ public final class BrushPlaytest {
     }
 
     void openPatternAdvanced() { click("open Advanced pattern settings", 90, 263); }
-    void editPalette() { click("edit the palette", 100, 77); }
+    void editPalette() {
+        client("open Edit with the selected row's pencil", mc -> {
+            var editor = editor(mc);
+            return PlaytestInput.click(editor, 164 * editor.scale(), (99 + 20 * editor.selectedRow()) * editor.scale());
+        });
+    }
 
     void shuffleLayout() {
         openPatternAdvanced();
@@ -823,7 +828,10 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        return panel(image) && buttonFace(image, 88, 77) && buttonFace(image, 10, 263);
+        if (!panel(image) || !buttonFace(image, 10, 263)) return false;
+        for (int row = 0; row < 7; row++)
+            if (mint(image, 7, 99 + row * 20)) return true;
+        return false;
     }
 
     static boolean subpage(NativeImage image) {

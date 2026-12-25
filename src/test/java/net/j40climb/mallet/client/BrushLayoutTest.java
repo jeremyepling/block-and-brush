@@ -58,8 +58,13 @@ class BrushLayoutTest {
     }
 
     @Test
-    void largestPaintMixAndAddButtonFitOneRow() {
-        assertTrue(4 + BrushSettings.MAX_MIX * BrushLayout.SWATCH_STEP <= BrushLayout.WIDTH - 12);
+    void paletteRowsLeaveRoomForTheEditPencil() {
+        for (int count = 1; count <= BrushSettings.MAX_MIX; count++) {
+            int stride = BrushLayout.swatchStride(count);
+            assertTrue(stride >= 16);
+            int end = BrushLayout.EDGE + 4 + (count - 1) * stride + 16;
+            assertTrue(end <= BrushLayout.WIDTH - BrushLayout.EDGE - BrushIcon.BUTTON);
+        }
         assertTrue(BrushLayout.SUGGESTIONS_TOP + BrushChoices.COUNT * BrushLayout.ROW_STEP <= 233);
         assertEquals(8, BrushPattern.STRIP.size());
     }

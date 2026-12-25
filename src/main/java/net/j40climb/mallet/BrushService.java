@@ -562,6 +562,12 @@ final class BrushService {
         var at = pos(p);
         return loaded(at) && !level.getBlockState(at).getCollisionShape(level,at).isEmpty();
     }
+    // Collision alone would close a window made from glass, panes or scaffolding.
+    private boolean opaque(Point p) {
+        var at = pos(p);
+        return loaded(at) && level.getBlockState(at).isSolidRender();
+    }
+
     private boolean terrain(Point p) {
         var at = pos(p);
         if (!loaded(at)) return false;
@@ -583,9 +589,10 @@ final class BrushService {
         validate(settings);
         selection.checkReach(p -> ToolTarget.nearby(player,pos(p)));
         selection.check(this::read);
-        selection = selection.filtered(settings.shape());
+        selection = settings.runoff() ? selection.filtered(settings.shape(), this::opaque)
+                : selection.filtered(settings.shape());
         var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,
-                this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)),
+                this::terrain, p -> loaded(pos(p)) && level.canSeeSky(pos(p)), this::opaque,
                 (before,color) -> Pigments.variant(before,color,WorkshopStates::validSwatch));
         var proposed = DepthPlanner.apply(selection.cells(),selection.normals(),colors,settings,level);
         return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).orElse(null);

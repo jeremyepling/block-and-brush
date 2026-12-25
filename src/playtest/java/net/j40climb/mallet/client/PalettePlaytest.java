@@ -26,6 +26,8 @@ import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -33,12 +35,15 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-/** Select both endpoints in the real picker. Only the original blank wall is placed by the fixture. */
+/** Build blank and windowed canvases, then drive the real picker, pattern strip and Apply. */
 final class PalettePlaytest {
     private static final BlockPos CENTER = new BlockPos(7, 156, 14);
     private static final int HALF_WIDTH = 15, HALF_HEIGHT = 8, CELLS = 31 * 17;
+    private static final BlockState BACKDROP = WorkshopStates.decode("minecraft:black_concrete");
     private static final BlockState BLANK = WorkshopStates.decode("minecraft:magenta_concrete");
     private static final List<String> STONE = List.of("minecraft:calcite", "minecraft:birch_wood",
             "minecraft:diorite", "minecraft:andesite", "minecraft:stone", "minecraft:mossy_cobblestone", "minecraft:tuff");
@@ -62,9 +67,8 @@ final class PalettePlaytest {
             p.inventoryMenu.broadcastChanges();
             PlaytestWorld.freezeTimeAndWeather(p);
             // The backdrop is one block behind the selection so it won't join the exposed plane.
-            var backdrop = WorkshopStates.decode("minecraft:black_concrete");
             for (var pos : BlockPos.betweenClosed(CENTER.offset(-19, -11, 1), CENTER.offset(19, 11, 1)))
-                level.setBlock(pos, backdrop, Block.UPDATE_CLIENTS);
+                level.setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
             level.setBlock(new BlockPos(7, 154, -5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
             return PlaytestWorld.teleport(p, level, 7.5, 155, -4.5, 0);
         });
@@ -84,6 +88,7 @@ final class PalettePlaytest {
         missingPalettes();
         scrollPalettes();
         legacyCoverage();
+        windowRunoff();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
 
@@ -131,6 +136,9 @@ final class PalettePlaytest {
         canvas(name);
         if (first) {
             test.client("the fresh Creative brush opens on Blend with five swatches", mc -> {
+                require(Component.translatable("brush.block_and_brush.pattern").getString().equals("Pattern")
+                        && Component.translatable("brush.block_and_brush.palette").getString().equals("Palette"),
+                        "Expected singular Pattern and Palette headers");
                 require(opening.settings().pattern().equals("blend") && opening.settings().mix().size() == 5,
                         "Wrong opening brush: " + opening.settings());
                 return true;
@@ -138,7 +146,8 @@ final class PalettePlaytest {
             int[] ticks = {0};
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
-            test.frame("palette-opening-blend", image -> homeRow(image, 0) && distinctIcons(image));
+            test.frame("palette-opening-blend", image -> homeRow(image, 0) && distinctIcons(image)
+                    && BrushPlaytest.gray(image, 88, 77, 0x20) && pencil(image, 0) && !pencil(image, 1));
             test.client("the magenta wall offers seven distinct Blend palettes", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 var rows = new HashSet<List<String>>();
@@ -158,6 +167,7 @@ final class PalettePlaytest {
                 return true;
             });
             patternStrip();
+            addSwatch();
         }
         test.editPalette();
         boolean[] changedScheme = {false};
@@ -213,7 +223,7 @@ final class PalettePlaytest {
         apply(name, expected, true);
     }
 
-    // Include the shaded edge of Solid but exclude the colored selection border.
+    // Sample the full sprite without its colored selection border. Only Solid is uniformly gray.
     private static boolean distinctIcons(NativeImage image) {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
         var icons = new HashSet<List<Integer>>();
@@ -230,9 +240,35 @@ final class PalettePlaytest {
                 lightest = Math.max(lightest, shade);
                 pixels.add(shade);
             }
-            if (lightest - darkest < 32 || !icons.add(pixels)) return false;
+            if (!icons.add(pixels)) return false;
+            if (BrushPlaytest.PATTERNS.get(i).equals("flat")) {
+                if (lightest - darkest > 4 || darkest < 0x93 - 4 || lightest > 0x93 + 4) return false;
+            } else if (lightest - darkest < 32) return false;
         }
         return true;
+    }
+
+    private void addSwatch() {
+        test.editPalette();
+        test.click("open Add swatch from Edit", 164, 33);
+        test.frame("palette-add-picker", image -> BrushPlaytest.subpage(image)
+                && BrushPlaytest.tabIndicator(image, 30, 83, true) && BrushPlaytest.gray(image, 128, 54, 0x30));
+        test.back("cancel Add swatch without leaving Edit");
+        test.frame("palette-add-back", image -> editScheme(image, 6));
+        unchangedPreview();
+        test.click("reopen Add swatch", 164, 33);
+        String extra = "minecraft:black_concrete";
+        chooseMaterial(extra);
+        revision("append one swatch to the opening palette", next -> {
+            var expected = new ArrayList<>(opening.settings().paletteStrip());
+            require(!expected.contains(extra), "Expected a new material for Add swatch");
+            expected.add(extra);
+            require(next.settings().paletteStrip().equals(expected), "Add swatch replaced an existing color");
+            verifyTerrain(next);
+        });
+        test.frame("palette-add-home", image -> homeRow(image, 0) && pencil(image, 0));
+        test.previous("undo Add swatch");
+        revision("restore the opening draft after adding a swatch", next -> samePreview(opening, next));
     }
 
     private void patternStrip() {
@@ -357,8 +393,29 @@ final class PalettePlaytest {
                         "Unexpected Value row: " + strip);
             return true;
         });
-        chooseSecond(history, 166);
-        test.frame("palette-selected-second", image -> homeRow(image, 1));
+        test.client("hover the second row pencil without selecting it", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            PlaytestInput.move(mc, 164 * editor.scale(), 119 * editor.scale());
+            return true;
+        });
+        test.frame("palette-pencil-hover", image -> homeRow(image, 0)
+                && pencil(image, 0) && pencil(image, 1) && !pencil(image, 2));
+        int[] hoverTicks = {0};
+        test.client("hover left the selection, rows and preview untouched", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.selectedRow() == 0 && editor.preview().equals(preview)
+                    && suggestions(editor).equals(alternatives), "Pencil hover changed the draft");
+            verifyTerrain(preview);
+            return ++hoverTicks[0] >= 4;
+        });
+        chooseSecond(history, 164);
+        test.frame("palette-pencil-edit", image -> editScheme(image, 118));
+        test.client("move away from the second row", mc -> {
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.back("return to the newly selected second row");
+        test.frame("palette-selected-second", image -> homeRow(image, 1) && !pencil(image, 0) && pencil(image, 1));
         pattern("shadow");
         test.frame("palette-shadow-second", image -> homeRow(image, 1));
         test.client("Shadow keeps the chosen row and refreshes the alternatives", mc -> {
@@ -512,6 +569,16 @@ final class PalettePlaytest {
             require(next.id() == original.id() + 2, "Extra preview from stale click on " + target);
             samePreview(original, next);
         });
+    }
+
+    // The pencil sits entirely beyond the seven Value swatches. Ignore the row border.
+    private static boolean pencil(NativeImage image, int row) {
+        int bright = 0;
+        for (int y = 95; y < 103; y++) for (int x = 160; x < 168; x++) {
+            int rgb = PlaytestFrame.pixel(image, 2 * x, 2 * (y + row * 20));
+            if (brightness(rgb) > 440) bright++;
+        }
+        return bright >= 8;
     }
 
     private static boolean homeRow(NativeImage image, int selected) {
@@ -1023,6 +1090,130 @@ final class PalettePlaytest {
         test.cancelPreview("leave the historical preview without applying");
     }
 
+    // Four 4x4 bays on the same north-facing wall. A solid sill supports every scaffold.
+    private static final List<Integer> BAYS = List.of(-10, -4, 2, 8);
+    private static final List<BlockState> WINDOWS = List.of(
+            Blocks.AIR.defaultBlockState(), Blocks.GLASS.defaultBlockState(),
+            Blocks.GLASS_PANE.defaultBlockState().setValue(BlockStateProperties.WEST, true)
+                    .setValue(BlockStateProperties.EAST, true).setValue(BlockStateProperties.SOUTH, true),
+            Blocks.SCAFFOLDING.defaultBlockState().setValue(ScaffoldingBlock.DISTANCE, 0));
+    private static final List<String> DRIPS = List.of("minecraft:gray_concrete", "minecraft:deepslate_tiles",
+            "minecraft:blackstone", "minecraft:black_concrete");
+
+    private static BlockState windowState(BlockPos pos) {
+        int x = pos.getX() - CENTER.getX(), y = pos.getY() - CENTER.getY();
+        if (y >= 2 && y <= 5) for (int i = 0; i < BAYS.size(); i++)
+            if (x >= BAYS.get(i) && x < BAYS.get(i) + 4) return WINDOWS.get(i);
+        return Blocks.QUARTZ_BLOCK.defaultBlockState();
+    }
+
+    private static boolean windowMatches(Level level, BrushPreview applied) {
+        for (var pos : wall()) {
+            String id = applied == null ? null : applied.blocks().get(point(pos));
+            if (level.getBlockState(pos) != (id == null ? windowState(pos) : WorkshopStates.decode(id))
+                    || level.getBlockState(pos.south()) != BACKDROP) return false;
+        }
+        return true;
+    }
+
+    private void windowRunoff() {
+        var preset = BrushSettings.defaults("texture", DRIPS, 9107).withColors(DRIPS);
+        test.server("frame air, glass, glass panes and scaffolding in quartz", p -> {
+            for (var pos : wall()) p.level().setBlock(pos, windowState(pos), Block.UPDATE_CLIENTS);
+            DimensionProbe.freshLockedBrush(p, preset);
+            return true;
+        });
+        test.client("aim at the north face between the four windows", mc -> {
+            if (!windowMatches(mc.level, null) || !BrushMemory.mixes(mc.player.getMainHandItem()).isEmpty()) return false;
+            var hit = ToolTarget.pick(mc.player);
+            require(hit != null && hit.getBlockPos().equals(CENTER) && hit.getDirection() == Direction.NORTH,
+                    "Expected the middle quartz pier");
+            mc.options.fov().set(60);
+            return true;
+        });
+        test.openEditor();
+        test.client("start on locked Blend with a contrasting palette", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
+            require(preview.paletteLocked() && preview.settings().equals(preset), "Wrong window setup " + preview.settings());
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.pattern("runoff");
+        revision("Runoff starts only beneath the sixteen window columns", next -> {
+            original = next;
+            streaks(next);
+            verifyTerrain(next);
+        });
+        test.shuffleLayout();
+        revision("Shuffle layout changes streak lengths within Reach", next -> {
+            require(next.settings().seed() == original.settings().seed() + 1
+                    && !streaks(next).equals(streaks(original)), "Shuffle left the Runoff lengths unchanged");
+            verifyTerrain(next);
+            shuffled = next;
+        });
+        test.previous("restore the first Runoff seed");
+        revision("Previous restores every Runoff cell", next -> samePreview(original, next));
+        test.shuffleLayout();
+        revision("replaying the shuffle reproduces every Runoff cell", next -> samePreview(shuffled, next));
+        test.server("all four windows and their framing survived preview", p -> {
+            require(windowMatches(p.level(), null), "Runoff changed the wall before Apply");
+            return true;
+        });
+        clearFeedback();
+        test.frame("palette-runoff-windows-preview", image -> homeRow(image, 0) && renderedStreaks(image, preview));
+        test.apply("apply Runoff to the framed wall");
+        test.server("the wall exactly matches Runoff and all four openings are intact", p -> windowMatches(p.level(), preview));
+        test.client("receive the painted wall without a preview", mc -> screen(mc) == null
+                && BrushClient.selection() == null && BrushTerrain.current() == null && windowMatches(mc.level, preview));
+        test.select(1);
+        test.client("hide the HUD and outlines for the Runoff wall", mc -> {
+            PlaytestFrame.hideGui(mc, true);
+            return true;
+        });
+        test.frame("palette-runoff-windows-applied", image -> renderedStreaks(image, preview));
+    }
+
+    private static List<Integer> streaks(BrushPreview stroke) {
+        var settings = stroke.settings();
+        require(stroke.creative() && stroke.message().isBlank() && stroke.blocked().isEmpty()
+                && stroke.face() == Direction.NORTH && settings.pattern().equals("runoff") && settings.reach() == 4
+                && settings.mix().equals(DRIPS), "Invalid Runoff preview " + settings + " " + stroke.message());
+        var lengths = new ArrayList<Integer>();
+        int total = 0;
+        for (int bay : BAYS) for (int x = bay; x < bay + 4; x++) {
+            int length = 0;
+            while (length < 4) {
+                String id = stroke.blocks().get(point(CENTER.offset(x, 1 - length, 0)));
+                if (id == null) break;
+                require(DRIPS.contains(id), "Unexpected Runoff material " + id);
+                length++;
+            }
+            require(length > 0, "Missing Runoff below window column " + x);
+            lengths.add(length);
+            total += length;
+        }
+        // Count only contiguous streaks. Any gaps, painted openings, top-edge drips or
+        // extra cells beside or below those streaks make the actual count larger.
+        require(stroke.blocks().size() == total && new HashSet<>(lengths).size() > 1,
+                "Unexpected Runoff footprint " + stroke.blocks().size() + " for lengths " + lengths);
+        return lengths;
+    }
+
+    private static boolean renderedStreaks(NativeImage image, BrushPreview stroke) {
+        if (image.getWidth() != 1920 || image.getHeight() != 1080) return false;
+        // Eye at (7.5,156.62,-4.5), looking south with a 60 degree vertical field of view.
+        double scale = 540 / (18.5 * Math.tan(Math.toRadians(30)));
+        for (int bay : BAYS) for (int x = bay - 1; x < bay + 4; x++) for (int y = 1; y >= -3; y--) {
+            int px = (int) Math.round(960 - x * scale), py = (int) Math.round(540 - (y - .12) * scale);
+            boolean dark = stroke.blocks().containsKey(point(CENTER.offset(x, y, 0)));
+            int sum = 0;
+            for (int dx = -8; dx <= 8; dx += 4) for (int dy = -8; dy <= 8; dy += 4)
+                sum += brightness(PlaytestFrame.pixel(image, px + dx, py + dy));
+            if ((sum < 25 * 300) != dark) return false;
+        }
+        return true;
+    }
+
     private static void fullSolid(BrushSettings legacy, BrushPreview actual) {
         var settings = actual.settings();
         require(settings.mode().equals("paint") && settings.mix().equals(legacy.mix())
@@ -1113,7 +1304,11 @@ final class PalettePlaytest {
 
     private void endpoint(String id, int y) {
         test.click("open endpoint picker for " + id, 85, y);
-        test.click("show all endpoint materials", 156, 75);
+        chooseMaterial(id);
+    }
+
+    private void chooseMaterial(String id) {
+        test.click("show all materials", 156, 75);
         int[] page = {0};
         test.client("choose " + id, mc -> {
             var editor = (BrushScreen) screen(mc);

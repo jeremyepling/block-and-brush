@@ -198,6 +198,10 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
                 similar,stairs,walls,slabs,style.shape,tuning,style.preserveShape);
     }
 
+    public boolean runoff() {
+        return pattern.equals("runoff") && (mode.equals("weather") || mode.equals("texture"));
+    }
+
     public boolean gradient() {
         return mode.equals("gradient") || mode.equals("texture") && (pattern.equals("vertical") || pattern.equals("horizontal"));
     }

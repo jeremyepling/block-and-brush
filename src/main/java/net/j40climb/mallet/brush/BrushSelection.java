@@ -37,9 +37,13 @@ public record BrushSelection(Map<Point,Cell> cells, Map<Point,Point> normals, Ma
     /** Keep the original selection intact so cycling the filter can restore every surface. */
     public BrushSelection filtered(BrushSettings.Shape shape) {
         if (shape == BrushSettings.Shape.ALL) return this;
+        return filtered(shape, p -> true);
+    }
+
+    public BrushSelection filtered(BrushSettings.Shape shape, Predicate<Point> eligible) {
         var selected = new LinkedHashMap<Point,Cell>();
         cells.forEach((p,c) -> {
-            if (Pigments.matches(c.block(),shape)) selected.put(p,c);
+            if (Pigments.matches(c.block(),shape) && eligible.test(p)) selected.put(p,c);
         });
         if (selected.isEmpty()) throw new IllegalStateException("No matching shapes in selection");
         var faces = new HashMap<>(normals);

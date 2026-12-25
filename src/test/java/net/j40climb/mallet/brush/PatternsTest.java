@@ -241,14 +241,14 @@ class PatternsTest {
         }
     }
 
-    @Test void runoffStopsAtAnOpeningButShadowFallsBeyondIt() {
+    @Test void framedOpeningStartsANewStreakWhileShadowFallsPastIt() {
         var cells = wall(11, 6);
         cells.remove(new Point(-3, 4, 0));
         Predicate<Point> lip = p -> p.y() == 6 && p.z() == -1 && Math.abs(p.x()) <= 3;
         var shadow = Patterns.paint(cells, Map.of(), settings("shadow", MIX, 100, false, 17), lip);
         var runoff = Patterns.paint(cells, Map.of(), settings("runoff", MIX, 100, false, 17), lip);
         assertNotEquals(BASE, runoff.get(new Point(-3,5,0)));
-        assertEquals(BASE, runoff.get(new Point(-3,3,0)));
+        assertNotEquals(BASE, runoff.get(new Point(-3,3,0)));
         assertNotEquals(BASE, shadow.get(new Point(-3,3,0)));
         for (int y = 0; y < 6; y++) {
             assertEquals(y < 3, runoff.get(new Point(3,y,0)).equals(BASE));
@@ -256,6 +256,65 @@ class PatternsTest {
         }
         assertTrue(runoff.values().stream().filter(BASE::equals).count()
                 > shadow.values().stream().filter(BASE::equals).count());
+    }
+
+    @Test void framedAirSeedsEveryColumnWithRepeatableLengthsBoundedByReach() {
+        var cells = wall(31, 12);
+        for (int x = -12; x <= 12; x++) for (int y = 5; y <= 8; y++) cells.remove(new Point(x,y,0));
+        var brush = settings("runoff", List.of(DARK), 100, false, 17);
+        var first = paint(cells, brush);
+        assertEquals(first, paint(cells.reversed(), brush));
+        assertNotEquals(first, paint(cells, settings("runoff", List.of(DARK), 100, false, 18)));
+        var lengths = new HashSet<Integer>();
+        for (int x = -12; x <= 12; x++) {
+            int length = 0;
+            while (length < 5 && DARK.equals(first.get(new Point(x,4-length,0)))) length++;
+            assertTrue(length > 0 && length <= brush.reach());
+            lengths.add(length);
+            for (int y = 4-length; y >= 0; y--) assertEquals(BASE, first.get(new Point(x,y,0)));
+        }
+        assertTrue(lengths.size() >= 2);
+        assertTrue(first.entrySet().stream().filter(e -> e.getValue().equals(DARK))
+                .allMatch(e -> Math.abs(e.getKey().x()) <= 12 && e.getKey().y() <= 4));
+        assertTrue(paint(cells, settings("shadow", List.of(DARK), 100, false, 17)).values().stream().allMatch(BASE::equals));
+    }
+
+    @Test void runoffRequiresAClosedFrameAndIgnoresMissingSelectionCellsOnAnOpaqueWall() {
+        var cells = wall(11, 9);
+        cells.remove(new Point(0, 5, 0));
+        var brush = settings("runoff", List.of(DARK), 100, false, 17);
+        var intact = Patterns.paint(cells, Map.of(), brush, p -> false, p -> false, p -> true,
+                p -> true, Pigments::replacement);
+        assertTrue(intact.values().stream().allMatch(BASE::equals));
+        for (int x = 1; x <= 5; x++) cells.remove(new Point(x,5,0));
+        assertTrue(paint(cells, brush).values().stream().allMatch(BASE::equals));
+        var gap = wall(11, 9);
+        for (int y = 5; y < 9; y++) gap.remove(new Point(0,y,0));
+        assertTrue(paint(gap, brush).values().stream().allMatch(BASE::equals));
+    }
+
+    @Test void sparseWallSelectionsShareOneOpeningScanBudget() {
+        var cells = new HashSet<Point>();
+        for (int z = 0; z < 2; z++) {
+            cells.add(new Point(-80, 0, z));
+            cells.add(new Point(0, 0, z));
+            cells.add(new Point(80, 150, z));
+        }
+        assertThrows(IllegalStateException.class, () -> Runoff.sills(cells, Map.of(), cells::contains));
+    }
+
+    @Test void eastFacingWindowsRespectSteppedBottomEdgesAndOneBlockReach() {
+        var cells = new LinkedHashMap<Point,Cell>();
+        var normals = new HashMap<Point,Point>();
+        wall(11, 9).forEach((p, cell) -> {
+            if (Math.abs(p.x()) < 4 && p.y() >= 4 + Math.abs(p.x()) && p.y() < 8) return;
+            var at = new Point(9,p.y(),p.x());
+            cells.put(at, cell);
+            normals.put(at, new Point(1,0,0));
+        });
+        var brush = new BrushSettings("weather","runoff",List.of(DARK),false,100,3,1,17,0,7,false,"","","");
+        var result = Patterns.paint(cells, normals, brush, p -> false);
+        result.forEach((p, color) -> assertEquals(Math.abs(p.z()) < 4 && p.y() == 3 + Math.abs(p.z()) ? DARK : BASE, color));
     }
 
     @Test void separateRoofEavesUseEachPiecesOwnHeightAndKeepUnchangedShapes() {

@@ -7,14 +7,19 @@ import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
-    static final int WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
+    static final int EDGE = 6, WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
 
     static final int PICKER_CONTROLS = 20;
     static final int PATTERN_TOP = 41, ADVANCED_SETTINGS = 64, SETTING_STEP = 20;
-    static final int SUGGESTIONS_TOP = 90, ROW_STEP = 20, SWATCH_STEP = 17;
+    static final int SUGGESTIONS_TOP = 90, ROW_STEP = 20;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
+
+    static int swatchStride(int count) {
+        int available = WIDTH - 2 * EDGE - 4 - BrushIcon.BUTTON;
+        return Math.min(17, available / count);
+    }
 
     static String initialPage(String mode) {
         return mode.equals("depth") ? "depth" : "home";
