@@ -1377,9 +1377,10 @@ final class PalettePlaytest {
             require(preview.source().equals(pink) && preview.settings().mode().equals("texture")
                     && preview.settings().pattern().equals("blend"), "Expected a fresh Pink Wool Texture preview");
             actionableWithoutPowder(preview);
-            return BrushClient.ready();
+            PlaytestInput.move(mc, 300, 150);
+            return true;
         });
-        test.frame("palette-pink-wool-floating", image -> homeRow(image, 0));
+        test.frame("palette-pink-wool-floating", image -> pinkApplyEnabled(image, 0));
         var alternative = new ArrayList<String>();
         test.client("read powder-free automatic rows over the same air", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1399,13 +1400,19 @@ final class PalettePlaytest {
             require(next.settings().paletteStrip().equals(alternative), "The selected row did not reach the preview");
             actionableWithoutPowder(next);
         });
-        test.client("the generated alternative is ready to apply", mc -> BrushClient.ready());
+        test.frame("palette-pink-wool-floating-alternative", image -> pinkApplyEnabled(image, 1));
         test.cancelPreview("leave the floating Pink Wool wall without applying");
         test.server("the Pink Wool wall still has no support or edits", p -> {
             require(floatingPink(p.level(), wool), "The unsupported Pink Wool setup changed");
             DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
             return true;
         });
+    }
+
+    private static boolean pinkApplyEnabled(NativeImage image, int row) {
+        int width = image.getWidth() / 2, height = image.getHeight() / 2;
+        int panelHeight = (int) (height / BrushLayout.scale(width, height));
+        return homeRow(image, row) && BrushPlaytest.mint(image, 10, panelHeight - 14);
     }
 
     private static boolean floatingPink(Level level, BlockState wool) {
