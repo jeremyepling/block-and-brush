@@ -118,7 +118,7 @@ public final class PaletteBuilder {
         for (String id : locked.values()) {
             used.add(tone(id, faces).rgb());
         }
-        var pool = new ArrayList<String>();
+        var byColor = new LinkedHashMap<Integer, List<String>>();
         for (String id : neighbors(anchor, available, creative, faces)) {
             Tone other = tone(id, faces);
             double light = Math.abs(base.l() - other.l());
@@ -127,9 +127,10 @@ public final class PaletteBuilder {
                 case TEXTURE -> light <= .13 && distance(base, other) <= .055;
                 case ARTISTIC -> light <= .20 && distance(base, other) <= .135;
             };
-            if (eligible && used.add(other.rgb())) pool.add(id);
-            if (style == Style.TONAL && pool.size() == 14) break;
+            if (eligible && !used.contains(other.rgb()))
+                byColor.computeIfAbsent(other.rgb(), rgb -> new ArrayList<>()).add(id);
         }
+        var pool = new ArrayList<>(byColor.values().stream().map(List::getFirst).toList());
         // Interleave near matches with contrasting textures or accents. Keep both in the shuffle pool.
         if (style != Style.TONAL) {
             var accents = new ArrayList<>(pool);
@@ -146,21 +147,28 @@ public final class PaletteBuilder {
             }
             pool = new ArrayList<>(mixed);
         }
-        return new Blend(anchor, Map.copyOf(locked), List.copyOf(pool));
+        // Rank colors once, then roll a block within each chosen color. Identical
+        // sprites neither crowd out other shades nor permanently hide an item.
+        var choices = pool.stream().limit(style == Style.TONAL ? 14 : 20)
+                .map(id -> List.copyOf(byColor.get(tone(id, faces).rgb()))).toList();
+        return new Blend(anchor, Map.copyOf(locked), choices);
     }
 
-    public record Blend(String anchor, Map<Integer,String> locked, List<String> pool) {
+    public record Blend(String anchor, Map<Integer,String> locked, List<List<String>> pool) {
         public List<String> roll(int steps, int seed) {
             var options = new ArrayList<>(pool);
-            if (seed != 0) Collections.shuffle(options, new SplittableRandom(seed));
+            var random = new SplittableRandom(seed);
+            if (seed != 0) Collections.shuffle(options, random);
             var colors = new ArrayList<String>();
             colors.add(anchor);
             int lastPin = locked.isEmpty() ? 0 : Collections.max(locked.keySet());
             int next = 0;
             for (int i = 1; i < steps; i++) {
                 if (locked.containsKey(i)) colors.add(locked.get(i));
-                else if (next < options.size()) colors.add(options.get(next++));
-                else if (i < lastPin) colors.add(anchor);
+                else if (next < options.size()) {
+                    var matches = options.get(next++);
+                    colors.add(matches.get(seed == 0 ? 0 : random.nextInt(matches.size())));
+                } else if (i < lastPin) colors.add(anchor);
                 else break;
             }
             return List.copyOf(colors);
@@ -181,7 +189,7 @@ public final class PaletteBuilder {
     }
 
     private static List<String> candidates(String start, Set<String> available, boolean creative, Pigments.Faces faces) {
-        return Pigments.candidates(start, available, Pigments.shape(start), creative, faces, true);
+        return Pigments.candidates(start, available, Pigments.paletteShape(start), creative, faces, true);
     }
 
     /** Rank eligible neighbors for nearby palettes and single-color strokes, closest first. */

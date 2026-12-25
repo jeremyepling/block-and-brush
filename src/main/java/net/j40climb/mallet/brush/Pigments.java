@@ -331,8 +331,14 @@ public final class Pigments {
         return Shape.FULL;
     }
 
+    /** Leaves fill a cube, but retain their own shape for tinting and item rendering. */
+    public static Shape paletteShape(String encoded) {
+        Shape shape = shape(encoded);
+        return shape == Shape.LEAVES ? Shape.FULL : shape;
+    }
+
     public static boolean matches(String encoded, Shape filter) {
-        return filter == Shape.ALL || shape(encoded) == filter;
+        return filter == Shape.ALL || (filter == Shape.FULL ? paletteShape(encoded) : shape(encoded)) == filter;
     }
 
     private static final java.util.regex.Pattern ORIENTED = java.util.regex.Pattern.compile(
@@ -451,7 +457,7 @@ public final class Pigments {
 
     public static List<String> suggestions(String sample, Set<String> available, Shape filter,
                                            boolean creative, Group group, Faces faces) {
-        Shape targetShape = group != Group.ALL && filter == Shape.ALL ? shape(sample) : filter;
+        Shape targetShape = group != Group.ALL && filter == Shape.ALL ? paletteShape(sample) : filter;
         var candidates = choices(sample, available, targetShape, creative, faces).stream();
         Tone source = faces.tone(sample);
         var sorted = switch (group) {
@@ -480,7 +486,7 @@ public final class Pigments {
         // Manual choices come from the registry. A color without a measured tone stays a single swatch.
         if (!paintable(reference, creative)) return List.of(oriented(sample) ? sample : reference);
         int size = BrushSettings.DEFAULT_MIX_SIZE;
-        var options = choices(reference, available, shape(reference), creative, CATALOG_FACES);
+        var options = choices(reference, available, paletteShape(reference), creative, CATALOG_FACES);
         var result = new ArrayList<String>(size);
         result.add(oriented(sample) && shape(sample) == Shape.FULL && !timber(reference) ? sample : reference);
         double range = switch (tuning.range()) { case 0 -> .08; case 1 -> .16; default -> .28; };

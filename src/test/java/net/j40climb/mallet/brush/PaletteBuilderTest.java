@@ -139,11 +139,35 @@ class PaletteBuilderTest {
         };
         var tonal = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces);
         assertEquals(List.of("base", "closer", "near"), tonal.roll(3, 0));
-        assertFalse(tonal.pool().contains("moss"));
+        assertFalse(tonal.roll(5, 0).contains("moss"));
         var texture = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.TEXTURE);
         assertEquals(List.of("base", "closer", "grain"), texture.roll(3, 0));
         var art = PaletteBuilder.blend("base", Map.of(), Set.of("near", "moss"), false, faces, PaletteBuilder.Style.ARTISTIC);
         assertEquals(List.of("base", "near", "moss"), art.roll(5, 0));
+    }
+
+    @Test void shuffleCanReachEveryBlockWithTheSameColorWithoutRepeatingTheShade() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("base", "copper", "waxed_copper");
+            }
+            @Override public Pigments.Tone tone(String id) {
+                return Pigments.Tone.of(id.equals("base") ? 0x888888 : 0x898989);
+            }
+        };
+        for (var style : PaletteBuilder.Style.values()) {
+            var blend = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, style);
+            var seen = new HashSet<String>();
+            for (int seed = 1; seed <= 24; seed++) {
+                var row = blend.roll(5, seed);
+                assertEquals(2, row.size());
+                assertEquals(row, blend.roll(5, seed));
+                seen.add(row.getLast());
+            }
+            assertEquals(Set.of("copper", "waxed_copper"), seen);
+            var pinned = PaletteBuilder.blend("base", Map.of(1, "waxed_copper"), Set.of(), true, faces, style);
+            assertEquals(List.of("base", "waxed_copper"), pinned.roll(5, 1));
+        }
     }
 
     @Test void theClosestVisibleColorWinsRegardlessOfMaterialName() {
