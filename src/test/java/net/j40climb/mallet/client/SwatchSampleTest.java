@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import java.util.List;
 import net.j40climb.mallet.brush.Pigments.Tone;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,9 +26,9 @@ class SwatchSampleTest {
     }
 
     @Test void flatColorsAndUnseenPixelsHaveNoVariation() {
-        assertEquals(new SwatchSample(256, 0, 0), SwatchSample.measure(16, 16, (x, y) -> 0xff428c72));
-        assertEquals(new SwatchSample(2, 0, 0), SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff00ff00 : 0x00ff0000));
-        assertEquals(new SwatchSample(2, 0, 0), SwatchSample.measure(2, 1, (x, y) -> 0x00ffffff));
+        assertEquals(new SwatchSample(256, 0, 0, List.of()), SwatchSample.measure(16, 16, (x, y) -> 0xff428c72));
+        assertEquals(new SwatchSample(2, 0, 0, List.of()), SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff00ff00 : 0x00ff0000));
+        assertEquals(new SwatchSample(2, 0, 0, List.of()), SwatchSample.measure(2, 1, (x, y) -> 0x00ffffff));
     }
 
     @Test void contrastIsUncappedAndPartialOpacityWeightsEachPixel() {
@@ -43,5 +44,17 @@ class SwatchSampleTest {
         var sample = SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xffff0000 : 0xff00a600);
         assertTrue(sample.colorVariance() > .03);
         assertTrue(sample.lightnessVariance() < .00001);
+    }
+
+    @Test void clearMainColorAndAccentAreIndependentOfPixelOrder() {
+        int red = 0xff652929, gold = 0xfffbdb66;
+        var a = SwatchSample.measure(3, 1, (x, y) -> x == 0 ? gold : red);
+        var b = SwatchSample.measure(3, 1, (x, y) -> x == 2 ? gold : red);
+        assertEquals(a, b);
+        assertEquals(List.of(Tone.of(red & 0xffffff), Tone.of(gold & 0xffffff)), a.components());
+        assertTrue(SwatchSample.measure(2, 1, (x, y) -> x == 0 ? gold : red).components().isEmpty());
+        assertTrue(SwatchSample.measure(3, 1, (x, y) -> x == 0 ? 0xffffffff : 0xff111111).components().isEmpty());
+        assertEquals(a.components(), SwatchSample.measure(2, 1, (x, y) ->
+                x == 0 ? 0x55fbdb66 : red).components());
     }
 }

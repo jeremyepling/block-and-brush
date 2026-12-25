@@ -423,6 +423,8 @@ public final class Pigments {
         default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
         default boolean supported(String item) { return true; }
         default List<String> variants(String item, String sample) { return List.of(item); }
+        // Additional browser matches never enter the list of automatic palette candidates.
+        default List<Tone> components(String choice) { return List.of(); }
         // RMS contrast of the visible face, normalized to the typical range of block sprites.
         default double contrast(String choice) { return 0; }
         default Tone tone(String choice) { return TONES.get(base(choice)); }

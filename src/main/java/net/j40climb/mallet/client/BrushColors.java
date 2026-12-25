@@ -33,6 +33,7 @@ final class BrushColors {
     private final String[] grid = new String[SIDE * SIDE];
     private String base;
     private BrushAtlas atlas;
+    private int active = -1;
 
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
@@ -57,7 +58,8 @@ final class BrushColors {
     // The home page needs only the shade strip. Build the map once when the browser opens.
     private BrushAtlas atlas() {
         if (atlas == null) {
-            atlas = new BrushAtlas(blocks);
+            atlas = new BrushAtlas(blocks, faces::components);
+            active = atlas.group(base);
             arrange(faces.tone(base));
         }
         return atlas;
@@ -66,7 +68,21 @@ final class BrushColors {
     int rows() { return atlas().rows(); }
     Block atlas(int index) { return atlas().tile(index); }
     int group(String id) { return atlas().group(id); }
-    int highlighted() { return group(base); }
+    int highlighted() {
+        atlas();
+        return active;
+    }
+
+    List<String> members(int index) {
+        return atlas().members(index).stream().map(Block::id).toList();
+    }
+
+    // A click on an extra match stays in the group the user was browsing.
+    void showGroup(int index) {
+        if (index == highlighted() || atlas.members(index).stream().noneMatch(b -> b.id.equals(base))) return;
+        active = index;
+        arrange(faces.tone(base));
+    }
 
     void center(String id) {
         if (id.equals(base)) return;
@@ -89,13 +105,16 @@ final class BrushColors {
                 last = best.tone.l();
             }
         }
-        if (atlas != null) arrange(target);
+        if (atlas != null) {
+            active = atlas.group(base);
+            arrange(target);
+        }
     }
 
     private void arrange(Tone target) {
         Arrays.fill(grid, null);
         grid[CENTER] = base;
-        int index = atlas.group(base);
+        int index = active;
         var nearest = atlas.members(index).stream().filter(b -> !b.id.equals(base))
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
         for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i).id();

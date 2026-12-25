@@ -27,6 +27,10 @@ final class BrushAtlas {
     private final Map<String, Integer> membership = new HashMap<>();
 
     BrushAtlas(List<Block> blocks) {
+        this(blocks, id -> List.of());
+    }
+
+    BrushAtlas(List<Block> blocks, java.util.function.Function<String, List<Tone>> components) {
         var bands = new ArrayList<List<Block>>(COLUMNS);
         for (int i = 0; i < COLUMNS; i++) bands.add(new ArrayList<>());
         for (var block : blocks) bands.get(column(block.tone())).add(block);
@@ -62,6 +66,42 @@ final class BrushAtlas {
                 for (var block : group.members) membership.put(block.id(), index);
             }
         }
+        // Keep the original clusters, counts and tiles independent of secondary matches.
+        var extras = new HashMap<Integer, Map<Block, Double>>();
+        for (var block : blocks) {
+            for (Tone component : components.apply(block.id())) {
+                int index = closest(component);
+                if (index < 0 || index == group(block.id())) continue;
+                extras.computeIfAbsent(index, k -> new HashMap<>())
+                        .merge(block, tile(index).distance(component), Math::min);
+            }
+        }
+        extras.forEach((index, matches) -> {
+            var group = groups.get(index);
+            var visible = new ArrayList<>(group.members);
+            matches.keySet().stream().sorted(Comparator.<Block>comparingDouble(matches::get).thenComparing(COLOR_ORDER))
+                    .limit(BrushColors.CAPACITY - visible.size()).forEach(visible::add);
+            groups.set(index, new Group(group.tile, List.copyOf(visible), group.sparse));
+        });
+    }
+
+    private int closest(Tone color) {
+        int band = column(color), result = -1;
+        // A very sparse inventory may contain no tile close to this component.
+        double best = .30 * .30;
+        for (int i = 0; i < groups.size(); i++) {
+            Block candidate = tile(i);
+            if (candidate == null) continue;
+            double distance = candidate.distance(color);
+            if (distance >= .30 * .30) continue;
+            boolean sameBand = i % COLUMNS == band;
+            boolean wasSameBand = result >= 0 && result % COLUMNS == band;
+            if (sameBand != wasSameBand ? sameBand : distance < best) {
+                result = i;
+                best = distance;
+            }
+        }
+        return result;
     }
 
     int rows() { return groups.size() / COLUMNS; }
@@ -73,12 +113,13 @@ final class BrushAtlas {
     }
 
     List<Block> members(int index) {
-        return index < 0 ? List.of() : groups.get(index).members;
+        return index < 0 || groups.get(index) == null ? List.of() : groups.get(index).members;
     }
 
     List<Block> nearby(int index, Tone target, int limit) {
         var current = index < 0 ? null : groups.get(index);
         return groups.stream().filter(g -> g != null && g != current).map(Group::tile)
+                .filter(b -> current == null || !current.members.contains(b))
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).limit(limit).toList();
     }
 

@@ -105,6 +105,11 @@ final class SwatchFace implements Pigments.Faces {
         return sample(id).tone();
     }
 
+    @Override public List<Pigments.Tone> components(String id) {
+        var sample = metadata(id);
+        return sample == null ? List.of() : sample.components();
+    }
+
     @Override public double contrast(String id) {
         return sample(id).contrast();
     }

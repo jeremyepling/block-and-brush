@@ -403,9 +403,15 @@ final class BrushScreen extends Screen {
     }
 
     private void startWith(String id) {
-        if (id.equals(colorBase())) return;
-        generate(() -> palette.anchor(true, id));
-        if (tab.equals("color")) revealGroup();
+        startWith(id, -1);
+    }
+
+    private void startWith(String id, int group) {
+        if (!id.equals(colorBase())) generate(() -> palette.anchor(true, id));
+        if (tab.equals("color")) {
+            if (group >= 0) colors().showGroup(group);
+            revealGroup();
+        }
     }
 
     String atlasBlock(int index) {
@@ -416,6 +422,8 @@ final class BrushScreen extends Screen {
     int atlasRows() { return colors().rows(); }
     int atlasOffset() { return atlasOffset; }
     int colorGroup(String id) { return colors().group(id); }
+    int activeColorGroup() { return colors().highlighted(); }
+    List<String> colorMembers(int index) { return colors().members(index); }
     boolean nearbyColor(int index) { return colors().nearby(index); }
 
     private void browse() {
@@ -473,7 +481,7 @@ final class BrushScreen extends Screen {
             if (block == null) continue;
             int x = EDGE + 3 + i % BrushAtlas.COLUMNS * 10;
             int y = 43 + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
-            boolean over = region(x, y, 10, height, () -> startWith(block.id()));
+            boolean over = region(x, y, 10, height, () -> startWith(block.id(), colors.group(block.id())));
             if (over) tip = name(block.id());
             if (over || i == selected) g.fill(x, y, x + 10, y + height, over ? TEXT : ACCENT);
             int inset = i == selected ? 2 : over ? 1 : 0;
@@ -496,7 +504,7 @@ final class BrushScreen extends Screen {
                 g.fill(x + 1, y + 1, x + 17, y + 17, over ? TEXT : LINE);
                 swatches.draw(g, id, x + 2, y + 2, 14);
                 if (over) tip = label("nearby_color", name(id));
-            } else colorTile(g, id, x, y, i == BrushColors.CENTER, () -> startWith(id));
+            } else colorTile(g, id, x, y, i == BrushColors.CENTER, () -> startWith(id, selected));
         }
     }
 

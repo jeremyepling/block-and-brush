@@ -269,4 +269,24 @@ class BrushColorsTest {
         assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), Set.copyOf(visible));
         assertTrue(stock.containsAll(visible));
     }
+
+    @Test void extraColorsKeepTheOriginalGroupsAndNeverCrowdOutPrimaryFaces() {
+        var blocks = new ArrayList<>(copies("red", 0x9a2323, 9));
+        blocks.addAll(copies("gold", 0xfadf5b, 9));
+        blocks.addAll(copies("stone", 0x888888, 9));
+        var plain = new BrushAtlas(blocks);
+        var extras = new BrushAtlas(blocks, id -> id.equals("stone0")
+                ? List.of(Pigments.Tone.of(0x9a2323), Pigments.Tone.of(0xfadf5b)) : List.of());
+        assertArrayEquals(tiles(plain), tiles(extras));
+        for (var block : blocks) assertEquals(plain.group(block.id()), extras.group(block.id()));
+        for (String id : List.of("red0", "gold0", "stone0")) {
+            int group = extras.group(id);
+            assertEquals(1, extras.members(group).stream().filter(b -> b.id().equals("stone0")).count());
+            assertTrue(Collections.disjoint(extras.nearby(group, Pigments.Tone.of(0x888888), 6), extras.members(group)));
+        }
+        blocks.addAll(copies("more", 0x9a2323, BrushColors.CAPACITY - 9));
+        var full = new BrushAtlas(blocks, id -> List.of(Pigments.Tone.of(0x9a2323), Pigments.Tone.of(0x9a2323)));
+        assertEquals(BrushColors.CAPACITY, full.members(full.group("red0")).size());
+        assertFalse(full.members(full.group("red0")).stream().anyMatch(b -> b.id().equals("stone0")));
+    }
 }
