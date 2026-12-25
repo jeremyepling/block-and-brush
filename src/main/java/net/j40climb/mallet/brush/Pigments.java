@@ -365,7 +365,7 @@ public final class Pigments {
     }
 
     private static final java.util.regex.Pattern ORIENTED = java.util.regex.Pattern.compile(
-            "[a-z0-9_.-]+:[a-z0-9_./-]+\\[(?:axis=[xyz]|facing=north|facing=south|facing=east|facing=west|facing=up|facing=down)\\]");
+            "[a-z0-9_.-]+:[a-z0-9_./-]+\\[(?:axis=[xyz]|facing=north|facing=south|facing=east|facing=west|facing=up|facing=down|orientation=[a-z]+_[a-z]+)\\]");
 
     static boolean oriented(String id) {
         return id.length() <= 256 && ORIENTED.matcher(id).matches();

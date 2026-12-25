@@ -46,6 +46,18 @@ final class BlockConnections {
         for (var p : edits.keySet()) {
             var state = read(level,edits,p);
             if (connector(state)) pending.add(p);
+            if (state.is(Blocks.TNT) && level.hasNeighborSignal(p))
+                throw blocked(p, "Unpower TNT before editing at " + p);
+            if (state.is(Blocks.TNT) || state.is(Blocks.REDSTONE_BLOCK) || state.is(Blocks.SPONGE)) {
+                for (var direction : Direction.values()) {
+                    var neighbor = read(level, edits, p.relative(direction));
+                    if (state.is(Blocks.SPONGE) && neighbor.getFluidState().is(net.minecraft.tags.FluidTags.WATER))
+                        throw blocked(p, "Keep the sponge dry at " + p);
+                    if (state.is(Blocks.TNT) && neighbor.is(Blocks.REDSTONE_BLOCK)
+                            || state.is(Blocks.REDSTONE_BLOCK) && neighbor.is(Blocks.TNT))
+                        throw blocked(p, "Separate TNT and redstone power at " + p);
+                }
+            }
             if (state.is(Blocks.DIRT_PATH)
                     && !read(level,edits,p.above()).isAir())
                 throw blocked(p,"Leave space above the path at " + p);

@@ -249,13 +249,22 @@ public final class BuildService {
             }
         }
 
+        private boolean reactiveNeighbor(BlockPos pos) {
+            for (var direction : Direction.values()) {
+                var neighbor = level.getBlockState(pos.relative(direction));
+                if (neighbor.is(Blocks.TNT) || neighbor.is(Blocks.SPONGE) || neighbor.is(Blocks.DISPENSER)
+                        || neighbor.is(Blocks.DROPPER) || neighbor.is(Blocks.CRAFTER)) return true;
+            }
+            return false;
+        }
+
         public void set(Point point, String id) {
             var p = pos(point);
             var state = WorkshopStates.decode(id);
             int flags = Block.UPDATE_ALL;
             // A tool edit must not fire a dispenser, absorb water, assemble a golem or
             // prime TNT as a side effect of a speculative write. Stage inventory separately.
-            if (WorkshopStates.shell(state) || WorkshopStates.shell(level.getBlockState(p))) {
+            if (WorkshopStates.shell(state) || WorkshopStates.shell(level.getBlockState(p)) || reactiveNeighbor(p)) {
                 flags = BlockContents.writeFlags();
             }
             // The journal writes connected shapes itself, including neighboring wall heights.

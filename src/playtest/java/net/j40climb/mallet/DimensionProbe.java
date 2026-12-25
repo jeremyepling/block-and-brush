@@ -29,7 +29,7 @@ public final class DimensionProbe {
     /** Isolated history, real world writes. Fail the undo save only after the barrel was removed. */
     public static final class BarrelHistory implements Engine.Store {
         private final BlockPos barrel, guard;
-        private final ItemStack first = named("Left", 3), second = named("Right", 7);
+        private ItemStack first, second;
         private Journal journal = new Journal();
         private final Engine engine = new Engine(this);
         private final IllegalStateException failure = new IllegalStateException("Injected undo save failure");
@@ -72,6 +72,8 @@ public final class DimensionProbe {
             if (!player.isCreative()) throw new AssertionError("Expected a Creative barrel edit");
             switch (step++) {
                 case 0 -> {
+                    first = named("Left", 3);
+                    second = named("Right", 7);
                     removed(player);
                     noSpill(player, false);
                     var plan = new Plan("texture", List.of(place(guard, "minecraft:stone"), place(barrel, "minecraft:barrel")));

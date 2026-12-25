@@ -80,19 +80,21 @@ public final class WorkshopStates {
             if (shell) SHELLS.add(block);
             boolean shaped = shaped(block);
             var keys = base.getProperties();
-            boolean rotatable = keys.size() == 1 && (keys.contains(BlockStateProperties.AXIS)
+            boolean rotatable = (shell || keys.size() == 1) && (keys.contains(BlockStateProperties.AXIS)
                     || keys.contains(BlockStateProperties.HORIZONTAL_AXIS)
                     || keys.contains(BlockStateProperties.FACING)
-                    || keys.contains(BlockStateProperties.HORIZONTAL_FACING));
+                    || keys.contains(BlockStateProperties.HORIZONTAL_FACING) || keys.contains(BlockStateProperties.ORIENTATION));
             if (!shell && !shaped && !ordinary(base)) continue;
             var rotations = new LinkedHashMap<String, BlockState>();
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-                if (!shell && state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                if (shell && state != shellState(state)) continue;
+                if (state.hasBlockEntity() && !shell || !state.getFluidState().isEmpty()
                         || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE
                         || block instanceof CandleBlock && state.getValue(CandleBlock.CANDLES) != 1
                         || block instanceof SnowLayerBlock && state.getValue(SnowLayerBlock.LAYERS) != 1) continue;
                 var properties = new StringJoiner(",", "[", "]").setEmptyValue("");
-                state.getProperties().stream().sorted(Comparator.comparing(Property::getName))
+                state.getProperties().stream().filter(key -> !shell || orientation(key))
+                        .sorted(Comparator.comparing(Property::getName))
                         .forEach(key -> properties.add(property(state, key)));
                 String exact = id + properties;
                 if (exact.length() > 256) continue;
@@ -152,7 +154,7 @@ public final class WorkshopStates {
 
     public static List<String> materials() { return MATERIALS; }
 
-    public static boolean supported(BlockState state) { return state.isAir() || NAMES.containsKey(state); }
+    public static boolean supported(BlockState state) { return state.isAir() || NAMES.containsKey(shell(state) ? shellState(state) : state); }
 
     static String material(Block block) {
         var base = block.defaultBlockState();
@@ -220,10 +222,17 @@ public final class WorkshopStates {
 
     // Only orientation belongs to the new shell. Burning, open, occupied and triggered
     // properties describe live contents or machinery and cannot travel through history.
+    private static boolean orientation(Property<?> key) {
+        return key == BlockStateProperties.FACING || key == BlockStateProperties.HORIZONTAL_FACING
+                || key == BlockStateProperties.AXIS || key == BlockStateProperties.ORIENTATION;
+    }
+
     private static BlockState shellState(BlockState state) {
         var base = state.getBlock().defaultBlockState();
         for (var key : List.of(BlockStateProperties.FACING, BlockStateProperties.HORIZONTAL_FACING))
             if (state.hasProperty(key)) return base.setValue(key, state.getValue(key));
+        if (state.hasProperty(BlockStateProperties.ORIENTATION))
+            return base.setValue(BlockStateProperties.ORIENTATION, state.getValue(BlockStateProperties.ORIENTATION));
         if (state.hasProperty(BlockStateProperties.AXIS))
             return base.setValue(BlockStateProperties.AXIS, state.getValue(BlockStateProperties.AXIS));
         return base;
