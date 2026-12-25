@@ -12,6 +12,14 @@ class MalletPlannerTest {
     private static final String WOOL = "minecraft:white_wool", RED = "minecraft:red_wool";
     private final Map<Point,Cell> world = new LinkedHashMap<>();
 
+    @Test void extensionDoesNotPreferAnAlphabeticallyEarlierMaterial() {
+        var white = new Cell(WOOL,null);
+        var red = new Cell(RED,null);
+        assertEquals(WOOL, dominant(List.of(white,red)));
+        assertEquals(RED, dominant(List.of(red,white)));
+        assertEquals(RED, dominant(List.of(white,red,red)));
+    }
+
     private Cell read(Point p) { return world.getOrDefault(p,EMPTY); }
 
     private void execute(Plan plan) {

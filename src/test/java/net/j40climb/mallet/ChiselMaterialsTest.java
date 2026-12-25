@@ -51,19 +51,23 @@ class ChiselMaterialsTest {
         assertEquals("minecraft:oak_fence",ChiselMaterials.fenceItem(wall));
     }
 
-    @Test void clusterMixKeepsLeavesAndSolidBlocksSeparate() {
-        var settings = ChiselSettings.defaults(FOLIAGE).adjust("mix",1);
-        var stone = new ChiselMaterials(settings,"minecraft:stone");
-        var leaves = new ChiselMaterials(settings,"minecraft:oak_leaves");
-        var rocks = new HashSet<String>();
-        var canopy = new HashSet<String>();
-        for (int x = 0; x < 100; x++) {
-            var voxel = new Voxel(ORIGIN.offset(x,0,0),"y",Band.CENTER);
-            rocks.add(stone.block(voxel));
-            canopy.add(leaves.block(voxel));
+    @Test void mixedVolumesUseTheClosestVisibleAccentRegardlessOfItsName() {
+        for (var mode : java.util.List.of(FORM, FOLIAGE)) {
+            var settings = ChiselSettings.defaults(mode).adjust("mix",1);
+            for (String base : java.util.List.of("minecraft:white_wool", "minecraft:oak_leaves")) {
+                String suffix = base.endsWith("_leaves") ? "_leaves" : "";
+                String near = "mod:close" + suffix, far = "minecraft:andesite" + suffix;
+                var accent = ChiselMaterials.companion(base, java.util.List.of(far, near, base), id ->
+                        net.j40climb.mallet.brush.Pigments.Tone.of(id.equals(base) ? 0xeeeeee :
+                                id.equals(near) ? 0xdfdfdf : 0x707070));
+                assertEquals(near, accent);
+                var mixed = new ChiselMaterials(settings,base,base,base,accent);
+                var palette = new HashSet<String>();
+                for (int x = 0; x < 100; x++)
+                    palette.add(mixed.block(new Voxel(ORIGIN.offset(x,0,0),"y",Band.CENTER)));
+                assertEquals(java.util.Set.of(base,near),palette);
+            }
         }
-        assertEquals(java.util.Set.of("minecraft:stone","minecraft:andesite"),rocks);
-        assertEquals(java.util.Set.of("minecraft:oak_leaves","minecraft:birch_leaves"),canopy);
     }
 
     @Test void theCenterWearsFirstAndCustomUsesOnlyTheSelectedBlock() {

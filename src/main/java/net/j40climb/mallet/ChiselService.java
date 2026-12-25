@@ -16,6 +16,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -261,6 +262,11 @@ public final class ChiselService {
             }
             var before = engine.read(world,p);
             String block = remove ? AIR : materials.block(voxel);
+            // A floating patch must not turn an otherwise valid volume into a falling edit.
+            if (!remove && settings.mix() && !block.equals(materials.base())
+                    && WorkshopStates.block(Plan.item(block)) instanceof FallingBlock
+                    && FallingBlock.isFree(level.getBlockState(pos(p).below())))
+                block = materials.base();
             if (!remove && block.equals(AIR) || before.block().equals(block)) continue;
             if (mode == Mode.TRAIL && settings.trail() == Trail.ABOVE)
                 supports.put(p, level.getBlockState(pos(p).below()));

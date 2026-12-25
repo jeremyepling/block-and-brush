@@ -311,7 +311,8 @@ public final class MalletPlanner {
 
     /** Prefer full blocks for extensions. A roof made entirely of shapes can use its most common state. */
     static String dominant(Collection<Cell> cells) {
-        var counts = new TreeMap<String,Integer>();
+        // Equal counts keep the first encountered state, independent of its registry name.
+        var counts = new LinkedHashMap<String,Integer>();
         for (Cell cell : cells) {
             String id = cell.block();
             if (!id.contains("[") || id.contains("[axis=")) counts.merge(id,1,Integer::sum);

@@ -2,7 +2,10 @@ package net.j40climb.mallet;
 
 import net.j40climb.mallet.BrushPackets.*;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.ChiselSettings;
+import net.j40climb.mallet.edit.Noise;
+import net.j40climb.mallet.edit.Plan;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
@@ -31,6 +34,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /** Drive the server handlers with the same acknowledged preview IDs a client would send. */
 final class ChiselTests {
@@ -254,8 +258,56 @@ final class ChiselTests {
             else if (pos.distSqr(center) <= 6) helper.assertBlockPresent(Blocks.AIR, pos);
         }
         count(Items.STONE, 1);
+        creativeFormMix(support, settings, sphere.footprint());
         player.setGameMode(GameType.SURVIVAL);
         helper.setBlock(support, Blocks.AIR);
+    }
+
+    private void creativeFormMix(BlockPos support, ChiselSettings settings, List<BlockPos> footprint) {
+        var wool = new ItemStack(WorkshopStates.decode("minecraft:white_wool").getBlock().asItem());
+        player.setItemInHand(InteractionHand.OFF_HAND, wool.copy());
+        // GameTest can move the plot. Use a seed that exercises both material groups at these coordinates.
+        var points = footprint.stream().map(pos -> new Point(pos.getX(), pos.getY(), pos.getZ())).toList();
+        int seed = IntStream.range(0, 32).filter(candidate -> {
+            long accents = points.stream().filter(point -> Noise.field(point, candidate, 2) > .65).count();
+            return accents >= 5 && points.size() - accents >= 5;
+        }).findFirst().orElseThrow();
+        var mixed = settings.adjust("mix", 1).adjust("seed", seed);
+        display(22, support, mixed);
+        act(22, Action.POINT);
+        var preview = display(23, support, mixed);
+        helper.assertTrue(preview.chisel().mix() && preview.footprint().equals(footprint)
+                        && preview.vertices().size() == 1 && preview.placements().size() == points.size(),
+                "Expected the pinned mixed Form to retain all 80 cells");
+        var materials = preview.placements().values().stream().map(Plan::item).distinct().toList();
+        helper.assertTrue(materials.size() > 1 && materials.contains("minecraft:white_wool")
+                        && materials.stream().allMatch(id -> lightNeutral(id, helper.absolutePos(support))),
+                "Expected white wool and a light neutral accent in the mixed Form, got " + materials);
+        for (var pos : footprint)
+            helper.assertTrue(helper.getLevel().getBlockState(pos).isAir(), "Form preview changed " + pos);
+        act(23, Action.BUILD);
+        for (var pos : footprint) {
+            var point = new Point(pos.getX(), pos.getY(), pos.getZ());
+            var expected = preview.placements().get(point);
+            helper.assertTrue(expected != null && helper.getLevel().getBlockState(pos) == WorkshopStates.decode(expected),
+                    "Mixed Form disagreed with the preview at " + pos);
+        }
+        helper.assertTrue(ItemStack.matches(wool, player.getOffhandItem()), "Creative Form spent the wool sample");
+        undo();
+        for (var pos : footprint)
+            helper.assertTrue(helper.getLevel().getBlockState(pos).isAir(), "Mixed Form Undo left a block at " + pos);
+        helper.assertBlockPresent(Blocks.COBBLESTONE, support);
+        helper.assertTrue(ItemStack.matches(wool, player.getOffhandItem()), "Creative Form Undo changed the wool sample");
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+    }
+
+    private boolean lightNeutral(String id, BlockPos absolutePos) {
+        int rgb = Pigments.paintable(id, true) ? Pigments.rgb(id)
+                : WorkshopStates.decode(id).getMapColor(helper.getLevel(), absolutePos).col;
+        int red = rgb >> 16 & 255, green = rgb >> 8 & 255, blue = rgb & 255;
+        int darkest = Math.min(red, Math.min(green, blue));
+        int lightest = Math.max(red, Math.max(green, blue));
+        return darkest >= 185 && lightest - darkest <= 30;
     }
 
     private void thinBranch(long id, Block block) {

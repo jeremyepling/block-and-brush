@@ -30,13 +30,14 @@ public final class StrokePalettes {
     }
 
     /** A uniform wall gets a generated palette. On a mixed wall, show the five most common
-     * materials, preferring the clicked block for ties, independent of scan order. */
+     * materials, breaking ties by proximity to the clicked color. */
     static List<String> palette(Collection<Cell> cells, String clicked) {
         var counts = new HashMap<String,Integer>();
         for (var cell : cells) counts.merge(Pigments.swatch(cell.block()),1,Integer::sum);
         String anchor = Pigments.swatch(clicked);
         return counts.keySet().stream().sorted(Comparator.<String>comparingInt(counts::get).reversed()
-                .thenComparing(id -> !id.equals(anchor)).thenComparing(Comparator.naturalOrder()))
+                .thenComparing(id -> !id.equals(anchor)).thenComparingDouble(id -> Pigments.distance(anchor, id))
+                .thenComparingInt(Pigments::rgb))
                 .limit(BrushSettings.DEFAULT_MIX_SIZE).toList();
     }
 

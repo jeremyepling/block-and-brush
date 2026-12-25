@@ -202,7 +202,6 @@ public final class PaletteBuilder {
         double target = Math.max(.16, base.l() - .15 - .055 * Math.floorMod(seed, 5));
         String best = null;
         double score = Double.POSITIVE_INFINITY;
-        var random = new SplittableRandom(seed);
         for (String id : candidates(anchor, available, creative, faces)) {
             if (anchor.equals(id)) continue;
             Tone c = tone(id, faces);
@@ -212,7 +211,7 @@ public final class PaletteBuilder {
             boolean green = hue >= 105 && hue <= 165 && Math.hypot(c.a(), c.b()) >= .035;
             if (green != moss || !moss && c.l() >= base.l() - .06) continue;
             double tint = moss ? Math.hypot(c.a() + .055, c.b() - .065) : distance(c, base);
-            double cost = Math.abs(c.l() - target) + 1.45 * tint + random.nextDouble() * .105;
+            double cost = Math.abs(c.l() - target) + 1.45 * tint + new SplittableRandom(seed ^ c.rgb()).nextDouble() * .105;
             if (cost < score) {
                 best = id;
                 score = cost;
@@ -245,7 +244,7 @@ public final class PaletteBuilder {
                 }
                 // Seed zero gives the closest mix. Rerolling ranks close alternatives
                 // consistently even when the player's stock changes order.
-                if (seed != 0) cost += new SplittableRandom(seed ^ id.hashCode()).nextDouble() * .065;
+                if (seed != 0) cost += new SplittableRandom(seed ^ c.rgb()).nextDouble() * .065;
                 if (cost < score) {
                     score = cost;
                     best = id;

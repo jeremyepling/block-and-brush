@@ -44,10 +44,10 @@ class StrokePalettesTest {
         }
     }
 
-    @Test void mixedSurfaceUsesLiveFrequencyAndBreaksTiesByClickedBlockThenName() {
+    @Test void mixedSurfaceUsesLiveFrequencyAndBreaksTiesByClickedColor() {
         var wall = List.of(WHITE,RED,RED,BLUE,"minecraft:oak_log[axis=x]","minecraft:oak_log[axis=y]",
                 "minecraft:stone","minecraft:dirt").stream().map(id -> new Cell(id,null)).toList();
-        var colors = List.of("minecraft:oak_log",RED,WHITE,BLUE,"minecraft:dirt");
+        var colors = List.of("minecraft:oak_log",RED,WHITE,"minecraft:stone","minecraft:dirt");
         assertEquals(colors,StrokePalettes.palette(wall,WHITE));
         assertEquals(colors,StrokePalettes.palette(wall.reversed(),WHITE));
         var fresh = new Draft(BrushSettings.defaults("texture",List.of(RED),31),true);

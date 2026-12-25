@@ -32,8 +32,7 @@ public final class Patterns {
         boolean ordered = settings.tuning().ordered();
         double[] weights = gradient && ordered ? gradientWeights(mix.size()) : null;
         // Explicit swatches retain their slots. Legacy treatments infer dark-to-light order.
-        var shades = ordered ? mix.reversed() : mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)
-                .thenComparing(Comparator.naturalOrder())).toList();
+        var shades = ordered ? mix.reversed() : mix.stream().distinct().sorted(Comparator.comparingDouble(Pigments::lightness)).toList();
         var variations = shades.stream().filter(id -> !id.equals(mix.getFirst())).toList();
         var spans = new HashMap<Point, IntSummaryStatistics>();
         boolean ground = pattern.equals("ground");
