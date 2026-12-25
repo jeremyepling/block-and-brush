@@ -9,14 +9,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class PaletteBuilderTest {
     private static final String START = "minecraft:calcite", END = "minecraft:tuff";
 
-    @Test void aColorChipUsesTheNearestEligibleShadeAndRespectsStockAndShape() {
-        var stock = Set.of("minecraft:stone", START, "minecraft:tuff_stairs");
-        assertEquals(START, PaletteBuilder.nearest(END, 0xffffff, stock, true));
-        assertEquals("minecraft:stone", PaletteBuilder.nearest(END, 0x000000, stock, true));
-        assertEquals("minecraft:tuff_stairs", PaletteBuilder.nearest("minecraft:oak_stairs", 0xffffff, stock, false));
-        assertEquals("minecraft:oak_fence", PaletteBuilder.nearest("minecraft:oak_fence", 0xffffff, stock, false));
-    }
-
     @Test void blendKeepsRelatedColorsAndValueBroadensHueWithinThePickerBand() {
         String anchor = "minecraft:stone";
         var start = Pigments.CATALOG_FACES.tone(anchor);

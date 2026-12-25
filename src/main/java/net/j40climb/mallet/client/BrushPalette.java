@@ -75,10 +75,6 @@ final class BrushPalette {
         if (colors.size() > 1) steps = colors.size();
     }
 
-    void color(int rgb, Set<String> available, boolean creative) {
-        anchor(true, PaletteBuilder.nearest(start, rgb, available, creative));
-    }
-
     // A pin takes precedence until it is removed, even across changes of style.
     String anchor(boolean first) {
         return first ? locked.getOrDefault(0, start) : locked.getOrDefault(steps - 1, end);
@@ -177,6 +173,7 @@ final class BrushPalette {
     void select(BrushDraft draft, int index) {
         selected = index;
         choose(draft, choices.rows().get(index));
+        if (colors.size() == 1) start = colors.getFirst();
     }
 
     Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {

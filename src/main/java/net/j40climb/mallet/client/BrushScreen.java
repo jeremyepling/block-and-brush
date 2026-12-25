@@ -39,6 +39,9 @@ final class BrushScreen extends Screen {
     }
 
     private SwatchFace swatches;
+    private BrushColors browser;
+    private BrushColors.Hsl cursor;
+    private boolean stockOnly;
     private String hovered;
     private BrushSettings trial;
     private boolean sendTrial;
@@ -71,10 +74,15 @@ final class BrushScreen extends Screen {
     void refresh(BrushPreview next) {
         hover(null);
         boolean newSession = preview == null || next.open() && awaiting == 0;
-        if (palette != null && (!preview.stock().equals(next.stock()) || preview.creative() != next.creative()))
+        if (palette != null && (!preview.stock().equals(next.stock()) || preview.creative() != next.creative())) {
             palette.choices = null;
+            browser = null;
+        }
         preview = next;
-        if (swatches == null || !swatches.matches(next)) swatches = new SwatchFace(next);
+        if (swatches == null || !swatches.matches(next)) {
+            swatches = new SwatchFace(next);
+            browser = null;
+        }
         if (next.creative() && materialsOpen) back();
         costs = HudSupplies.orderedItems(next.creative(), next.costs(), next.stock()).toList();
         hits.clear();
@@ -280,20 +288,22 @@ final class BrushScreen extends Screen {
         }
     }
 
+    private void drawBlock(GuiGraphicsExtractor g, String id, int x, int y, int size, boolean number) {
+        if (grayscale) {
+            double light = swatches.tone(id).l();
+            g.fill(x, y, x + size, y + size, BrushLayout.gray(light));
+            if (number) center(g, Long.toString(Math.round(light * 100)), x + size / 2, y + size / 2 - 4,
+                    light > .58 ? 0xff101010 : TEXT);
+        } else if (Pigments.shape(id) == BrushSettings.Shape.FULL) swatches.draw(g, id, x, y, size);
+        else g.item(item(id), x + size / 2 - 8, y + size / 2 - 8);
+    }
+
     private boolean swatch(GuiGraphicsExtractor g, String id, int x, int y, int width, boolean chosen, Runnable action) {
         boolean hover = region(x, y, width, 22, action);
         g.fill(x, y, x + width, y + 22, chosen ? ACCENT : hover ? TEXT : FACE);
         int size = Math.min(20, width - 2);
         int left = x + (width - size) / 2, top = y + (22 - size) / 2;
-        // Raw face sprites lose leaf tint and hide the difference between planks and fences.
-        if (grayscale) {
-            double lightness = swatches.tone(id).l();
-            g.fill(left, top, left + size, top + size, BrushLayout.gray(lightness));
-            center(g, Long.toString(Math.round(lightness * 100)), x + width / 2, y + 7,
-                    lightness > .58 ? 0xff101010 : 0xffffffff);
-        } else if (Pigments.shape(id) == BrushSettings.Shape.FULL)
-            swatches.draw(g, id, left, top, size);
-        else g.item(item(id), x + (width - 16) / 2, y + 3);
+        drawBlock(g, id, left, top, size, true);
         if (hover) {
             tip = name(id) + (preview.creative() ? "" : " · " + label("stock", preview.stock().getOrDefault(Pigments.swatch(id), 0)));
             if (tab.equals("home")) tip += "\n" + label("mix_help");
@@ -359,13 +369,7 @@ final class BrushScreen extends Screen {
             int x = EDGE + 4 + i * stride, index = i;
             String id = colors.get(i);
             boolean pinned = palette.locked.containsKey(i);
-            if (grayscale) {
-                double light = swatches.tone(id).l();
-                g.fill(x, y + 1, x + 16, y + 17, BrushLayout.gray(light));
-                if (selected) center(g, Long.toString(Math.round(light * 100)), x + 8, y + 5,
-                        light > .58 ? 0xff101010 : TEXT);
-            } else if (Pigments.shape(id) == BrushSettings.Shape.FULL) swatches.draw(g, id, x, y + 1, 16);
-            else g.item(item(id), x, y + 1);
+            drawBlock(g, id, x, y + 1, 16, selected);
             if (selected && pinned) {
                 g.fill(x + 9, y + 1, x + 16, y + 8, PANEL);
                 g.fill(x + 10, y + 2, x + 15, y + 5, ACCENT);
@@ -431,10 +435,6 @@ final class BrushScreen extends Screen {
         }
     }
 
-    private static final int[] HUES = {
-            0x262631, 0x838383, 0xf5f3e6, 0x855235, 0xc03e38, 0xe48737, 0xf2d04d,
-            0x90bf44, 0x387645, 0x2bb6ae, 0x67bfea, 0x3f57ac, 0x9651c2, 0xe4809e
-    };
     private boolean emptyInventory() {
         return palette.inventory && preview.stock().isEmpty();
     }
@@ -459,17 +459,102 @@ final class BrushScreen extends Screen {
         patternStrip(g, current);
         paletteHeader(g, current);
         for (int i = 0; i < palette.choices.rows().size(); i++) paletteRow(g, i, suggestedColors(i));
-        for (int i = 0; i < HUES.length; i++) {
-            int rgb = HUES[i], left = EDGE + i * 12;
-            if (region(left, 233, 11, 14, emptyInventory() ? null :
-                    () -> generate(() -> palette.color(rgb, available(), preview.creative())))) {
-                g.fill(left, 233, left + 11, 247, TEXT);
-                tip = label(emptyInventory() ? "palette_empty" : "palette_color");
-            }
-            g.fill(left + 1, 234, left + 10, 246, 0xff000000 | rgb);
-        }
+        shades(g);
         button(g, EDGE, 254, WIDTH, 18, label("advanced"), false, () -> open("pattern_advanced"));
         costs(g, 272);
+    }
+
+    String colorBase() { return palette.anchor(true); }
+    String colorBlock(int index) { return colors().block(index); }
+
+    private BrushColors colors() {
+        String base = colorBase();
+        if (browser == null || stockOnly != palette.inventory
+                || Pigments.shape(browser.block(BrushColors.CENTER)) != Pigments.shape(base)) {
+            stockOnly = palette.inventory;
+            browser = new BrushColors(base, available(), preview.creative(), swatches);
+        } else browser.center(base);
+        return browser;
+    }
+
+    private void startWith(String id) {
+        if (!id.equals(colorBase())) generate(() -> palette.anchor(true, id));
+    }
+
+    private void browse() {
+        var color = BrushColors.Hsl.from(swatches.tone(colorBase()).rgb());
+        // A gray base should still open onto a usable spectrum.
+        cursor = new BrushColors.Hsl(color.hue(), Math.max(.6, color.saturation()), color.lightness());
+        open("color");
+    }
+
+    private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, boolean base, Runnable action) {
+        if (id == null) return;
+        boolean hover = region(x, y, 18, 18, action);
+        g.fill(x, y, x + 18, y + 18, base ? ACCENT : hover ? TEXT : FACE);
+        int inset = base ? 2 : 1;
+        drawBlock(g, id, x + inset, y + inset, 18 - inset * 2, false);
+        if (hover) tip = base ? label("color_base", name(id)) : name(id);
+    }
+
+    private void shades(GuiGraphicsExtractor g) {
+        var colors = emptyInventory() ? null : colors();
+        boolean enabled = colors != null && !colors.empty();
+        for (int i = 0; i < BrushColors.SHADES; i++) {
+            boolean base = i == BrushColors.SHADES / 2;
+            String id = base ? colorBase() : enabled ? colors.shade(i) : null;
+            colorTile(g, id, EDGE + i * 18, 232, base,
+                    !enabled ? null : base ? this::browse : () -> startWith(id));
+        }
+        int left = EDGE + 130;
+        boolean hover = button(g, left, 232, RIGHT - left, 18, "", false, enabled ? this::browse : null);
+        if (hover) tip = label(enabled ? "palette_color" : "no_choices");
+        for (int x = 0; x < 22; x++) {
+            int color = new BrushColors.Hsl(x / 22., .8, .56).rgb();
+            g.fill(left + 2 + x, 235, left + 3 + x, 247, enabled ? 0xff000000 | color : LINE);
+        }
+        BrushIcon.RIGHT.draw(g, RIGHT - 6, 241, enabled ? TEXT : QUIET);
+    }
+
+    private void pickColor(BrushColors.Hsl point) {
+        cursor = point;
+        startWith(colors().nearest(point));
+    }
+
+    private void colorPage(GuiGraphicsExtractor g) {
+        heading(g, name(colorBase()));
+        var colors = colors();
+        int left = EDGE + 2, width = BrushColors.SIDE * 18;
+        for (int x = 0; x < width; x++) {
+            double hue = x / (double) width;
+            int mid = 0xff000000 | new BrushColors.Hsl(hue, cursor.saturation(), .5).rgb();
+            g.fillGradient(left + x, 44, left + x + 1, 70, 0xffffffff, mid);
+            g.fillGradient(left + x, 70, left + x + 1, 96, mid, 0xff000000);
+            int saturation = new BrushColors.Hsl(cursor.hue(), x / (width - 1.), .5).rgb();
+            g.fill(left + x, 99, left + x + 1, 110, 0xff000000 | saturation);
+        }
+        if (region(left, 44, width, 52, () -> pickColor(new BrushColors.Hsl(
+                (mouseX - left) / (double) width, cursor.saturation(), 1 - (mouseY - 44) / 51.))))
+            tip = label("color_hue_lightness");
+        if (region(left, 99, width, 11, () -> pickColor(new BrushColors.Hsl(
+                cursor.hue(), (mouseX - left) / (width - 1.), cursor.lightness()))))
+            tip = label("color_saturation");
+        int x = left + (int) (cursor.hue() * width);
+        int y = 44 + (int) Math.round((1 - cursor.lightness()) * 51);
+        g.fill(x - 3, y - 3, x + 4, y + 4, PANEL);
+        g.fill(x - 2, y - 2, x + 3, y + 3, TEXT);
+        g.fill(x - 1, y - 1, x + 2, y + 2, 0xff000000 | cursor.rgb());
+        int slider = left + (int) Math.round(cursor.saturation() * (width - 1));
+        g.fill(slider - 2, 98, slider + 3, 111, PANEL);
+        g.fill(slider - 1, 99, slider + 2, 110, TEXT);
+        for (int i = 0; i < BrushColors.SIDE * BrushColors.SIDE; i++) {
+            String id = colors.block(i);
+            colorTile(g, id, left + i % BrushColors.SIDE * 18, 116 + i / BrushColors.SIDE * 18,
+                    i == BrushColors.CENTER, () -> {
+                        cursor = BrushColors.Hsl.from(swatches.tone(id).rgb());
+                        startWith(id);
+                    });
+        }
     }
 
     private void anchor(GuiGraphicsExtractor g, int y, int index, String id) {
@@ -941,6 +1026,7 @@ final class BrushScreen extends Screen {
         if (materialsOpen) costs(g, 0);
         else switch (tab) {
             case "home" -> home(g);
+            case "color" -> colorPage(g);
             case "mixes" -> savedPalettes(g);
             case "palette_advanced" -> { paletteAdvanced(g); costs(g, 268); }
             case "pattern_advanced" -> patternAdvanced(g);

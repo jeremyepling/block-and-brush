@@ -24,6 +24,7 @@ import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
+import net.j40climb.mallet.edit.Noise;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -88,6 +89,7 @@ final class PalettePlaytest {
         missingPalettes();
         scrollPalettes();
         legacyCoverage();
+        pinkBlend();
         windowRunoff();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
@@ -379,17 +381,21 @@ final class PalettePlaytest {
         paletteEdit(history, "Value", 144, 50);
         test.frame("palette-value", image -> editScheme(image, 118));
         test.back("return to the Value recommendations");
-        paletteEdit(history, "light blue chip", 131, 240);
-        test.frame("palette-value-home", image -> homeRow(image, 0));
+        paletteEdit(history, "one darker shade", 51, 241);
+        test.frame("palette-value-home", image -> homeRow(image, 0) && rainbow(image));
         test.client("remember all seven Value rows before choosing", mc -> {
-            var anchor = PaletteBuilder.nearest(STONE.getFirst(), 0x67bfea, Set.of(), true);
             var editor = (BrushScreen) screen(mc);
+            var anchor = editor.colorBase();
+            var faces = new SwatchFace(preview);
+            require(faces.tone(anchor).l() < faces.tone(STONE.getFirst()).l(),
+                    "Choosing the shade left of center did not darken Calcite: " + anchor);
             alternatives = suggestions(editor);
             require(editor.selectedRow() == 0 && alternatives.getFirst().equals(preview.settings().mix())
-                    && new HashSet<>(alternatives).size() == 7, "Expected seven distinct choices for light blue");
+                    && new HashSet<>(alternatives).size() == 7, "Expected seven distinct choices for the darker shade");
             for (var strip : alternatives)
                 require(strip.size() == 7 && strip.getFirst().equals(anchor)
-                        && strip.stream().allMatch(id -> Math.abs(Pigments.lightness(id) - Pigments.lightness(anchor)) <= .05),
+                        && strip.stream().allMatch(id -> Math.abs(PaletteBuilder.lightness(id, faces)
+                                - PaletteBuilder.lightness(anchor, faces)) <= .05),
                         "Unexpected Value row: " + strip);
             return true;
         });
@@ -445,7 +451,7 @@ final class PalettePlaytest {
             return true;
         });
         chooseSecond(history, 17);
-        for (String edit : List.of("suggestion", "chip", "Value", "Gradient", "Blend")) previousPalette(history, edit);
+        for (String edit : List.of("suggestion", "shade", "Value", "Gradient", "Blend")) previousPalette(history, edit);
         test.previous("restore the original Patches weight");
         revision("return to the complete saved Patches preview", next -> samePreview(patches, next));
         test.server("suggestions and Previous left the brush and world unchanged",
@@ -840,11 +846,25 @@ final class PalettePlaytest {
 
     private static void verifySlots(BrushPreview stone, BrushPreview next) {
         var mix = next.settings().mix();
-        require(stone.settings().mix().equals(STONE) && mix.size() == STONE.size()
+        require(stone.settings().mix().equals(STONE) && stone.blocks().size() == CELLS
                 && next.settings().equals(stone.settings().withMix(mix)) && next.blocks().size() == CELLS,
                 "Recoloring changed the placement settings or coverage: " + next.settings());
+        boolean shortBlend = mix.size() != STONE.size();
+        if (shortBlend) {
+            require(stone.settings().pattern().equals("patches") && stone.settings().tuning().weight() == 65
+                    && stone.settings().size() == 3 && mix.size() == 3 && mix.getFirst().equals("minecraft:diorite")
+                    && mix.contains("minecraft:polished_diorite") && mix.contains("minecraft:white_concrete"),
+                    "Unexpected shorter palette: " + mix);
+        }
         stone.blocks().forEach((pos, before) -> {
             int slot = STONE.indexOf(Pigments.swatch(before));
+            // The three-color Blend keeps every base cell. Its two accents split the
+            // remaining 35% in a 2:1 ratio instead of retaining the six old accent slots.
+            if (shortBlend && slot > 0) {
+                double sample = Noise.field(pos, stone.settings().seed(), 3);
+                double value = sample + sample * (1 - sample) * (sample - .5);
+                slot = value < .65 + .35 * 2 / 3 ? 1 : 2;
+            }
             String after = next.blocks().get(pos);
             require(slot >= 0 && after != null && mix.get(slot).equals(Pigments.swatch(after)),
                     "Recoloring moved slot " + slot + " at " + pos + " from " + before + " to " + after);
@@ -1088,6 +1108,144 @@ final class PalettePlaytest {
             return true;
         });
         test.cancelPreview("leave the historical preview without applying");
+    }
+
+    private void pinkBlend() {
+        String pink = "minecraft:pink_wool";
+        var wool = WorkshopStates.decode(pink);
+        test.server("equip a blank brush facing a real Pink Wool wall", p -> {
+            for (var pos : wall()) p.level().setBlock(pos, wool, Block.UPDATE_CLIENTS);
+            DimensionProbe.freshBlendBrush(p);
+            return true;
+        });
+        test.client("receive the unsampled brush and all 527 pink cells", mc -> {
+            if (!BrushMemory.mixes(mc.player.getMainHandItem()).isEmpty()) return false;
+            for (var pos : wall()) if (mc.level.getBlockState(pos) != wool) return false;
+            var hit = ToolTarget.pick(mc.player);
+            return hit != null && hit.getBlockPos().equals(CENTER) && mc.player.getOffhandItem().isEmpty();
+        });
+        test.openEditor();
+        int[] ticks = {0};
+        test.client("settle the fresh Pink Wool preview", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
+            PlaytestInput.move(mc, 300, 150);
+            return ++ticks[0] >= 45;
+        });
+        clearFeedback();
+        test.frame("palette-pink-wool-blend", image -> homeRow(image, 0) && rainbow(image));
+        test.client("all seven Blend rows stay in the Pink Wool family", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
+            var rows = suggestions(editor);
+            var selected = preview.settings().paletteStrip();
+            require(preview.settings().pattern().equals("blend") && !preview.paletteLocked()
+                    && editor.scheme() == PaletteBuilder.Scheme.BLEND && pink.equals(editor.colorBase())
+                    && pink.equals(preview.source()) && editor.selectedRow() == 0 && rows.getFirst().equals(selected)
+                    && new HashSet<>(selected).equals(family), "Wrong fresh Pink Wool selection " + selected);
+            require(new HashSet<>(rows).size() == 7, "Repeated Pink Wool suggestion " + rows);
+            LogUtils.getLogger().info("Palette Builder fresh Pink Wool rows {}", rows);
+            for (var row : rows)
+                require(row.size() >= 2 && row.getFirst().equals(pink) && family.containsAll(row)
+                        && new HashSet<>(row).size() == row.size(), "Unexpected pink Blend row " + row);
+            require(!preview.blocks().isEmpty() && family.containsAll(preview.blocks().values()),
+                    "The pink Blend preview included unrelated materials");
+            verifyTerrain(preview);
+            return true;
+        });
+        colorPage();
+        test.cancelPreview("cancel the color exploration without applying it");
+        test.server("color navigation left the Pink Wool wall and brush untouched", p -> {
+            for (var pos : wall()) require(p.level().getBlockState(pos) == wool, "Edited pink wall at " + pos);
+            DimensionProbe.brushMemory(p.getMainHandItem(), null, null, List.of());
+            return true;
+        });
+    }
+
+    private void colorPage() {
+        test.click("open Color with the rainbow button", 154, 241);
+        test.frame("palette-color-page", PalettePlaytest::colorPageVisible);
+        unchangedPreview();
+        checkCenter("opening Color");
+        test.click("choose a mid-light green in the hue rectangle", 62, 69);
+        colorRevision("change hue and lightness");
+        checkCenter("choosing green");
+        test.client("the hue rectangle selected a green material", mc -> {
+            int rgb = new SwatchFace(preview).tone(preview.settings().mix().getFirst()).rgb();
+            require((rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255), "Expected a green anchor");
+            return true;
+        });
+        test.click("reduce saturation to near zero", 9, 104);
+        colorRevision("desaturate the anchor");
+        checkCenter("desaturating");
+        test.client("the slider chose a neutral material before selecting a block", mc -> {
+            var tone = new SwatchFace(preview).tone(preview.settings().mix().getFirst());
+            require(Math.hypot(tone.a(), tone.b()) < .04, "Saturation slider did not desaturate " + tone);
+            original = preview;
+            return true;
+        });
+        String[] chosen = {null};
+        test.client("click a populated noncentral tile of the nine by nine grid", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            for (int i = 0; i < 81; i++) {
+                var id = editor.colorBlock(i);
+                if (i == 40 || id == null || id.equals(editor.colorBase())) continue;
+                chosen[0] = id;
+                return PlaytestInput.click(editor, (17 + 18 * (i % 9)) * editor.scale(),
+                        (125 + 18 * (i / 9)) * editor.scale());
+            }
+            throw new AssertionError("No selectable neighbors in Color");
+        });
+        colorRevision("select the displayed block");
+        test.frame("palette-color-recentered", PalettePlaytest::colorPageVisible);
+        checkCenter("selecting a grid block");
+        test.client("the clicked block became the exact anchor", mc -> {
+            require(chosen[0].equals(preview.settings().mix().getFirst()), "Grid selected the wrong material");
+            return true;
+        });
+        test.back("keep the Color choice and return home");
+        test.frame("palette-color-back", image -> homeRow(image, 0) && rainbow(image));
+        unchangedPreview();
+        test.client("the selected Blend row retained the grid choice", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(chosen[0].equals(editor.colorBase()) && editor.suggestedColors(0).equals(preview.settings().mix()),
+                    "Back lost the selected color");
+            return true;
+        });
+        test.previous("undo only the grid choice");
+        revision("Previous restores the exact desaturated preview", next -> samePreview(original, next));
+    }
+
+    private void colorRevision(String action) {
+        revision(action + " immediately updates the Blend preview", next -> {
+            var mix = next.settings().mix();
+            require(!mix.getFirst().equals(preview.settings().mix().getFirst())
+                    && next.settings().equals(preview.settings().withMix(mix))
+                    && !next.blocks().equals(preview.blocks()) && !next.blocks().isEmpty(),
+                    "Color left a stale preview or changed the pattern: " + next.settings());
+            verifyTerrain(next);
+        });
+    }
+
+    private void checkCenter(String action) {
+        test.client("Color centers on the active material after " + action, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var current = preview.settings().mix().getFirst();
+            require(current.equals(editor.colorBase()) && current.equals(editor.colorBlock(40)),
+                    "Wrong center after " + action + ": " + editor.colorBlock(40));
+            return true;
+        });
+    }
+
+    private static boolean rainbow(NativeImage image) {
+        var colors = new HashSet<Integer>();
+        for (int x = 139; x <= 168; x++) colors.add(PlaytestFrame.pixel(image, x * 2, 241 * 2));
+        return colors.size() >= 5 && BrushPlaytest.mint(image, 60, 241);
+    }
+
+    private static boolean colorPageVisible(NativeImage image) {
+        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 80, 197)
+                && brightness(PlaytestFrame.pixel(image, 2 * 60, 2 * 49))
+                > brightness(PlaytestFrame.pixel(image, 2 * 60, 2 * 89)) + 180;
     }
 
     // Four 4x4 bays on the same north-facing wall. A solid sill supports every scaffold.

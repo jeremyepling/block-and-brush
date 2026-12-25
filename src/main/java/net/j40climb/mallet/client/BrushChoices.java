@@ -25,7 +25,11 @@ record BrushChoices(List<Suggestion> rows) {
 
         int first = palette.generation * 37 + goal.ordinal() * 101 + 1;
         boolean solid = goal == BrushPattern.SOLID && palette.locked.isEmpty();
-        if (!solid && BrushLayout.canShuffleColors(palette)) {
+        boolean blend = !solid && palette.scheme == PaletteBuilder.Scheme.BLEND;
+        if (blend && BrushLayout.canShuffleColors(palette)) {
+            var matches = PaletteBuilder.blend(palette.anchor(true), palette.locked, available, creative, faces);
+            fillBlend(matches, palette.steps, first, choices, seen, selected);
+        } else if (!solid && BrushLayout.canShuffleColors(palette)) {
             boolean weather = goal.mode.equals("weather") && palette.scheme == PaletteBuilder.Scheme.GRADIENT;
             for (int i = 0; i < 24 && choices.size() < COUNT - 1; i++) {
                 int seed = first + i;
@@ -36,15 +40,13 @@ record BrushChoices(List<Suggestion> rows) {
                     if (moss && end == null) continue;
                 }
                 var next = palette.roll(seed, available, creative, faces, end);
-                if (palette.scheme == PaletteBuilder.Scheme.BLEND
-                        && new HashSet<>(next.colors()).size() < next.colors().size()) break;
                 if (seen.add(next.colors())) choices.add(next);
             }
         }
         if (choices.size() < COUNT - 1) {
             boolean freeRamp = palette.scheme == PaletteBuilder.Scheme.GRADIENT
                     && palette.end == null && palette.locked.isEmpty();
-            if (solid || palette.scheme == PaletteBuilder.Scheme.BLEND || freeRamp) {
+            if (solid || freeRamp) {
                 var neighbors = PaletteBuilder.neighbors(palette.anchor(true), available, creative, faces);
                 if (freeRamp && !solid) {
                     // A short ramp can have very few interiors to vary. Try different endpoints.
@@ -62,12 +64,19 @@ record BrushChoices(List<Suggestion> rows) {
                         if (seen.add(next.colors())) choices.add(next);
                         if (choices.size() == COUNT - 1) break;
                     }
-                } else fillNearby(palette, solid, first, neighbors, choices, seen);
+                } else {
+                    var pool = new ArrayList<>(neighbors.subList(0, Math.min(neighbors.size(), 24)));
+                    Collections.shuffle(pool, new Random(first));
+                    for (String id : pool) {
+                        if (seen.add(List.of(id))) choices.add(new Suggestion(first++, List.of(id)));
+                        if (choices.size() == COUNT - 1) break;
+                    }
+                }
             }
         }
         // Limited stock or pinned endpoints can leave fewer than six new combinations.
         // Prefer keeping the old alternatives to inventing stock or duplicating rows.
-        if (previous != null) for (var row : previous.rows()) {
+        if (!blend && previous != null) for (var row : previous.rows()) {
             if (choices.size() == COUNT - 1) break;
             if (!row.colors().equals(selected.colors())) choices.add(row);
         }
@@ -75,31 +84,38 @@ record BrushChoices(List<Suggestion> rows) {
         return new BrushChoices(List.copyOf(choices));
     }
 
-    // Some saturated colors have just one or two neighbors inside the Blend band.
-    // Widen only the suggested rows, keeping the selected palette, pinned slots and inventory exact.
-    private static void fillNearby(BrushPalette palette, boolean solid, int first, List<String> neighbors,
-                                   List<Suggestion> choices, Set<List<String>> seen) {
-        var pool = new ArrayList<>(neighbors.subList(0, Math.min(neighbors.size(), solid ? 24 : 14)));
-        pool.removeAll(palette.locked.values());
-        if (solid) pool.remove(palette.colors.getFirst());
-        var random = new Random(first);
-        for (int i = 0; i < 36 && choices.size() < COUNT - 1 && !pool.isEmpty(); i++) {
-            Collections.shuffle(pool, random);
-            var colors = new ArrayList<String>();
-            if (solid) {
-                colors.add(pool.removeLast());
-            } else {
-                colors.add(palette.anchor(true));
-                int n = 0;
-                for (int slot = 1; slot < palette.steps; slot++) {
-                    if (palette.locked.containsKey(slot)) colors.add(palette.locked.get(slot));
-                    else if (n < pool.size()) colors.add(pool.get(n++));
-                    else break;
-                }
-                if (colors.size() < palette.steps && !palette.locked.isEmpty()) break;
-                if (colors.size() < 2) break;
+    // Try shorter mixes before repeating an old row. Only reuse choices generated from
+    // the current stock and pins, as the previous selection may have been hand-painted.
+    private static void fillBlend(PaletteBuilder.Blend matches, int steps, int first,
+                                  List<Suggestion> choices, Set<List<String>> seen, Suggestion selected) {
+        if (matches.pool().isEmpty()) return;
+        var repeats = new ArrayList<Suggestion>();
+        var permutations = new ArrayList<Suggestion>();
+        var tried = new HashSet<List<String>>();
+        var families = new HashSet<Set<String>>();
+        families.add(Set.copyOf(selected.colors()));
+        int fixed = 1;
+        for (int pin : matches.locked().keySet()) if (pin > 0) fixed++;
+        int lastPin = matches.locked().isEmpty() ? 0 : Collections.max(matches.locked().keySet());
+        int longest = Math.min(steps, fixed + matches.pool().size());
+        for (int size = longest; size > Math.max(fixed, lastPin); size--) {
+            for (int i = 0; i < 48; i++) {
+                int seed = first++;
+                var colors = matches.roll(size, seed);
+                if (colors.size() < 2 || new HashSet<>(colors).size() < colors.size()) break;
+                if (colors.equals(selected.colors()) || !tried.add(colors)) continue;
+                var row = new Suggestion(seed, colors);
+                // Different material sets offer more variety than reordering the same blocks.
+                if (!seen.add(colors)) repeats.add(row);
+                else if (!families.add(Set.copyOf(colors))) permutations.add(row);
+                else choices.add(row);
+                if (choices.size() == COUNT - 1) return;
             }
-            if (seen.add(colors)) choices.add(new Suggestion(first + i, List.copyOf(colors)));
+        }
+        permutations.addAll(repeats);
+        for (var row : permutations) {
+            choices.add(row);
+            if (choices.size() == COUNT - 1) break;
         }
     }
 }

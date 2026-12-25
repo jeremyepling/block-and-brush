@@ -17,15 +17,6 @@ public final class PaletteBuilder {
         return generate(start, null, steps, Style.TEXTURED, 0, Map.of(), Set.of(), creative);
     }
 
-    /** Match a color chip to an eligible block in the current material family. */
-    public static String nearest(String start, int rgb, Set<String> available, boolean creative) {
-        Tone target = Tone.of(rgb);
-        return candidates(start, available, creative).stream().min(Comparator.comparingDouble(id -> {
-            Tone c = Pigments.CATALOG_FACES.tone(id);
-            return Math.hypot(c.l() - target.l(), Math.hypot(c.a() - target.a(), c.b() - target.b()));
-        })).orElse(start);
-    }
-
     public static List<String> generate(String start, String end, int steps, Style style, int seed,
                                          Map<Integer,String> locked, Set<String> available, boolean creative) {
         return generate(start, end, steps, style, seed, locked, available, creative, 1, 1, 1);
@@ -55,6 +46,9 @@ public final class PaletteBuilder {
                 || !BrushSettings.Scale.LEVEL.accepts(colorShift) || !BrushSettings.Scale.LEVEL.accepts(texture))
             throw new IllegalArgumentException("Invalid palette controls");
 
+        if (scheme == Scheme.BLEND)
+            return blend(start, locked, available, creative, faces).roll(steps, seed);
+
         var ramp = new String[steps];
         ramp[0] = start;
         if (scheme == Scheme.GRADIENT) ramp[steps - 1] = end;
@@ -67,9 +61,8 @@ public final class PaletteBuilder {
             used.add(tone(id, faces).rgb());
         }
 
-        if (scheme != Scheme.GRADIENT) {
-            return related(ramp, candidates, used, tone(start, faces), scheme, seed);
-        }
+        if (scheme == Scheme.VALUE)
+            return value(ramp, candidates, used, tone(start, faces), seed);
         var controls = new Controls(style, colorShift, texture, seed);
         int left = 0;
         for (int right = 1; right < steps; right++) {
@@ -106,11 +99,58 @@ public final class PaletteBuilder {
         return List.of(ramp);
     }
 
-    // Blend stays close in both hue and lightness. Value uses the picker’s lightness band
-    // and spreads colors apart in OKLab, including when the anchor is neutral.
-    private static List<String> related(String[] ramp, List<String> candidates, Set<Integer> used,
-                                        Tone anchor, Scheme scheme, int seed) {
-        boolean value = scheme == Scheme.VALUE;
+    // OKLab hue is unreliable near gray. Stay in a narrow neutral band there. On colored
+    // walls allow more lightness variation while bounding both hue angle and chroma change.
+    private static boolean blends(Tone anchor, Tone other) {
+        double light = Math.abs(anchor.l() - other.l());
+        double base = Math.hypot(anchor.a(), anchor.b());
+        double chroma = Math.hypot(other.a(), other.b());
+        if (base < .025) return light <= .08 && chroma <= .032 && distance(anchor, other) <= .03;
+        return light <= .125 && Math.abs(base - chroma) <= .065
+                && chroma >= Math.max(.025, .45 * base) && chroma <= 2 * base
+                && anchor.a() * other.a() + anchor.b() * other.b() >= base * chroma * Math.cos(Math.toRadians(28));
+    }
+
+    /** Rank once per set of suggestions. A sparse stock can shorten the strip, never widen its hue. */
+    public static Blend blend(String anchor, Map<Integer,String> locked, Set<String> available,
+                              boolean creative, Pigments.Faces faces) {
+        Tone base = tone(anchor, faces);
+        var used = new HashSet<Integer>();
+        used.add(base.rgb());
+        for (String id : locked.values()) {
+            used.add(Pigments.rgb(id));
+            used.add(tone(id, faces).rgb());
+        }
+        var pool = new ArrayList<String>();
+        for (String id : neighbors(anchor, available, creative, faces)) {
+            Tone other = tone(id, faces);
+            if (blends(base, other) && used.add(other.rgb())) pool.add(id);
+            if (pool.size() == 14) break;
+        }
+        return new Blend(anchor, Map.copyOf(locked), List.copyOf(pool));
+    }
+
+    public record Blend(String anchor, Map<Integer,String> locked, List<String> pool) {
+        public List<String> roll(int steps, int seed) {
+            var options = new ArrayList<>(pool);
+            if (seed != 0) Collections.shuffle(options, new SplittableRandom(seed));
+            var colors = new ArrayList<String>();
+            colors.add(anchor);
+            int lastPin = locked.isEmpty() ? 0 : Collections.max(locked.keySet());
+            int next = 0;
+            for (int i = 1; i < steps; i++) {
+                if (locked.containsKey(i)) colors.add(locked.get(i));
+                else if (next < options.size()) colors.add(options.get(next++));
+                else if (i < lastPin) colors.add(anchor);
+                else break;
+            }
+            return List.copyOf(colors);
+        }
+    }
+
+    // Value spreads colors apart in OKLab within the picker lightness band.
+    private static List<String> value(String[] ramp, List<String> candidates, Set<Integer> used,
+                                      Tone anchor, int seed) {
         var picked = new ArrayList<Tone>();
         picked.add(anchor);
         var random = new SplittableRandom(seed);
@@ -122,17 +162,11 @@ public final class PaletteBuilder {
                 Tone tone = Pigments.CATALOG_FACES.tone(id);
                 if (used.contains(tone.rgb())) continue;
                 double delta = Math.abs(tone.l() - anchor.l());
-                double tint = distance(tone, anchor);
-                if (value ? delta > Pigments.VALUE_TOLERANCE : delta > .08 || tint > .08) continue;
-                double score;
-                if (value) {
-                    double separation = tint;
-                    for (Tone prior : picked) separation = Math.min(separation, distance(tone, prior));
-                    score = delta - separation;
-                } else {
-                    score = Math.hypot(delta, tint * 1.5);
-                }
-                if (seed != 0) score += random.nextDouble() * (value ? .11 : .065);
+                if (delta > Pigments.VALUE_TOLERANCE) continue;
+                double separation = distance(tone, anchor);
+                for (Tone prior : picked) separation = Math.min(separation, distance(tone, prior));
+                double score = delta - separation;
+                if (seed != 0) score += random.nextDouble() * .11;
                 if (score < best) {
                     best = score;
                     choice = id;

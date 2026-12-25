@@ -51,6 +51,14 @@ public final class DimensionProbe {
         player.inventoryMenu.broadcastChanges();
     }
 
+    /** No preset, lock, offhand sample or remembered draft can supply the opening colors. */
+    public static void freshBlendBrush(ServerPlayer player) {
+        if (!player.getOffhandItem().isEmpty()) throw new AssertionError("Expected an empty offhand");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(player.getMainHandItem().getItem()));
+        ToolItem.rememberMode(player, Tool.BRUSH, "texture");
+        player.inventoryMenu.broadcastChanges();
+    }
+
     /** A fresh stack keeps earlier saved palettes and drafts out of this controlled stroke. */
     public static void freshLockedBrush(ServerPlayer player, BrushSettings settings) {
         var brush = new ItemStack(player.getMainHandItem().getItem());

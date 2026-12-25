@@ -72,21 +72,66 @@ class BrushPaletteTest {
         }
     }
 
-    @Test void sparseBlendBandOffersSevenRealPalettesEvenOnMagenta() {
-        var mix = PaletteBuilder.automatic("minecraft:magenta_concrete", 5, true);
-        var draft = new BrushDraft(BrushSettings.defaults("texture", mix, 42));
+    @Test void pinkBlendKeepsTheOpeningAndShuffledRowsInTheSameColorFamily() {
+        String pink = "minecraft:pink_wool";
+        var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
+        var settings = BrushSettings.defaults("texture", List.of(pink), 42);
+        var draft = new BrushDraft(settings.automaticPalette(144, true));
+        assertEquals(family, Set.copyOf(draft.mix));
+        assertEquals(draft.mix, settings.resample(144, true).mix());
         var palette = new BrushPalette(draft);
         var faces = new Pigments.Faces() {};
+        for (boolean shuffle : List.of(false, true)) {
+            palette.rows(BrushPattern.BLEND, Set.of(), true, faces, shuffle);
+            var rows = palette.choices.rows();
+            assertEquals(7, rows.stream().map(BrushPalette.Suggestion::colors).distinct().count());
+            assertEquals(draft.mix, rows.get(palette.selected).colors());
+            for (var row : rows) {
+                assertEquals(pink, row.colors().getFirst());
+                assertTrue(row.colors().size() >= 2 && family.containsAll(row.colors()), row.toString());
+                assertEquals(row.colors().size(), Set.copyOf(row.colors()).size());
+            }
+            if (!shuffle) {
+                assertEquals(7, rows.stream().map(row -> Set.copyOf(row.colors())).distinct().count());
+                palette.select(draft, 4);
+            }
+        }
+    }
+
+    @Test void sparseBlendKeepsTheManualSelectionAndPinButNeverFillsFromUnmatchedStock() {
+        String pink = "minecraft:pink_wool", concrete = "minecraft:pink_concrete";
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(pink, DARK, LIGHT), 42));
+        var palette = new BrushPalette(draft);
+        palette.inventory = true;
+        palette.toggle(1);
+        var faces = new Pigments.Faces() {};
+        palette.rows(BrushPattern.BLEND, Set.of(concrete, LIGHT, "minecraft:purple_wool"), false, faces, false);
+        assertEquals(List.of(draft.mix, List.of(pink, DARK, concrete)), palette.choices.rows().stream()
+                .map(BrushPalette.Suggestion::colors).toList());
+        palette.rows(BrushPattern.BLEND, Set.of(LIGHT, "minecraft:purple_wool"), false, faces, true);
+        assertEquals(1, palette.choices.rows().size());
+        assertEquals(draft.mix, palette.choices.rows().getFirst().colors());
+    }
+
+    @Test void sparseBlendBandOffersSevenRealPalettesEvenOnMagenta() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:magenta_concrete"), 42)
+                .automaticPalette(144, true));
+        var palette = new BrushPalette(draft);
+        var faces = new Pigments.Faces() {};
+        assertEquals(5, Set.copyOf(draft.mix).size());
         for (var pattern : List.of(BrushPattern.BLEND, BrushPattern.PATCHES, BrushPattern.RANDOM)) {
             palette.pattern(draft, pattern);
             palette.rows(pattern, Set.of(), true, faces, false);
             var before = palette.choices.rows();
-            assertEquals(7, before.size());
+            assertEquals(7, before.stream().map(row -> Set.copyOf(row.colors())).distinct().count());
             palette.select(draft, 4);
             palette.rows(pattern, Set.of(), true, faces, true);
             for (int i = 0; i < 7; i++) {
                 var colors = palette.choices.rows().get(i).colors();
-                assertEquals(5, Set.copyOf(colors).size());
+                assertEquals("minecraft:magenta_concrete", colors.getFirst());
+                assertTrue(colors.size() >= 2 && colors.size() <= 5);
+                assertEquals(colors.size(), Set.copyOf(colors).size());
+                if (i == 4) assertEquals(before.get(i).colors(), colors);
                 assertEquals(i == 4, before.stream().anyMatch(r -> r.colors().equals(colors)));
             }
         }

@@ -149,7 +149,9 @@ For a custom tree, select the limbs and canopy in one stroke. Choose **Fence** a
 
 Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The brush keeps your current colors in the highlighted row and suggests up to six other palettes for that pattern. Shadow and Runoff suggest gradients. Ground offers darker shades and mossy alternatives when the available blocks permit them.
 
-Click any other row to preview it. **Shuffle unselected palettes** refreshes the alternatives and leaves your selection and the wall untouched. A limited inventory or several pinned swatches can reduce the number of choices. Choose a color chip to change the starting block.
+Click any other row to preview it. **Shuffle unselected palettes** refreshes the alternatives and leaves your selection and the wall untouched. A limited inventory or several pinned swatches can reduce the number of choices. Blend keeps automatically chosen blocks close to the base hue. When there are few good matches, expect shorter rows.
+
+The middle block in the shade strip below the palettes is the base. Click a darker block on the left or a lighter one on the right to regenerate the palette. Click the rainbow to browse more colors. Move across the rectangle to change hue and up or down to change lightness. The strip underneath adjusts saturation. The closest block sits in the center of a 9×9 grid. Click any block to center it and update the wall preview immediately. **Back** keeps your last choice. **Previous** undoes one choice.
 
 For a stone wall, click **Gradient**, then the pencil on the highlighted palette. Choose **Calcite** as the start, seven steps, **Textured** and **Tuff** as the end. An explicit pair of endpoints follows your chosen order. In Edit, **Blend** chooses related colors, **Gradient** builds a light-to-dark ramp and **Value** mixes hues within five lightness points of the starting block. Try other pattern icons on the same colors.
 
