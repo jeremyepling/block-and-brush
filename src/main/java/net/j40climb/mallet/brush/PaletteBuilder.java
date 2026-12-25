@@ -186,17 +186,29 @@ public final class PaletteBuilder {
         var items = new LinkedHashSet<String>();
         for (String id : faces.materials(creative, Pigments.shape(start))) {
             if (!available.isEmpty() && !available.contains(id)) continue;
-            if (id.equals("minecraft:smithing_table") || !faces.suggest(id, start)) continue;
+            if (manualOnly(id) || !faces.suggest(id, start)) continue;
             items.addAll(faces.variants(id, start));
         }
-        // Favor all-bark wood when both faces look identical. Keep distinct end grain.
+        // Rings form conspicuous bullseyes across a wall. Favor the corresponding
+        // wood unless matching a log, or only logs are in stock.
         items.removeIf(id -> {
             if (!id.endsWith("_log") && !id.endsWith("_stem")) return false;
             String wood = id.endsWith("_log") ? id.substring(0, id.length() - 4) + "_wood"
                     : id.substring(0, id.length() - 5) + "_hyphae";
-            return items.contains(wood) && tone(id, faces).rgb() == tone(wood, faces).rgb();
+            String base = Pigments.swatch(start);
+            return items.contains(wood) && (!(base.endsWith("_log") || base.endsWith("_stem"))
+                    || tone(id, faces).rgb() == tone(wood, faces).rgb());
         });
         return List.copyOf(items);
+    }
+
+    // Tool faces, books and large decorative motifs dominate a wall even when their mean color matches.
+    private static boolean manualOnly(String id) {
+        return switch (id) {
+            case "minecraft:smithing_table", "minecraft:crafting_table", "minecraft:fletching_table",
+                    "minecraft:cartography_table", "minecraft:loom", "minecraft:bookshelf" -> true;
+            default -> id.endsWith("_glazed_terracotta");
+        };
     }
 
     /** Rank eligible neighbors for nearby palettes and single-color strokes, closest first. */

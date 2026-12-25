@@ -80,6 +80,7 @@ final class BrushScreen extends Screen {
         preview = next;
         if (swatches == null || !swatches.matches(next)) {
             swatches = new SwatchFace(next);
+            if (palette != null) palette.choices = null;
             browser = null;
         }
         if (next.creative() && materialsOpen) back();

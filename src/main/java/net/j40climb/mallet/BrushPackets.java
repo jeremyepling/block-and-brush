@@ -110,7 +110,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v22"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v23"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -135,6 +135,7 @@ public final class BrushPackets {
                     b.writeBoolean(v.open());
                     b.writeEnum(v.face());
                     b.writeUtf(v.source(),256);
+                    b.writeBoolean(v.supportsFalling());
                     // Index the existing outline. A full blocked selection costs at most 4 KiB.
                     var bits = new BitSet();
                     if (!v.blocked().isEmpty()) for (int i=0; i<r.outline.size(); i++) {
@@ -159,6 +160,7 @@ public final class BrushPackets {
                     boolean open = b.readBoolean();
                     Direction face = b.readEnum(Direction.class);
                     String source = b.readUtf(256);
+                    boolean supportsFalling = b.readBoolean();
                     var bits = BitSet.valueOf(b.readByteArray((outline.size()+7)/8));
                     if (bits.length() > outline.size()) throw new IllegalArgumentException("Invalid blocked selection");
                     var blocked = new HashSet<Point>();
@@ -167,7 +169,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,face,source),aim,outline,"",ticket);
+                            creative,message,open,blocked,face,source,supportsFalling),aim,outline,"",ticket);
                 }));
     }
 

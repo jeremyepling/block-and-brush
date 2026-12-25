@@ -7,12 +7,12 @@ import net.minecraft.core.Direction;
 public record BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                            Map<String,Integer> costs, Map<String,Integer> stock,
                            boolean creative, String message, boolean open, Set<Point> blocked,
-                           Direction face, String source) {
+                           Direction face, String source, boolean supportsFalling) {
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,
                         Map<String,Integer> costs, Map<String,Integer> stock,
                         boolean creative, String message, boolean open, Set<Point> blocked) {
         this(id,label,settings,blocks,costs,stock,creative,message,open,blocked,
-                Direction.NORTH, "minecraft:air");
+                Direction.NORTH, "minecraft:air", true);
     }
 
     public BrushPreview(long id, String label, BrushSettings settings, Map<Point,String> blocks,

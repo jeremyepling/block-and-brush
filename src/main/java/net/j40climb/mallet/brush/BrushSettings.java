@@ -117,18 +117,22 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
     }
 
     public BrushSettings automaticPalette(boolean creative) {
+        return automaticPalette(creative, Set.of());
+    }
+
+    public BrushSettings automaticPalette(boolean creative, Set<String> available) {
         var anchor = mix.getFirst();
         if (!Pigments.paintable(anchor,creative)) return this;
-        return withColors(blend() ? automaticBlend(creative)
-                : PaletteBuilder.automatic(anchor, DEFAULT_MIX_SIZE, creative));
+        return withColors(blend() ? automaticBlend(creative, available)
+                : PaletteBuilder.generate(anchor, null, DEFAULT_MIX_SIZE, 0, Map.of(), available, creative));
     }
 
     private boolean blend() {
         return mode.equals("texture") && (pattern.equals("blend") || pattern.equals("patches") || pattern.equals("random"));
     }
 
-    private List<String> automaticBlend(boolean creative) {
-        return PaletteBuilder.blend(mix.getFirst(), Map.of(), Set.of(), creative, Pigments.CATALOG_FACES)
+    private List<String> automaticBlend(boolean creative, Set<String> available) {
+        return PaletteBuilder.blend(mix.getFirst(), Map.of(), available, creative, Pigments.CATALOG_FACES)
                 .roll(DEFAULT_MIX_SIZE, 0);
     }
 
@@ -160,7 +164,7 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
         var active = tuning.weight() >= 0 ? tuning.sampled()
                 : new Tuning(Tuning.DEFAULT.weight(),tuning.range(),tuning.variation(),tuning.reversed());
         var colors = blend() && Pigments.paintable(mix.getFirst(), creative)
-                ? automaticBlend(creative)
+                ? automaticBlend(creative, Set.of())
                 : Pigments.mix(mix.getFirst(),Set.of(),creative,active,gradient());
         return new BrushSettings(mode,pattern,colors,false,intensity,size,reach,seed,active);
     }

@@ -37,6 +37,7 @@ final class SwatchFace implements Pigments.Faces {
     private static final double[] LINEAR = java.util.stream.IntStream.range(0, 256)
             .mapToDouble(Pigments.Tone::linear).toArray();
     private final Direction target;
+    private final boolean supportsFalling;
     //? if >=26.1 {
     private final Map<BlockStateModel, TextureAtlasSprite> sprites = new IdentityHashMap<>();
     //?} else {
@@ -50,11 +51,12 @@ final class SwatchFace implements Pigments.Faces {
 
     SwatchFace(BrushPreview preview) {
         target = preview.face();
+        supportsFalling = preview.supportsFalling();
         source = preview.source();
     }
 
     boolean matches(BrushPreview preview) {
-        return target == preview.face() && source.equals(preview.source());
+        return supportsFalling == preview.supportsFalling() && target == preview.face() && source.equals(preview.source());
     }
 
     private BlockState state(String id) {
@@ -82,6 +84,7 @@ final class SwatchFace implements Pigments.Faces {
     @Override public boolean suggest(String item, String anchor) {
         if (Pigments.shape(item) != BrushSettings.Shape.FULL) return true;
         var candidate = state(item);
+        if (!supportsFalling && candidate.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) return false;
         var base = state(anchor);
         return (!base.isSolidRender() || candidate.isSolidRender())
                 && (base.getLightEmission() > 0 || candidate.getLightEmission() == 0)

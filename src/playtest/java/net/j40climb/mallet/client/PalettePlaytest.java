@@ -93,6 +93,7 @@ final class PalettePlaytest {
         shorterLockedRow();
         fullLockHistory();
         pinkBlend();
+        floatingPinkBlend();
         windowRunoff();
         floatingGround();
         stockedPalette();
@@ -1355,6 +1356,77 @@ final class PalettePlaytest {
             DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
             return true;
         });
+    }
+
+    private void floatingPinkBlend() {
+        String pink = "minecraft:pink_wool";
+        var wool = WorkshopStates.decode(pink);
+        test.server("equip a fresh Texture brush facing unsupported Pink Wool", p -> {
+            require(floatingPink(p.level(), wool), "Expected air directly under every Pink Wool column");
+            DimensionProbe.freshBlendBrush(p);
+            return true;
+        });
+        test.client("confirm the client sees the unsupported Pink Wool canvas", mc -> {
+            var hit = ToolTarget.pick(mc.player);
+            return floatingPink(mc.level, wool) && hit != null && hit.getBlockPos().equals(CENTER)
+                    && mc.player.getOffhandItem().isEmpty() && BrushMemory.mixes(mc.player.getMainHandItem()).isEmpty();
+        });
+        test.openEditor();
+        test.client("opening Blend over air is actionable without concrete powder", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
+            require(preview.source().equals(pink) && preview.settings().mode().equals("texture")
+                    && preview.settings().pattern().equals("blend"), "Expected a fresh Pink Wool Texture preview");
+            actionableWithoutPowder(preview);
+            return BrushClient.ready();
+        });
+        test.frame("palette-pink-wool-floating", image -> homeRow(image, 0));
+        var alternative = new ArrayList<String>();
+        test.client("read powder-free automatic rows over the same air", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var rows = suggestions(editor);
+            require(editor.selectedRow() == 0 && rows.getFirst().equals(preview.settings().paletteStrip()),
+                    "The first row did not match the untouched opening palette");
+            require(rows.stream().flatMap(List::stream).noneMatch(PalettePlaytest::isPowder),
+                    "An automatic Pink Wool row still suggests concrete powder over air: " + rows);
+            var second = rows.get(1);
+            require(second.size() > 1 && second.getFirst().equals(pink) && !second.equals(rows.getFirst()),
+                    "Expected a distinct actionable alternative");
+            alternative.addAll(second);
+            return true;
+        });
+        test.click("select a generated Pink Wool alternative without adding support", 50, 119);
+        revision("the generated alternative is actionable over the same air", next -> {
+            require(next.settings().paletteStrip().equals(alternative), "The selected row did not reach the preview");
+            actionableWithoutPowder(next);
+        });
+        test.client("the generated alternative is ready to apply", mc -> BrushClient.ready());
+        test.cancelPreview("leave the floating Pink Wool wall without applying");
+        test.server("the Pink Wool wall still has no support or edits", p -> {
+            require(floatingPink(p.level(), wool), "The unsupported Pink Wool setup changed");
+            DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
+            return true;
+        });
+    }
+
+    private static boolean floatingPink(Level level, BlockState wool) {
+        for (var pos : wall()) if (level.getBlockState(pos) != wool) return false;
+        for (var pos : BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, 0),
+                CENTER.offset(HALF_WIDTH, -HALF_HEIGHT - 1, 0)))
+            if (!level.getBlockState(pos).isAir()) return false;
+        return true;
+    }
+
+    private static void actionableWithoutPowder(BrushPreview preview) {
+        require(preview.message().isBlank() && preview.blocked().isEmpty() && !preview.blocks().isEmpty(),
+                "Pink Wool Blend cannot apply over air: " + preview.message() + " " + preview.blocked());
+        require(preview.settings().paletteStrip().stream().noneMatch(PalettePlaytest::isPowder)
+                && preview.blocks().values().stream().noneMatch(PalettePlaytest::isPowder),
+                "The actionable Pink Wool preview still includes concrete powder: " + preview.settings().paletteStrip());
+        verifyTerrain(preview);
+    }
+
+    private static boolean isPowder(String id) {
+        return Pigments.swatch(id).endsWith("_concrete_powder");
     }
 
     private static final Set<Integer> EDGES = Set.of(3, 4, 5, 75, 76, 77);

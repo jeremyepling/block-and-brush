@@ -144,4 +144,19 @@ class PaletteBuilderTest {
         var art = PaletteBuilder.blend("base", Map.of(), Set.of("near", "moss"), false, faces, PaletteBuilder.Style.ARTISTIC);
         assertEquals(List.of("base", "near", "moss"), art.roll(5, 0));
     }
+
+    @Test void ordinaryWallsPreferStrippedWoodButCanUseLogsWhenStockIsLimited() {
+        String log = "minecraft:stripped_oak_log", wood = "minecraft:stripped_oak_wood";
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of(log, wood, "minecraft:loom", "minecraft:bookshelf", "minecraft:fletching_table");
+            }
+            @Override public Pigments.Tone tone(String id) {
+                return id.equals(log) ? Pigments.Tone.of(0x998877) : Pigments.Faces.super.tone(id);
+            }
+        };
+        assertEquals(List.of(wood), PaletteBuilder.neighbors(START, Set.of(), true, faces));
+        assertEquals(List.of(log), PaletteBuilder.neighbors(START, Set.of(log), false, faces));
+        assertTrue(PaletteBuilder.neighbors("minecraft:birch_log", Set.of(), true, faces).contains(log));
+    }
 }

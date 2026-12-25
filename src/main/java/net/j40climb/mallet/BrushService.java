@@ -11,6 +11,7 @@ import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.FallingBlock;
 import static net.j40climb.mallet.BuildService.World.positions;
 import static net.j40climb.mallet.edit.Plan.*;
 
@@ -570,8 +571,25 @@ final class BrushService {
         return session.selection.label(session.boxes)+" · "+session.selection.cells().size()+" blocks";
     }
 
+    // Automatic rows may place any color at the bottom of a stroke. Check the whole
+    // footprint afresh. Explicit palettes still use the exact post-edit checks.
+    private boolean supportsFalling() {
+        for (Point cell : session.selection.cells().keySet()) {
+            var below = pos(cell).below();
+            if (!loaded(below) || FallingBlock.isFree(level.getBlockState(below))) return false;
+        }
+        return true;
+    }
+
     private BrushPreview preview(boolean open) {
         session.offers.clear();
+        boolean supported = supportsFalling();
+        if (!supported && session.automaticMix && session.settings.mix().stream().skip(1)
+                .anyMatch(id -> WorkshopStates.block(Pigments.swatch(id)) instanceof FallingBlock)) {
+            var stable = new HashSet<>(Pigments.catalog(player.isCreative(), BrushSettings.Shape.ALL));
+            stable.removeIf(id -> WorkshopStates.block(id) instanceof FallingBlock);
+            setDraft(new Draft(session.settings.automaticPalette(player.isCreative(), stable), true));
+        }
         Plan plan = null;
         String message = "";
         try {
@@ -591,7 +609,7 @@ final class BrushService {
         return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
-                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block());
+                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported);
     }
 
     private BrushPreview apply(long id) {
