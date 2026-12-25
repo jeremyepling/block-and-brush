@@ -145,7 +145,7 @@ final class PalettePlaytest {
         private static SpriteSnapshot read(Minecraft mc, String block) {
             var id = Identifier.parse("minecraft:block/" + block);
             //? if >=26.1 {
-            var contents = mc.getAtlasManager().getAtlasOrThrow(TextureAtlas.LOCATION_BLOCKS).getSprite(id).contents();
+            var contents = mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS).getSprite(id).contents();
             //?} else {
             /*var contents = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(id).contents();
             *///?}
@@ -1629,8 +1629,11 @@ final class PalettePlaytest {
                 require(members.containsKey(i) && members.get(i).contains(atlas[i]), "Unrepresented atlas group " + i);
             require(members.values().stream().flatMap(Set::stream).collect(java.util.stream.Collectors.toSet())
                     .equals(supportedFaces), "Color atlas and full-block picker differ");
-            members.forEach((group, ids) -> require(ids.size() >= 4,
-                    "Creative full-block group " + group + " has fewer than four faces: " + ids));
+            members.forEach((group, ids) -> {
+                long blocks = ids.stream().map(Pigments::swatch).distinct().count();
+                require(blocks >= 9, "Creative full-block group " + group + " has " + blocks
+                        + " distinct blocks, expected at least nine: " + ids);
+            });
             var sizes = members.values().stream().mapToInt(Set::size).summaryStatistics();
             long items = members.values().stream().flatMap(Set::stream).map(Pigments::swatch).distinct().count();
             LogUtils.getLogger().info("Color atlas: {} eligible full-block faces, {} distinct items, {} groups, "

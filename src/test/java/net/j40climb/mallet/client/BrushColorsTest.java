@@ -22,37 +22,52 @@ class BrushColorsTest {
 
     @Test void smallGroupsJoinNearestAcrossBoundariesAndKeepEveryFace() {
         var blocks = new ArrayList<BrushColors.Block>();
-        blocks.addAll(copies("light", 0xeeeeee, 4));
-        blocks.addAll(copies("dark", 0x111111, 4));
+        blocks.addAll(copies("light", 0xeeeeee, 9));
+        blocks.addAll(copies("dark", 0x111111, 9));
         blocks.addAll(copies("lightGray", 0xcacaca, 3));
         blocks.addAll(copies("navy", 0x102059, 1));
         var atlas = new BrushAtlas(blocks);
         assertEquals(atlas.group("light0"), atlas.group("lightGray0"));
         assertEquals(atlas.group("dark0"), atlas.group("navy0"));
-        assertEquals(7, atlas.members(atlas.group("light0")).size());
-        assertEquals(5, atlas.members(atlas.group("dark0")).size());
+        assertEquals(12, atlas.members(atlas.group("light0")).size());
+        assertEquals(10, atlas.members(atlas.group("dark0")).size());
         Collections.reverse(blocks);
         assertArrayEquals(tiles(atlas), tiles(new BrushAtlas(blocks)));
     }
 
     @Test void twoSparseGroupsCanCombineBeforeJoiningDistantColors() {
-        var blocks = new ArrayList<>(copies("red", 0xff0000, 4));
-        blocks.addAll(copies("gray", 0x909090, 2));
-        blocks.addAll(copies("lightGray", 0xb0b0b0, 2));
+        var blocks = new ArrayList<>(copies("red", 0xff0000, 9));
+        blocks.addAll(copies("gray", 0x909090, 5));
+        blocks.addAll(copies("lightGray", 0xb0b0b0, 4));
         var atlas = new BrushAtlas(blocks);
         assertEquals(atlas.group("gray0"), atlas.group("lightGray0"));
         assertNotEquals(atlas.group("red0"), atlas.group("lightGray0"));
     }
 
+    @Test void rotatedFacesDoNotCountAsAdditionalBlocksEvenWhenTheNearestGroupIsFull() {
+        for (int count : List.of(9, BrushColors.CAPACITY)) {
+            var blocks = new ArrayList<>(copies("stone", 0x777777, count));
+            blocks.addAll(copies("gray", 0xababab, 8));
+            blocks.add(new BrushColors.Block("gray0[axis=x]", Pigments.Tone.of(0xababab)));
+            var atlas = new BrushAtlas(blocks);
+            for (var block : blocks) {
+                var group = atlas.members(atlas.group(block.id()));
+                assertTrue(group.contains(block));
+                assertTrue(group.size() <= BrushColors.CAPACITY);
+                assertTrue(group.stream().map(b -> Pigments.swatch(b.id())).distinct().count() >= 9);
+            }
+        }
+    }
+
     @Test void overflowNeverCreatesASparseLastPageOrLosesChoices() {
-        for (int extra = 1; extra <= 3; extra++) {
+        for (int extra = 1; extra <= 8; extra++) {
             var blocks = copies("stone", 0x888888, BrushColors.CAPACITY + extra);
             var atlas = new BrushAtlas(blocks);
             assertEquals(2, atlas.rows());
             for (var block : blocks) {
                 var group = atlas.members(atlas.group(block.id()));
                 assertTrue(group.contains(block));
-                assertTrue(group.size() >= 4 && group.size() <= BrushColors.CAPACITY);
+                assertTrue(group.size() >= 9 && group.size() <= BrushColors.CAPACITY);
             }
         }
     }
@@ -61,9 +76,9 @@ class BrushColorsTest {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 50; i++) blocks.add(new BrushColors.Block("red" + i, Pigments.Tone.of(0xeb2121)));
         blocks.add(new BrushColors.Block("nearly red", Pigments.Tone.of(0xeb2221)));
-        blocks.addAll(copies("green", 0x14b628, 4));
-        blocks.addAll(copies("sage", 0x89ac88, 4));
-        blocks.addAll(copies("pine", 0x08581a, 4));
+        blocks.addAll(copies("green", 0x14b628, 9));
+        blocks.addAll(copies("sage", 0x89ac88, 9));
+        blocks.addAll(copies("pine", 0x08581a, 9));
         var map = tiles(new BrushAtlas(blocks));
         var visible = Arrays.stream(map).filter(Objects::nonNull).toList();
         assertEquals(4, visible.size());
@@ -75,15 +90,15 @@ class BrushColorsTest {
 
     @Test void independentHueBandsLeaveShortColumnsEmptyAndKeepNeutralsTogether() {
         var blocks = List.of(0xffffff, 0x757575, 0x161616, 0xde0000, 0x660000, 0x00ff00, 0x0000ff)
-                .stream().flatMap(rgb -> copies(rgb.toString(), rgb, 4).stream()).toList();
+                .stream().flatMap(rgb -> copies(rgb.toString(), rgb, 9).stream()).toList();
         var map = tiles(new BrushAtlas(blocks));
         int red = BrushAtlas.column(Pigments.Tone.of(0xde0000));
         int green = BrushAtlas.column(Pigments.Tone.of(0x00ff00));
         assertNotEquals(red, green);
-        assertEquals(blocks.get(8), map[2 * BrushAtlas.COLUMNS]);
-        assertEquals(blocks.get(12), map[red]);
-        assertEquals(blocks.get(16), map[BrushAtlas.COLUMNS + red]);
-        assertEquals(blocks.get(20), map[green]);
+        assertEquals(blocks.get(18), map[2 * BrushAtlas.COLUMNS]);
+        assertEquals(blocks.get(27), map[red]);
+        assertEquals(blocks.get(36), map[BrushAtlas.COLUMNS + red]);
+        assertEquals(blocks.get(45), map[green]);
         assertNull(map[BrushAtlas.COLUMNS + green]);
         assertNull(map[2 * BrushAtlas.COLUMNS + red]);
         assertEquals(BrushAtlas.column(new Pigments.Tone(0, .5, .1, -.001)),
@@ -114,7 +129,7 @@ class BrushColorsTest {
     @Test void neutralAndBrownFamiliesStayBroadWithoutMixingBlackAndWhite() {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 50; i++) {
-            blocks.add(new BrushColors.Block("neutral" + i, new Pigments.Tone(i, .15 + .017 * i, .02, -.016)));
+            blocks.add(new BrushColors.Block("neutral" + i, new Pigments.Tone(i, .16 + .017 * i, .02, -.016)));
             blocks.add(new BrushColors.Block("brown" + i, new Pigments.Tone(50 + i, .35 + .005 * i, .05, .07)));
         }
         var atlas = new BrushAtlas(blocks);
@@ -164,7 +179,8 @@ class BrushColorsTest {
                     assertEquals(i, browser.group(id));
                 }
             }
-            assertTrue(matches.size() >= 4 && matches.size() <= BrushColors.CAPACITY);
+            assertTrue(matches.stream().map(Pigments::swatch).distinct().count() >= 9);
+            assertTrue(matches.size() <= BrushColors.CAPACITY);
             assertEquals(6, neighbors.size());
             for (String id : matches) {
                 browser.center(id);

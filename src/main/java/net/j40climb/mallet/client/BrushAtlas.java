@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.*;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.Pigments.Tone;
 import net.j40climb.mallet.client.BrushColors.Block;
 
@@ -11,11 +12,16 @@ final class BrushAtlas {
     private static final double RADIUS = .125;
     private static final double EARTH_RADIUS = .155;
 
-    private static final int MIN_GROUP = 4;
+    private static final int MIN_GROUP = 9;
     private static final Comparator<Block> COLOR_ORDER =
             Comparator.comparingInt((Block b) -> b.tone().rgb()).thenComparing(Block::id);
 
-    private record Group(Block tile, List<Block> members) {}
+    private record Group(Block tile, List<Block> members, boolean sparse) {
+        Group(Block tile, List<Block> members) {
+            this(tile, List.copyOf(members), members.stream().map(b -> Pigments.swatch(b.id()))
+                    .distinct().limit(MIN_GROUP).count() < MIN_GROUP);
+        }
+    }
 
     private final List<Group> groups;
     private final Map<String, Integer> membership = new HashMap<>();
@@ -83,7 +89,7 @@ final class BrushAtlas {
             Group small = null, nearest = null;
             double best = Double.POSITIVE_INFINITY;
             for (var group : clusters) {
-                if (group.members.size() >= MIN_GROUP) continue;
+                if (!group.sparse) continue;
                 for (var other : clusters) {
                     if (other == group) continue;
                     double distance = group.tile.distance(other.tile.tone());
@@ -99,13 +105,22 @@ final class BrushAtlas {
             clusters.remove(nearest);
             var joined = new ArrayList<>(small.members);
             joined.addAll(nearest.members);
-            // If the nearest group fills the grid, keep the four closest together
-            // and leave the rest on a second tile. No faces spill into the rim.
+            // Reserve a second tile on overflow. Rotated faces use slots, but
+            // only distinct blocks count toward the minimum on the new tile.
             if (joined.size() > BrushColors.CAPACITY) {
                 var target = small.tile.tone();
                 joined.sort(Comparator.comparingDouble(b -> b.distance(target)));
-                combine(joined.subList(0, MIN_GROUP), clusters);
-                joined.subList(0, MIN_GROUP).clear();
+                var ids = new HashSet<String>();
+                var closest = new ArrayList<Block>();
+                for (var it = joined.iterator(); it.hasNext() && ids.size() < MIN_GROUP;) {
+                    var face = it.next();
+                    if (ids.add(Pigments.swatch(face.id()))) {
+                        closest.add(face);
+                        it.remove();
+                    }
+                }
+                while (joined.size() > BrushColors.CAPACITY) closest.add(joined.removeFirst());
+                combine(closest, clusters);
             }
             combine(joined, clusters);
         }
@@ -142,14 +157,14 @@ final class BrushAtlas {
         var tile = distinct.stream().min(Comparator.comparingDouble(b -> b.distance(mean))).orElseThrow();
         if (members.size() <= BrushColors.CAPACITY
                 && distinct.stream().allMatch(b -> b.distance(tile.tone()) <= radius * radius)) {
-            result.add(new Group(tile, List.copyOf(members)));
+            result.add(new Group(tile, members));
             return;
         }
         if (distinct.size() == 1) {
             // A resource pack can give many different items exactly the same texture.
             for (int i = 0; i < members.size(); i += BrushColors.CAPACITY) {
                 var part = members.subList(i, Math.min(i + BrushColors.CAPACITY, members.size()));
-                result.add(new Group(part.getFirst(), List.copyOf(part)));
+                result.add(new Group(part.getFirst(), part));
             }
             return;
         }
