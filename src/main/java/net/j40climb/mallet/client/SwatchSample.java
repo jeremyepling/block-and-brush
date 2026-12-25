@@ -9,6 +9,7 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 /** Alpha-weighted OKLab population variances over the full source image, before tint or lighting. */
 public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components) {
     private static final double MIN_SEPARATION = .08;
+    private static final double MIN_ACCENT_SHARE = .02;
 
     public static SwatchSample measure(int width, int height, IntBinaryOperator argb) {
         // One native read per pixel. Repeated colors share a conversion and a clustering vote.
@@ -67,7 +68,9 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         if (Math.hypot(first.a() - second.a(), first.b() - second.b()) < MIN_SEPARATION) return List.of();
         Cluster main = left.weight >= right.weight ? left : right;
         Cluster accent = main == left ? right : left;
-        if (main.weight < 2 * accent.weight) return List.of();
+        // A tiny speck or a nearly transparent edge should not add a search result.
+        if (main.weight < 2 * accent.weight
+                || accent.weight < MIN_ACCENT_SHARE * (main.weight + accent.weight)) return List.of();
         return List.of(main.tone(), accent.tone());
     }
 

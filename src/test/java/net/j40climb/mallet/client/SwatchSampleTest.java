@@ -18,6 +18,7 @@ class SwatchSampleTest {
         });
         for (boolean read : seen) assertTrue(read);
         assertEquals(seen.length, sample.pixelCount());
+        assertTrue(sample.components().isEmpty(), "One outlier contributes to variance without creating an accent");
         var red = Tone.of(0xff0000);
         double fraction = 1.0 / seen.length;
         double factor = fraction * (1 - fraction);
@@ -54,6 +55,7 @@ class SwatchSampleTest {
         assertEquals(List.of(Tone.of(red & 0xffffff), Tone.of(gold & 0xffffff)), a.components());
         assertTrue(SwatchSample.measure(2, 1, (x, y) -> x == 0 ? gold : red).components().isEmpty());
         assertTrue(SwatchSample.measure(3, 1, (x, y) -> x == 0 ? 0xffffffff : 0xff111111).components().isEmpty());
+        assertTrue(SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0x01fbdb66 : red).components().isEmpty());
         assertEquals(a.components(), SwatchSample.measure(2, 1, (x, y) ->
                 x == 0 ? 0x55fbdb66 : red).components());
     }

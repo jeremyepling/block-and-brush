@@ -77,7 +77,9 @@ final class BrushScreen extends Screen {
                 || !swatches.matches(next))) {
             history.invalidateSuggestions();
             palette.choices = null;
-            browser = null;
+            // Preserve the selected color group when only material counts change.
+            if (preview.creative() != next.creative()
+                    || stockOnly && !inStock(preview).equals(inStock(next))) browser = null;
         }
         preview = next;
         if (swatches == null || !swatches.matches(next)) {
@@ -605,8 +607,12 @@ final class BrushScreen extends Screen {
     }
 
     private Set<String> available() {
+        return palette.inventory ? inStock(preview) : Set.of();
+    }
+
+    private static Set<String> inStock(BrushPreview preview) {
         var available = new HashSet<String>();
-        if (palette.inventory) preview.stock().forEach((id, count) -> { if (count > 0) available.add(id); });
+        preview.stock().forEach((id, count) -> { if (count > 0) available.add(id); });
         return available;
     }
 

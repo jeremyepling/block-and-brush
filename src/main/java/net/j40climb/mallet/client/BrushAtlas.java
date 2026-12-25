@@ -86,17 +86,21 @@ final class BrushAtlas {
     }
 
     private int closest(Tone color) {
+        // Prefer the matching hue band. If it is empty, avoid matching a bright
+        // accent to a different hue just because the two share a lightness.
         int band = column(color), result = -1;
-        // A very sparse inventory may contain no tile close to this component.
-        double best = .30 * .30;
+        double best = Double.POSITIVE_INFINITY;
         for (int i = 0; i < groups.size(); i++) {
             Block candidate = tile(i);
             if (candidate == null) continue;
             double distance = candidate.distance(color);
-            if (distance >= .30 * .30) continue;
-            boolean sameBand = i % COLUMNS == band;
-            boolean wasSameBand = result >= 0 && result % COLUMNS == band;
-            if (sameBand != wasSameBand ? sameBand : distance < best) {
+            if (distance > .30 * .30) continue;
+            if (i % COLUMNS != band) {
+                if (band == 0 || i % COLUMNS == 0) continue;
+                double dl = candidate.tone().l() - color.l();
+                distance = 1 + distance - .85 * dl * dl;
+            }
+            if (distance < best) {
                 result = i;
                 best = distance;
             }
