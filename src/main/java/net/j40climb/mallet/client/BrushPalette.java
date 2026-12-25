@@ -14,6 +14,7 @@ import net.j40climb.mallet.brush.Pigments;
 /** Builder controls live only for this editor. Only a generated mix reaches the brush. */
 final class BrushPalette {
     String start, end;
+    BrushColor color = BrushColor.MAIN;
     BrushRows rows = new BrushRows();
     int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1;
     PaletteBuilder.Style style = PaletteBuilder.Style.TONAL;
@@ -45,6 +46,7 @@ final class BrushPalette {
         var result = new BrushPalette(start);
         result.rows = rows;
         result.end = end;
+        result.color = color;
         result.steps = steps;
         result.seed = seed;
         result.scheme = scheme;
@@ -83,8 +85,10 @@ final class BrushPalette {
     }
 
     void anchor(boolean first, String id) {
-        if (first) start = id;
-        else end = id;
+        if (first) {
+            start = id;
+            color = BrushColor.MAIN;
+        } else end = id;
         // Choosing an endpoint explicitly replaces a lock in that slot.
         locked.remove(first ? 0 : steps - 1);
     }
@@ -147,19 +151,24 @@ final class BrushPalette {
         steps = Math.max(2, colors.size());
         locked.clear();
         for (int i = 0; i < pins.size(); i++) if (pins.get(i) != null) locked.put(i, pins.get(i));
+        if (!start.equals(colors.getFirst())) color = BrushColor.MAIN;
         start = colors.getFirst();
         if (end != null) end = colors.size() > 1 ? colors.getLast() : null;
     }
 
     // A free gradient may show its base at the dark end. Remember it when the row is locked.
-    record Suggestion(int seed, List<String> colors, String base, String end) {
+    record Suggestion(int seed, List<String> colors, String base, String end, BrushColor color) {
+        Suggestion(int seed, List<String> colors, String base, String end) {
+            this(seed, colors, base, end, BrushColor.MAIN);
+        }
+
         Suggestion(int seed, List<String> colors) {
             this(seed, colors, colors.isEmpty() ? null : colors.getFirst(), null);
         }
     }
 
     Suggestion current() {
-        return new Suggestion(seed, colors, anchor(true), end);
+        return new Suggestion(seed, colors, anchor(true), end, color);
     }
 
     void pattern(BrushDraft draft, BrushPattern goal) {
@@ -177,7 +186,7 @@ final class BrushPalette {
         if (choices != null && !shuffle) return;
         if (shuffle) generation++;
         choices = BrushChoices.build(this, pattern,
-                available, creative, faces, shuffle ? choices : null);
+                available, creative, color.forPalette(faces, anchor(true)), shuffle ? choices : null);
         selected = rows.active(selected, colors);
     }
 
@@ -199,12 +208,14 @@ final class BrushPalette {
         if (opening) steps = rows.openingSize(colors);
         var lockedRow = rows.matching(colors);
         if (lockedRow != null) restoreGenerator(lockedRow, draft);
+        else if (opening && rows.lastChoice(colors) != null) restoreGenerator(rows.lastChoice(colors), draft);
     }
 
     private void restoreGenerator(Suggestion choice, BrushDraft draft) {
         steps = Math.max(steps, colors.size());
         seed = choice.seed();
         start = choice.base();
+        color = choice.color();
         end = choice.end();
         scheme = end == null ? BrushPattern.of(draft).scheme() : PaletteBuilder.Scheme.GRADIENT;
     }
@@ -217,7 +228,7 @@ final class BrushPalette {
             next = next.stream().sorted(Comparator.comparingDouble(
                     (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
         }
-        return new Suggestion(nextSeed, next, anchor(true), end);
+        return new Suggestion(nextSeed, next, anchor(true), end, color);
     }
 
     void choose(BrushDraft draft, Suggestion suggestion) {
@@ -228,6 +239,6 @@ final class BrushPalette {
 
     void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
         choices = null;
-        choose(draft, roll(seed, available, creative, faces, anchor(false)));
+        choose(draft, roll(seed, available, creative, color.forPalette(faces, anchor(true)), anchor(false)));
     }
 }

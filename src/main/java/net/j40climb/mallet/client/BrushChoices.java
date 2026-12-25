@@ -110,7 +110,7 @@ record BrushChoices(List<Suggestion> rows) {
                 var colors = matches.roll(size, seed);
                 if (colors.size() < 2 || new HashSet<>(colors).size() < colors.size()) break;
                 if (colors.equals(selected.colors()) || !tried.add(colors)) continue;
-                var row = new Suggestion(seed, colors);
+                var row = new Suggestion(seed, colors, matches.anchor(), null, selected.color());
                 // Different material sets offer more variety than reordering the same blocks.
                 if (!seen.add(colors)) repeats.add(row);
                 else if (!families.add(Set.copyOf(colors))) permutations.add(row);

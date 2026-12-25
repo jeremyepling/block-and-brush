@@ -1393,7 +1393,7 @@ final class PalettePlaytest {
                 require(row.size() >= 2 && row.getFirst().equals(pink) && new HashSet<>(row).size() == row.size(),
                         "Unexpected pink Blend row " + row);
                 for (String id : row) {
-                    var tone = faces.tone(id);
+                    var tone = candidateTone(faces, id);
                     double chroma = Math.hypot(tone.a(), tone.b());
                     require(Math.abs(base.l() - tone.l()) <= .13 && chroma >= .025
                             && base.a() * tone.a() + base.b() * tone.b()
@@ -1616,7 +1616,9 @@ final class PalettePlaytest {
         });
         unchangedPreview();
         checkCenter("clicking empty tiles");
-        map.chooseOreFromRed();
+        map.chooseOre("red", "red_terracotta", 0, 0x6d2d29);
+        map.chooseOre("yellow", "end_stone", 1, 0xfbdb66);
+        map.chooseOre("brown", null, -1, 0x7f4e30);
         for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
         map.chooseGrid(false);
         map.chooseGrid(true);
@@ -1639,8 +1641,15 @@ final class PalettePlaytest {
         return PlaytestInput.click(editor, (17 + 18 * (i % 9)) * editor.scale(), (125 + 18 * (i / 9)) * editor.scale());
     }
 
+    private static Pigments.Tone candidateTone(SwatchFace faces, String id) {
+        var parts = faces.components(id);
+        return parts.isEmpty() ? faces.tone(id) : parts.getFirst();
+    }
+
     private final class ColorMap {
         static final String ORE = "minecraft:nether_gold_ore";
+        final Set<Set<String>> oreMatches = new HashSet<>();
+        Pigments.Tone oreTarget;
         final Map<Integer, Set<String>> members = new HashMap<>();
         String[] atlas;
         int[] pixels;
@@ -1696,12 +1705,13 @@ final class PalettePlaytest {
                 for (String id : visible)
                     require(appearances.merge(id, 1, Integer::sum) <= 3, "More than three groups for " + id);
             }
-            for (String tile : List.of("minecraft:brown_wool", "minecraft:red_terracotta", "minecraft:end_stone")) {
+            for (String tile : List.of("minecraft:red_terracotta", "minecraft:end_stone")) {
                 int index = Arrays.asList(atlas).indexOf(tile);
                 require(index >= 0 && members.get(index).contains(ORE), "Nether Gold Ore missing from " + tile);
             }
-            require(editor.colorGroup(ORE) == Arrays.asList(atlas).indexOf("minecraft:brown_wool"),
-                    "Nether Gold Ore lost its average-color group");
+            int brown = editor.colorGroup(ORE);
+            require((brown % 16 == 2 || brown % 16 == 3) && members.get(brown).contains(ORE),
+                    "Nether Gold Ore lost its average-color brown group: " + brown);
             var sizes = members.values().stream().mapToInt(Set::size).summaryStatistics();
             long items = members.values().stream().flatMap(Set::stream).map(Pigments::swatch).distinct().count();
             LogUtils.getLogger().info("Color atlas: {} eligible full-block faces, {} distinct items, {} groups, "
@@ -1730,7 +1740,7 @@ final class PalettePlaytest {
                 require(group / 16 >= offset && group / 16 < offset + 12, "Selected group scrolled out of view");
                 var center = new HashSet<String>();
                 var neighbors = new HashSet<Integer>();
-                var base = faces.tone(editor.colorBase());
+                var base = ORE.equals(editor.colorBase()) ? oreTarget : faces.tone(editor.colorBase());
                 var rings = new java.util.TreeMap<Integer, java.util.DoubleSummaryStatistics>();
                 int farthest = 0, nearestBlank = Integer.MAX_VALUE;
                 for (int i = 0; i < 81; i++) {
@@ -1747,6 +1757,7 @@ final class PalettePlaytest {
                     } else {
                         require(!EDGES.contains(i) && members.get(group).contains(id) && center.add(id),
                                 "Wrong or repeated center member " + id + " at " + i);
+                        if (i == 40) continue; // The center represents the selected component, not the face average.
                         var tone = faces.tone(id);
                         double dl = tone.l() - base.l(), da = tone.a() - base.a(), db = tone.b() - base.b();
                         rings.computeIfAbsent(radius, k -> new java.util.DoubleSummaryStatistics())
@@ -1828,26 +1839,52 @@ final class PalettePlaytest {
             clickRepresentative(name);
         }
 
-        void chooseOreFromRed() {
-            test.client("find Red Terracotta independently of the ore's average color", mc -> {
-                chosen = "minecraft:red_terracotta";
-                target = Arrays.asList(atlas).indexOf(chosen);
-                require(target >= 0 && ((BrushScreen) screen(mc)).colorGroup(ORE) != target,
-                        "Expected Red Terracotta to be an extra group for Nether Gold Ore");
+        void chooseOre(String color, String tile, int component, int rgb) {
+            test.client("find the " + color + " group for Nether Gold Ore", mc -> {
+                int primary = ((BrushScreen) screen(mc)).colorGroup(ORE);
+                target = component < 0 ? primary : Arrays.asList(atlas).indexOf("minecraft:" + tile);
+                require(target >= 0 && (component < 0 || target != primary), "Wrong ore group for " + color);
+                chosen = atlas[target];
                 return true;
             });
-            clickRepresentative("red-terracotta");
-            test.client("click Nether Gold Ore within the red group", mc -> {
+            clickRepresentative(component < 0 ? "ore-brown-group" : tile.replace('_', '-'));
+            test.client("click Nether Gold Ore within the " + color + " group", mc -> {
                 var editor = (BrushScreen) screen(mc);
+                var parts = faces.components(ORE);
+                require(parts.size() == 2, "Expected two ore components: " + parts);
+                oreTarget = component < 0 ? faces.tone(ORE) : parts.get(component);
+                require(oreTarget.rgb() == rgb, "Unexpected " + color + " ore tone " + oreTarget);
                 for (int i = 0; i < 81; i++) {
                     if (!ORE.equals(editor.colorBlock(i)) || editor.nearbyColor(i)) continue;
                     chosen = ORE;
                     beforeSelection = editor.atlasOffset();
                     return clickColor(editor, i);
                 }
-                throw new AssertionError("Missing Nether Gold Ore in the red grid");
+                throw new AssertionError("Missing Nether Gold Ore in the " + color + " grid");
             });
-            verifyChoice("red-nether-gold-ore");
+            verifyChoice(color + "-nether-gold-ore");
+            test.client("verify the " + color + " ore Blend and its rendered matches", mc -> {
+                var mix = preview.settings().mix();
+                LogUtils.getLogger().info("Nether Gold Ore {} target #{} Blend {}", color, Integer.toHexString(rgb), mix);
+                var matches = new HashSet<>(mix);
+                matches.remove(ORE);
+                require(preview.settings().pattern().equals("blend") && mix.getFirst().equals(ORE)
+                        && !matches.isEmpty() && oreMatches.add(Set.copyOf(matches)),
+                        "Missing or repeated non-ore matches from " + color + ": " + mix);
+                var states = choiceStates(preview, List.copyOf(matches));
+                require(preview.blocks().values().stream().map(WorkshopStates::decode).anyMatch(states::contains),
+                        "No non-ore match rendered for " + color);
+                double chroma = Math.hypot(oreTarget.a(), oreTarget.b());
+                for (String id : matches) {
+                    var tone = candidateTone(faces, id);
+                    double other = Math.hypot(tone.a(), tone.b());
+                    require(Math.abs(oreTarget.l() - tone.l()) <= .13 && Math.abs(chroma - other) <= .07
+                            && other >= .025 && oreTarget.a() * tone.a() + oreTarget.b() * tone.b()
+                            >= chroma * other * Math.cos(Math.toRadians(30)),
+                            "Wrong " + color + " ore match " + id + ": " + tone);
+                }
+                return true;
+            });
         }
 
         void clickRepresentative(String name) {
@@ -1874,6 +1911,7 @@ final class PalettePlaytest {
                 for (int i = 0; i < 81; i++) {
                     String id = editor.colorBlock(i);
                     if (i == 40 || id == null || editor.nearbyColor(i) != nearby) continue;
+                    if (!nearby && editor.colorGroup(id) != group) continue; // Exercise an average-color click here.
                     chosen = id;
                     target = nearby ? editor.colorGroup(id) : group;
                     require((target != group) == nearby, "Incorrect grid membership before click");

@@ -400,7 +400,8 @@ final class BrushScreen extends Screen {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
             atlasOffset = 0;
-        } else browser.center(base);
+        }
+        browser.center(base, palette.color);
         return browser;
     }
 
@@ -409,11 +410,12 @@ final class BrushScreen extends Screen {
     }
 
     private void startWith(String id, int group) {
-        if (!id.equals(colorBase())) generate(() -> palette.anchor(true, id));
-        if (tab.equals("color")) {
-            if (group >= 0) colors().showGroup(group);
-            revealGroup();
-        }
+        var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
+        if (!id.equals(colorBase()) || palette.color != color) generate(() -> {
+            palette.anchor(true, id);
+            palette.color = color;
+        });
+        if (tab.equals("color")) revealGroup();
     }
 
     String atlasBlock(int index) {
@@ -502,7 +504,7 @@ final class BrushScreen extends Screen {
             int x = EDGE + 2 + i % BrushColors.SIDE * 18;
             int y = 116 + i / BrushColors.SIDE * 18;
             if (colors.nearby(i)) {
-                boolean over = region(x, y, 18, 18, () -> startWith(id));
+                boolean over = region(x, y, 18, 18, () -> startWith(id, colors.group(id)));
                 g.fill(x + 1, y + 1, x + 17, y + 17, over ? TEXT : LINE);
                 swatches.draw(g, id, x + 2, y + 2, 14);
                 if (over) tip = label("nearby_color", name(id));
@@ -545,6 +547,7 @@ final class BrushScreen extends Screen {
 
     private void editRamp(Runnable edit) {
         generate(() -> {
+            if (!palette.start.equals(endpoint(true))) palette.color = BrushColor.MAIN;
             palette.start = endpoint(true);
             palette.end = endpoint(false);
             palette.scheme = PaletteBuilder.Scheme.GRADIENT;

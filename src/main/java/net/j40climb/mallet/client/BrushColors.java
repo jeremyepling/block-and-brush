@@ -34,6 +34,7 @@ final class BrushColors {
     private String base;
     private BrushAtlas atlas;
     private int active = -1;
+    private BrushColor color;
 
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
@@ -59,8 +60,7 @@ final class BrushColors {
     private BrushAtlas atlas() {
         if (atlas == null) {
             atlas = new BrushAtlas(blocks, faces::components);
-            active = atlas.group(base);
-            arrange(faces.tone(base));
+            arrange(color.tone(faces, base));
         }
         return atlas;
     }
@@ -77,17 +77,20 @@ final class BrushColors {
         return atlas().members(index).stream().map(Block::id).toList();
     }
 
-    // A click on an extra match stays in the group the user was browsing.
-    void showGroup(int index) {
-        if (index == highlighted() || atlas.members(index).stream().noneMatch(b -> b.id.equals(base))) return;
-        active = index;
-        arrange(faces.tone(base));
+    BrushColor colorFor(String id, int index) {
+        if (index == group(id)) return BrushColor.AVERAGE;
+        var pair = faces.components(id);
+        if (pair.isEmpty()) return BrushColor.AVERAGE;
+        return atlas.closest(pair.getFirst()) == index ? BrushColor.MAIN : BrushColor.ACCENT;
     }
 
-    void center(String id) {
-        if (id.equals(base)) return;
+    void center(String id) { center(id, BrushColor.AVERAGE); }
+
+    void center(String id, BrushColor match) {
+        if (id.equals(base) && match == color) return;
         base = id;
-        Tone target = faces.tone(id);
+        color = match;
+        Tone target = color.tone(faces, id);
         Arrays.fill(shades, null);
         shades[SHADES / 2] = id;
         for (int sign : new int[]{-1, 1}) {
@@ -105,16 +108,18 @@ final class BrushColors {
                 last = best.tone.l();
             }
         }
-        if (atlas != null) {
-            active = atlas.group(base);
-            arrange(target);
-        }
+        if (atlas != null) arrange(target);
     }
 
     private void arrange(Tone target) {
         Arrays.fill(grid, null);
         grid[CENTER] = base;
-        int index = active;
+        int index = atlas.group(base);
+        if (color != BrushColor.AVERAGE && !faces.components(base).isEmpty()) {
+            int match = atlas.closest(target);
+            if (atlas.members(match).stream().anyMatch(b -> b.id.equals(base))) index = match;
+        }
+        active = index;
         var nearest = atlas.members(index).stream().filter(b -> !b.id.equals(base))
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
         for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i).id();

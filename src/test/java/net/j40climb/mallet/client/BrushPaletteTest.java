@@ -493,4 +493,38 @@ class BrushPaletteTest {
         assertEquals(palette.colors, previous.colors);
         assertNull(history.reset(draft, palette).palette().choices);
     }
+
+    @Test void onlyTheChosenAnchorCanMatchAnAccentAndItSurvivesHistoryAndReopening() {
+        String ore = "minecraft:nether_gold_ore", other = "minecraft:deepslate_gold_ore";
+        var red = Pigments.Tone.of(0x6d2d29);
+        var gold = Pigments.Tone.of(0xfbdb66);
+        var brown = Pigments.Tone.of(0x7f4e30);
+        var faces = new Pigments.Faces() {
+            @Override public List<Pigments.Tone> components(String id) {
+                return id.equals(ore) || id.equals(other) ? List.of(red, gold) : List.of();
+            }
+            @Override public Pigments.Tone tone(String id) { return brown; }
+        };
+        var matching = BrushColor.ACCENT.forPalette(faces, ore);
+        assertEquals(gold, matching.tone(ore));
+        assertEquals(red, matching.tone(other));
+        assertEquals(brown, matching.tone(LIGHT));
+        assertEquals(brown, BrushColor.AVERAGE.forPalette(faces, ore).tone(ore));
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(ore, LIGHT), 7));
+        var palette = new BrushPalette(draft);
+        palette.color = BrushColor.ACCENT;
+        var history = new BrushHistory();
+        history.remember(draft, palette);
+        palette.rows.rememberSize(palette);
+        palette.anchor(true, LIGHT);
+        assertEquals(BrushColor.MAIN, palette.color);
+        assertEquals(BrushColor.ACCENT, history.previous().palette().color);
+        var reopened = new BrushPalette(draft);
+        reopened.attachRows(palette.rows, draft, true);
+        assertEquals(BrushColor.ACCENT, reopened.color);
+        assertEquals(ore, reopened.anchor(true));
+        var fresh = new BrushPalette(draft);
+        fresh.attachRows(new BrushRows(), draft, true);
+        assertEquals(BrushColor.MAIN, fresh.color);
+    }
 }

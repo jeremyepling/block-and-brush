@@ -10,7 +10,6 @@ final class BrushAtlas {
     static final int COLUMNS = 16;
     // The browser groups broadly. Blend's tighter color limits still apply to generated palettes.
     private static final double RADIUS = .125;
-    private static final double EARTH_RADIUS = .155;
 
     private static final int MIN_GROUP = 9;
     private static final Comparator<Block> COLOR_ORDER =
@@ -45,7 +44,7 @@ final class BrushAtlas {
                         TreeMap::new, java.util.stream.Collectors.toList()))
                         .values().forEach(values -> split(values, clusters, Double.POSITIVE_INFINITY));
             } else {
-                split(band, clusters, col == 2 || col == 3 ? EARTH_RADIUS : RADIUS);
+                split(band, clusters, RADIUS);
             }
         }
         mergeSmall(clusters);
@@ -85,7 +84,7 @@ final class BrushAtlas {
         });
     }
 
-    private int closest(Tone color) {
+    int closest(Tone color) {
         // Prefer the matching hue band. If it is empty, avoid matching a bright
         // accent to a different hue just because the two share a lightness.
         int band = column(color), result = -1;

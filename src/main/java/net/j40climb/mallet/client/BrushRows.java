@@ -14,15 +14,19 @@ final class BrushRows {
     private final Map<Integer, Suggestion> locks = new HashMap<>();
     private static final Suggestion EMPTY = new Suggestion(0, List.of());
     private int requestedSize;
-    private List<String> lastColors = List.of();
+    private Suggestion lastChoice;
 
     void rememberSize(BrushPalette palette) {
         requestedSize = palette.steps;
-        lastColors = palette.colors;
+        lastChoice = palette.current();
     }
 
     int openingSize(List<String> colors) {
-        return lastColors.equals(colors) ? requestedSize : Math.max(BrushSettings.DEFAULT_MIX_SIZE, colors.size());
+        return lastChoice(colors) != null ? requestedSize : Math.max(BrushSettings.DEFAULT_MIX_SIZE, colors.size());
+    }
+
+    Suggestion lastChoice(List<String> colors) {
+        return lastChoice != null && lastChoice.colors().equals(colors) ? lastChoice : null;
     }
 
     boolean locked(int row) { return locks.containsKey(row); }

@@ -134,11 +134,11 @@ class BrushColorsTest {
         assertEquals(0, new BrushAtlas(List.of()).rows());
     }
 
-    @Test void neutralAndBrownFamiliesStayBroadWithoutMixingBlackAndWhite() {
+    @Test void neutralBandsStaySeparateAndTightlyClusteredHuesStayTogether() {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 50; i++) {
             blocks.add(new BrushColors.Block("neutral" + i, new Pigments.Tone(i, .16 + .017 * i, .02, -.016)));
-            blocks.add(new BrushColors.Block("brown" + i, new Pigments.Tone(50 + i, .35 + .005 * i, .05, .07)));
+            blocks.add(new BrushColors.Block("brown" + i, new Pigments.Tone(50 + i, .35 + .004 * i, .05, .07)));
         }
         var atlas = new BrushAtlas(blocks);
         assertEquals(5, atlas.rows());
@@ -288,5 +288,17 @@ class BrushColorsTest {
         var full = new BrushAtlas(blocks, id -> List.of(Pigments.Tone.of(0x9a2323), Pigments.Tone.of(0x9a2323)));
         assertEquals(BrushColors.CAPACITY, full.members(full.group("red0")).size());
         assertFalse(full.members(full.group("red0")).stream().anyMatch(b -> b.id().equals("stone0")));
+    }
+
+    @Test void warmAndCoolColorsHaveTheSameSplitRadius() {
+        for (int sign : List.of(1, -1)) {
+            var items = new ArrayList<BrushColors.Block>();
+            for (int i = 0; i < 18; i++) {
+                var tone = new Pigments.Tone(i, i < 9 ? .40 : .54, sign * .05, sign * .07);
+                items.add(new BrushColors.Block("face" + i, tone));
+            }
+            var atlas = new BrushAtlas(items);
+            assertNotEquals(atlas.group("face0"), atlas.group("face9"));
+        }
     }
 }
