@@ -1520,7 +1520,7 @@ final class PalettePlaytest {
                 require(editor.choiceIndex(id) >= 0, "Missing full-block face in All: " + id);
             for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood", "oak_leaves",
                     "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
-                    "crafting_table", "smithing_table", "white_glazed_terracotta", "quartz_pillar[axis=z]"))
+                    "crafting_table", "smithing_table", "white_glazed_terracotta"))
                 require(picker.contains("minecraft:" + item), "Missing manual choice " + item);
             if (supported) supportedFaces = picker;
             else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
@@ -1528,6 +1528,10 @@ final class PalettePlaytest {
             require(expected.remove(anchor), "Picker omitted the anchor " + anchor);
             if (!supported) expected.removeIf(PalettePlaytest::isFalling);
             var actual = PaletteBuilder.neighbors(anchor, Set.of(), true, faces);
+            String side = "minecraft:quartz_pillar", end = "minecraft:quartz_pillar[axis=z]";
+            require(editor.choiceIndex(side) >= 0 && editor.choiceIndex(end) >= 0
+                    && editor.choiceIndex(side) != editor.choiceIndex(end) && actual.containsAll(List.of(side, end)),
+                    "Quartz pillar side and end must both be independent manual and automatic choices");
             var missing = new HashSet<>(expected);
             missing.removeAll(actual);
             var extra = new HashSet<>(actual);
@@ -1537,8 +1541,47 @@ final class PalettePlaytest {
                     + ", expected " + expected.size() + ", got " + actual.size());
             return true;
         });
+        if (supported) inspectOakLeaves();
         test.back("return without replacing Pink Wool");
         unchangedPreview();
+    }
+
+    private void inspectOakLeaves() {
+        int[] page = {0}, slot = {0};
+        boolean[] leaf = new boolean[40 * 40];
+        test.client("page through All to the Oak Leaves swatch", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            int index = editor.choiceIndex("minecraft:oak_leaves");
+            require(index >= 0, "Missing Oak Leaves picker entry");
+            int capacity = 7 * BrushLayout.pickerRows(editor.panelHeight(), BrushLayout.ALL_TOP);
+            if (page[0] < index / capacity) {
+                if (PlaytestInput.click(editor, 150, editor.panelHeight() - BrushLayout.PAGER + 8)) page[0]++;
+                return false;
+            }
+            slot[0] = index % capacity;
+            PlaytestInput.move(mc, 300, 150);
+            // Sample the untinted atlas mask at the centers of the 20x20 swatch's framebuffer pixels.
+            var source = AtlasReload.read(mc, "oak_leaves").image();
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++)
+                leaf[y * 40 + x] = (PlaytestFrame.pixel(source, (2 * x + 1) * source.getWidth() / 80,
+                        (2 * y + 1) * source.getHeight() / 80) >>> 24) >= 128;
+            return true;
+        });
+        test.frame("palette-oak-leaves-picker", image -> {
+            int left = 2 * (BrushLayout.EDGE + 1 + slot[0] % 7 * 24);
+            int top = 2 * (BrushLayout.ALL_TOP + 1 + slot[0] / 7 * 23);
+            int opaque = 0, tinted = 0, holes = 0;
+            for (int i = 0; i < leaf.length; i++) {
+                int rgb = PlaytestFrame.pixel(image, left + i % 40, top + i / 40);
+                boolean green = (rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255);
+                if (leaf[i]) {
+                    opaque++;
+                    if (green) tinted++;
+                } else if (!green) holes++;
+            }
+            // An inset isometric item misses the edges and cannot reproduce the flat sprite's gaps.
+            return opaque > 0 && tinted >= .9 * opaque && holes >= .9 * (leaf.length - opaque);
+        });
     }
 
     private static final Set<Integer> EDGES = Set.of(3, 4, 5, 75, 76, 77);

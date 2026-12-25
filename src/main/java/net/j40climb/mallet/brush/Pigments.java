@@ -338,7 +338,7 @@ public final class Pigments {
         return Shape.FULL;
     }
 
-    /** Leaves fill a cube, but retain their own shape for tinting and item rendering. */
+    /** Leaves fill a cube, but retain their own shape for tinting. */
     public static Shape paletteShape(String encoded) {
         Shape shape = shape(encoded);
         return shape == Shape.LEAVES ? Shape.FULL : shape;

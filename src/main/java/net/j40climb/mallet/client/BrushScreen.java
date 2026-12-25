@@ -763,7 +763,7 @@ final class BrushScreen extends Screen {
             String number = amount < 0 ? label("refund", -amount) : amount + "/" + preview.stock().getOrDefault(id, 0);
             int numberWidth = font.width(number);
             String full = name(id);
-            g.item(swatches.item(id), EDGE, y);
+            swatches.draw(g, id, EDGE, y, 16);
             text(g, fit(full, WIDTH - 23 - numberWidth), EDGE + 20, y + 4, TEXT);
             text(g, number, RIGHT - numberWidth, y + 4, missing > 0 ? RED : TEXT);
             if (region(EDGE, y, WIDTH, 18, null))

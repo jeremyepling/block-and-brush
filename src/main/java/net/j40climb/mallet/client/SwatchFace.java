@@ -33,12 +33,13 @@ import net.minecraft.client.renderer.RenderPipelines;
 
 /** One editor's swatches. A resource reload supplies new model identities and fresh sprites. */
 final class SwatchFace implements Pigments.Faces {
+    private record Face(TextureAtlasSprite sprite, int tintIndex) {}
     private final Direction target;
     private final boolean supportsFalling;
     //? if >=26.1 {
-    private final Map<BlockStateModel, TextureAtlasSprite> sprites = new IdentityHashMap<>();
+    private final Map<BlockStateModel, Face> sprites = new IdentityHashMap<>();
     //?} else {
-    /*private final Map<BakedModel, TextureAtlasSprite> sprites = new IdentityHashMap<>();
+    /*private final Map<BakedModel, Face> sprites = new IdentityHashMap<>();
     *///?}
 
     private final String source;
@@ -61,14 +62,20 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     private TextureAtlasSprite texture(String id) {
+        return face(id).sprite();
+    }
+
+    private Face face(String id) {
         BlockState state = state(id);
+        Direction side = Pigments.shape(id) == BrushSettings.Shape.LEAVES && target.getAxis().isVertical()
+                ? Direction.NORTH : target;
         var minecraft = Minecraft.getInstance();
         //? if >=26.1 {
         var model = minecraft.getModelManager().getBlockStateModelSet().get(state);
-        return sprites.computeIfAbsent(model, key -> sprite(key, target));
+        return sprites.computeIfAbsent(model, key -> sprite(key, side));
         //?} else {
         /*var model = minecraft.getBlockRenderer().getBlockModel(state);
-        return sprites.computeIfAbsent(model, key -> sprite(key, state, target));
+        return sprites.computeIfAbsent(model, key -> sprite(key, state, side));
         *///?}
     }
 
@@ -167,42 +174,59 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     void draw(GuiGraphicsExtractor g, String id, int x, int y, int size) {
-        if (Pigments.shape(id) != BrushSettings.Shape.FULL) {
+        if (Pigments.paletteShape(id) != BrushSettings.Shape.FULL || !WorkshopStates.validSwatch(id)) {
             g.item(item(id), x + size / 2 - 8, y + size / 2 - 8);
             return;
         }
-        var sprite = texture(id);
+        Face face = face(id);
+        var sprite = face.sprite();
+        int color = 0xffffffff;
+        if (face.tintIndex() >= 0 && Pigments.shape(id) == BrushSettings.Shape.LEAVES) {
+            // Use the model's inventory tint. Precolored leaves need no second tint.
+            var state = state(id);
+            var colors = Minecraft.getInstance().getBlockColors();
+            //? if >=26.1 {
+            var tint = colors.getTintSource(state, face.tintIndex());
+            if (tint != null) color = 0xff000000 | tint.color(state);
+            //?} else {
+            /*color = 0xff000000 | colors.getColor(state, null, null, face.tintIndex());
+            *///?}
+        }
         //? if >=26.4 {
-        /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, size, size);
+        /*g.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, size, size, color);
         *///?} else if >=26.1 {
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, size, size);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, size, size, color);
         //?} else {
-        /*g.blit(x, y, 0, size, size, sprite);
+        /*g.blit(x, y, 0, size, size, sprite, (color >> 16 & 255) / 255f,
+                (color >> 8 & 255) / 255f, (color & 255) / 255f, 1f);
         *///?}
     }
 
     //? if >=26.1 {
-    private TextureAtlasSprite sprite(BlockStateModel model, Direction face) {
+    private Face sprite(BlockStateModel model, Direction face) {
         var parts = new ArrayList<BlockStateModelPart>();
         model.collectParts(RandomSource.create(42L), parts);
         for (var part : parts) {
             var quads = part.getQuads(face);
-            if (!quads.isEmpty()) return quads.getFirst().materialInfo().sprite();
+            if (!quads.isEmpty()) {
+                var material = quads.getFirst().materialInfo();
+                return new Face(material.sprite(), material.tintIndex());
+            }
         }
         // Partial blocks can have exposed faces that aren't culled against a neighbor.
         for (var part : parts) {
             for (var quad : part.getQuads(null))
-                if (quad.direction() == face) return quad.materialInfo().sprite();
+                if (quad.direction() == face) return new Face(quad.materialInfo().sprite(), quad.materialInfo().tintIndex());
         }
-        return model.particleMaterial().sprite();
+        return new Face(model.particleMaterial().sprite(), -1);
     }
     //?} else {
-    /*private TextureAtlasSprite sprite(BakedModel model, BlockState state, Direction face) {
+    /*private Face sprite(BakedModel model, BlockState state, Direction face) {
         var quads = model.getQuads(state, face, RandomSource.create(42L));
-        if (!quads.isEmpty()) return quads.getFirst().getSprite();
+        if (!quads.isEmpty()) return new Face(quads.getFirst().getSprite(), quads.getFirst().getTintIndex());
         for (var quad : model.getQuads(state, null, RandomSource.create(42L)))
-            if (quad.getDirection() == face) return quad.getSprite();
-        return model.getParticleIcon();
+            if (quad.getDirection() == face) return new Face(quad.getSprite(), quad.getTintIndex());
+        return new Face(model.getParticleIcon(), -1);
     }
     *///?}
 }
