@@ -184,6 +184,31 @@ public final class Pigments {
         add("red_poplar_leaves", 0xa12e28);
         add("yellow_poplar_leaves", 0xda8d29);
         *///?}
+        // Vanilla 26.3 side sprites for the initial server preview. Keep the construction catalog separate.
+        add("gravel", 0x858180);
+        add("sand", 0xdbd0a4);
+        add("red_sand", 0xbf6721);
+        add("coarse_dirt", 0x7d5a3f);
+        add("rooted_dirt", 0x946b52);
+        //? if >=26.1.2 {
+        add("pale_moss_block", 0x6c726a);
+        //? }
+        add("black_concrete_powder", 0x1b1c21);
+        add("blue_concrete_powder", 0x464aa7);
+        add("brown_concrete_powder", 0x7e5536);
+        add("cyan_concrete_powder", 0x25959d);
+        add("gray_concrete_powder", 0x4d5155);
+        add("green_concrete_powder", 0x61782d);
+        add("light_blue_concrete_powder", 0x4bb5d6);
+        add("light_gray_concrete_powder", 0x9b9b95);
+        add("lime_concrete_powder", 0x7ebe2a);
+        add("magenta_concrete_powder", 0xc155b9);
+        add("orange_concrete_powder", 0xe38522);
+        add("pink_concrete_powder", 0xe59bb6);
+        add("purple_concrete_powder", 0x8438b2);
+        add("red_concrete_powder", 0xa93633);
+        add("white_concrete_powder", 0xe2e4e4);
+        add("yellow_concrete_powder", 0xe9c739);
         // One-item workstation with no stored inventory. Keep it out of construction and automatic mixes.
         add("smithing_table", 0x3f292c);
         // Representative foliage colors. Actual tints depend on biome and resource pack.
@@ -326,7 +351,9 @@ public final class Pigments {
         }
         if (FAMILIES.containsKey(id)) return true;
         return TONES.containsKey(id) && (creative || supports(id) || WOOD.contains(id)
-                || id.equals("minecraft:smithing_table") || shape(id) == Shape.LEAVES);
+                || id.endsWith("_concrete_powder") || id.equals("minecraft:gravel") || id.equals("minecraft:sand")
+                || id.equals("minecraft:red_sand") || id.equals("minecraft:coarse_dirt") || id.equals("minecraft:rooted_dirt")
+                || id.equals("minecraft:pale_moss_block") || id.equals("minecraft:smithing_table") || shape(id) == Shape.LEAVES);
     }
 
     public static List<String> catalog(boolean creative, Shape filter) {
@@ -405,7 +432,10 @@ public final class Pigments {
     /** The client can project a single eligible item into several visible, selectable faces. */
     public interface Faces {
         default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
+        default boolean suggest(String item, String anchor) { return true; }
         default List<String> variants(String item, String sample) { return List.of(item); }
+        // RMS contrast of the visible face, normalized to the typical range of block sprites.
+        default double contrast(String choice) { return busy(choice) ? 1 : 0; }
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
 

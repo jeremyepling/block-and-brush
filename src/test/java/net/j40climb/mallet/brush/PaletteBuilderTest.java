@@ -28,8 +28,8 @@ class PaletteBuilderTest {
     }
 
     @Test void texturedRampBalancesDetailedAccentsWithNaturalStoneAndCanBeRerolled() {
-        var expected = List.of(START, "minecraft:birch_wood", "minecraft:diorite", "minecraft:andesite",
-                "minecraft:stone", "minecraft:mossy_cobblestone", END);
+        var expected = List.of(START, "minecraft:birch_wood", "minecraft:diorite", "minecraft:light_gray_concrete_powder",
+                "minecraft:andesite", "minecraft:mossy_cobblestone", END);
         for (boolean creative : List.of(false, true)) {
             assertEquals(expected, generate(START, END, 7, 0, Map.of(), Set.of(), creative));
             assertEquals(expected.reversed(), generate(END, START, 7, 0, Map.of(), Set.of(), creative));
@@ -75,20 +75,21 @@ class PaletteBuilderTest {
         assertTrue(stairs.stream().allMatch(id -> Pigments.shape(id) == BrushSettings.Shape.STAIRS));
     }
 
-    @Test void onlyUnmeasuredAndOrientedAnchorsUseTheVisibleSprite() {
+    @Test void measuredFacesOverrideCatalogColorsForEveryCandidate() {
         String tile = "mod:tile", end = "minecraft:quartz_pillar[axis=x]";
         var faces = new Pigments.Faces() {
             @Override public Pigments.Tone tone(String id) {
                 if (id.equals(tile)) return Pigments.Tone.of(Pigments.rgb(START));
                 if (id.equals(end)) return Pigments.Tone.of(Pigments.rgb(END));
-                throw new AssertionError("Unexpected sprite request " + id);
+                if (id.equals(START)) return Pigments.Tone.of(0x123456);
+                return Pigments.Faces.super.tone(id);
             }
         };
         assertEquals(Pigments.lightness(START), PaletteBuilder.lightness(tile, faces));
         assertEquals(Pigments.lightness(END), PaletteBuilder.lightness(end, faces));
-        assertEquals(Pigments.lightness(START), PaletteBuilder.lightness(START, faces));
+        assertEquals(Pigments.Tone.of(0x123456).l(), PaletteBuilder.lightness(START, faces));
         var fallback = generate(tile, end, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
-        var reference = generate(START, END, 7, 0, Map.of(), Set.of(), true);
+        var reference = generate(tile, END, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
         assertEquals(reference.subList(1, 6), fallback.subList(1, 6));
         assertEquals(tile, fallback.getFirst());
         assertEquals(end, fallback.getLast());
@@ -100,5 +101,47 @@ class PaletteBuilderTest {
         assertTrue(Pigments.lightness(narrow.getLast()) > Pigments.lightness(wide.getLast()) + .15);
         var base = generate(START, END, 7, 0, Map.of(), Set.of(), true);
         assertNotEquals(base, generate(START, END, 7, 0, Map.of(), Set.of(), true, 1, 2, Pigments.CATALOG_FACES, Scheme.GRADIENT));
+    }
+
+    @Test void fastDarkeningPreservesBothEndsAndWorksInReverse() {
+        var faces = Pigments.CATALOG_FACES;
+        String light = "minecraft:white_concrete", dark = "minecraft:black_concrete";
+        var smooth = generate(light, dark, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
+        var fast = generate(light, dark, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT,
+                PaletteBuilder.Style.TONAL, PaletteBuilder.Curve.FAST);
+        assertEquals(light, fast.getFirst());
+        assertEquals(dark, fast.getLast());
+        assertTrue(Pigments.lightness(fast.get(3)) + .10 < Pigments.lightness(smooth.get(3)));
+        var stone = generate("minecraft:smooth_stone", "minecraft:deepslate", 7, 0, Map.of(), Set.of(), true,
+                1, 1, faces, Scheme.GRADIENT, PaletteBuilder.Style.TONAL, PaletteBuilder.Curve.FAST);
+        for (int i = 1; i < stone.size(); i++)
+            assertTrue(Pigments.lightness(stone.get(i - 1)) >= Pigments.lightness(stone.get(i)), stone.toString());
+        assertEquals(fast.reversed(), generate(dark, light, 7, 0, Map.of(), Set.of(), true, 1, 1, faces,
+                Scheme.GRADIENT, PaletteBuilder.Style.TONAL, PaletteBuilder.Curve.FAST));
+    }
+
+    @Test void liveBlendUsesTextureAndArtisticAccentsWithoutIgnoringStock() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("base", "near", "closer", "grain", "moss");
+            }
+            @Override public Pigments.Tone tone(String id) {
+                return switch (id) {
+                    case "near" -> new Pigments.Tone(1, .51, 0, 0);
+                    case "closer" -> new Pigments.Tone(2, .505, 0, 0);
+                    case "grain" -> new Pigments.Tone(3, .55, 0, 0);
+                    case "moss" -> new Pigments.Tone(4, .51, -.08, .05);
+                    default -> new Pigments.Tone(5, .5, 0, 0);
+                };
+            }
+            @Override public double contrast(String id) { return id.equals("grain") ? 1 : 0; }
+        };
+        var tonal = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces);
+        assertEquals(List.of("base", "closer", "near"), tonal.roll(3, 0));
+        assertFalse(tonal.pool().contains("moss"));
+        var texture = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.TEXTURE);
+        assertEquals(List.of("base", "closer", "grain"), texture.roll(3, 0));
+        var art = PaletteBuilder.blend("base", Map.of(), Set.of("near", "moss"), false, faces, PaletteBuilder.Style.ARTISTIC);
+        assertEquals(List.of("base", "near", "moss"), art.roll(5, 0));
     }
 }

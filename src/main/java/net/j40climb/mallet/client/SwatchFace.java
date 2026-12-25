@@ -45,7 +45,8 @@ final class SwatchFace implements Pigments.Faces {
 
     private final String source;
     private final Map<String, BlockState> states = new HashMap<>();
-    private final Map<TextureAtlasSprite, Pigments.Tone> colors = new IdentityHashMap<>();
+    private record Sample(Pigments.Tone tone, double contrast) {}
+    private final Map<TextureAtlasSprite, Sample> colors = new IdentityHashMap<>();
 
     SwatchFace(BrushPreview preview) {
         target = preview.face();
@@ -56,8 +57,12 @@ final class SwatchFace implements Pigments.Faces {
         return target == preview.face() && source.equals(preview.source());
     }
 
+    private BlockState state(String id) {
+        return states.computeIfAbsent(id, key -> WorkshopStates.swatchState(source, key, target));
+    }
+
     private TextureAtlasSprite texture(String id) {
-        BlockState state = states.computeIfAbsent(id, key -> WorkshopStates.swatchState(source, key, target));
+        BlockState state = state(id);
         var minecraft = Minecraft.getInstance();
         //? if >=26.1 {
         var model = minecraft.getModelManager().getBlockStateModelSet().get(state);
@@ -70,6 +75,17 @@ final class SwatchFace implements Pigments.Faces {
 
     @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
         return WorkshopStates.materials().stream().filter(id -> Pigments.matches(id,filter)).toList();
+    }
+
+    // Matching an average color should not introduce windows or lights into a solid wall.
+    // Explicit choices and pins still use the entire picker.
+    @Override public boolean suggest(String item, String anchor) {
+        if (Pigments.shape(item) != BrushSettings.Shape.FULL) return true;
+        var candidate = state(item);
+        var base = state(anchor);
+        return (!base.isSolidRender() || candidate.isSolidRender())
+                && (base.getLightEmission() > 0 || candidate.getLightEmission() == 0)
+                && (!item.endsWith("_ore") || Pigments.swatch(anchor).endsWith("_ore"));
     }
 
     @Override public List<String> variants(String item, String sample) {
@@ -87,15 +103,23 @@ final class SwatchFace implements Pigments.Faces {
         // Foliage is biome tinted. Shaped items use the color of their base material.
         var known = Pigments.Faces.super.tone(id);
         if (known != null && Pigments.shape(id) != BrushSettings.Shape.FULL) return known;
+        return sample(id).tone();
+    }
+
+    @Override public double contrast(String id) {
+        return sample(id).contrast();
+    }
+
+    private Sample sample(String id) {
         return colors.computeIfAbsent(texture(id), SwatchFace::average);
     }
 
     // Sample up to 32x32 texels per sprite on first use, even with a high-resolution pack.
-    private static Pigments.Tone average(TextureAtlasSprite sprite) {
+    private static Sample average(TextureAtlasSprite sprite) {
         var contents = sprite.contents();
         var image = ((SpriteContentsAccessor) (Object) contents).workshop$originalImage();
         int w = Math.min(32, contents.width()), h = Math.min(32, contents.height());
-        double red = 0, green = 0, blue = 0, weight = 0;
+        double red = 0, green = 0, blue = 0, weight = 0, sum = 0, squares = 0;
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             int u = (2 * x + 1) * contents.width() / (2 * w);
             int v = (2 * y + 1) * contents.height() / (2 * h);
@@ -109,11 +133,16 @@ final class SwatchFace implements Pigments.Faces {
             red += LINEAR[pixel >> 16 & 255] * alpha;
             green += LINEAR[pixel >> 8 & 255] * alpha;
             blue += LINEAR[pixel & 255] * alpha;
+            double value = (.2126 * (pixel >> 16 & 255) + .7152 * (pixel >> 8 & 255) + .0722 * (pixel & 255)) / 255;
+            sum += value * alpha;
+            squares += value * value * alpha;
             weight += alpha;
         }
-        if (weight == 0) return Pigments.Tone.of(0x808080);
-        return Pigments.Tone.of(BrushLayout.channel(red / weight) << 16
-                | BrushLayout.channel(green / weight) << 8 | BrushLayout.channel(blue / weight));
+        if (weight == 0) return new Sample(Pigments.Tone.of(0x808080), 0);
+        double mean = sum / weight;
+        double deviation = Math.sqrt(Math.max(0, squares / weight - mean * mean));
+        return new Sample(Pigments.Tone.of(BrushLayout.channel(red / weight) << 16
+                | BrushLayout.channel(green / weight) << 8 | BrushLayout.channel(blue / weight)), Math.min(1, deviation * 8));
     }
 
     private final Map<String, ItemStack> items = new HashMap<>();

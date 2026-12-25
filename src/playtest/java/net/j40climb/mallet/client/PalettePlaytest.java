@@ -45,10 +45,9 @@ final class PalettePlaytest {
     private static final int HALF_WIDTH = 15, HALF_HEIGHT = 8, CELLS = 31 * 17;
     private static final BlockState BACKDROP = WorkshopStates.decode("minecraft:black_concrete");
     private static final BlockState BLANK = WorkshopStates.decode("minecraft:magenta_concrete");
-    private static final List<String> STONE = List.of("minecraft:calcite", "minecraft:birch_wood",
-            "minecraft:diorite", "minecraft:andesite", "minecraft:stone", "minecraft:mossy_cobblestone", "minecraft:tuff");
     private final BrushPlaytest test;
-    private final int[][] stoneFaces = new int[STONE.size()][256];
+    private final int[][] stoneFaces = new int[7][256];
+    private final List<String> stone = new ArrayList<>(7);
     private final Set<Map<Point, String>> layouts = new HashSet<>();
     private BrushPreview preview, original, stoneGradient, committed;
     private BrushPreview opening, patches, saved, kept;
@@ -70,6 +69,7 @@ final class PalettePlaytest {
             // The backdrop is one block behind the selection so it won't join the exposed plane.
             for (var pos : BlockPos.betweenClosed(CENTER.offset(-19, -11, 1), CENTER.offset(19, 11, 1)))
                 level.setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
+            wallSupport(level, BACKDROP);
             level.setBlock(new BlockPos(7, 154, -5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
             return PlaytestWorld.teleport(p, level, 7.5, 155, -4.5, 0);
         });
@@ -95,11 +95,19 @@ final class PalettePlaytest {
         pinkBlend();
         windowRunoff();
         floatingGround();
+        stockedPalette();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
 
     private static Iterable<BlockPos> wall() {
         return BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT, 0), CENTER.offset(HALF_WIDTH, HALF_HEIGHT, 0));
+    }
+
+    private static void wallSupport(Level level, BlockState state) {
+        // Cover the fronts of the support blocks so they do not join the exposed wall.
+        for (var pos : BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, -1),
+                CENTER.offset(HALF_WIDTH, -HALF_HEIGHT - 1, 0)))
+            level.setBlock(pos, state, Block.UPDATE_CLIENTS);
     }
 
     private void canvas(String name) {
@@ -137,8 +145,7 @@ final class PalettePlaytest {
     private void gradient(String name, String start, String end) {
         boolean first = name.equals("stone");
         String from = "minecraft:" + start, to = "minecraft:" + end;
-        var expected = first ? STONE : PaletteBuilder.generate(from, to, 7,
-                0, Map.of(), Set.of(), true);
+        var expected = first ? stone : new ArrayList<String>(7);
         canvas(name);
         if (first) {
             test.client("the fresh Creative brush opens on Blend with five swatches", mc -> {
@@ -186,12 +193,15 @@ final class PalettePlaytest {
                     "Wrong palette length: " + next.settings().mix()));
         }
         endpoint(to, 137);
-        revision("receive seven Textured stops for " + name, next -> {
+        revision("receive seven live Gradient stops for " + name, next -> {
             var settings = next.settings();
-            require(settings.tuning().ordered() && settings.mix().equals(expected) && expected.size() == 7
-                    && expected.getFirst().equals(from) && expected.getLast().equals(to)
+            var live = PaletteBuilder.generate(from, to, 7, 0, Map.of(), Set.of(), true,
+                    1, 1, new SwatchFace(next), PaletteBuilder.Scheme.GRADIENT);
+            require(settings.tuning().ordered() && settings.mix().equals(live) && new HashSet<>(live).size() == 7
+                    && live.getFirst().equals(from) && live.getLast().equals(to)
                     && settings.pattern().equals(preview.settings().pattern()),
-                    "Wrong Textured settings: " + settings);
+                    "Wrong live Gradient settings: " + settings);
+            expected.addAll(live);
         });
         test.back("return home from palette editing");
         if (first) {
@@ -340,13 +350,13 @@ final class PalettePlaytest {
         clearFeedback();
         test.frame("palette-patches-home", image -> homeRow(image, 0));
         test.client("start with the seven stone colors in distinct patches", mc -> {
-            require(preview.settings().mix().equals(STONE) && preview.blocks().size() == CELLS
+            require(preview.settings().mix().equals(stone) && preview.blocks().size() == CELLS
                     && new HashSet<>(preview.blocks().values()).size() > 1, "Expected several distinct stone patches");
             return true;
         });
         test.pattern("random");
         revision("switch from Patches to Random without recoloring", next -> {
-            require(next.settings().pattern().equals("random") && next.settings().mix().equals(STONE)
+            require(next.settings().pattern().equals("random") && next.settings().mix().equals(stone)
                     && !next.blocks().equals(patches.blocks()), "Expected a different stone layout");
             verifyTerrain(next);
         });
@@ -359,13 +369,13 @@ final class PalettePlaytest {
             var editor = (BrushScreen) screen(mc);
             var anchor = editor.colorBase();
             var faces = new SwatchFace(preview);
-            require(faces.tone(anchor).l() < faces.tone(STONE.getFirst()).l(),
+            require(faces.tone(anchor).l() < faces.tone(stone.getFirst()).l(),
                     "Choosing the shade left of center did not darken Calcite: " + anchor);
             alternatives = suggestions(editor);
             require(editor.selectedRow() == 0 && alternatives.getFirst().equals(preview.settings().mix())
                     && new HashSet<>(alternatives).size() == 7, "Expected seven distinct choices for the darker shade");
             for (var strip : alternatives)
-                require(strip.size() == 7 && strip.getFirst().equals(anchor) && strip.getLast().equals(STONE.getLast()),
+                require(strip.size() == 7 && strip.getFirst().equals(anchor) && strip.getLast().equals(stone.getLast()),
                         "Missing endpoint after choosing a darker shade: " + strip);
             return true;
         });
@@ -497,19 +507,17 @@ final class PalettePlaytest {
     }
 
     private void captureSidebar() {
-        test.client("read the seven stone palette textures for Home, Edit and Saved", mc -> {
-            require(preview.settings().paletteStrip().equals(STONE), "Expected the seven stone swatches");
-            for (int i = 0; i < STONE.size(); i++) {
-                String id = STONE.get(i).substring("minecraft:".length());
-                ReachPlaytest.readFace(mc, id.equals("birch_wood") ? "birch_log" : id, stoneFaces[i]);
-            }
+        test.client("read the fixed endpoint textures for Home, Edit and Saved", mc -> {
+            require(preview.settings().paletteStrip().equals(stone), "Expected the seven stone swatches");
+            ReachPlaytest.readFace(mc, "calcite", stoneFaces[0]);
+            ReachPlaytest.readFace(mc, "tuff", stoneFaces[stoneFaces.length - 1]);
             return true;
         });
         test.waitForActionBar();
-        test.frame("palette-home", image -> homeRow(image, 0) && stoneStrip(image, 99)
+        test.frame("palette-home", image -> homeRow(image, 0)
                 && BrushPlaytest.buttonFace(image, 88, 6)
                 && BrushPlaytest.buttonFace(image, 86, 77) && BrushPlaytest.gray(image, 10, 263, 0x20)
-                && footer(image) && painted(image, true));
+                && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("the space below the color strip has no invisible button", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(!PlaytestInput.click(editor, 90 * editor.scale(), 263 * editor.scale()),
@@ -533,13 +541,23 @@ final class PalettePlaytest {
         test.back("return without replacing the swatch");
     }
 
+    private boolean readHomeStoneStrip(NativeImage image) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        // Intermediate materials can expose different textures on the selected face.
+        // Read those texels from Home and require the same strip on both other pages.
+        for (int slot = 1; slot < stoneFaces.length - 1; slot++) {
+            int left = 10 + 17 * slot;
+            for (int i = 0; i < stoneFaces[slot].length; i++)
+                stoneFaces[slot][i] = PlaytestFrame.pixel(image, 2 * (left + i % 16) + 1, 2 * (91 + i / 16) + 1);
+        }
+        return stoneStrip(image, 99);
+    }
+
     private void resizeBeforeClick(String target, int x, int y) {
-        var six = PaletteBuilder.generate(STONE.getFirst(), STONE.getLast(), 6,
-                0, Map.of(), Set.of(), true);
         test.client("scroll and immediately click " + target, mc -> {
             var editor = (BrushScreen) screen(mc);
             original = editor.preview();
-            require(original.equals(preview) && original.settings().mix().equals(STONE), "Expected seven colors");
+            require(original.equals(preview) && original.settings().mix().equals(stone), "Expected seven colors");
             double px = x * editor.scale(), py = y * editor.scale();
             // No retry or intervening render. The old seven-color hit regions must already be gone.
             require(editor.mouseScrolled(px, py, 0, -1), "Ignored palette resize");
@@ -547,6 +565,8 @@ final class PalettePlaytest {
             return true;
         });
         revision("only the six-color resize reached the server", next -> {
+            var six = PaletteBuilder.generate(stone.getFirst(), stone.getLast(), 6, 0, Map.of(), Set.of(), true,
+                    1, 1, new SwatchFace(next), PaletteBuilder.Scheme.GRADIENT);
             require(next.id() == original.id() + 1 && next.settings().equals(original.settings().withMix(six))
                     && next.blocks().size() == CELLS, "Unexpected result after resize over " + target);
             verifyTerrain(next);
@@ -730,7 +750,7 @@ final class PalettePlaytest {
         test.server("selection alone preserved saved palettes", p -> checkMemory(p, saved, patches));
         test.click("use only the selected Patches colors", 45, 233);
         revision("keep Solid mode and seed while replacing its strip", next -> {
-            require(next.settings().equals(preview.settings().withMix(STONE)),
+            require(next.settings().equals(preview.settings().withMix(stone)),
                     "Wrong selected strip or a full treatment load: " + next.settings());
             verifyTerrain(next);
         });
@@ -769,23 +789,26 @@ final class PalettePlaytest {
         test.click("select gradient row " + index, 50, 99 + 20 * index);
         revision("row choice preserves the layout settings and both anchors", next -> {
             var mix = next.settings().mix();
-            require(mix.equals(alternatives.get(index)) && !mix.equals(STONE) && mix.size() == 7 && mix.getFirst().equals(STONE.getFirst())
-                    && mix.getLast().equals(STONE.getLast()) && next.settings().equals(stoneGradient.settings().withMix(mix))
+            require(mix.equals(alternatives.get(index)) && !mix.equals(stone) && mix.size() == 7 && mix.getFirst().equals(stone.getFirst())
+                    && mix.getLast().equals(stone.getLast()) && next.settings().equals(stoneGradient.settings().withMix(mix))
                     && !next.blocks().equals(stoneGradient.blocks()), "Gradient row choice failed: " + next.settings());
             verifySlots(stoneGradient, next);
         });
     }
 
     private static void verifySlots(BrushPreview stone, BrushPreview next) {
+        var original = stone.settings().mix();
         var mix = next.settings().mix();
-        require(stone.settings().mix().equals(STONE) && stone.blocks().size() == CELLS
+        require(original.size() == 7 && stone.blocks().size() == CELLS
                 && next.settings().equals(stone.settings().withMix(mix)) && next.blocks().size() == CELLS,
                 "Recoloring changed the placement settings or coverage: " + next.settings());
-        require(mix.size() == STONE.size(), "Expected seven gradient stops: " + mix);
+        require(mix.size() == original.size(), "Expected seven gradient stops: " + mix);
+        var beforeStates = choiceStates(stone, original);
+        var afterStates = choiceStates(next, mix);
         stone.blocks().forEach((pos, before) -> {
-            int slot = STONE.indexOf(Pigments.swatch(before));
+            int slot = beforeStates.indexOf(WorkshopStates.decode(before));
             String after = next.blocks().get(pos);
-            require(slot >= 0 && after != null && mix.get(slot).equals(Pigments.swatch(after)),
+            require(slot >= 0 && after != null && afterStates.get(slot) == WorkshopStates.decode(after),
                     "Recoloring moved slot " + slot + " at " + pos + " from " + before + " to " + after);
         });
         verifyTerrain(next);
@@ -1291,40 +1314,43 @@ final class PalettePlaytest {
         test.frame("palette-pink-wool-blend", image -> homeRow(image, 0) && rainbow(image));
         test.client("all seven Blend rows stay in the Pink Wool family", mc -> {
             var editor = (BrushScreen) screen(mc);
-            var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
+            var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:pink_concrete_powder",
+                    "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
             var rows = suggestions(editor);
             var selected = preview.settings().paletteStrip();
             require(preview.settings().pattern().equals("blend")
                     && editor.scheme() == PaletteBuilder.Scheme.BLEND && pink.equals(editor.colorBase())
                     && pink.equals(preview.source()) && editor.selectedRow() == 0 && rows.getFirst().equals(selected)
-                    && editor.paletteSize() == 5 && selected.size() == 4 && new HashSet<>(selected).equals(family), "Wrong fresh Pink Wool selection " + selected);
+                    && editor.paletteSize() == 5 && selected.size() == 5 && Set.copyOf(selected).equals(family),
+                    "Wrong fresh Pink Wool selection " + selected);
             require(new HashSet<>(rows).size() == 7, "Repeated Pink Wool suggestion " + rows);
             LogUtils.getLogger().info("Palette Builder fresh Pink Wool rows {}", rows);
-            for (var row : rows)
-                require(row.size() >= 2 && row.getFirst().equals(pink) && family.containsAll(row)
-                        && new HashSet<>(row).size() == row.size(), "Unexpected pink Blend row " + row);
-            require(!preview.blocks().isEmpty() && family.containsAll(preview.blocks().values()),
+            var faces = new SwatchFace(preview);
+            var base = faces.tone(pink);
+            for (var row : rows.subList(1, rows.size())) {
+                require(row.size() >= 2 && row.getFirst().equals(pink) && new HashSet<>(row).size() == row.size(),
+                        "Unexpected pink Blend row " + row);
+                for (String id : row) {
+                    var tone = faces.tone(id);
+                    double chroma = Math.hypot(tone.a(), tone.b());
+                    require(Math.abs(base.l() - tone.l()) <= .13 && chroma >= .025
+                            && base.a() * tone.a() + base.b() * tone.b()
+                            >= Math.hypot(base.a(), base.b()) * chroma * Math.cos(Math.toRadians(30)),
+                            "Pink wool row drifted to " + id + ": " + row);
+                }
+            }
+            require(!preview.blocks().isEmpty() && preview.blocks().values().stream().map(Pigments::swatch).allMatch(family::contains),
                     "The pink Blend preview included unrelated materials");
             verifyTerrain(preview);
-            return true;
-        });
-        // Add support only after selection so gravel can preview without expanding the canvas.
-        var support = BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, 0),
-                CENTER.offset(HALF_WIDTH, -HALF_HEIGHT - 1, 0));
-        test.server("support falling colors under the selected wall", p -> {
-            for (var pos : support) {
-                require(p.level().getBlockState(pos).isAir(), "Occupied support position " + pos);
-                p.level().setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
-            }
             return true;
         });
         colorPage();
         test.cancelPreview("cancel the color exploration without applying it");
         test.server("color navigation left the Pink Wool wall and brush untouched", p -> {
-            for (var pos : support) {
+            for (var pos : BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, 0),
+                    CENTER.offset(HALF_WIDTH, -HALF_HEIGHT - 1, 0)))
                 require(p.level().getBlockState(pos) == BACKDROP, "Edited support at " + pos);
-                p.level().setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
+            wallSupport(p.level(), Blocks.AIR.defaultBlockState());
             for (var pos : wall()) require(p.level().getBlockState(pos) == wool, "Edited pink wall at " + pos);
             DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
             return true;
@@ -1805,6 +1831,107 @@ final class PalettePlaytest {
         return true;
     }
 
+    private void stockedPalette() {
+        var center = CENTER.north(8);
+        var bottomLeft = center.offset(-3, -3, 0);
+        var topRight = center.offset(3, 3, 0);
+        String start = "minecraft:calcite", end = "minecraft:black_concrete";
+        var stock = List.of(start, "minecraft:gravel", "minecraft:sand", "minecraft:gray_concrete_powder",
+                "minecraft:brown_concrete_powder", "minecraft:stripped_oak_wood", end);
+        var startingColors = List.of(start, "minecraft:quartz_block", "minecraft:smooth_stone",
+                "minecraft:gray_concrete", "minecraft:stone", "minecraft:tuff", end);
+        var preset = BrushSettings.defaults("gradient", startingColors, 9421).withColors(startingColors);
+        test.select(0);
+        test.server("stock a Survival brush with five new interior materials", p -> {
+            var level = PlaytestWorld.level(p);
+            p.setGameMode(GameType.SURVIVAL);
+            for (var pos : BlockPos.betweenClosed(bottomLeft, topRight))
+                level.setBlock(pos, BLANK, Block.UPDATE_CLIENTS);
+            for (var pos : BlockPos.betweenClosed(bottomLeft.below().north(), bottomLeft.below().east(6)))
+                level.setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
+            var brush = p.getMainHandItem();
+            p.getInventory().clearContent();
+            p.setItemInHand(InteractionHand.MAIN_HAND, brush);
+            for (int i = 0; i < stock.size(); i++) {
+                var item = WorkshopStates.decode(stock.get(i)).getBlock().asItem();
+                p.getInventory().setItem(i + 9, new ItemStack(item, 64));
+            }
+            DimensionProbe.freshPresetBrush(p, preset);
+            return PlaytestWorld.teleport(p, level, 7.5, 155, -4.5, 0);
+        });
+        test.client("aim the Survival brush at the supported wall", mc -> {
+            var hit = ToolTarget.pick(mc.player);
+            if (mc.gameMode.getPlayerMode() != GameType.SURVIVAL
+                    || !BrushMemory.mixes(mc.player.getMainHandItem()).equals(List.of(preset))
+                    || hit == null || !hit.getBlockPos().equals(center)) return false;
+            PlaytestFrame.hideGui(mc, false);
+            return true;
+        });
+        test.openEditor();
+        test.client("read the seven inventory-limited materials from the live preview", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            preview = editor.preview();
+            require(preview.settings().paletteStrip().equals(startingColors) && !preview.creative()
+                    && preview.stock().keySet().equals(Set.copyOf(stock)),
+                    "Wrong starting palette or live stock: " + preview.settings() + " " + preview.stock());
+            require(editor.paletteStyle() == PaletteBuilder.Style.TONAL
+                    && editor.paletteCurve() == PaletteBuilder.Curve.SMOOTH, "Wrong Palette Edit defaults");
+            return true;
+        });
+        test.editPalette();
+        endpoint(end, 137);
+        revision("Tonal Smooth offers gravel, sand, both powders and stripped wood", next ->
+                stockedRamp(next, stock, preset));
+        test.frame("palette-stocked-tonal-smooth", image -> editPage(image)
+                && BrushPlaytest.buttonFace(image, 10, 215) && BrushPlaytest.buttonFace(image, 99, 215));
+        var styles = List.of(PaletteBuilder.Style.TEXTURE, PaletteBuilder.Style.ARTISTIC, PaletteBuilder.Style.TONAL);
+        for (var style : styles) {
+            test.click("cycle Palette Edit to " + style, 45, 221);
+            revision(style + " keeps every eligible stocked material", next -> stockedRamp(next, stock, preset));
+            test.client("the edited style is " + style, mc -> {
+                require(((BrushScreen) screen(mc)).paletteStyle() == style, "Style did not cycle to " + style);
+                return true;
+            });
+        }
+        BrushPreview[] smooth = {null};
+        test.client("remember the Smooth preview before changing the curve", mc -> {
+            smooth[0] = preview;
+            return true;
+        });
+        test.click("switch the gradient curve to Fast", 130, 221);
+        revision("Fast keeps the same stocked palette coverage", next -> stockedRamp(next, stock, preset));
+        test.client("the edited gradient curve is Fast", mc -> {
+            require(((BrushScreen) screen(mc)).paletteCurve() == PaletteBuilder.Curve.FAST, "Curve did not switch to Fast");
+            return true;
+        });
+        test.previous("restore Smooth from Fast");
+        revision("Previous restores the Smooth preview", next -> samePreview(smooth[0], next));
+        test.client("Previous also restores the Smooth control", mc -> {
+            require(((BrushScreen) screen(mc)).paletteCurve() == PaletteBuilder.Curve.SMOOTH, "Previous left Fast active");
+            return true;
+        });
+        test.cancelPreview("leave the Survival palette preview without painting");
+        test.server("palette edits left the real wall, stored palette and stock intact", p -> {
+            DimensionProbe.brushMemory(p.getMainHandItem(), List.of(preset));
+            for (var pos : BlockPos.betweenClosed(bottomLeft, topRight))
+                require(p.level().getBlockState(pos) == BLANK, "Palette preview changed the wall at " + pos);
+            for (String id : stock)
+                require(p.getInventory().countItem(WorkshopStates.decode(id).getBlock().asItem()) == 64,
+                        "Palette preview changed inventory for " + id);
+            return true;
+        });
+    }
+
+    private static void stockedRamp(BrushPreview next, List<String> stock, BrushSettings preset) {
+        var strip = next.settings().paletteStrip();
+        var materials = strip.stream().map(Pigments::swatch).toList();
+        require(strip.size() == stock.size() && strip.getFirst().equals(stock.getFirst())
+                && strip.getLast().equals(stock.getLast()) && Set.copyOf(materials).equals(Set.copyOf(stock)),
+                "Expected the stocked endpoints and all five distinct interior materials, got " + strip);
+        require(next.settings().equals(preset.withColors(strip)), "The palette controls changed the stroke settings");
+        verifyTerrain(next);
+    }
+
     private static List<Integer> streaks(BrushPreview stroke) {
         var settings = stroke.settings();
         require(stroke.creative() && stroke.message().isBlank() && stroke.blocked().isEmpty()
@@ -1870,7 +1997,7 @@ final class PalettePlaytest {
                 return true;
             });
         }
-        apply(name, STONE, false);
+        apply(name, stone, false);
     }
 
     private static void verifyTerrain(BrushPreview next) {
@@ -1898,19 +2025,21 @@ final class PalettePlaytest {
             require(preview.blocks().size() == CELLS, "Expected a full preview of " + CELLS + " blocks");
             verifyTerrain(preview);
             if (name.equals("stone")) stoneSeed = settings.seed();
-            if (expected.equals(STONE)) require(settings.seed() == stoneSeed && layouts.add(preview.blocks()),
+            if (expected == stone) require(settings.seed() == stoneSeed && layouts.add(preview.blocks()),
                     "The comparison changed the seed or repeated a layout for " + name);
             var used = new HashSet<String>();
             var centerRow = new HashSet<String>();
+            var states = choiceStates(preview, expected);
             for (var pos : wall()) {
-                var id = Pigments.swatch(preview.blocks().get(point(pos)));
-                require(expected.contains(id), "Unexpected block at " + pos + ": " + id);
+                var id = preview.blocks().get(point(pos));
+                int slot = id == null ? -1 : states.indexOf(WorkshopStates.decode(id));
+                require(slot >= 0, "Unexpected block at " + pos + ": " + id);
                 used.add(id);
                 if (!gradient) continue;
                 int row = CENTER.getY() + HALF_HEIGHT - pos.getY();
                 double index = row * 6.0 / (2 * HALF_HEIGHT);
                 double tolerance = row == 0 || row == 2 * HALF_HEIGHT ? 0 : 1.5;
-                require(Math.abs(expected.indexOf(id) - index) <= tolerance, "Wrong gradient stop at " + pos + ": " + id);
+                require(Math.abs(slot - index) <= tolerance, "Wrong gradient stop at " + pos + ": " + id);
                 if (row == HALF_HEIGHT) centerRow.add(id);
             }
             require(used.size() >= (gradient || settings.pattern().equals("random") ? 7 : 2), "Missing colors: " + used);
@@ -1932,6 +2061,10 @@ final class PalettePlaytest {
         });
         test.frame("palette-" + name + "-applied", image -> image.getWidth() == 1920 && image.getHeight() == 1080
                 && (gradient ? painted(image, false) : stoneRendered(image)));
+    }
+
+    private static List<BlockState> choiceStates(BrushPreview preview, List<String> colors) {
+        return colors.stream().map(id -> WorkshopStates.swatchState(preview.source(), id, preview.face())).toList();
     }
 
     private void endpoint(String id, int y) {

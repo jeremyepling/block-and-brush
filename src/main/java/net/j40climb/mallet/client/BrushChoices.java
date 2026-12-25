@@ -29,7 +29,7 @@ record BrushChoices(List<Suggestion> rows) {
         boolean solid = goal == BrushPattern.SOLID && palette.locked.isEmpty();
         boolean blend = !solid && palette.scheme == PaletteBuilder.Scheme.BLEND;
         if (blend && BrushLayout.canShuffleColors(palette)) {
-            var matches = PaletteBuilder.blend(palette.anchor(true), palette.locked, available, creative, faces);
+            var matches = PaletteBuilder.blend(palette.anchor(true), palette.locked, available, creative, faces, palette.style);
             fillBlend(matches, palette.steps, first, choices, seen, selected);
         } else if (!solid && BrushLayout.canShuffleColors(palette)) {
             boolean weather = goal.mode.equals("weather") && palette.scheme == PaletteBuilder.Scheme.GRADIENT;

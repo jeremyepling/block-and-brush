@@ -16,6 +16,8 @@ final class BrushPalette {
     String start, end;
     BrushRows rows = new BrushRows();
     int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1;
+    PaletteBuilder.Style style = PaletteBuilder.Style.TONAL;
+    PaletteBuilder.Curve curve = PaletteBuilder.Curve.SMOOTH;
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.GRADIENT;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
@@ -46,6 +48,8 @@ final class BrushPalette {
         result.steps = steps;
         result.seed = seed;
         result.scheme = scheme;
+        result.style = style;
+        result.curve = curve;
         result.range = range;
         result.shift = shift;
         result.locked.putAll(locked);
@@ -207,7 +211,7 @@ final class BrushPalette {
 
     Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {
         var next = PaletteBuilder.generate(anchor(true), target, steps, nextSeed, locked,
-                available, creative, range, shift, faces, scheme);
+                available, creative, range, shift, faces, scheme, style, curve);
         // Free ramps read light to dark. A manually chosen end or pin defines its own order.
         if (scheme == PaletteBuilder.Scheme.GRADIENT && end == null && locked.isEmpty()) {
             next = next.stream().sorted(Comparator.comparingDouble(

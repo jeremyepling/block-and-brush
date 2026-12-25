@@ -368,6 +368,8 @@ final class BrushScreen extends Screen {
     boolean rowLocked(int row) { return rows.locked(row); }
     int paletteSize() { return palette.steps; }
     int selectedRow() { return palette.selected; }
+    PaletteBuilder.Style paletteStyle() { return palette.style; }
+    PaletteBuilder.Curve paletteCurve() { return palette.curve; }
     PaletteBuilder.Scheme scheme() { return palette.scheme; }
 
     private void home(GuiGraphicsExtractor g) {
@@ -548,6 +550,16 @@ final class BrushScreen extends Screen {
         g.fill(EDGE, 157, RIGHT, 158, LINE);
         paletteLevel(g, 167, "range", palette.range, n -> palette.range = n);
         paletteLevel(g, 191, "color_variation", palette.shift, n -> palette.shift = n);
+        int half = (WIDTH - 4) / 2;
+        String style = "style_" + palette.style.name().toLowerCase(Locale.ROOT);
+        String curve = "curve_" + palette.curve.name().toLowerCase(Locale.ROOT);
+        if (button(g, EDGE, 213, half, 17, label(style), false, emptyInventory() ? null : () -> generate(() -> {
+            var styles = PaletteBuilder.Style.values();
+            palette.style = styles[(palette.style.ordinal() + 1) % styles.length];
+        }))) tip = label(style + "_hint");
+        if (button(g, RIGHT - half, 213, half, 17, label(curve), false, emptyInventory() ? null :
+                () -> editRamp(() -> palette.curve = palette.curve == PaletteBuilder.Curve.SMOOTH
+                        ? PaletteBuilder.Curve.FAST : PaletteBuilder.Curve.SMOOTH))) tip = label(curve + "_hint");
     }
 
     private void paletteLevel(GuiGraphicsExtractor g, int y, String key, int value, java.util.function.IntConsumer set) {
@@ -910,7 +922,7 @@ final class BrushScreen extends Screen {
             case "home" -> home(g);
             case "color" -> colorPage(g);
             case "mixes" -> savedPalettes(g);
-            case "palette_edit" -> { paletteEdit(g); costs(g, 215); }
+            case "palette_edit" -> { paletteEdit(g); costs(g, 235); }
             case "picker" -> picker(g);
         }
         footer(g);

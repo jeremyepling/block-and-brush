@@ -6,7 +6,7 @@ Each vanilla ID is listed once under an applicable reason. Some blocks meet more
 
 The list checks block IDs. Certain individual states of otherwise eligible blocks are also excluded, including waterlogged states, double slabs, multiple candles in one cell, stacked snow layers and nonpersistent leaves. The picker offers persistent leaves.
 
-The **All** view with **Show shapes** enabled and **Inventory** disabled shows the broadest picker list. Automatic mixes use a smaller color catalog.
+The **All** view with **Show shapes** enabled and **Inventory** disabled shows the broadest picker list. The opening server preview uses a smaller color catalog. The Paintbrush editor ranks visible faces from the picker for the starting shape, subject to stock and palette settings.
 
 ## Unavailable as palette materials
 

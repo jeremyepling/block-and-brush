@@ -134,7 +134,7 @@ class BrushPaletteTest {
 
     @Test void pinkBlendKeepsTheOpeningAndShuffledRowsInTheSameColorFamily() {
         String pink = "minecraft:pink_wool";
-        var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
+        var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:pink_concrete_powder", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
         var settings = BrushSettings.defaults("texture", List.of(pink), 42);
         var draft = new BrushDraft(settings.automaticPalette(true));
         assertEquals(family, Set.copyOf(draft.mix));
