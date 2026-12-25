@@ -213,19 +213,24 @@ final class PalettePlaytest {
         apply(name, expected, true);
     }
 
-    // The inner pixels exclude selection borders. Empty buttons, text-only fallback or
-    // accidentally reusing a sprite must fail even when each hit region still works.
+    // Include the shaded edge of Solid but exclude the colored selection border.
     private static boolean distinctIcons(NativeImage image) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
         var icons = new HashSet<List<Integer>>();
-        for (int i = 0; i < BrushPlaytest.PATTERNS.size(); i++) {
-            var pixels = new ArrayList<Integer>();
-            int colored = 0;
-            for (int y = 45; y < 57; y++) for (int x = 10; x < 22; x++) {
+        for (int i = 0; i < 8; i++) {
+            var pixels = new ArrayList<Integer>(256);
+            int darkest = 255, lightest = 0;
+            for (int y = 43; y <= 58; y++) for (int x = 7; x <= 22; x++) {
                 int rgb = PlaytestFrame.pixel(image, 2 * (x + 21 * i), 2 * y);
-                pixels.add(rgb);
-                if (Math.abs((rgb >> 16 & 255) - (rgb & 255)) > 6) colored++;
+                int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+                if (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 4) return false;
+                int shade = (r + g + b) / 3;
+                if (shade < 0x27 - 4 || shade > 0xe5 + 4) return false;
+                darkest = Math.min(darkest, shade);
+                lightest = Math.max(lightest, shade);
+                pixels.add(shade);
             }
-            if (colored < 75 || !icons.add(pixels)) return false;
+            if (lightest - darkest < 32 || !icons.add(pixels)) return false;
         }
         return true;
     }
