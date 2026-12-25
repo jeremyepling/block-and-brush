@@ -36,12 +36,12 @@ class PigmentsTest {
                 Pigments.suggestions(end, Set.of("minecraft:stone"), Shape.ALL, true, Group.ALL, faces));
     }
 
-    @Test void smithingTablesAreNotAddedToAutomaticMixes() {
+    @Test void smithingTablesAreEligibleForAutomaticMixes() {
         String table = "minecraft:smithing_table";
         assertTrue(Pigments.paintable(table, false));
         assertFalse(Pigments.supports(table, true));
         assertEquals(List.of(table), Pigments.suggestions("minecraft:stone", Set.of(table), Shape.ALL, false, Group.ALL));
-        assertEquals(List.of("minecraft:stone"), Pigments.mix("minecraft:stone", Set.of(table)));
+        assertEquals(List.of("minecraft:stone", table), Pigments.mix("minecraft:stone", Set.of(table)));
     }
 
     @Test void everyCreativeSampleHasFiveDistinctAutomaticColors() {
@@ -69,7 +69,7 @@ class PigmentsTest {
         assertEquals(red, similar.getFirst());
         var all = Pigments.suggestions(red, stock, Shape.ALL, true, Group.ALL);
         assertEquals(stock, Set.copyOf(all));
-        assertFalse(Pigments.suggestions(red, stock, Shape.ALL, false, Group.ALL).contains("minecraft:diamond_block"));
+        assertEquals(all, Pigments.suggestions(red, stock, Shape.ALL, false, Group.ALL));
         assertEquals(List.of("minecraft:oak_stairs"),
                 Pigments.suggestions(oak, stock, Shape.STAIRS, true, Group.SIMILAR));
         assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), true),
@@ -107,10 +107,20 @@ class PigmentsTest {
                 .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).toList(), all);
     }
 
-    @Test void equallyCloseValuesPreferCalmerSpritesWithoutExcludingDetailedChoices() {
+    @Test void similarRanksByVisibleColorRegardlessOfBlockName() {
         var stock = Set.of("minecraft:cobblestone", "minecraft:andesite");
-        assertEquals(List.of("minecraft:andesite", "minecraft:cobblestone"),
-                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.SIMILAR));
+        var faces = new Pigments.Faces() {
+            @Override public Pigments.Tone tone(String id) {
+                double light = switch (id) {
+                    case "minecraft:cobblestone" -> .501;
+                    case "minecraft:andesite" -> .51;
+                    default -> .5;
+                };
+                return new Pigments.Tone(0, light, 0, 0);
+            }
+        };
+        assertEquals(List.of("minecraft:cobblestone", "minecraft:andesite"),
+                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.SIMILAR, faces));
     }
 
     @Test void curatedColorReferencesKeepTheirExistingSwatchOrder() {
@@ -136,7 +146,7 @@ class PigmentsTest {
             assertFalse(Pigments.supports(id));
             assertTrue(Pigments.catalog(false, Pigments.shape(id)).contains(id));
         }
-        assertFalse(Pigments.paintable("minecraft:diamond_block", false));
+        assertTrue(Pigments.paintable("minecraft:diamond_block", false));
         for (String path : List.of("oak_fence_gate", "fake_leaves", "oak_slab[type=double]", "oak_wall",
                 "stone_fence", "cracked_stone_brick_wall", "gold_block_stairs")) {
             assertFalse(Pigments.paintable("minecraft:" + path, true));

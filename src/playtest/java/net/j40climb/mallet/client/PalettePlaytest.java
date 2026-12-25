@@ -35,6 +35,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -54,6 +55,7 @@ final class PalettePlaytest {
     private List<BrushSettings> shelf;
     private List<List<String>> alternatives;
     private long stoneSeed;
+    private Set<String> supportedFaces;
 
     PalettePlaytest(BrushPlaytest test) {
         this.test = test;
@@ -1315,20 +1317,19 @@ final class PalettePlaytest {
         test.frame("palette-pink-wool-blend", image -> homeRow(image, 0) && rainbow(image));
         test.client("all seven Blend rows stay in the Pink Wool family", mc -> {
             var editor = (BrushScreen) screen(mc);
-            var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:pink_concrete_powder",
-                    "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
             var rows = suggestions(editor);
             var selected = preview.settings().paletteStrip();
             require(preview.settings().pattern().equals("blend")
                     && editor.scheme() == PaletteBuilder.Scheme.BLEND && pink.equals(editor.colorBase())
                     && pink.equals(preview.source()) && editor.selectedRow() == 0 && rows.getFirst().equals(selected)
-                    && editor.paletteSize() == 5 && selected.size() == 5 && Set.copyOf(selected).equals(family),
+                    && editor.paletteSize() == 5 && selected.size() == 5
+                    && editor.paletteStyle() == PaletteBuilder.Style.TONAL,
                     "Wrong fresh Pink Wool selection " + selected);
             require(new HashSet<>(rows).size() == 7, "Repeated Pink Wool suggestion " + rows);
             LogUtils.getLogger().info("Palette Builder fresh Pink Wool rows {}", rows);
             var faces = new SwatchFace(preview);
             var base = faces.tone(pink);
-            for (var row : rows.subList(1, rows.size())) {
+            for (var row : rows) {
                 require(row.size() >= 2 && row.getFirst().equals(pink) && new HashSet<>(row).size() == row.size(),
                         "Unexpected pink Blend row " + row);
                 for (String id : row) {
@@ -1340,11 +1341,14 @@ final class PalettePlaytest {
                             "Pink wool row drifted to " + id + ": " + row);
                 }
             }
-            require(!preview.blocks().isEmpty() && preview.blocks().values().stream().map(Pigments::swatch).allMatch(family::contains),
-                    "The pink Blend preview included unrelated materials");
+            var states = choiceStates(preview, selected);
+            require(preview.message().isBlank() && preview.blocked().isEmpty() && !preview.blocks().isEmpty()
+                    && preview.blocks().values().stream().map(WorkshopStates::decode).allMatch(states::contains),
+                    "The supported pink Blend preview included blocked or unrelated materials: " + selected);
             verifyTerrain(preview);
             return true;
         });
+        checkPickerFaces(true);
         colorPage();
         test.cancelPreview("cancel the color exploration without applying it");
         test.server("color navigation left the Pink Wool wall and brush untouched", p -> {
@@ -1376,19 +1380,20 @@ final class PalettePlaytest {
             preview = ((BrushScreen) screen(mc)).preview();
             require(preview.source().equals(pink) && preview.settings().mode().equals("texture")
                     && preview.settings().pattern().equals("blend"), "Expected a fresh Pink Wool Texture preview");
-            actionableWithoutPowder(preview);
+            actionableWithoutFalling(preview);
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
         test.frame("palette-pink-wool-floating", image -> pinkApplyEnabled(image, 0));
+        checkPickerFaces(false);
         var alternative = new ArrayList<String>();
-        test.client("read powder-free automatic rows over the same air", mc -> {
+        test.client("read automatic rows without falling blocks over the same air", mc -> {
             var editor = (BrushScreen) screen(mc);
             var rows = suggestions(editor);
             require(editor.selectedRow() == 0 && rows.getFirst().equals(preview.settings().paletteStrip()),
                     "The first row did not match the untouched opening palette");
-            require(rows.stream().flatMap(List::stream).noneMatch(PalettePlaytest::isPowder),
-                    "An automatic Pink Wool row still suggests concrete powder over air: " + rows);
+            require(rows.stream().flatMap(List::stream).noneMatch(PalettePlaytest::isFalling),
+                    "An automatic Pink Wool row suggests a falling block over air: " + rows);
             var second = rows.get(1);
             require(second.size() > 1 && second.getFirst().equals(pink) && !second.equals(rows.getFirst()),
                     "Expected a distinct actionable alternative");
@@ -1398,7 +1403,7 @@ final class PalettePlaytest {
         test.click("select a generated Pink Wool alternative without adding support", 50, 119);
         revision("the generated alternative is actionable over the same air", next -> {
             require(next.settings().paletteStrip().equals(alternative), "The selected row did not reach the preview");
-            actionableWithoutPowder(next);
+            actionableWithoutFalling(next);
         });
         test.frame("palette-pink-wool-floating-alternative", image -> pinkApplyEnabled(image, 1));
         test.cancelPreview("leave the floating Pink Wool wall without applying");
@@ -1423,17 +1428,54 @@ final class PalettePlaytest {
         return true;
     }
 
-    private static void actionableWithoutPowder(BrushPreview preview) {
+    private static void actionableWithoutFalling(BrushPreview preview) {
         require(preview.message().isBlank() && preview.blocked().isEmpty() && !preview.blocks().isEmpty(),
                 "Pink Wool Blend cannot apply over air: " + preview.message() + " " + preview.blocked());
-        require(preview.settings().paletteStrip().stream().noneMatch(PalettePlaytest::isPowder)
-                && preview.blocks().values().stream().noneMatch(PalettePlaytest::isPowder),
-                "The actionable Pink Wool preview still includes concrete powder: " + preview.settings().paletteStrip());
+        require(preview.settings().paletteStrip().stream().noneMatch(PalettePlaytest::isFalling)
+                && preview.blocks().values().stream().noneMatch(PalettePlaytest::isFalling),
+                "The actionable Pink Wool preview still includes a falling block: " + preview.settings().paletteStrip());
         verifyTerrain(preview);
     }
 
-    private static boolean isPowder(String id) {
-        return Pigments.swatch(id).endsWith("_concrete_powder");
+    private static boolean isFalling(String id) {
+        return WorkshopStates.decode(Pigments.swatch(id)).getBlock() instanceof FallingBlock;
+    }
+
+    private void checkPickerFaces(boolean supported) {
+        test.swatch("inspect the Pink Wool anchor", 0);
+        test.click("show all manual choices", 156, 75);
+        test.client("compare all full-block faces with automatic choices " + (supported ? "over support" : "over air"), mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(preview.creative() && preview.supportsFalling() == supported, "Wrong Pink Wool wall support");
+            var faces = new SwatchFace(preview);
+            String anchor = preview.settings().paletteStrip().getFirst();
+            // Enumerate registry faces independently: both picker and generator use Pigments.candidates.
+            var picker = new HashSet<String>();
+            for (String item : WorkshopStates.materials())
+                if (Pigments.shape(item) == BrushSettings.Shape.FULL) picker.addAll(faces.variants(item, anchor));
+            for (String id : picker)
+                require(editor.choiceIndex(id) >= 0, "Missing full-block face in All: " + id);
+            for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood",
+                    "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
+                    "crafting_table", "smithing_table", "white_glazed_terracotta", "quartz_pillar[axis=z]"))
+                require(picker.contains("minecraft:" + item), "Missing manual choice " + item);
+            if (supported) supportedFaces = picker;
+            else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
+            var expected = new HashSet<>(picker);
+            require(expected.remove(anchor), "Picker omitted the anchor " + anchor);
+            if (!supported) expected.removeIf(PalettePlaytest::isFalling);
+            var actual = PaletteBuilder.neighbors(anchor, Set.of(), true, faces);
+            var missing = new HashSet<>(expected);
+            missing.removeAll(actual);
+            var extra = new HashSet<>(actual);
+            extra.removeAll(expected);
+            require(missing.isEmpty() && extra.isEmpty() && actual.size() == expected.size(),
+                    "Automatic choices differ from the picker: missing " + missing + ", extra " + extra
+                    + ", expected " + expected.size() + ", got " + actual.size());
+            return true;
+        });
+        test.back("return without replacing Pink Wool");
+        unchangedPreview();
     }
 
     private static final Set<Integer> EDGES = Set.of(3, 4, 5, 75, 76, 77);
@@ -1509,6 +1551,10 @@ final class PalettePlaytest {
             }
             for (int i = 0; i < atlas.length; i++) if (atlas[i] != null)
                 require(members.containsKey(i) && members.get(i).contains(atlas[i]), "Unrepresented atlas group " + i);
+            require(members.values().stream().flatMap(Set::stream).collect(java.util.stream.Collectors.toSet())
+                    .equals(supportedFaces), "Color atlas and full-block picker differ");
+            members.forEach((group, ids) -> require(ids.size() >= 4,
+                    "Creative full-block group " + group + " has fewer than four faces: " + ids));
             var sizes = members.values().stream().mapToInt(Set::size).summaryStatistics();
             long items = members.values().stream().flatMap(Set::stream).map(Pigments::swatch).distinct().count();
             LogUtils.getLogger().info("Color atlas: {} eligible full-block faces, {} distinct items, {} groups, "

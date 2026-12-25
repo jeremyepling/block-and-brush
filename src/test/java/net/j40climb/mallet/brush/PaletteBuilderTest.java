@@ -27,11 +27,12 @@ class PaletteBuilderTest {
         assertEquals(Set.of(START, anchor), Set.copyOf(pinned));
     }
 
-    @Test void texturedRampBalancesDetailedAccentsWithNaturalStoneAndCanBeRerolled() {
-        var expected = List.of(START, "minecraft:birch_wood", "minecraft:diorite", "minecraft:light_gray_concrete_powder",
-                "minecraft:andesite", "minecraft:mossy_cobblestone", END);
+    @Test void tonalRampIsReversibleAndCanBeRerolled() {
         for (boolean creative : List.of(false, true)) {
-            assertEquals(expected, generate(START, END, 7, 0, Map.of(), Set.of(), creative));
+            var expected = generate(START, END, 7, 0, Map.of(), Set.of(), creative);
+            assertEquals(7, expected.stream().map(Pigments::rgb).distinct().count());
+            assertEquals(START, expected.getFirst());
+            assertEquals(END, expected.getLast());
             assertEquals(expected.reversed(), generate(END, START, 7, 0, Map.of(), Set.of(), creative));
             var variation = generate(START, END, 7, 1, Map.of(), Set.of(), creative);
             assertNotEquals(expected, variation);
@@ -65,12 +66,12 @@ class PaletteBuilderTest {
         }
     }
 
-    @Test void survivalAndStockLimitOnlySuggestedMaterialsAndShortagesKeepLocksInPlace() {
+    @Test void stockLimitsOnlySuggestedMaterialsAndShortagesKeepLocksInPlace() {
         var stock = Set.of("minecraft:stone", "minecraft:diamond_block", "minecraft:smithing_table");
         var ramp = generate(START, END, 7, 0, Map.of(3, "minecraft:diorite"), stock, false);
         assertEquals("minecraft:diorite", ramp.get(3));
-        assertEquals(Set.of(START, END, "minecraft:diorite", "minecraft:stone"), Set.copyOf(ramp));
-        assertTrue(generate(START, END, 4, 0, Map.of(), stock, true).contains("minecraft:diamond_block"));
+        assertEquals(Set.of(START, END, "minecraft:diorite", "minecraft:stone", "minecraft:diamond_block", "minecraft:smithing_table"), Set.copyOf(ramp));
+        assertEquals(ramp, generate(START, END, 7, 0, Map.of(3, "minecraft:diorite"), stock, true));
         var stairs = generate("minecraft:oak_stairs", null, 9, 0, Map.of(), Set.of(), false);
         assertTrue(stairs.stream().allMatch(id -> Pigments.shape(id) == BrushSettings.Shape.STAIRS));
     }
@@ -145,18 +146,26 @@ class PaletteBuilderTest {
         assertEquals(List.of("base", "near", "moss"), art.roll(5, 0));
     }
 
-    @Test void ordinaryWallsPreferStrippedWoodButCanUseLogsWhenStockIsLimited() {
+    @Test void theClosestVisibleColorWinsRegardlessOfMaterialName() {
+        for (String path : List.of("stripped_oak_log", "stripped_oak_wood", "gravel", "smithing_table",
+                "bookshelf", "fletching_table", "white_glazed_terracotta", "dead_brain_coral_block", "diorite")) {
+            String exact = "minecraft:" + path;
+            var faces = new Pigments.Faces() {
+                @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                    return List.of("minecraft:stone", exact);
+                }
+                @Override public Pigments.Tone tone(String id) {
+                    if (id.equals(START)) return new Pigments.Tone(1, .8, 0, 0);
+                    if (id.equals(END)) return new Pigments.Tone(2, .2, 0, 0);
+                    if (id.equals(exact)) return new Pigments.Tone(3, .5, 0, 0);
+                    return new Pigments.Tone(4, .51, 0, 0);
+                }
+            };
+            assertEquals(exact, generate(START, END, 3, 0, Map.of(), Set.of(), true, 1, 0,
+                    faces, Scheme.GRADIENT).get(1));
+        }
         String log = "minecraft:stripped_oak_log", wood = "minecraft:stripped_oak_wood";
-        var faces = new Pigments.Faces() {
-            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
-                return List.of(log, wood, "minecraft:loom", "minecraft:bookshelf", "minecraft:fletching_table");
-            }
-            @Override public Pigments.Tone tone(String id) {
-                return id.equals(log) ? Pigments.Tone.of(0x998877) : Pigments.Faces.super.tone(id);
-            }
-        };
-        assertEquals(List.of(wood), PaletteBuilder.neighbors(START, Set.of(), true, faces));
-        assertEquals(List.of(log), PaletteBuilder.neighbors(START, Set.of(log), false, faces));
-        assertTrue(PaletteBuilder.neighbors("minecraft:birch_log", Set.of(), true, faces).contains(log));
+        assertEquals(Set.of(log, wood), Set.copyOf(PaletteBuilder.neighbors(START, Set.of(log, wood),
+                true, Pigments.CATALOG_FACES)));
     }
 }

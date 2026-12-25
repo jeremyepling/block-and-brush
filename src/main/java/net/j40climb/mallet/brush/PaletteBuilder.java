@@ -181,41 +181,14 @@ public final class PaletteBuilder {
     }
 
     private static List<String> candidates(String start, Set<String> available, boolean creative, Pigments.Faces faces) {
-        // Ask for actual items of the painted shape. Full blocks supply the textures of
-        // their slab/stair counterparts without changing the geometry or the item cost.
-        var items = new LinkedHashSet<String>();
-        for (String id : faces.materials(creative, Pigments.shape(start))) {
-            if (!available.isEmpty() && !available.contains(id)) continue;
-            if (manualOnly(id) || !faces.suggest(id, start)) continue;
-            items.addAll(faces.variants(id, start));
-        }
-        // Rings form conspicuous bullseyes across a wall. Favor the corresponding
-        // wood unless matching a log, or only logs are in stock.
-        items.removeIf(id -> {
-            if (!id.endsWith("_log") && !id.endsWith("_stem")) return false;
-            String wood = id.endsWith("_log") ? id.substring(0, id.length() - 4) + "_wood"
-                    : id.substring(0, id.length() - 5) + "_hyphae";
-            String base = Pigments.swatch(start);
-            return items.contains(wood) && (!(base.endsWith("_log") || base.endsWith("_stem"))
-                    || tone(id, faces).rgb() == tone(wood, faces).rgb());
-        });
-        return List.copyOf(items);
-    }
-
-    // Tool faces, books and large decorative motifs dominate a wall even when their mean color matches.
-    private static boolean manualOnly(String id) {
-        return switch (id) {
-            case "minecraft:smithing_table", "minecraft:crafting_table", "minecraft:fletching_table",
-                    "minecraft:cartography_table", "minecraft:loom", "minecraft:bookshelf" -> true;
-            default -> id.endsWith("_glazed_terracotta");
-        };
+        return Pigments.candidates(start, available, Pigments.shape(start), creative, faces, true);
     }
 
     /** Rank eligible neighbors for nearby palettes and single-color strokes, closest first. */
     public static List<String> neighbors(String anchor, Set<String> available, boolean creative, Pigments.Faces faces) {
         Tone base = tone(anchor, faces);
         return candidates(anchor, available, creative, faces).stream()
-                .filter(id -> !Pigments.swatch(anchor).equals(id))
+                .filter(id -> !anchor.equals(id))
                 .sorted(Comparator.comparingDouble(id -> {
                     Tone candidate = tone(id, faces);
                     return Math.hypot(base.l() - candidate.l(), 1.5 * distance(base, candidate));
@@ -231,32 +204,21 @@ public final class PaletteBuilder {
         double score = Double.POSITIVE_INFINITY;
         var random = new SplittableRandom(seed);
         for (String id : candidates(anchor, available, creative, faces)) {
-            if (Pigments.swatch(anchor).equals(id)) continue;
-            String block = Pigments.base(id);
-            boolean green = block.contains("moss") || block.equals("minecraft:grass_block")
-                    || block.equals("minecraft:green_terracotta") || block.equals("minecraft:green_concrete");
-            if (green != moss) continue;
+            if (anchor.equals(id)) continue;
             Tone c = tone(id, faces);
-            if (!moss && c.l() >= base.l() - .06) continue;
-            double cost = Math.abs(c.l() - target) + (moss ? 0 : 1.45 * distance(c, base))
-                    + random.nextDouble() * .105;
-            if (moss && !block.contains("moss")) cost += .16;
-            if (!moss && finished(id)) cost += .035;
+            // Ground alternates green and dark endpoints by visible hue, including
+            // resource packs and modded blocks with no familiar material name.
+            double hue = Math.toDegrees(Math.atan2(c.b(), c.a()));
+            boolean green = hue >= 105 && hue <= 165 && Math.hypot(c.a(), c.b()) >= .035;
+            if (green != moss || !moss && c.l() >= base.l() - .06) continue;
+            double tint = moss ? Math.hypot(c.a() + .055, c.b() - .065) : distance(c, base);
+            double cost = Math.abs(c.l() - target) + 1.45 * tint + random.nextDouble() * .105;
             if (cost < score) {
                 best = id;
                 score = cost;
             }
         }
         return best;
-    }
-
-    // Regular seams and decorative borders stand out on otherwise unbroken natural surfaces.
-    private static boolean finished(String id) {
-        String block = Pigments.base(id);
-        return block.contains("stripped_") || block.contains("polished_")
-                || block.contains("smooth_") || block.contains("chiseled_")
-                || block.endsWith("_bricks") || block.endsWith("_tiles") || block.endsWith("_planks")
-                || block.endsWith("_concrete") || block.endsWith("_wool") || block.endsWith("_terracotta");
     }
 
     private record Controls(int colorShift, int seed, Pigments.Faces faces, Style style) {
@@ -267,7 +229,6 @@ public final class PaletteBuilder {
 
             double shift = (colorShift == 2 ? .04 : colorShift * .012) + (style == Style.ARTISTIC ? .055 : 0);
             boolean neutral = Math.hypot(aim.a(), aim.b()) < .025;
-            boolean natural = neutral && !finished(previous);
             for (String id : options) {
                 Tone c = tone(id, faces);
                 if (used.contains(c.rgb())) continue;
@@ -281,9 +242,7 @@ public final class PaletteBuilder {
                 if (neutral) cost += Math.max(0, tint - shift - .015);
                 if (style == Style.TEXTURE) {
                     cost += .065 * Math.abs(faces.contrast(id) - (accent ? .85 : .2));
-                } else if (style == Style.TONAL && natural && finished(id)) cost += .095;
-                if (id.endsWith("_coral_block")) cost += .035;
-                if (style == Style.TONAL && Pigments.busy(id)) cost += .035 - (accent ? .07 : 0);
+                }
                 // Seed zero gives the closest mix. Rerolling ranks close alternatives
                 // consistently even when the player's stock changes order.
                 if (seed != 0) cost += new SplittableRandom(seed ^ id.hashCode()).nextDouble() * .065;

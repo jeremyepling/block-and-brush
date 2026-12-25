@@ -152,18 +152,18 @@ public final class Pigments {
         add("deepslate", 0x535355);
         add("bamboo_block", 0x82933b);
         add("stripped_bamboo_block", 0xc4af52);
-        wood("oak", 0x715834, 0xb29157);
-        wood("spruce", 0x3c2712, 0x745a35);
-        wood("birch", 0xe0dfdb, 0xc5b177);
-        wood("jungle", 0x57451a, 0xac8555);
-        wood("acacia", 0x696258, 0xaf5d3c);
-        wood("dark_oak", 0x3e2f1b, 0x493924);
-        wood("mangrove", 0x554429, 0x783730);
-        wood("cherry", 0x38222d, 0xd79195);
-        wood("crimson", 0x611c24, 0x8a3a5a);
-        wood("warped", 0x3f4451, 0x3a9794);
+        wood("oak", 0x715834, 0xb29157, 0x9d7e4c, 0xa2834f);
+        wood("spruce", 0x3c2712, 0x745a35, 0x6f5230, 0x725733);
+        wood("birch", 0xe0dfdb, 0xc5b177, 0xc5b88f, 0xc0ad76);
+        wood("jungle", 0x57451a, 0xac8555, 0x9b714c, 0xa67c53);
+        wood("acacia", 0x696258, 0xaf5d3c, 0x9d5939, 0xa75b34);
+        wood("dark_oak", 0x3e2f1b, 0x493924, 0x452e17, 0x432d17);
+        wood("mangrove", 0x554429, 0x783730, 0x68332b, 0x6e2d2c);
+        wood("cherry", 0x38222d, 0xd79195, 0xca9d96, 0xdda7a0);
+        wood("crimson", 0x611c24, 0x8a3a5a, 0x74334a, 0x7b3953);
+        wood("warped", 0x3f4451, 0x3a9794, 0x377573, 0x35837f);
         //? if >= 26.1.2 {
-        wood("pale_oak", 0x5a504d, 0xf6eeed);
+        wood("pale_oak", 0x5a504d, 0xf6eeed, 0xd1c9c8, 0xece4e3);
         add("chiseled_resin_bricks", 0xcb5b1c);
         add("resin_block", 0xdb691e);
         add("resin_bricks", 0xd05f1c);
@@ -174,12 +174,11 @@ public final class Pigments {
 
     // Color references for automatic mixes. The live picker uses the block registry.
     private static final Map<String, String> FAMILIES = new LinkedHashMap<>();
-    private static final Set<String> WOOD = new HashSet<>();
-    private static final List<String> PAINT, CREATIVE_PAINT;
+    private static final List<String> PAINT;
     static {
         //? if >=26.3 {
         /*add("poplar_planks", 0x978b80);
-        wood("poplar", 0x503d2b, 0xa5998c);
+        wood("poplar", 0x503d2b, 0xa5998c, 0x8d8075, 0x988c82);
         add("orange_poplar_leaves", 0xc15b18);
         add("red_poplar_leaves", 0xa12e28);
         add("yellow_poplar_leaves", 0xda8d29);
@@ -209,7 +208,6 @@ public final class Pigments {
         add("red_concrete_powder", 0xa93633);
         add("white_concrete_powder", 0xe2e4e4);
         add("yellow_concrete_powder", 0xe9c739);
-        // One-item workstation with no stored inventory. Keep it out of construction and automatic mixes.
         add("smithing_table", 0x3f292c);
         // Representative foliage colors. Actual tints depend on biome and resource pack.
         add("oak_leaves", 0x48812c);
@@ -227,9 +225,6 @@ public final class Pigments {
         //? }
 
         for (String id : TONES.keySet()) {
-            if (id.endsWith("_log") || id.endsWith("_wood") || id.endsWith("_stem")
-                    || id.endsWith("_hyphae") || id.endsWith("bamboo_block") || id.endsWith("_planks"))
-                WOOD.add(id);
             if (id.endsWith("_planks")) {
                 String family = id.substring(0, id.length() - "_planks".length());
                 FAMILIES.put(family + "_fence", id);
@@ -258,8 +253,7 @@ public final class Pigments {
 
         var all = new ArrayList<>(TONES.keySet());
         all.addAll(FAMILIES.keySet());
-        CREATIVE_PAINT = List.copyOf(all);
-        PAINT = all.stream().filter(id -> paintable(id, false)).toList();
+        PAINT = List.copyOf(all);
     }
 
     private static void steps(String family, String id) {
@@ -273,12 +267,16 @@ public final class Pigments {
         add(color + "_terracotta", terracotta);
     }
 
-    private static void wood(String species, int bark, int stripped) {
+    // New logs face the surface with their rings, wood shows bark. Use the
+    // corresponding vanilla faces for the initial preview before client sampling.
+    private static void wood(String species, int bark, int strippedBark, int rings, int strippedRings) {
         boolean nether = species.equals("crimson") || species.equals("warped");
-        for (String suffix : nether ? List.of("_stem", "_hyphae") : List.of("_log", "_wood")) {
-            add(species + suffix, bark);
-            add("stripped_" + species + suffix, stripped);
-        }
+        String log = species + (nether ? "_stem" : "_log");
+        String wood = species + (nether ? "_hyphae" : "_wood");
+        add(log, rings);
+        add("stripped_" + log, strippedRings);
+        add(wood, bark);
+        add("stripped_" + wood, strippedBark);
     }
 
     private static void add(String id, int rgb) {
@@ -349,16 +347,11 @@ public final class Pigments {
             if (!oriented(id) || shape(id) != Shape.FULL || timber(swatch(id))) return false;
             id = swatch(id);
         }
-        if (FAMILIES.containsKey(id)) return true;
-        return TONES.containsKey(id) && (creative || supports(id) || WOOD.contains(id)
-                || id.endsWith("_concrete_powder") || id.equals("minecraft:gravel") || id.equals("minecraft:sand")
-                || id.equals("minecraft:red_sand") || id.equals("minecraft:coarse_dirt") || id.equals("minecraft:rooted_dirt")
-                || id.equals("minecraft:pale_moss_block") || id.equals("minecraft:smithing_table") || shape(id) == Shape.LEAVES);
+        return FAMILIES.containsKey(id) || TONES.containsKey(id);
     }
 
     public static List<String> catalog(boolean creative, Shape filter) {
-        var all = creative ? CREATIVE_PAINT : PAINT;
-        return filter == Shape.ALL ? all : all.stream().filter(id -> matches(id, filter)).toList();
+        return filter == Shape.ALL ? PAINT : PAINT.stream().filter(id -> matches(id, filter)).toList();
     }
 
     public static int rgb(String id) {
@@ -388,26 +381,9 @@ public final class Pigments {
 
     public enum Group { SIMILAR, SHADES, VALUE, ALL }
 
-    // Measured on 26.3 vanilla side sprites. Mean adjacent-pixel luma difference over 20/255
-    // (including tile seams and a quarter-weight alpha edge). Resource packs can differ.
-    static boolean busy(String id) {
-        String family = base(id);
-        if (!family.startsWith("minecraft:")) return false;
-        return switch (family.substring("minecraft:".length())) {
-            case "acacia_leaves", "amethyst_block", "azalea_leaves", "birch_leaves", "birch_log", "birch_wood",
-                    "cherry_leaves", "chiseled_resin_bricks", "cobblestone", "dark_oak_leaves", "dead_horn_coral_block",
-                    "dead_tube_coral_block", "diorite", "dirt", "emerald_block", "flowering_azalea_leaves", "granite",
-                    "hay_block", "honeycomb_block", "jungle_leaves", "mangrove_leaves", "mossy_cobblestone", "oak_leaves",
-                    "orange_poplar_leaves", "pale_oak_leaves", "pale_oak_planks", "pink_wool", "polished_diorite",
-                    "prismarine", "raw_gold_block", "raw_iron_block", "red_poplar_leaves", "resin_block", "resin_bricks",
-                    "spruce_leaves", "warped_planks", "waxed_oxidized_chiseled_copper", "yellow_poplar_leaves" -> true;
-            default -> false;
-        };
-    }
-
     static final double VALUE_TOLERANCE = .05;
 
-    private record Choice(String id, Tone tone, double delta, double tint, boolean busy) {
+    private record Choice(String id, Tone tone, double delta, double tint) {
         boolean similar() {
             // Include the exact boundary even when subtracting two rounded lightness values.
             return Math.abs(delta) <= .08 + 1e-12 && tint <= .13;
@@ -425,34 +401,44 @@ public final class Pigments {
         }
 
         double score(double target, double colorShift) {
-            return Math.abs(Math.abs(delta) - target) + .85 * Math.abs(tint - colorShift) + (busy ? .025 : 0);
+            return Math.abs(Math.abs(delta) - target) + .85 * Math.abs(tint - colorShift);
         }
     }
 
     /** The client can project a single eligible item into several visible, selectable faces. */
     public interface Faces {
         default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
-        default boolean suggest(String item, String anchor) { return true; }
+        default boolean supported(String item) { return true; }
         default List<String> variants(String item, String sample) { return List.of(item); }
         // RMS contrast of the visible face, normalized to the typical range of block sprites.
-        default double contrast(String choice) { return busy(choice) ? 1 : 0; }
+        default double contrast(String choice) { return 0; }
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
 
     static final Faces CATALOG_FACES = new Faces() {};
+
+    // Both browsers and generated palettes start from the same visible faces.
+    // Only automatic placement needs a support check across the entire selection.
+    static List<String> candidates(String sample, Set<String> available, Shape filter,
+                                   boolean creative, Faces faces, boolean automatic) {
+        var result = new ArrayList<String>();
+        for (String item : faces.materials(creative, filter)) {
+            if (!available.isEmpty() && !available.contains(item)) continue;
+            if (automatic && !faces.supported(item)) continue;
+            result.addAll(faces.variants(item, sample));
+        }
+        return result;
+    }
 
     private static List<Choice> choices(String sample, Set<String> available, Shape filter,
                                         boolean creative, Faces faces) {
         Tone source = faces.tone(sample);
         if (source == null) return List.of();
         var choices = new ArrayList<Choice>();
-        for (String id : faces.materials(creative,filter)) {
-            if (!available.isEmpty() && !available.contains(id)) continue;
-            for (String choice : faces.variants(id, sample)) {
-                Tone other = faces.tone(choice);
-                choices.add(new Choice(choice, other, other.l - source.l,
-                        Math.hypot(other.a - source.a, other.b - source.b), busy(id)));
-            }
+        for (String choice : candidates(sample, available, filter, creative, faces, false)) {
+            Tone other = faces.tone(choice);
+            choices.add(new Choice(choice, other, other.l - source.l,
+                    Math.hypot(other.a - source.a, other.b - source.b)));
         }
         return choices;
     }
@@ -470,7 +456,7 @@ public final class Pigments {
         Tone source = faces.tone(sample);
         var sorted = switch (group) {
             case SIMILAR -> candidates.filter(Choice::similar).sorted(Comparator.comparingDouble(c ->
-                    c.id.equals(sample) ? -1 : Math.hypot(c.delta, c.tint) + (c.busy ? .025 : 0)));
+                    c.id.equals(sample) ? -1 : Math.hypot(c.delta, c.tint)));
             case SHADES -> candidates.filter(c -> c.sameHue(source)).sorted(Comparator.comparingDouble(Choice::delta));
             case VALUE -> candidates.filter(Choice::sameValue).sorted(Comparator.comparingDouble(c ->
                     Math.atan2(c.tone.b, c.tone.a)));
@@ -495,7 +481,6 @@ public final class Pigments {
         if (!paintable(reference, creative)) return List.of(oriented(sample) ? sample : reference);
         int size = BrushSettings.DEFAULT_MIX_SIZE;
         var options = choices(reference, available, shape(reference), creative, CATALOG_FACES);
-        options.removeIf(c -> c.id.equals("minecraft:smithing_table"));
         var result = new ArrayList<String>(size);
         result.add(oriented(sample) && shape(sample) == Shape.FULL && !timber(reference) ? sample : reference);
         double range = switch (tuning.range()) { case 0 -> .08; case 1 -> .16; default -> .28; };
@@ -519,7 +504,7 @@ public final class Pigments {
                 double score;
                 if (gradient) {
                     // Keep the requested signed distance from the anchor dominant.
-                    score = 3 * Math.abs(c.delta - target) + Math.abs(c.tint - tint) + (c.busy ? .025 : 0);
+                    score = 3 * Math.abs(c.delta - target) + Math.abs(c.tint - tint);
                 } else {
                     score = c.score(target, tint);
                     // Favor close matches, allowing a change of hue at the same value.

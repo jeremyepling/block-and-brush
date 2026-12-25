@@ -15,13 +15,55 @@ class BrushColorsTest {
         return result;
     }
 
+    private static List<BrushColors.Block> copies(String name, int rgb, int count) {
+        return java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> new BrushColors.Block(name + i, Pigments.Tone.of(rgb))).toList();
+    }
+
+    @Test void smallGroupsJoinNearestAcrossBoundariesAndKeepEveryFace() {
+        var blocks = new ArrayList<BrushColors.Block>();
+        blocks.addAll(copies("light", 0xeeeeee, 4));
+        blocks.addAll(copies("dark", 0x111111, 4));
+        blocks.addAll(copies("lightGray", 0xcacaca, 3));
+        blocks.addAll(copies("navy", 0x102059, 1));
+        var atlas = new BrushAtlas(blocks);
+        assertEquals(atlas.group("light0"), atlas.group("lightGray0"));
+        assertEquals(atlas.group("dark0"), atlas.group("navy0"));
+        assertEquals(7, atlas.members(atlas.group("light0")).size());
+        assertEquals(5, atlas.members(atlas.group("dark0")).size());
+        Collections.reverse(blocks);
+        assertArrayEquals(tiles(atlas), tiles(new BrushAtlas(blocks)));
+    }
+
+    @Test void twoSparseGroupsCanCombineBeforeJoiningDistantColors() {
+        var blocks = new ArrayList<>(copies("red", 0xff0000, 4));
+        blocks.addAll(copies("gray", 0x909090, 2));
+        blocks.addAll(copies("lightGray", 0xb0b0b0, 2));
+        var atlas = new BrushAtlas(blocks);
+        assertEquals(atlas.group("gray0"), atlas.group("lightGray0"));
+        assertNotEquals(atlas.group("red0"), atlas.group("lightGray0"));
+    }
+
+    @Test void overflowNeverCreatesASparseLastPageOrLosesChoices() {
+        for (int extra = 1; extra <= 3; extra++) {
+            var blocks = copies("stone", 0x888888, BrushColors.CAPACITY + extra);
+            var atlas = new BrushAtlas(blocks);
+            assertEquals(2, atlas.rows());
+            for (var block : blocks) {
+                var group = atlas.members(atlas.group(block.id()));
+                assertTrue(group.contains(block));
+                assertTrue(group.size() >= 4 && group.size() <= BrushColors.CAPACITY);
+            }
+        }
+    }
+
     @Test void atlasGroupsNearDuplicatesButSeparatesMutedAndSaturatedGreens() {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 50; i++) blocks.add(new BrushColors.Block("red" + i, Pigments.Tone.of(0xeb2121)));
         blocks.add(new BrushColors.Block("nearly red", Pigments.Tone.of(0xeb2221)));
-        blocks.add(new BrushColors.Block("green", Pigments.Tone.of(0x14b628)));
-        blocks.add(new BrushColors.Block("sage", Pigments.Tone.of(0x89ac88)));
-        blocks.add(new BrushColors.Block("pine", Pigments.Tone.of(0x08581a)));
+        blocks.addAll(copies("green", 0x14b628, 4));
+        blocks.addAll(copies("sage", 0x89ac88, 4));
+        blocks.addAll(copies("pine", 0x08581a, 4));
         var map = tiles(new BrushAtlas(blocks));
         var visible = Arrays.stream(map).filter(Objects::nonNull).toList();
         assertEquals(4, visible.size());
@@ -33,15 +75,15 @@ class BrushColorsTest {
 
     @Test void independentHueBandsLeaveShortColumnsEmptyAndKeepNeutralsTogether() {
         var blocks = List.of(0xffffff, 0x757575, 0x161616, 0xde0000, 0x660000, 0x00ff00, 0x0000ff)
-                .stream().map(rgb -> new BrushColors.Block(rgb.toString(), Pigments.Tone.of(rgb))).toList();
+                .stream().flatMap(rgb -> copies(rgb.toString(), rgb, 4).stream()).toList();
         var map = tiles(new BrushAtlas(blocks));
         int red = BrushAtlas.column(Pigments.Tone.of(0xde0000));
         int green = BrushAtlas.column(Pigments.Tone.of(0x00ff00));
         assertNotEquals(red, green);
-        assertEquals(blocks.get(2), map[2 * BrushAtlas.COLUMNS]);
-        assertEquals(blocks.get(3), map[red]);
-        assertEquals(blocks.get(4), map[BrushAtlas.COLUMNS + red]);
-        assertEquals(blocks.get(5), map[green]);
+        assertEquals(blocks.get(8), map[2 * BrushAtlas.COLUMNS]);
+        assertEquals(blocks.get(12), map[red]);
+        assertEquals(blocks.get(16), map[BrushAtlas.COLUMNS + red]);
+        assertEquals(blocks.get(20), map[green]);
         assertNull(map[BrushAtlas.COLUMNS + green]);
         assertNull(map[2 * BrushAtlas.COLUMNS + red]);
         assertEquals(BrushAtlas.column(new Pigments.Tone(0, .5, .1, -.001)),
@@ -120,12 +162,9 @@ class BrushColorsTest {
                     assertTrue(matches.add(id));
                     assertTrue(seen.add(id), id);
                     assertEquals(i, browser.group(id));
-                    int column = BrushAtlas.column(FACES.tone(id));
-                    assertEquals(i % 16, column);
-                    double radius = column == 0 ? .35 : column == 2 || column == 3 ? .155 : .125;
-                    assertTrue(tile.distance(FACES.tone(id)) <= radius * radius);
                 }
             }
+            assertTrue(matches.size() >= 4 && matches.size() <= BrushColors.CAPACITY);
             assertEquals(6, neighbors.size());
             for (String id : matches) {
                 browser.center(id);
@@ -195,15 +234,15 @@ class BrushColorsTest {
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
             if (browser.atlas(i) != null) tiles.add(browser.atlas(i).id());
         }
-        assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), tiles);
+        assertEquals(Set.of(STONE), tiles);
         assertEquals("minecraft:black_wool", browser.shade(2));
         assertEquals("minecraft:white_wool", browser.shade(4));
         assertNull(browser.shade(5));
         var visible = new ArrayList<String>();
         for (int i = 0; i < 81; i++) if (browser.block(i) != null) visible.add(browser.block(i));
         assertEquals(3, visible.size());
-        assertEquals(2, java.util.stream.IntStream.range(0, 81).filter(browser::nearby).count());
-        assertNull(browser.block(39));
+        assertEquals(0, java.util.stream.IntStream.range(0, 81).filter(browser::nearby).count());
+        assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), Set.copyOf(visible));
         assertTrue(stock.containsAll(visible));
     }
 }

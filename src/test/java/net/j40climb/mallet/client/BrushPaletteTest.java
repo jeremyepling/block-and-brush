@@ -123,7 +123,9 @@ class BrushPaletteTest {
             for (var row : palette.choices.rows()) {
                 if (row.colors().equals(original)) continue;
                 var colors = row.colors();
-                if (colors.stream().anyMatch(id -> id.contains("moss"))) greens++;
+                var end = faces.tone(colors.getLast());
+                double hue = Math.toDegrees(Math.atan2(end.b(), end.a()));
+                if (hue >= 105 && hue <= 165 && Math.hypot(end.a(), end.b()) >= .035) greens++;
                 for (int i = 1; i < colors.size(); i++)
                     assertTrue(Pigments.lightness(colors.get(i-1)) >= Pigments.lightness(colors.get(i)));
                 assertTrue(Pigments.lightness(colors.getFirst()) > Pigments.lightness(colors.getLast()));
@@ -134,10 +136,11 @@ class BrushPaletteTest {
 
     @Test void pinkBlendKeepsTheOpeningAndShuffledRowsInTheSameColorFamily() {
         String pink = "minecraft:pink_wool";
-        var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:pink_concrete_powder", "minecraft:stripped_cherry_wood", "minecraft:cherry_planks");
+        var family = Set.of(pink, "minecraft:pink_concrete", "minecraft:pink_concrete_powder", "minecraft:stripped_cherry_wood", "minecraft:stripped_cherry_log", "minecraft:cherry_log", "minecraft:cherry_planks");
         var settings = BrushSettings.defaults("texture", List.of(pink), 42);
         var draft = new BrushDraft(settings.automaticPalette(true));
-        assertEquals(family, Set.copyOf(draft.mix));
+        assertEquals(5, Set.copyOf(draft.mix).size());
+        assertTrue(family.containsAll(draft.mix), draft.mix.toString());
         assertEquals(draft.mix, settings.resample(true).mix());
         var palette = new BrushPalette(draft);
         var faces = new Pigments.Faces() {};

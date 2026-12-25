@@ -11,6 +11,10 @@ final class BrushAtlas {
     private static final double RADIUS = .125;
     private static final double EARTH_RADIUS = .155;
 
+    private static final int MIN_GROUP = 4;
+    private static final Comparator<Block> COLOR_ORDER =
+            Comparator.comparingInt((Block b) -> b.tone().rgb()).thenComparing(Block::id);
+
     private record Group(Block tile, List<Block> members) {}
 
     private final List<Group> groups;
@@ -20,21 +24,28 @@ final class BrushAtlas {
         var bands = new ArrayList<List<Block>>(COLUMNS);
         for (int i = 0; i < COLUMNS; i++) bands.add(new ArrayList<>());
         for (var block : blocks) bands.get(column(block.tone())).add(block);
-        groups = new ArrayList<>();
+        var clusters = new ArrayList<Group>();
         for (int col = 0; col < COLUMNS; col++) {
             var band = bands.get(col);
             if (band.isEmpty()) continue;
             // Stable input makes ties independent of registry order.
-            band.sort(Comparator.comparingInt((Block b) -> b.tone().rgb()).thenComparing(Block::id));
-            var shades = new ArrayList<Group>();
+            band.sort(COLOR_ORDER);
             if (col == 0) {
-                // Keep black, dark gray, gray, light gray and white distinct even when
-                // the available inventory contains only a few of those tones.
-                band.stream().collect(java.util.stream.Collectors.groupingBy(b -> neutralBand(b.tone())))
-                        .values().forEach(values -> split(values, shades, Double.POSITIVE_INFINITY));
+                band.stream().collect(java.util.stream.Collectors.groupingBy(b -> neutralBand(b.tone()),
+                        TreeMap::new, java.util.stream.Collectors.toList()))
+                        .values().forEach(values -> split(values, clusters, Double.POSITIVE_INFINITY));
             } else {
-                split(band, shades, col == 2 || col == 3 ? EARTH_RADIUS : RADIUS);
+                split(band, clusters, col == 2 || col == 3 ? EARTH_RADIUS : RADIUS);
             }
+        }
+        mergeSmall(clusters);
+        // A merge may cross a hue boundary. File the result by the actual visible tile.
+        var columns = new ArrayList<List<Group>>(COLUMNS);
+        for (int i = 0; i < COLUMNS; i++) columns.add(new ArrayList<>());
+        for (var group : clusters) columns.get(column(group.tile.tone())).add(group);
+        groups = new ArrayList<>();
+        for (int col = 0; col < COLUMNS; col++) {
+            var shades = columns.get(col);
             shades.sort(Comparator.comparingDouble((Group g) -> g.tile.tone().l()).reversed()
                     .thenComparing(g -> g.tile.id()));
             while (rows() < shades.size()) groups.addAll(Collections.nCopies(COLUMNS, null));
@@ -63,6 +74,46 @@ final class BrushAtlas {
         var current = index < 0 ? null : groups.get(index);
         return groups.stream().filter(g -> g != null && g != current).map(Group::tile)
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).limit(limit).toList();
+    }
+
+    // Join the closest pair involving a sparse group first, so adjacent rare colors
+    // can form a useful group together before being absorbed by more common colors.
+    private static void mergeSmall(List<Group> clusters) {
+        while (clusters.size() > 1) {
+            Group small = null, nearest = null;
+            double best = Double.POSITIVE_INFINITY;
+            for (var group : clusters) {
+                if (group.members.size() >= MIN_GROUP) continue;
+                for (var other : clusters) {
+                    if (other == group) continue;
+                    double distance = group.tile.distance(other.tile.tone());
+                    if (distance < best) {
+                        small = group;
+                        nearest = other;
+                        best = distance;
+                    }
+                }
+            }
+            if (small == null) return;
+            clusters.remove(small);
+            clusters.remove(nearest);
+            var joined = new ArrayList<>(small.members);
+            joined.addAll(nearest.members);
+            // If the nearest group fills the grid, keep the four closest together
+            // and leave the rest on a second tile. No faces spill into the rim.
+            if (joined.size() > BrushColors.CAPACITY) {
+                var target = small.tile.tone();
+                joined.sort(Comparator.comparingDouble(b -> b.distance(target)));
+                combine(joined.subList(0, MIN_GROUP), clusters);
+                joined.subList(0, MIN_GROUP).clear();
+            }
+            combine(joined, clusters);
+        }
+    }
+
+    private static void combine(List<Block> members, List<Group> clusters) {
+        members.sort(COLOR_ORDER);
+        split(members, clusters, Double.POSITIVE_INFINITY);
     }
 
     private static int neutralBand(Tone tone) {

@@ -79,16 +79,8 @@ final class SwatchFace implements Pigments.Faces {
         return WorkshopStates.materials().stream().filter(id -> Pigments.matches(id,filter)).toList();
     }
 
-    // Matching an average color should not introduce windows or lights into a solid wall.
-    // Explicit choices and pins still use the entire picker.
-    @Override public boolean suggest(String item, String anchor) {
-        if (Pigments.shape(item) != BrushSettings.Shape.FULL) return true;
-        var candidate = state(item);
-        if (!supportsFalling && candidate.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) return false;
-        var base = state(anchor);
-        return (!base.isSolidRender() || candidate.isSolidRender())
-                && (base.getLightEmission() > 0 || candidate.getLightEmission() == 0)
-                && (!item.endsWith("_ore") || Pigments.swatch(anchor).endsWith("_ore"));
+    @Override public boolean supported(String item) {
+        return supportsFalling || !(state(item).getBlock() instanceof net.minecraft.world.level.block.FallingBlock);
     }
 
     @Override public List<String> variants(String item, String sample) {
