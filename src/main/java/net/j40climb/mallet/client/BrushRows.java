@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.client.BrushPalette.Suggestion;
 
@@ -32,6 +33,10 @@ final class BrushRows {
         if (locks.remove(row) == null && !suggestion.colors().isEmpty()) locks.put(row, suggestion);
     }
 
+    void excludeLocked(Set<List<String>> seen) {
+        locks.values().forEach(row -> seen.add(row.colors()));
+    }
+
     boolean reserved(List<String> colors) {
         return locks.values().stream().anyMatch(row -> row.colors().equals(colors));
     }
@@ -39,7 +44,7 @@ final class BrushRows {
     int active(int preferred, List<String> colors) {
         for (var entry : locks.entrySet())
             if (entry.getValue().colors().equals(colors)) return entry.getKey();
-        if (preferred >= 0 && !locked(preferred)) return preferred;
+        if (preferred >= 0 && preferred < BrushChoices.COUNT && !locked(preferred)) return preferred;
         for (int i = 0; i < BrushChoices.COUNT; i++) if (!locked(i)) return i;
         return -1;
     }

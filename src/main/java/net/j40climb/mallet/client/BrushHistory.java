@@ -39,6 +39,12 @@ final class BrushHistory {
         return hasPrevious() && !justReset;
     }
 
+    boolean canRestore(BrushRows rows, boolean reset) {
+        if (reset ? !canReset() : !hasPrevious()) return false;
+        var target = reset ? opening : previews.getLast();
+        return !rows.full() || rows.reserved(target.palette.colors);
+    }
+
     Snapshot previous() {
         justReset = false;
         return previews.removeLast();

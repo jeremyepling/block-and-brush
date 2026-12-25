@@ -71,7 +71,7 @@ public final class Patterns {
             long seed = settings.seed();
             String source = Pigments.swatch(original);
 
-            boolean wallBase = false;
+            boolean requireChange = false;
             String color;
             if (gradient) {
                 Point axis = axis(face, horizontal);
@@ -106,14 +106,15 @@ public final class Patterns {
                     if (!pattern.equals("patches")) {
                         double influence = exposure.influence(p, face, cell.piece(), pattern);
                         if (influence <= 0) continue;
-                        wallBase = ground && influence == 1 && (cell.piece() == null || cell.piece().role() != Role.ROOF);
+                        requireChange = drips.containsKey(p) || ground && influence == 1
+                                && (cell.piece() == null || cell.piece().role() != Role.ROOF);
                         value = .55 * value + .45 * (1 - influence);
                     }
                     color = tone(alternatives, value);
                 }
             }
-            // Even a one-row wall should show Ground when its darkest stop is the wall itself.
-            if (wallBase && source.equals(color)) {
+            // Keep the entire sill and wall base visible even when one stop is the wall itself.
+            if (requireChange && source.equals(color)) {
                 for (String other : shades) {
                     if (!source.equals(other)) {
                         color = other;

@@ -16,12 +16,13 @@ record BrushChoices(List<Suggestion> rows) {
 
     static BrushChoices build(BrushPalette palette, BrushPattern goal, Set<String> available,
                               boolean creative, Pigments.Faces faces, BrushChoices previous) {
-        var selected = new Suggestion(palette.seed, palette.colors);
+        var selected = palette.current();
         if (palette.rows.full() || palette.inventory && available.isEmpty())
             return palette.rows.arrange(selected, palette.selected, List.of());
         var choices = new ArrayList<Suggestion>();
         var seen = new HashSet<List<String>>();
         seen.add(selected.colors());
+        palette.rows.excludeLocked(seen);
         if (previous != null) for (var row : previous.rows()) seen.add(row.colors());
 
         int first = palette.generation * 37 + goal.ordinal() * 101 + 1;

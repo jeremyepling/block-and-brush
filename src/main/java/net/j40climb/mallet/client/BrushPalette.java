@@ -15,9 +15,8 @@ import net.j40climb.mallet.brush.Pigments;
 final class BrushPalette {
     String start, end;
     BrushRows rows = new BrushRows();
-    int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1, texture = 1;
+    int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1;
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.GRADIENT;
-    PaletteBuilder.Style style = PaletteBuilder.Style.TEXTURED;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
     boolean inventory;
@@ -49,8 +48,6 @@ final class BrushPalette {
         result.scheme = scheme;
         result.range = range;
         result.shift = shift;
-        result.texture = texture;
-        result.style = style;
         result.locked.putAll(locked);
         result.colors = colors;
         result.inventory = inventory;
@@ -65,16 +62,15 @@ final class BrushPalette {
         var displayed = draft.settings().paletteStrip();
         if (displayed.equals(colors)) return;
         choices = null;
-        if (!locked.isEmpty()) {
-            var pins = List.copyOf(locked.values());
-            locked.clear();
-            for (String pin : pins) {
-                int index = displayed.indexOf(pin);
-                if (index >= 0) locked.put(index, pin);
-            }
-        }
-        colors = List.copyOf(displayed);
+        adopt(displayed);
         if (colors.size() > 1) steps = colors.size();
+    }
+
+    private void adopt(List<String> next) {
+        // A pin identifies one material in one slot, including when sparse stock repeats it.
+        locked.entrySet().removeIf(pin -> pin.getKey() >= next.size()
+                || !pin.getValue().equals(next.get(pin.getKey())));
+        colors = List.copyOf(next);
     }
 
     // A pin takes precedence until it is removed, even across changes of style.
@@ -151,7 +147,16 @@ final class BrushPalette {
         if (end != null) end = colors.size() > 1 ? colors.getLast() : null;
     }
 
-    record Suggestion(int seed, List<String> colors) {}
+    // A free gradient may show its base at the dark end. Remember it when the row is locked.
+    record Suggestion(int seed, List<String> colors, String base, String end) {
+        Suggestion(int seed, List<String> colors) {
+            this(seed, colors, colors.isEmpty() ? null : colors.getFirst(), null);
+        }
+    }
+
+    Suggestion current() {
+        return new Suggestion(seed, colors, anchor(true), end);
+    }
 
     void pattern(BrushDraft draft, BrushPattern goal) {
         // A sampled gradient may have a different display order than the stored sample.
@@ -180,24 +185,28 @@ final class BrushPalette {
 
     void select(BrushDraft draft, int index) {
         selected = index;
-        choose(draft, choices.rows().get(index));
-        if (colors.size() == 1) start = colors.getFirst();
+        var choice = choices.rows().get(index);
+        choose(draft, choice);
+        steps = Math.max(steps, colors.size());
+        start = choice.base();
+        end = choice.end();
+        scheme = end == null ? BrushPattern.of(draft).scheme() : PaletteBuilder.Scheme.GRADIENT;
     }
 
     Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {
-        var next = PaletteBuilder.generate(anchor(true), target, steps, style, nextSeed, locked,
-                available, creative, range, shift, texture, faces, scheme);
+        var next = PaletteBuilder.generate(anchor(true), target, steps, nextSeed, locked,
+                available, creative, range, shift, faces, scheme);
         // Free ramps read light to dark. A manually chosen end or pin defines its own order.
         if (scheme == PaletteBuilder.Scheme.GRADIENT && end == null && locked.isEmpty()) {
             next = next.stream().sorted(Comparator.comparingDouble(
                     (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
         }
-        return new Suggestion(nextSeed, next);
+        return new Suggestion(nextSeed, next, anchor(true), end);
     }
 
     void choose(BrushDraft draft, Suggestion suggestion) {
         seed = suggestion.seed();
-        colors = suggestion.colors();
+        adopt(suggestion.colors());
         draft.colors(colors);
     }
 

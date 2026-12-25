@@ -89,6 +89,8 @@ final class PalettePlaytest {
         scrollPalettes();
         legacyCoverage();
         rowLocks();
+        shorterLockedRow();
+        fullLockHistory();
         pinkBlend();
         windowRunoff();
         floatingGround();
@@ -135,7 +137,7 @@ final class PalettePlaytest {
         boolean first = name.equals("stone");
         String from = "minecraft:" + start, to = "minecraft:" + end;
         var expected = first ? STONE : PaletteBuilder.generate(from, to, 7,
-                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+                0, Map.of(), Set.of(), true);
         canvas(name);
         if (first) {
             test.client("the fresh Creative brush opens on Blend with five swatches", mc -> {
@@ -246,8 +248,8 @@ final class PalettePlaytest {
             revision(control + " generates the requested five-step gradient", next -> {
                 var faces = new SwatchFace(opening);
                 var strip = opening.settings().paletteStrip();
-                var expected = PaletteBuilder.generate(strip.getFirst(), strip.getLast(), 5, PaletteBuilder.Style.TEXTURED,
-                        0, Map.of(), Set.of(), true, lightness ? 2 : 1, lightness ? 1 : 2, 1, faces);
+                var expected = PaletteBuilder.generate(strip.getFirst(), strip.getLast(), 5,
+                        0, Map.of(), Set.of(), true, lightness ? 2 : 1, lightness ? 1 : 2, faces, PaletteBuilder.Scheme.GRADIENT);
                 require(next.settings().equals(opening.settings().withColors(expected)),
                         "Wrong edit for " + control + ": " + next.settings());
                 verifyTerrain(next);
@@ -532,7 +534,7 @@ final class PalettePlaytest {
 
     private void resizeBeforeClick(String target, int x, int y) {
         var six = PaletteBuilder.generate(STONE.getFirst(), STONE.getLast(), 6,
-                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+                0, Map.of(), Set.of(), true);
         test.client("scroll and immediately click " + target, mc -> {
             var editor = (BrushScreen) screen(mc);
             original = editor.preview();
@@ -881,7 +883,7 @@ final class PalettePlaytest {
 
     private static BrushSettings ramp(String start, String end, int seed) {
         var colors = PaletteBuilder.generate("minecraft:" + start, "minecraft:" + end, 7,
-                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+                0, Map.of(), Set.of(), true);
         return BrushSettings.defaults("paint", colors, seed);
     }
 
@@ -1141,6 +1143,126 @@ final class PalettePlaytest {
             return true;
         });
         test.cancelPreview("leave the recreated selection without painting");
+    }
+
+    private void fiveColorGradient() {
+        test.openEditor();
+        test.client("start a fresh five-color Blend on the unpainted magenta wall", mc -> {
+            opening = preview = ((BrushScreen) screen(mc)).preview();
+            require(preview.creative() && preview.settings().pattern().equals("blend")
+                    && preview.settings().mix().size() == 5 && matches(mc.level, null), "Unexpected opening Blend");
+            return true;
+        });
+        pattern("vertical");
+    }
+
+    private void shorterLockedRow() {
+        fiveColorGradient();
+        var sidebar = new BrushScreen[1];
+        var five = new ArrayList<String>();
+        String pin = "minecraft:black_concrete", replacement = "minecraft:lime_wool";
+        test.click("lock the five-swatch Gradient", 148, 99);
+        test.client("snapshot the locked first strip", mc -> {
+            var editor = sidebar[0] = (BrushScreen) screen(mc);
+            five.addAll(editor.suggestedColors(0));
+            require(editor.rowLocked(0) && five.size() == 5 && five.equals(preview.settings().paletteStrip())
+                    && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
+            return true;
+        });
+        test.click("grow the next strip to six", 128, 77);
+        revision("the editable row has six swatches before pinning", next -> {
+            var mix = next.settings().mix();
+            require(mix.size() == 6 && !mix.contains(pin), "Expected a new sixth color " + mix);
+        });
+        test.swatch("edit the sixth swatch", 5);
+        chooseMaterial(pin);
+        revision("replace and pin the sixth swatch", next -> {
+            var expected = new ArrayList<>(preview.settings().mix());
+            expected.set(5, pin);
+            require(next.settings().mix().equals(expected), "Did not replace the sixth swatch");
+        });
+        // A new editor or history restore here would discard the stale sixth pin.
+        test.frame("palette-sixth-pinned", image -> homeRow(image, 1) && lockIcon(image, 0)
+                && BrushPlaytest.mint(image, 107, 113));
+        test.client("the same editor still has six swatches and a pinned sixth", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor == sidebar[0] && editor.preview().equals(preview) && editor.selectedRow() == 1
+                    && editor.suggestedColors(1).equals(preview.settings().mix()) && pin.equals(preview.settings().mix().get(5))
+                    && editor.rowLocked(0) && editor.suggestedColors(0).equals(five), "Lost the six-color draft or lock");
+            return true;
+        });
+        test.click("return to the locked five-swatch row", 50, 99);
+        revision("the five-color strip is active again", next -> {
+            require(next.settings().paletteStrip().equals(five), "Wrong shorter palette");
+            verifyTerrain(next);
+        });
+        test.swatch("edit the first color of the shorter strip", 0);
+        pickerMaterial(replacement, true);
+        var top = CENTER.above(HALF_HEIGHT);
+        test.client("hover previews the new top color without editing the locked row", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor == sidebar[0] && editor.rowLocked(0) && editor.selectedRow() == 0
+                    && five.equals(editor.suggestedColors(0)) && preview.equals(editor.preview())
+                    && !replacement.equals(preview.blocks().get(point(top))), "Hover mutated the locked Gradient");
+            var terrain = BrushTerrain.current();
+            return terrain != null && terrain.get(top.asLong()) == WorkshopStates.decode(replacement);
+        });
+        test.client("choose the hovered color without leaving the picker", PlaytestInput::clickHovered);
+        revision("replace only slot one on a five-color copy", next -> {
+            var expected = new ArrayList<>(five);
+            expected.set(0, replacement);
+            require(next.settings().equals(preview.settings().withMix(expected))
+                    && replacement.equals(next.blocks().get(point(top))), "Wrong replacement " + next.settings());
+            verifyTerrain(next);
+        });
+        test.client("the original five colors are still locked beside the edited copy", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor == sidebar[0] && editor.rowLocked(0) && editor.suggestedColors(0).equals(five)
+                    && editor.selectedRow() == 1 && !editor.rowLocked(1)
+                    && editor.suggestedColors(1).equals(preview.settings().paletteStrip()), "Editing replaced the lock");
+            return true;
+        });
+        test.cancelPreview("leave the shorter row without applying");
+    }
+
+    private void fullLockHistory() {
+        fiveColorGradient();
+        test.click("grow all seven Gradient options to six colors", 128, 77);
+        revision("remember the five-color draft before locking the new strips", next -> {
+            original = preview;
+            require(next.settings().mix().size() == 6, "Expected six colors before locking all options");
+        });
+        for (int i = 0; i < 7; i++) test.click("lock six-color row " + i, 148, 99 + 20 * i);
+        test.frame("palette-history-full", image -> {
+            int y = image.getHeight() / 2 - 39;
+            return homeRow(image, 0) && BrushPlaytest.gray(image, 10, y, 0x30)
+                    && BrushPlaytest.gray(image, 129, y, 0x30);
+        });
+        test.client("neither Previous nor Reset can displace a locked row", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            alternatives = suggestions(editor);
+            for (int i = 0; i < 7; i++)
+                require(editor.rowLocked(i) && alternatives.get(i).size() == 6, "Expected seven locked six-color rows");
+            for (int x : List.of(45, 129))
+                require(!PlaytestInput.click(editor, x * editor.scale(), (editor.panelHeight() - 34) * editor.scale()),
+                        "History accepted a missing strip without a free row");
+            return true;
+        });
+        unchangedPreview();
+        test.click("free one row for the missing history strip", 148, 99);
+        test.previous("restore the five-color Gradient in the free row");
+        revision("blocked Previous did not consume history", next -> samePreview(original, next));
+        test.click("reset the unlocked row to the opening Blend", 129, -34);
+        revision("Reset restores the original Blend after unlocking", next -> samePreview(opening, next));
+        test.client("both history actions preserved the six other locks", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.selectedRow() == 0 && editor.suggestedColors(0).equals(opening.settings().paletteStrip()),
+                    "Reset lost the active strip");
+            for (int i = 1; i < 7; i++)
+                require(editor.rowLocked(i) && alternatives.get(i).equals(editor.suggestedColors(i)), "Lost lock " + i);
+            return true;
+        });
+        test.cancelPreview("leave the full-lock history check without painting");
     }
 
     private void pinkBlend() {
@@ -1679,9 +1801,13 @@ final class PalettePlaytest {
     }
 
     private void chooseMaterial(String id) {
+        pickerMaterial(id, false);
+    }
+
+    private void pickerMaterial(String id, boolean hover) {
         test.click("show all materials", 156, 75);
         int[] page = {0};
-        test.client("choose " + id, mc -> {
+        test.client((hover ? "hover " : "choose ") + id, mc -> {
             var editor = (BrushScreen) screen(mc);
             int choice = editor.choiceIndex(id);
             require(choice >= 0, "Missing Palette picker entry " + id);
@@ -1691,7 +1817,10 @@ final class PalettePlaytest {
                 return false;
             }
             int slot = choice % capacity;
-            return PlaytestInput.click(editor, 17 + slot % 7 * 24, BrushLayout.ALL_TOP + 11 + slot / 7 * 23);
+            int x = 17 + slot % 7 * 24, y = BrushLayout.ALL_TOP + 11 + slot / 7 * 23;
+            if (!hover) return PlaytestInput.click(editor, x, y);
+            PlaytestInput.move(mc, x, y);
+            return true;
         });
     }
 

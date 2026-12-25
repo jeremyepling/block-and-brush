@@ -291,7 +291,8 @@ final class BrushScreen extends Screen {
         boolean canShuffle = palette.canShuffleRows();
         if (icon(g, RIGHT - BrushIcon.BUTTON, y, BrushIcon.SHUFFLE, canShuffle
                 ? () -> palette.rows(current, available(), preview.creative(), swatches, true) : null))
-            tip = label(canShuffle ? "shuffle_palettes" : emptyInventory() ? "palette_empty" : "no_free_shades");
+            tip = label(canShuffle ? "shuffle_palettes" : !rows.empty() ? "unlock_first"
+                    : emptyInventory() ? "palette_empty" : "no_free_shades");
     }
 
     private void paletteRow(GuiGraphicsExtractor g, int row, List<String> colors) {
@@ -300,14 +301,16 @@ final class BrushScreen extends Screen {
         boolean selected = row == palette.selected;
         boolean locked = rows.locked(row);
         boolean lockHover = region(RIGHT - 2 * BrushIcon.BUTTON, y + 1, BrushIcon.BUTTON, BrushIcon.BUTTON,
-                () -> rows.toggle(row, palette.choices.rows().get(row)));
+                () -> {
+                    rows.toggle(row, palette.choices.rows().get(row));
+                    if (palette.selected < 0) palette.choices = null;
+                });
         boolean edit = region(RIGHT - BrushIcon.BUTTON, y + 1, BrushIcon.BUTTON, BrushIcon.BUTTON, rows.full() ? null : () -> {
             if (!selected) change(() -> palette.select(draft, row));
             open("palette_edit");
         });
         boolean hover = region(EDGE, y, WIDTH, 18, selected ? null : () -> change(() -> palette.select(draft, row)));
-        g.fill(EDGE, y, RIGHT, y + 18, selected ? ACCENT : hover ? HOVER : FACE);
-        if (selected) g.fill(EDGE + 2, y + 1, RIGHT - 1, y + 17, 0xff304b46);
+        rowBackground(g, y, selected, hover);
         if (hover && !selected) tip = label("try_palette");
         paletteStrip(g, colors, y + 9, selected ? Strip.ACTIVE : Strip.OPTION);
         if (locked || hover || selected)
@@ -315,6 +318,11 @@ final class BrushScreen extends Screen {
         if (lockHover) tip = label(locked ? "unlock" : "lock") + "\n" + label(locked ? "unlock_hint" : "lock_hint");
         if (!rows.full() && (selected || hover)) BrushIcon.PENCIL.draw(g, RIGHT - 8, y + 9, edit ? ACCENT : TEXT);
         if (edit) tip = label(rows.full() ? "unlock_first" : "edit");
+    }
+
+    private void rowBackground(GuiGraphicsExtractor g, int y, boolean selected, boolean hover) {
+        g.fill(EDGE, y, RIGHT, y + 18, selected ? ACCENT : hover ? HOVER : FACE);
+        if (selected) g.fill(EDGE + 2, y + 1, RIGHT - 1, y + 17, 0xff304b46);
     }
 
     private enum Strip { ACTIVE, OPTION, DISPLAY }
@@ -368,7 +376,11 @@ final class BrushScreen extends Screen {
         patternStrip(g, current);
         paletteHeader(g, current);
         for (int i = 0; i < palette.choices.rows().size(); i++) paletteRow(g, i, suggestedColors(i));
-        shades(g);
+        // A wheel change can supply a new stroke while all seven suggestions are locked.
+        if (palette.selected < 0) {
+            rowBackground(g, 232, true, false);
+            paletteStrip(g, palette.colors, 241, Strip.DISPLAY);
+        } else shades(g);
         costs(g, 252);
     }
 
@@ -421,7 +433,7 @@ final class BrushScreen extends Screen {
         }
         int left = EDGE + 130;
         boolean hover = button(g, left, 232, RIGHT - left, 18, "", false, enabled ? this::browse : null);
-        if (hover) tip = label(enabled ? "palette_color" : "no_choices");
+        if (hover) tip = label(enabled ? "palette_color" : rows.full() ? "unlock_first" : "no_choices");
         for (int x = 0; x < 22; x++) {
             int color = SPECTRUM[x / 2];
             g.fill(left + 2 + x, 235, left + 3 + x, 247, enabled ? 0xff000000 | color : LINE);
@@ -746,7 +758,8 @@ final class BrushScreen extends Screen {
         String missing = saved == null ? null : WorkshopStates.unavailable(saved);
         if (action(g, EDGE, 224, 81, label("load"), ready && !rows.full() && saved != null && missing == null
                 ? () -> command("load_colors", saved) : null))
-            tip = missing != null ? label("missing_mix", missing) : label("load_colors_hint");
+            tip = rows.full() ? label("unlock_first")
+                    : missing != null ? label("missing_mix", missing) : label("load_colors_hint");
         boolean same = savedList.containsColors(preview.settings().paletteStrip());
         boolean full = savedList.size() >= BrushMemory.MAX_MIXES;
         if (action(g, EDGE + 85, 224, 81, label("keep"), ready && !same && !full ? () -> command("keep") : null))
@@ -792,11 +805,14 @@ final class BrushScreen extends Screen {
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
         center(g, BrushClient.compareHint().getString(), EDGE + WIDTH / 2, y + 19, QUIET);
         g.fill(EDGE, y + 28, RIGHT, y + 29, LINE);
-        boolean canRestore = !pending && history.hasPrevious();
+        boolean previous = history.canRestore(rows, false);
+        boolean reset = history.canRestore(rows, true);
         if (button(g, EDGE, y + 32, 62, 17, label("previous"), false,
-                canRestore ? () -> restore(history.previous()) : null)) tip = label("previous_hint");
+                !pending && previous ? () -> restore(history.previous()) : null))
+            tip = label(!previous && history.hasPrevious() ? "unlock_first" : "previous_hint");
         if (button(g, EDGE + 66, y + 32, 100, 17, label("reset"), false,
-                !pending && history.canReset() ? () -> restore(history.reset(draft, palette)) : null)) tip = label("reset_hint");
+                !pending && reset ? () -> restore(history.reset(draft, palette)) : null))
+            tip = label(!reset && history.canReset() ? "unlock_first" : "reset_hint");
         boolean hover = region(EDGE, y + 53, WIDTH, 17, ready ? () -> command("apply") : null);
         g.fill(EDGE, y + 53, RIGHT, y + 70, !ready ? 0xff303030 : hover ? 0xffffffff : ACCENT);
         center(g, fit(label("apply", preview.blocks().size()), WIDTH - 4), EDGE + WIDTH / 2, y + 58, ready ? PANEL : QUIET);

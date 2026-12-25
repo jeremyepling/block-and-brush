@@ -11,6 +11,43 @@ import static org.junit.jupiter.api.Assertions.*;
 class BrushPaletteTest {
     private static final String LIGHT = "minecraft:calcite", DARK = "minecraft:tuff";
 
+    @Test void switchingBetweenLockedRowsRestoresTheirBaseAndKeepsOnlyMatchingPins() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(DARK, LIGHT), 123));
+        var palette = new BrushPalette(draft);
+        var shortRow = new BrushPalette.Suggestion(1, List.of(LIGHT, DARK), DARK, null);
+        var longRow = new BrushPalette.Suggestion(2, List.of(LIGHT, "minecraft:stone", DARK), LIGHT, DARK);
+        palette.rows.toggle(0, shortRow);
+        palette.rows.toggle(1, longRow);
+        palette.choices = palette.rows.arrange(shortRow, 0, List.of());
+        palette.select(draft, 1);
+        assertEquals(3, palette.steps);
+        for (int i = 0; i < 3; i++) palette.toggle(i);
+        palette.choices = palette.rows.arrange(longRow, 1, List.of());
+        palette.select(draft, 0);
+        palette.sync(draft);
+        assertEquals(java.util.Map.of(0, LIGHT), palette.locked);
+        assertEquals(DARK, palette.start);
+        assertNull(palette.end);
+        palette.replace(draft, 1, "minecraft:diorite");
+        assertEquals(List.of(LIGHT, "minecraft:diorite"), draft.mix);
+        assertTrue(palette.rows.reserved(shortRow.colors()));
+    }
+
+    @Test void fullLocksOnlyAllowHistoryThatFitsAnExistingRow() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT), 91));
+        var palette = new BrushPalette(draft);
+        var history = new BrushHistory();
+        history.begin(draft, palette);
+        palette.replace(draft, 0, DARK);
+        history.remember(draft, palette);
+        for (int i = 0; i < BrushChoices.COUNT; i++)
+            palette.rows.toggle(i, new BrushPalette.Suggestion(i, List.of(i == 0 ? DARK : "block" + i)));
+        assertFalse(history.canRestore(palette.rows, true));
+        assertTrue(history.canRestore(palette.rows, false));
+        palette.rows.toggle(0, palette.current());
+        assertTrue(history.canRestore(palette.rows, true));
+    }
+
     @Test
     void choicesAreDistinctAndPickingOneKeepsThePlacementAndHistory() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone"), 671));
@@ -190,7 +227,6 @@ class BrushPaletteTest {
     void generateChangesColorsWithoutChangingThePattern() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 123));
         var palette = new BrushPalette(LIGHT);
-        assertEquals(PaletteBuilder.Style.TEXTURED, palette.style);
         assertNull(palette.end);
         palette.anchor(false, DARK);
         assertEquals(List.of(DARK), draft.mix);
@@ -207,12 +243,12 @@ class BrushPaletteTest {
     }
 
     @Test
-    void pinnedValueColorOverridesAnOlderGradientEndUntilUnpinned() {
+    void pinnedBlendColorOverridesAnOlderGradientEndUntilUnpinned() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT), 101));
         var palette = new BrushPalette(LIGHT);
         var faces = new Pigments.Faces() {};
         palette.anchor(false, DARK);
-        palette.scheme = PaletteBuilder.Scheme.VALUE;
+        palette.scheme = PaletteBuilder.Scheme.BLEND;
         palette.generate(draft, Set.of(), true, faces);
         var pin = palette.colors.getLast();
         assertNotEquals(DARK, pin);
@@ -359,10 +395,8 @@ class BrushPaletteTest {
         history.remember(draft, palette);
         palette.anchor(false, DARK);
         palette.resize(5);
-        palette.style = PaletteBuilder.Style.BOLD;
-        palette.scheme = PaletteBuilder.Scheme.VALUE;
+        palette.scheme = PaletteBuilder.Scheme.GRADIENT;
         palette.range = 2;
-        palette.texture = 0;
         palette.shift = 2;
         palette.seed = 7;
         palette.inventory = true;
@@ -383,10 +417,8 @@ class BrushPaletteTest {
         assertEquals(7, restored.seed);
         assertEquals(7, restored.steps);
         assertEquals(DARK, restored.end);
-        assertEquals(PaletteBuilder.Style.BOLD, restored.style);
-        assertEquals(PaletteBuilder.Scheme.VALUE, restored.scheme);
+        assertEquals(PaletteBuilder.Scheme.GRADIENT, restored.scheme);
         assertEquals(2, restored.range);
-        assertEquals(0, restored.texture);
         assertEquals(2, restored.shift);
         assertTrue(restored.inventory);
         assertTrue(history.hasPrevious());

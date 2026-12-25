@@ -102,7 +102,7 @@ class PatternsTest {
     @Test void colorShufflePreservesSlotAtEveryCoordinate() {
         var wall = wall(31,17);
         var a = PaletteBuilder.generate("minecraft:calcite","minecraft:tuff",7,
-                PaletteBuilder.Style.TEXTURED,0,Map.of(),Set.of(),true);
+                0,Map.of(),Set.of(),true);
         var b = List.of("minecraft:spruce_planks","minecraft:red_wool","minecraft:oak_planks",
                 "minecraft:quartz_block","minecraft:granite","minecraft:deepslate","minecraft:birch_planks");
         for (String pattern : List.of("vertical","horizontal","patches","blend","random","ground","shadow","runoff")) {
@@ -116,7 +116,7 @@ class PatternsTest {
 
     @Test void orderedGradientsBlendAcrossIntegerRowsAndScatterHighDetailAccents() {
         var mix = PaletteBuilder.generate("minecraft:calcite", "minecraft:tuff", 7,
-                PaletteBuilder.Style.TEXTURED, 0, Map.of(), Set.of(), true);
+                0, Map.of(), Set.of(), true);
         var cells = wall(256, 19);
         for (boolean reverse : List.of(false, true)) {
             var style = new BrushSettings("gradient", "vertical", mix, false, 100, 3, 4, 29, new Tuning(70, 1, 1, reverse, true));
@@ -282,6 +282,18 @@ class PatternsTest {
         }
         assertTrue(runoff.values().stream().filter(BASE::equals).count()
                 > shadow.values().stream().filter(BASE::equals).count());
+    }
+
+    @Test void everySillChangesEvenIfTheWallIsOneOfTheOrderedStops() {
+        var cells = wall(9, 3);
+        for (int x = -3; x <= 3; x++) cells.remove(new Point(x, 1, 0));
+        for (var stops : List.of(List.of(DARK, BASE), List.of(BASE, DARK))) {
+            var brush = new BrushSettings("weather", "runoff", stops, false, 100, 3, 1, -1).withColors(stops);
+            var result = paint(cells, brush);
+            result.forEach((point, block) -> assertEquals(
+                    point.y() == 0 && Math.abs(point.x()) <= 3 ? DARK : BASE, block, point.toString()));
+            assertEquals(cells.size(), result.size());
+        }
     }
 
     @Test void framedAirSeedsEveryColumnWithRepeatableLengthsBoundedByReach() {

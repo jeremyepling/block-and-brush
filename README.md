@@ -29,7 +29,7 @@ Mark out the corners with the **Mallet**. Pull the outline up into walls, leave 
 
 The Mallet remembers roofs you build with it. Swap a hip roof for a gable or stretch the eaves over a new porch. You can keep the house right where it is.
 
-Now try the **Paintbrush** on that blank side wall. Blend up to five block types, shuffle the pattern until it looks right, or let moss creep up from the ground.
+Now try the **Paintbrush** on that blank side wall. Try a palette of up to nine blocks, lock your favorites and shuffle the other suggestions. Pick Ground to let moss creep up the wall.
 
 | Same cottage, different roofs · [MP4](docs/media/roof-styles.mp4?raw=true) | One wall, four palettes · [MP4](docs/media/paint-with-blocks.mp4?raw=true) |
 | --- | --- |
