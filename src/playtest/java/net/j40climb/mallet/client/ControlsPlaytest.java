@@ -30,7 +30,7 @@ final class ControlsPlaytest {
             AIM.north().west().above(2), AIM.north().east().above(2));
     private final BrushPlaytest test;
     private long shortRevision;
-    private BrushPreview beforePatchWheel;
+    private BrushPreview beforePatchWheel, wheelDepthDraft;
 
     ControlsPlaytest(BrushPlaytest test) {
         this.test = test;
@@ -63,6 +63,7 @@ final class ControlsPlaytest {
             return true;
         });
         *///?}
+        wheelDepth();
         hover("paint");
         checkWedges("Paintbrush", List.of("paint", "texture", "depth", "sample"));
         checkHistoryButtons("Paintbrush");
@@ -299,8 +300,7 @@ final class ControlsPlaytest {
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
         test.openEditor();
-        test.patterns("open the pattern picker for the sampled blue wall");
-        test.click("choose Patches for the sampled blue wall", 131, 72);
+        test.pattern("patches");
         test.client("receive Patches on the twenty selected cells", mc ->
                 BrushClient.selection().settings().pattern().equals("patches")
                         && BrushClient.selection().label().endsWith("20 blocks"));
@@ -613,6 +613,32 @@ final class ControlsPlaytest {
         }
         return !p.isCreative() && p.getInventory().countItem(PlaytestWorld.RED_WOOL.asItem()) == 20 - count
                 && p.getInventory().countItem(PlaytestWorld.WHITE_WOOL.asItem()) == count;
+    }
+
+    private void wheelDepth() {
+        hover("depth");
+        release("choose Depth from the wheel");
+        test.feedback("paintbrush · depth");
+        test.openEditor();
+        test.client("remember the draft opened by wheel Depth", mc -> {
+            wheelDepthDraft = ((BrushScreen) screen(mc)).preview();
+            return true;
+        });
+        test.frame("controls-wheel-depth", BrushPlaytest::depthPage);
+        test.back("return directly to patterns from wheel Depth");
+        test.frame("controls-wheel-depth-home", BrushPlaytest::home);
+        test.client("Back leaves Depth selected without changing the draft", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var preview = editor.preview();
+            require(preview.equals(wheelDepthDraft) && preview.settings().mode().equals("depth") && editor.selectedRow() == 0
+                    && editor.suggestedColors(0).equals(preview.settings().paletteStrip()),
+                    "Leaving Depth changed the treatment or dropped the current palette");
+            // A flat wall can have no proposed blocks for Depth. Check the selection itself.
+            require(PlaytestInput.press(editor, InputConstants.KEY_ESCAPE) && screen(mc) == null
+                    && preview.equals(BrushClient.selection()), "Escape dropped the wheel Depth selection");
+            return true;
+        });
+        test.cancelSelection("cancel wheel Depth before painting");
     }
 
     private void hover(String action) {

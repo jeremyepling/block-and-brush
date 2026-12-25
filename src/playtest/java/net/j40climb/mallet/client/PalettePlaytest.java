@@ -1,7 +1,7 @@
 package net.j40climb.mallet.client;
 
-import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_COLORS_Y;
 import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_LAYOUT_Y;
+import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_ROWS_Y;
 import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_X;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 import static net.j40climb.mallet.client.MalletWheelInput.screen;
@@ -74,9 +74,9 @@ final class PalettePlaytest {
             return true;
         });
         gradient("stone", "calcite", "tuff");
-        patternWall("stone-patches", "patches", 131, 72);
-        patternWall("stone-scatter", "random", 47, 93);
-        patternWall("stone-blend", "blend", 131, 93);
+        patternWall("stone-patches", "patches");
+        patternWall("stone-scatter", "random");
+        patternWall("stone-blend", "blend");
         gradient("brown", "birch_planks", "dark_oak_wood");
         gradient("red", "red_wool", "nether_bricks");
         gradient("teal", "light_blue_concrete", "dark_prismarine");
@@ -135,20 +135,34 @@ final class PalettePlaytest {
                         "Wrong opening brush: " + opening.settings());
                 return true;
             });
-            test.frame("palette-opening-blend", image -> BrushPlaytest.home(image)
-                    && BrushPlaytest.buttonFace(image, 10, 227));
+            test.frame("palette-opening-blend", image -> homeRow(image, 0) && distinctIcons(image));
+            patternStrip();
         }
         test.editPalette();
-        endpoint(from, 52);
+        boolean[] changedScheme = {false};
+        test.client("use the Gradient scheme for both endpoints", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (editor.scheme() == PaletteBuilder.Scheme.GRADIENT) return true;
+            changedScheme[0] = PlaytestInput.click(editor, 88 * editor.scale(), 50 * editor.scale());
+            return changedScheme[0];
+        });
+        test.client("wait for the generated Gradient colors", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (editor.scheme() != PaletteBuilder.Scheme.GRADIENT
+                    || changedScheme[0] && editor.preview().id() == preview.id()) return false;
+            preview = editor.preview();
+            return true;
+        });
+        endpoint(from, 74);
         revision("generate from " + start, next -> require(next.settings().mix().contains(from)
                 && next.settings().pattern().equals(preview.settings().pattern()), "Start changed the pattern or anchor"));
         // A fresh large selection suggests five colors. Subsequent strokes keep the last applied seven.
         if (first) for (int size : new int[]{6, 7}) {
-            test.click("increase to " + size + " swatches", 162, 104);
+            test.click("increase to " + size + " swatches", 162, 122);
             revision("receive " + size + " swatches", next -> require(next.settings().mix().size() == size,
                     "Wrong palette length: " + next.settings().mix()));
         }
-        endpoint(to, 78);
+        endpoint(to, 99);
         revision("receive seven Textured stops for " + name, next -> {
             var settings = next.settings();
             require(settings.tuning().ordered() && settings.mix().equals(expected) && expected.size() == 7
@@ -158,7 +172,7 @@ final class PalettePlaytest {
         });
         test.back("return home from palette editing");
         if (first) {
-            pattern("patches", 131, 72);
+            pattern("patches");
             openPalettes();
             test.click("save the original Patches palette", 130, 233);
             revision("save Patches without editing the preview", next -> {
@@ -170,7 +184,7 @@ final class PalettePlaytest {
             test.back("return from the first saved palette");
             suggestionHistory();
         }
-        pattern("vertical", 47, 114);
+        pattern("vertical");
         if (first) {
             captureSidebar();
             checkHistory();
@@ -178,14 +192,75 @@ final class PalettePlaytest {
         apply(name, expected, true);
     }
 
-    private void pattern(String pattern, int x, int y) {
-        test.patterns("open the pattern picker");
-        test.click("choose " + pattern, x, y);
-        revision("switch to " + pattern + " without changing colors or seed", next -> {
+    // The inner pixels exclude selection borders. Empty buttons, text-only fallback or
+    // accidentally reusing a sprite must fail even when each hit region still works.
+    private static boolean distinctIcons(NativeImage image) {
+        var icons = new HashSet<List<Integer>>();
+        for (int i = 0; i < BrushPlaytest.PATTERNS.size(); i++) {
+            var pixels = new ArrayList<Integer>();
+            int colored = 0;
+            for (int y = 45; y < 57; y++) for (int x = 10; x < 22; x++) {
+                int rgb = PlaytestFrame.pixel(image, 2 * (x + 21 * i), 2 * y);
+                pixels.add(rgb);
+                if (Math.abs((rgb >> 16 & 255) - (rgb & 255)) > 6) colored++;
+            }
+            if (colored < 75 || !icons.add(pixels)) return false;
+        }
+        return true;
+    }
+
+    private void patternStrip() {
+        var drafts = new ArrayDeque<BrushPreview>();
+        for (int index : new int[]{1, 2, 3, 4, 5, 6, 7, 0}) {
+            var name = BrushPlaytest.PATTERNS.get(index);
+            test.client("hover " + name + " on the pattern strip", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                PlaytestInput.move(mc, (16 + 21 * index) * editor.scale(), 51 * editor.scale());
+                return true;
+            });
+            test.frame("palette-icon-" + name, image -> BrushPlaytest.home(image) && tooltip(image, 51));
+            test.pattern(name);
+            revision("select " + name + " from the pattern strip", next -> {
+                drafts.push(preview);
+                require(selected(next.settings(), name) && next.settings().seed() == opening.settings().seed()
+                        && next.settings().paletteStrip().equals(opening.settings().paletteStrip()),
+                        "Wrong pattern, colors or seed from " + name + ": " + next.settings());
+                verifyTerrain(next);
+            });
+            test.client("check the default scheme for " + name, mc -> {
+                var editor = (BrushScreen) screen(mc);
+                var expected = index < 2 || index >= 6 ? PaletteBuilder.Scheme.BLEND : PaletteBuilder.Scheme.GRADIENT;
+                require(editor.scheme() == expected, "Wrong scheme for " + name);
+                PlaytestInput.move(mc, 300, 150);
+                return true;
+            });
+        }
+        for (int i = 0; i < BrushPlaytest.PATTERNS.size(); i++) {
+            test.previous("undo a pattern icon choice");
+            revision("restore the previous pattern and all its cells", next -> samePreview(drafts.pop(), next));
+        }
+    }
+
+    private static boolean selected(BrushSettings settings, String name) {
+        return name.equals("flat") ? settings.mode().equals("paint")
+                : !settings.mode().equals("paint") && settings.pattern().equals(name);
+    }
+
+    private void pattern(String pattern) {
+        test.client("choose " + pattern + " unless already active", mc -> {
+            if (selected(preview.settings(), pattern)) return true;
+            var editor = (BrushScreen) screen(mc);
+            int x = 16 + 21 * BrushPlaytest.PATTERNS.indexOf(pattern);
+            return PlaytestInput.click(editor, x * editor.scale(), 51 * editor.scale());
+        });
+        test.client("switch to " + pattern + " without changing colors or seed", mc -> {
+            var next = ((BrushScreen) screen(mc)).preview();
+            if (!selected(next.settings(), pattern)) return false;
             var settings = next.settings();
-            boolean selected = pattern.equals("flat") ? settings.mode().equals("paint") : settings.pattern().equals(pattern);
-            require(selected && settings.mix().equals(preview.settings().mix())
-                    && settings.seed() == preview.settings().seed(), "Pattern changed the palette or seed: " + settings);
+            require(settings.mix().equals(preview.settings().mix()) && settings.seed() == preview.settings().seed(),
+                    "Pattern changed the palette or seed: " + settings);
+            preview = next;
+            return true;
         });
     }
 
@@ -203,8 +278,7 @@ final class PalettePlaytest {
             return true;
         });
         test.waitForActionBar();
-        test.frame("palette-patches-home", image -> BrushPlaytest.home(image)
-                && BrushPlaytest.buttonFace(image, 10, 227) && BrushPlaytest.gray(image, 14, 207, 0x20));
+        test.frame("palette-patches-home", image -> homeRow(image, 0));
         test.openPatternAdvanced();
         test.frame("palette-patches-advanced", image -> BrushPlaytest.subpage(image)
                 && BrushPlaytest.buttonFace(image, 8, 72) && BrushPlaytest.buttonFace(image, 158, 72)
@@ -220,25 +294,28 @@ final class PalettePlaytest {
         test.previous("Previous after Patches layout shuffle");
         revision("restore the Patches layout, settings and all preview cells", next -> samePreview(original, next));
         unpainted("Patches layout shuffle and Previous");
-        paletteEdit(history, "Blend", 32, 96);
-        test.frame("palette-blend", image -> homeStyle(image, 6));
-        paletteEdit(history, "Gradient", 89, 96);
+        test.editPalette();
+        paletteEdit(history, "Blend", 32, 50);
+        test.frame("palette-blend", image -> editScheme(image, 6));
+        paletteEdit(history, "Gradient", 89, 50);
         test.client("Gradient restored both explicit endpoints", mc -> {
             var strip = preview.settings().mix();
             require(strip.getFirst().equals(STONE.getFirst()) && strip.getLast().equals(STONE.getLast()),
                     "Blend overwrote an endpoint");
             return true;
         });
-        test.frame("palette-gradient", image -> homeStyle(image, 62));
-        paletteEdit(history, "Value", 144, 96);
-        paletteEdit(history, "light blue chip", 131, 77);
-        test.frame("palette-value", image -> homeStyle(image, 118));
-        test.client("remember the three displayed Value palettes before choosing", mc -> {
+        test.frame("palette-gradient", image -> editScheme(image, 62));
+        paletteEdit(history, "Value", 144, 50);
+        test.frame("palette-value", image -> editScheme(image, 118));
+        test.back("return to the Value recommendations");
+        paletteEdit(history, "light blue chip", 131, 240);
+        test.frame("palette-value-home", image -> homeRow(image, 0));
+        test.client("remember all seven Value rows before choosing", mc -> {
             var anchor = PaletteBuilder.nearest(STONE.getFirst(), 0x67bfea, Set.of(), true);
-            var active = preview.settings().mix();
-            alternatives = suggestions((BrushScreen) screen(mc));
-            require(active.getFirst().equals(anchor) && new HashSet<>(alternatives).size() == 3
-                    && !alternatives.contains(active), "Expected distinct choices for the light blue chip");
+            var editor = (BrushScreen) screen(mc);
+            alternatives = suggestions(editor);
+            require(editor.selectedRow() == 0 && alternatives.getFirst().equals(preview.settings().mix())
+                    && new HashSet<>(alternatives).size() == 7, "Expected seven distinct choices for light blue");
             for (var strip : alternatives)
                 require(strip.size() == 7 && strip.getFirst().equals(anchor)
                         && strip.stream().allMatch(id -> Math.abs(Pigments.lightness(id) - Pigments.lightness(anchor)) <= .05),
@@ -246,15 +323,36 @@ final class PalettePlaytest {
             return true;
         });
         chooseSecond(history, 166);
-        paletteEdit(history, "Shuffle colors in Value", SHUFFLE_X, SHUFFLE_COLORS_Y);
-        paletteEdit(history, "Blend after Shuffle", 32, 96);
-        for (String edit : List.of("Blend", "Shuffle colors", "suggestion")) previousPalette(history, edit);
-        test.frame("palette-value-restored", image -> homeStyle(image, 118));
-        test.client("Previous restored the same generator and all its rows", mc -> {
-            require(suggestions((BrushScreen) screen(mc)).equals(alternatives), "Previous changed the suggestions");
+        test.frame("palette-selected-second", image -> homeRow(image, 1));
+        pattern("shadow");
+        test.frame("palette-shadow-second", image -> homeRow(image, 1));
+        test.client("Shadow keeps the chosen row and refreshes the alternatives", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var rows = suggestions(editor);
+            require(editor.selectedRow() == 1 && rows.get(1).equals(alternatives.get(1))
+                    && !rows.equals(alternatives), "Shadow changed the selection or kept stale alternatives");
             return true;
         });
-        chooseSecond(history, 9);
+        test.previous("return to Patches from Shadow");
+        revision("restore Patches with the same selected Value palette", next -> {
+            require(next.settings().pattern().equals("patches") && next.settings().mix().equals(alternatives.get(1)),
+                    "Lost the selected Value palette");
+            verifySlots(history.getLast(), next);
+        });
+        shuffleRows(1);
+        test.frame("palette-shuffled-second", image -> homeRow(image, 1));
+        test.editPalette();
+        paletteEdit(history, "Blend after Shuffle", 32, 50);
+        previousPalette(history, "Blend");
+        previousPalette(history, "suggestion");
+        test.frame("palette-value-restored", image -> homeRow(image, 0));
+        test.client("Previous restored the same generator and all its rows", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.selectedRow() == 0 && editor.scheme() == PaletteBuilder.Scheme.VALUE
+                    && suggestions(editor).equals(alternatives), "Previous changed the suggestions");
+            return true;
+        });
+        chooseSecond(history, 17);
         for (String edit : List.of("suggestion", "chip", "Value", "Gradient", "Blend")) previousPalette(history, edit);
         test.previous("restore the original Patches weight");
         revision("return to the complete saved Patches preview", next -> samePreview(patches, next));
@@ -263,15 +361,42 @@ final class PalettePlaytest {
     }
 
     private static List<List<String>> suggestions(BrushScreen editor) {
-        return List.of(List.copyOf(editor.suggestedColors(0)), List.copyOf(editor.suggestedColors(1)),
-                List.copyOf(editor.suggestedColors(2)));
+        var rows = new ArrayList<List<String>>();
+        for (int i = 0; i < 7; i++) rows.add(List.copyOf(editor.suggestedColors(i)));
+        return List.copyOf(rows);
     }
 
     private void chooseSecond(ArrayDeque<BrushPreview> history, int x) {
-        paletteEdit(history, "second displayed Value palette", x, 137);
-        test.client("the whole clicked row became the active palette", mc -> {
-            require(preview.settings().mix().equals(alternatives.get(1)), "Wrong suggestion or a second roll");
+        paletteEdit(history, "second displayed Value palette", x, 119);
+        test.client("the whole clicked row became the active palette in place", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.selectedRow() == 1 && preview.settings().mix().equals(alternatives.get(1))
+                    && suggestions(editor).equals(alternatives), "Wrong suggestion or a second roll");
             return true;
+        });
+    }
+
+    private void shuffleRows(int selected) {
+        var before = new ArrayList<List<String>>();
+        test.client("snapshot all displayed palettes", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            before.addAll(suggestions(editor));
+            require(editor.selectedRow() == selected && before.get(selected).equals(preview.settings().mix()),
+                    "Wrong selection before Shuffle");
+            return true;
+        });
+        test.click("shuffle unselected palettes", SHUFFLE_X, SHUFFLE_ROWS_Y);
+        int[] ticks = {0};
+        test.client("shuffle only the six unselected rows without revising the preview", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var after = suggestions(editor);
+            require(editor.preview().equals(preview) && editor.selectedRow() == selected,
+                    "Shuffle changed the preview or moved its selection");
+            require(new HashSet<>(after).size() == 7, "Shuffle duplicated a palette");
+            for (int i = 0; i < 7; i++)
+                require(before.get(i).equals(after.get(i)) == (i == selected), "Wrong Shuffle result for row " + i);
+            verifyTerrain(preview);
+            return ++ticks[0] >= 4;
         });
     }
 
@@ -291,19 +416,28 @@ final class PalettePlaytest {
 
     private void captureSidebar() {
         test.waitForActionBar();
-        test.frame("palette-home", image -> homeStyle(image, 62)
-                && BrushPlaytest.buttonFace(image, 88, 6) && BrushPlaytest.buttonFace(image, 10, 227)
+        test.frame("palette-home", image -> homeRow(image, 0)
+                && BrushPlaytest.buttonFace(image, 88, 6)
                 && BrushPlaytest.paletteLockIcon(image, false) && footer(image) && painted(image, true));
-        resizeBeforeClick("Shuffle colors", SHUFFLE_X, SHUFFLE_COLORS_Y);
-        test.frame("palette-resize-restored", image -> homeStyle(image, 62) && painted(image, true));
-        resizeBeforeClick("the second suggestion", 50, 137);
+        test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            editor.mouseScrolled(50 * editor.scale(), 119 * editor.scale(), 0, -1);
+            return true;
+        });
+        hoverShuffle("rows", SHUFFLE_ROWS_Y);
+        test.openPatternAdvanced();
+        test.frame("palette-gradient-advanced", image -> BrushPlaytest.subpage(image)
+                && BrushPlaytest.buttonFace(image, 158, 72) && BrushPlaytest.buttonFace(image, 8, 150)
+                && BrushPlaytest.mint(image, 7, 116));
         hoverShuffle("layout", SHUFFLE_LAYOUT_Y);
-        hoverShuffle("colors", SHUFFLE_COLORS_Y);
-        test.openDepth();
+        test.click("open Depth from Advanced", 90, 150);
         test.frame("palette-depth", image -> BrushPlaytest.depthPage(image)
                 && BrushPlaytest.gray(image, 8, 87, 0x30) && BrushPlaytest.mint(image, 10, 109)
                 && painted(image, true));
-        test.back("return from Depth");
+        test.back("return from Depth to Advanced");
+        test.frame("palette-depth-back-advanced", image -> BrushPlaytest.subpage(image)
+                && BrushPlaytest.buttonFace(image, 8, 150) && BrushPlaytest.mint(image, 7, 116));
+        test.back("return home from Advanced");
         test.client("Depth navigation left the Gradient unchanged", mc -> {
             require(preview.settings().depth() == 0 && ((BrushScreen) screen(mc)).preview().equals(preview),
                     "Opening Depth changed the paint or enabled depth");
@@ -311,8 +445,9 @@ final class PalettePlaytest {
         });
         test.editPalette();
         test.frame("palette-advanced", image -> BrushPlaytest.subpage(image)
-                && BrushPlaytest.buttonFace(image, 158, 104) && painted(image, true));
-        test.back("return to the palette strip");
+                && BrushPlaytest.buttonFace(image, 158, 122) && painted(image, true));
+        resizeBeforeClick("increase Steps", 162, 122);
+        test.frame("palette-resize-restored", image -> homeRow(image, 0) && painted(image, true));
         test.swatch("inspect the middle swatch", 3);
         test.frame("palette-picker", image -> BrushPlaytest.subpage(image)
                 && BrushPlaytest.tabIndicator(image, 30, 83, true) && painted(image, true));
@@ -325,8 +460,7 @@ final class PalettePlaytest {
         test.client("scroll and immediately click " + target, mc -> {
             var editor = (BrushScreen) screen(mc);
             original = editor.preview();
-            require(original.equals(preview) && original.settings().mix().equals(STONE)
-                    && editor.suggestedColors(1).size() == 7, "Expected live seven-color suggestions");
+            require(original.equals(preview) && original.settings().mix().equals(STONE), "Expected seven colors");
             double px = x * editor.scale(), py = y * editor.scale();
             // No retry or intervening render. The old seven-color hit regions must already be gone.
             require(editor.mouseScrolled(px, py, 0, -1), "Ignored palette resize");
@@ -345,10 +479,15 @@ final class PalettePlaytest {
         });
     }
 
-    private static boolean homeStyle(NativeImage image, int active) {
-        return BrushPlaytest.home(image) && BrushPlaytest.mint(image, active + 1, 96)
-                && BrushPlaytest.buttonFace(image, 7, 116) && BrushPlaytest.buttonFace(image, 7, 136)
-                && BrushPlaytest.buttonFace(image, 7, 156);
+    private static boolean homeRow(NativeImage image, int selected) {
+        if (!BrushPlaytest.home(image)) return false;
+        for (int i = 0; i < 7; i++)
+            if (BrushPlaytest.mint(image, 7, 99 + i * 20) != (i == selected)) return false;
+        return true;
+    }
+
+    private static boolean editScheme(NativeImage image, int active) {
+        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, active + 1, 50);
     }
 
     private static boolean footer(NativeImage image) {
@@ -363,7 +502,8 @@ final class PalettePlaytest {
             PlaytestInput.move(mc, SHUFFLE_X * editor.scale(), y * editor.scale());
             return true;
         });
-        test.frame("palette-shuffle-" + name, image -> BrushPlaytest.home(image) && shuffleHint(image, y));
+        test.frame("palette-shuffle-" + name, image -> (y == SHUFFLE_LAYOUT_Y
+                ? BrushPlaytest.subpage(image) : BrushPlaytest.home(image)) && tooltip(image, y));
         test.client("hovering Shuffle " + name + " preserves the draft", mc -> {
             PlaytestInput.move(mc, 300, 150);
             require(((BrushScreen) screen(mc)).preview().equals(preview), "Hover changed the preview");
@@ -373,7 +513,7 @@ final class PalettePlaytest {
 
     // At GUI scale two the hint starts six units beyond the sidebar, beside the hovered icon.
     // Require its dark inset and bright text to avoid capturing the previous frame.
-    private static boolean shuffleHint(NativeImage image, int y) {
+    private static boolean tooltip(NativeImage image, int y) {
         int left = BrushLayout.WIDTH + 6;
         if (brightness(PlaytestFrame.pixel(image, 2 * (left + 1), 2 * (y + 3))) > 120) return false;
         int text = 0;
@@ -409,8 +549,8 @@ final class PalettePlaytest {
                 && BrushPlaytest.buttonFace(image, 10, 233) && BrushPlaytest.gray(image, 93, 233, 0x30));
         test.click("use the same seven colors after Shuffle layout", 45, 233);
         revision("loading identical colors preserves the shuffled preview", next -> samePreview(shuffled, next));
-        shuffleColors();
-        test.previous("Previous after Shuffle colors");
+        chooseGradientRow(1);
+        test.previous("Previous after changing rows");
         revision("restore the shuffled layout and original colors", next -> samePreview(shuffled, next));
         test.previous("Previous after Shuffle layout");
         revision("restore the original settings and all preview cells", next -> samePreview(original, next));
@@ -418,7 +558,7 @@ final class PalettePlaytest {
         // Repeat and recover by loading just the colors. Patches predates the gradient and the new seed.
         test.shuffleLayout();
         revision("replay the shuffled layout", next -> samePreview(shuffled, next));
-        shuffleColors();
+        chooseGradientRow(1);
         savedPalettes();
         openPalettes();
         test.click("use the remaining Patches colors on the Gradient", 45, 233);
@@ -472,7 +612,7 @@ final class PalettePlaytest {
         test.back("return home from Saved palettes");
 
         // Keep a different palette so a Reset that silently rewrites the lock is observable.
-        shuffleColors();
+        chooseGradientRow(2);
         test.frame("palette-unlocked", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.paletteLockIcon(image, false) && painted(image, true));
         test.toggleLock();
@@ -492,12 +632,12 @@ final class PalettePlaytest {
         test.server("Reset preserved the brush and canvas", p -> checkMemory(p, kept, null, saved, patches));
         test.previous("undo Reset paintbrush");
         revision("restore the locked gradient", next -> samePreview(kept, next));
-        test.previous("return to the first color shuffle");
+        test.previous("return to the first palette choice");
         revision("restore the saved colors through Previous", next -> samePreview(saved, next));
         test.server("Previous did not replace the kept colors", p -> checkMemory(p, kept, null, saved, patches));
-        // No new endpoint picks here. Replaying the same shuffle needs the restored generator state.
-        shuffleColors();
-        test.client("replay the second color shuffle exactly", mc -> {
+        // No new endpoint picks here. Replaying the same choice needs the restored generator state.
+        chooseGradientRow(2);
+        test.client("replay the second palette choice exactly", mc -> {
             samePreview(kept, preview);
             return true;
         });
@@ -528,7 +668,7 @@ final class PalettePlaytest {
             long seed = next.settings().seed();
             require(seed != saved.settings().seed() && seed != patches.settings().seed(), "Expected a new seed");
         });
-        pattern("flat", 47, 72);
+        pattern("flat");
         test.client("Solid has separate controls and lock state", mc -> {
             require(!preview.paletteLocked() && preview.settings().size() != saved.settings().size()
                     && BrushClient.adjustments().isEmpty(), "Solid inherited the Texture lock or controls");
@@ -580,13 +720,18 @@ final class PalettePlaytest {
         return true;
     }
 
-    private void shuffleColors() {
-        test.click("shuffle colors", SHUFFLE_X, SHUFFLE_COLORS_Y);
-        revision("color shuffle preserves the layout settings and both anchors", next -> {
+    private void chooseGradientRow(int index) {
+        test.frame("palette-gradient-before-row-" + index, image -> homeRow(image, index - 1));
+        test.client("remember the displayed gradient rows", mc -> {
+            alternatives = suggestions((BrushScreen) screen(mc));
+            return true;
+        });
+        test.click("select gradient row " + index, 50, 99 + 20 * index);
+        revision("row choice preserves the layout settings and both anchors", next -> {
             var mix = next.settings().mix();
-            require(!mix.equals(STONE) && mix.size() == 7 && mix.getFirst().equals(STONE.getFirst())
+            require(mix.equals(alternatives.get(index)) && !mix.equals(STONE) && mix.size() == 7 && mix.getFirst().equals(STONE.getFirst())
                     && mix.getLast().equals(STONE.getLast()) && next.settings().equals(shuffled.settings().withMix(mix))
-                    && !next.blocks().equals(shuffled.blocks()), "Color shuffle failed: " + next.settings());
+                    && !next.blocks().equals(shuffled.blocks()), "Gradient row choice failed: " + next.settings());
             verifySlots(shuffled, next);
         });
     }
@@ -618,7 +763,7 @@ final class PalettePlaytest {
             preview = ((BrushScreen) screen(mc)).preview();
             return true;
         });
-        pattern("random", 47, 93);
+        pattern("random");
         test.shuffleLayout();
         revision("shuffle a second stroke without applying it", next -> {
             original = preview;
@@ -778,7 +923,7 @@ final class PalettePlaytest {
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
-        pattern("vertical", 47, 114);
+        pattern("vertical");
         openPalettes();
         test.click("load the top stone strip onto the Gradient", 45, 233);
         revision("the list initially selects the newest palette", next -> {
@@ -832,7 +977,7 @@ final class PalettePlaytest {
             fullSolid(legacy, preview);
             return true;
         });
-        pattern("random", 47, 93);
+        pattern("random");
         test.previous("restore the original Solid pattern");
         revision("Previous keeps every eligible block painted", next -> fullSolid(legacy, next));
         test.server("editing the old brush preserved its saved data and the wall", p -> {
@@ -853,9 +998,9 @@ final class PalettePlaytest {
         verifyTerrain(actual);
     }
 
-    private void patternWall(String name, String pattern, int x, int y) {
+    private void patternWall(String name, String pattern) {
         canvas(name);
-        pattern(pattern, x, y);
+        pattern(pattern);
         if (pattern.equals("random")) {
             test.minimize();
             test.noAdjustments("Random", CELLS);
