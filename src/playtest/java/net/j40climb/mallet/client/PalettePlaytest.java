@@ -135,7 +135,28 @@ final class PalettePlaytest {
                         "Wrong opening brush: " + opening.settings());
                 return true;
             });
+            int[] ticks = {0};
+            test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
+            clearFeedback();
             test.frame("palette-opening-blend", image -> homeRow(image, 0) && distinctIcons(image));
+            test.client("the magenta wall offers seven distinct Blend palettes", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                var rows = new HashSet<List<String>>();
+                for (int i = 0; i < 7; i++) {
+                    List<String> row;
+                    try {
+                        row = editor.suggestedColors(i);
+                    } catch (IndexOutOfBoundsException missing) {
+                        throw new AssertionError("Expected seven opening Blend rows, found " + i, missing);
+                    }
+                    require(rows.add(row), "Repeated opening Blend row " + i + ": " + row);
+                    if (i == 0) require(editor.selectedRow() == 0 && row.equals(opening.settings().paletteStrip()),
+                            "Opening selection differs from the displayed Blend palette");
+                    else require(!row.isEmpty() && new HashSet<>(row).size() == row.size(),
+                            "Missing or repeated swatch in Blend alternative " + i + ": " + row);
+                }
+                return true;
+            });
             patternStrip();
         }
         test.editPalette();
@@ -234,6 +255,11 @@ final class PalettePlaytest {
                 PlaytestInput.move(mc, 300, 150);
                 return true;
             });
+            if (name.equals("ground")) {
+                clearFeedback();
+                test.frame("palette-ground-home", image -> homeRow(image, 0)
+                        && BrushPlaytest.mint(image, 6 + 21 * index, 51));
+            }
         }
         for (int i = 0; i < BrushPlaytest.PATTERNS.size(); i++) {
             test.previous("undo a pattern icon choice");
@@ -264,9 +290,7 @@ final class PalettePlaytest {
         });
     }
 
-    private void suggestionHistory() {
-        // The placement pattern must stay independent of all three ways of picking colors.
-        var history = new ArrayDeque<BrushPreview>();
+    private void clearFeedback() {
         test.client("clear initial recipe toasts before capturing Palette", mc -> {
             //? if >=26.3 {
             /*mc.gui.toastManager().clear();
@@ -278,6 +302,12 @@ final class PalettePlaytest {
             return true;
         });
         test.waitForActionBar();
+    }
+
+    private void suggestionHistory() {
+        // The placement pattern must stay independent of all three ways of picking colors.
+        var history = new ArrayDeque<BrushPreview>();
+        clearFeedback();
         test.frame("palette-patches-home", image -> homeRow(image, 0));
         test.openPatternAdvanced();
         test.frame("palette-patches-advanced", image -> BrushPlaytest.subpage(image)

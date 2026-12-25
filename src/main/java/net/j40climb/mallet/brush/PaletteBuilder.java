@@ -178,6 +178,45 @@ public final class PaletteBuilder {
         return List.copyOf(items);
     }
 
+    /** Rank eligible neighbors for nearby palettes and single-color strokes, closest first. */
+    public static List<String> neighbors(String anchor, Set<String> available, boolean creative, Pigments.Faces faces) {
+        Tone base = tone(anchor, faces);
+        return candidates(anchor, available, creative).stream()
+                .filter(id -> !Pigments.swatch(anchor).equals(id))
+                .sorted(Comparator.comparingDouble(id -> {
+                    Tone candidate = tone(id, faces);
+                    return Math.hypot(base.l() - candidate.l(), 1.5 * distance(base, candidate));
+                })).toList();
+    }
+
+    /** Weathering fades from a darker end back into the wall. Keep the original hue when possible. */
+    public static String weatherEnd(String anchor, Set<String> available, boolean creative,
+                                    Pigments.Faces faces, boolean moss, int seed) {
+        Tone base = tone(anchor, faces);
+        double target = Math.max(.16, base.l() - .15 - .055 * Math.floorMod(seed, 5));
+        String best = null;
+        double score = Double.POSITIVE_INFINITY;
+        var random = new SplittableRandom(seed);
+        for (String id : candidates(anchor, available, creative)) {
+            if (Pigments.swatch(anchor).equals(id)) continue;
+            String block = Pigments.base(id);
+            boolean green = block.contains("moss") || block.equals("minecraft:grass_block")
+                    || block.equals("minecraft:green_terracotta") || block.equals("minecraft:green_concrete");
+            if (green != moss) continue;
+            Tone c = tone(id, faces);
+            if (!moss && c.l() >= base.l() - .06) continue;
+            double cost = Math.abs(c.l() - target) + (moss ? 0 : 1.45 * distance(c, base))
+                    + random.nextDouble() * .105;
+            if (moss && !block.contains("moss")) cost += .16;
+            if (!moss && finished(id)) cost += .035;
+            if (cost < score) {
+                best = id;
+                score = cost;
+            }
+        }
+        return best;
+    }
+
     // Regular seams and decorative borders stand out on otherwise unbroken natural surfaces.
     private static boolean finished(String id) {
         String block = Pigments.base(id);

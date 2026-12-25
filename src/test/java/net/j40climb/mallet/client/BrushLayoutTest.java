@@ -59,12 +59,9 @@ class BrushLayoutTest {
 
     @Test
     void largestPaintMixAndAddButtonFitOneRow() {
-        for (int size = 1; size <= BrushSettings.MAX_MIX; size++) {
-            int count = Math.min(size + 1, BrushSettings.MAX_MIX);
-            int stride = BrushLayout.paintStride(count);
-            assertTrue(stride >= 18);
-            assertTrue(count * stride <= BrushLayout.WIDTH - 12);
-        }
+        assertTrue(4 + BrushSettings.MAX_MIX * BrushLayout.SWATCH_STEP <= BrushLayout.WIDTH - 12);
+        assertTrue(BrushLayout.SUGGESTIONS_TOP + BrushChoices.COUNT * BrushLayout.ROW_STEP <= 233);
+        assertEquals(8, BrushPattern.STRIP.size());
     }
 
     @Test
@@ -102,7 +99,7 @@ class BrushLayoutTest {
 
     @Test
     void colorShuffleNeedsAFreeShadeBetweenAnchorsAndPins() {
-        var palette = new BrushPalette(new BrushDraft(BrushSettings.defaults("texture", List.of(
+        var palette = new BrushPalette(new BrushDraft(BrushSettings.defaults("gradient", List.of(
                 "minecraft:stone", "minecraft:andesite", "minecraft:diorite"), 1)));
         assertTrue(BrushLayout.canShuffleColors(palette));
         palette.toggle(1);

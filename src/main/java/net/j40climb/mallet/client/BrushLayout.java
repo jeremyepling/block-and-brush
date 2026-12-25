@@ -10,8 +10,8 @@ final class BrushLayout {
     static final int WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
 
     static final int PICKER_CONTROLS = 20;
-    static final int PATTERN_TOP = 174, PATTERN_SETTINGS = 199, ADVANCED_SETTINGS = 64, SETTING_STEP = 20;
-    static final int SWATCH_TOP = 44, SUGGESTIONS_TOP = 108, DEPTH_TOP = 244;
+    static final int PATTERN_TOP = 41, ADVANCED_SETTINGS = 64, SETTING_STEP = 20;
+    static final int SUGGESTIONS_TOP = 90, ROW_STEP = 20, SWATCH_STEP = 17;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
@@ -34,11 +34,6 @@ final class BrushLayout {
 
     static int pickerRows(int height, int top) {
         return (height - PAGER - PICKER_CONTROLS - top) / 23;
-    }
-
-    // Preserve familiar spacing for small mixes and keep even nine shades on a single row.
-    static int paintStride(int slots) {
-        return Math.min(31, (WIDTH - 12) / slots);
     }
 
     static List<String> visibleBlocks(List<String> matches, boolean showShapes) {

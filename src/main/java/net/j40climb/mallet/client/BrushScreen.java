@@ -28,9 +28,6 @@ final class BrushScreen extends Screen {
     private static final int PANEL = 0xff202020, LINE = 0xff474747, FACE = 0xff393939, HOVER = 0xff525252;
     private static final int ACCENT = 0xff8de3cc;
     private static final int TEXT = 0xfff5f5f5, QUIET = 0xffbcbcbc, RED = 0xffff9898;
-    private List<BrushPalette.Suggestion> suggestions;
-    private static final List<String> STYLES = List.of("flat","patches","random","blend","vertical",
-            "horizontal","ground","shadow","runoff","depth_only");
     private static final String[] SHAPES = { "stairs", "walls", "slabs" };
 
     private record Hit(int x, int y, int width, int height, Runnable click) {
@@ -71,8 +68,8 @@ final class BrushScreen extends Screen {
     void refresh(BrushPreview next) {
         hover(null);
         boolean newSession = preview == null || next.open() && awaiting == 0;
-        if (preview == null || !preview.stock().equals(next.stock()) || preview.creative() != next.creative())
-            suggestions = null;
+        if (palette != null && (!preview.stock().equals(next.stock()) || preview.creative() != next.creative()))
+            palette.choices = null;
         preview = next;
         if (swatches == null || !swatches.matches(next)) swatches = new SwatchFace(next);
         if (next.creative() && materialsOpen) back();
@@ -89,12 +86,10 @@ final class BrushScreen extends Screen {
         if (newSession || replace) {
             String source = Pigments.swatch(preview.source());
             String start = newSession && WorkshopStates.materials().contains(source) ? source : draft.mix.getFirst();
-            suggestions = null;
             palette = new BrushPalette(draft, start);
             palette.inventory = !preview.creative();
             if (newSession) history.begin(draft, palette);
         } else {
-            if (!palette.colors.equals(next.settings().paletteStrip())) suggestions = null;
             palette.sync(draft);
         }
         if (loadingColors) open("home");
@@ -110,7 +105,6 @@ final class BrushScreen extends Screen {
                 && draft.pattern.equals(snapshot.settings().pattern());
         draft = new BrushDraft(snapshot.settings());
         palette = snapshot.palette();
-        suggestions = null;
         if (reset) open(BrushLayout.initialPage(draft.mode));
         else if (tab.equals("depth") || tab.equals("pattern_advanced") && samePattern) open(tab);
         else open("home");
@@ -156,7 +150,6 @@ final class BrushScreen extends Screen {
         pickingAnchor = false;
         materialsOpen = false;
         if (name.equals("mixes")) savedList.open();
-        if (!name.equals("home")) suggestions = null;
         savedList.confirming = false;
         dragOffset = -1;
         tab = name;
@@ -173,6 +166,7 @@ final class BrushScreen extends Screen {
         } else if (tab.equals("picker") && shape >= 0) open("overrides");
         else if (pickingAnchor) open("palette_advanced");
         else if (tab.equals("overrides")) open("depth");
+        else if (tab.equals("depth") && !draft.mode.equals("depth")) open("pattern_advanced");
         else if (!tab.equals("home")) open("home");
         else minimize();
     }
@@ -314,81 +308,106 @@ final class BrushScreen extends Screen {
         return hover;
     }
 
-    private void swatchStrip(GuiGraphicsExtractor g, BrushPalette.Suggestion shuffle) {
-        int y = BrushLayout.SWATCH_TOP;
-        int lock = RIGHT - 2 * BrushIcon.BUTTON - 4;
-        boolean locked = preview.paletteLocked();
-        String actionKey = locked ? "unlock" : "lock";
-        boolean hover = button(g, lock, y - 19, BrushIcon.BUTTON, BrushIcon.BUTTON, "", locked,
-                awaiting == 0 ? () -> command(actionKey) : null);
-        var glyph = locked ? BrushIcon.LOCKED : BrushIcon.UNLOCKED;
-        glyph.draw(g, lock + 8, y - 11, locked || hover ? ACCENT : TEXT);
-        if (hover) tip = label(actionKey) + "\n" + label(actionKey + "_hint");
-        text(g, label("palette"), EDGE, y - 15, TEXT);
-        action(g, EDGE + 74, y - 20, 51, label("edit"), () -> open("palette_advanced"));
-        if (icon(g, RIGHT - BrushIcon.BUTTON, y - 19, BrushIcon.SHUFFLE,
-                shuffle == null ? null : () -> useSuggestion(shuffle))) {
-            tip = label("shuffle_colors");
-            if (shuffle == null) tip += "\n" + label(emptyInventory() ? "palette_empty" : "no_free_shades");
+    private void patternStrip(GuiGraphicsExtractor g, BrushPattern current) {
+        text(g, label("patterns"), EDGE, 28, TEXT);
+        String title = label(current == null ? "depth_only" : current.labelKey());
+        text(g, title, RIGHT - font.width(title), 28, ACCENT);
+        for (BrushPattern goal : BrushPattern.STRIP) {
+            int left = EDGE + goal.ordinal() * 21, top = BrushLayout.PATTERN_TOP;
+            boolean active = current == goal;
+            boolean hover = region(left, top, 19, 20, active || awaiting > 0 ? null : () -> {
+                change(() -> palette.pattern(draft, goal));
+            });
+            g.fill(left, top, left + 19, top + 20, active ? ACCENT : hover ? TEXT : FACE);
+            goal.draw(g, left + 1, top + 2);
+            if (hover) tip = label(goal.labelKey());
         }
-        int count = palette.colors.size();
-        boolean add = count < BrushSettings.MAX_MIX;
-        int stride = BrushLayout.paintStride(count + (add ? 1 : 0));
-        int width = Math.min(28, stride - 1);
-        for (int i = 0; i < count; i++) {
-            int index = i, left = EDGE + i * stride;
-            boolean pinned = palette.locked.containsKey(i);
-            if (swatch(g, palette.colors.get(i), left, y, width, pinned, () -> picker(index, -1)) && pinned)
-                tip += "\n" + label("pinned");
-            if (pinned) {
-                g.fill(left + width - 9, y, left + width, y + 9, PANEL);
-                g.fill(left + width - 7, y + 2, left + width - 2, y + 5, ACCENT);
-                g.fill(left + width - 5, y + 5, left + width - 4, y + 8, ACCENT);
-            }
-        }
-        if (add && icon(g, EDGE + count * stride, y, width, 22,
-                BrushIcon.PLUS, () -> picker(count, -1))) tip = label("add_shade");
     }
 
-    private void pattern(GuiGraphicsExtractor g) {
-        int top = BrushLayout.PATTERN_TOP;
-        boolean shuffle = BrushLayout.canShuffle(draft);
-        text(g, label("pattern"), EDGE, top + 6, TEXT);
-        int left = EDGE + 49;
-        int width = RIGHT - left - (shuffle ? BrushIcon.BUTTON + 6 : 0);
-        if (button(g, left, top, width, 20, "", false, () -> open("style")))
-            tip = label("pattern") + "\n" + label(switch (style()) {
-                case "flat" -> "flat_hint";
-                case "depth_only" -> "shape_hint";
-                case "vertical", "horizontal" -> "gradient_hint";
-                case "random" -> "random_hint";
-                default -> "style_help";
-            });
-        text(g, fit(label(style()), width - 20), left + 5, top + 6, TEXT);
-        BrushIcon.RIGHT.draw(g, left + width - 9, top + 10, QUIET);
-        if (shuffle && icon(g, RIGHT - BrushIcon.BUTTON, top + 2, BrushIcon.SHUFFLE,
-                () -> change(() -> draft.seed++))) tip = label("shuffle_layout");
+    private void paletteHeader(GuiGraphicsExtractor g, BrushPattern current) {
+        int y = 69, lock = RIGHT - 2 * BrushIcon.BUTTON - 4;
+        text(g, label("palettes"), EDGE, y + 4, TEXT);
+        action(g, EDGE + 74, y, 51, label("edit"), () -> open("palette_advanced"));
+        boolean locked = preview.paletteLocked();
+        String actionKey = locked ? "unlock" : "lock";
+        boolean hover = button(g, lock, y, BrushIcon.BUTTON, BrushIcon.BUTTON, "", locked,
+                awaiting == 0 ? () -> command(actionKey) : null);
+        var glyph = locked ? BrushIcon.LOCKED : BrushIcon.UNLOCKED;
+        glyph.draw(g, lock + 8, y + 8, locked || hover ? ACCENT : TEXT);
+        if (hover) tip = label(actionKey) + "\n" + label(actionKey + "_hint");
+        boolean canShuffle = palette.choices.rows().size() > 1;
+        if (icon(g, RIGHT - BrushIcon.BUTTON, y, BrushIcon.SHUFFLE, canShuffle
+                ? () -> palette.rows(current, available(), preview.creative(), swatches, true) : null))
+            tip = label(canShuffle ? "shuffle_palettes" : emptyInventory() ? "palette_empty" : "no_free_shades");
+    }
 
-        int y = BrushLayout.PATTERN_SETTINGS;
-        if (BrushControls.hasReach(draft.mode, draft.pattern)) counter(g, y, "reach");
-        if (gradient && draft.mix.size() > 1) {
-            if (checkbox(g, EDGE, y, WIDTH, 16, label("reverse"), draft.ordered ? !draft.reversed : draft.reversed,
-                    () -> change(() -> draft.reversed = !draft.reversed))) tip = label("reverse_hint");
+    private void paletteRow(GuiGraphicsExtractor g, int row, List<String> colors) {
+        int y = BrushLayout.SUGGESTIONS_TOP + row * BrushLayout.ROW_STEP;
+        boolean selected = row == palette.selected;
+        boolean hover = region(EDGE, y, WIDTH, 18, selected ? null : () -> change(() -> palette.select(draft, row)));
+        g.fill(EDGE, y, RIGHT, y + 18, selected ? ACCENT : hover ? HOVER : FACE);
+        if (selected) g.fill(EDGE + 2, y + 1, RIGHT - 1, y + 17, 0xff304b46);
+        if (hover && !selected) tip = label("try_palette");
+        for (int i = 0; i < colors.size(); i++) {
+            int x = EDGE + 4 + i * BrushLayout.SWATCH_STEP, index = i;
+            String id = colors.get(i);
+            boolean pinned = palette.locked.containsKey(i);
+            if (grayscale) {
+                double light = swatches.tone(id).l();
+                g.fill(x, y + 1, x + 16, y + 17, BrushLayout.gray(light));
+                if (selected) center(g, Long.toString(Math.round(light * 100)), x + 8, y + 5,
+                        light > .58 ? 0xff101010 : TEXT);
+            } else if (Pigments.shape(id) == BrushSettings.Shape.FULL) swatches.draw(g, id, x, y + 1, 16);
+            else g.item(item(id), x, y + 1);
+            if (selected && pinned) {
+                g.fill(x + 9, y + 1, x + 16, y + 8, PANEL);
+                g.fill(x + 10, y + 2, x + 15, y + 5, ACCENT);
+                g.fill(x + 12, y + 5, x + 13, y + 7, ACCENT);
+            }
+            if (region(x, y + 1, 16, 16, selected ? () -> picker(index, -1) : null)) {
+                tip = name(id);
+                if (!preview.creative()) tip += " · " + label("stock", preview.stock().getOrDefault(Pigments.swatch(id), 0));
+                tip += "\n" + label(selected ? "mix_help" : "try_palette");
+                if (selected && pinned) tip += "\n" + label("pinned");
+            }
         }
-        if (!BrushControls.advanced(draft.mode, draft.pattern).isEmpty()) {
-            button(g, EDGE, y + BrushLayout.SETTING_STEP, WIDTH, 17, label("advanced"), false,
-                    () -> open("pattern_advanced"));
+        if (selected && colors.size() < BrushSettings.MAX_MIX) {
+            int x = EDGE + 4 + colors.size() * BrushLayout.SWATCH_STEP;
+            if (icon(g, x, y + 1, BrushIcon.PLUS, () -> picker(colors.size(), -1))) tip = label("add_shade");
         }
     }
 
     private void patternAdvanced(GuiGraphicsExtractor g) {
         heading(g, label("pattern_advanced", label(style())));
+        if (BrushLayout.canShuffle(draft) && icon(g, RIGHT - BrushIcon.BUTTON, 25, BrushIcon.SHUFFLE,
+                () -> change(() -> draft.seed++))) tip = label("shuffle_layout");
         int y = BrushLayout.ADVANCED_SETTINGS;
         for (String field : BrushControls.advanced(draft.mode, draft.pattern)) {
             counter(g, y, field);
             y += BrushLayout.SETTING_STEP;
         }
-        costs(g, y);
+        if (BrushControls.hasReach(draft.mode, draft.pattern)) counter(g, y, "reach");
+        if (gradient) {
+            if (draft.mix.size() > 1 && checkbox(g, EDGE, y, WIDTH, 16, label("reverse"),
+                    draft.ordered ? !draft.reversed : draft.reversed,
+                    () -> change(() -> draft.reversed = !draft.reversed))) tip = label("reverse_hint");
+            direction(g, EDGE, "vertical");
+            direction(g, EDGE + 84, "horizontal");
+        }
+        if (button(g, EDGE, 141, WIDTH, 18, "", false, () -> open("depth"))) tip = label("depth_hint");
+        text(g, label("depth"), EDGE + 5, 146, TEXT);
+        String value = draft.depth + "%";
+        text(g, value, RIGHT - 19 - font.width(value), 146, QUIET);
+        BrushIcon.RIGHT.draw(g, RIGHT - 9, 150, QUIET);
+        shapeSettings(g);
+        costs(g, 213);
+    }
+
+    private void direction(GuiGraphicsExtractor g, int x, String direction) {
+        boolean current = draft.pattern.equals(direction);
+        button(g, x, 107, 82, 17, label(direction), current, () -> {
+            if (!current) change(() -> draft.pattern = direction);
+        });
     }
 
     private void shapeSettings(GuiGraphicsExtractor g) {
@@ -416,71 +435,36 @@ final class BrushScreen extends Screen {
     }
 
     private void generate(Runnable edit) {
-        suggestions = null;
         history.remember(draft, palette);
         edit.run();
+        palette.choices = null;
         if (emptyInventory()) return;
         palette.generate(draft, available(), preview.creative(), swatches);
         update();
     }
 
-    List<String> suggestedColors(int row) {
-        return suggestions.get(row).colors();
-    }
-
-    private void useSuggestion(BrushPalette.Suggestion option) {
-        suggestions = null;
-        change(() -> palette.choose(draft, option));
-    }
+    List<String> suggestedColors(int row) { return palette.choices.rows().get(row).colors(); }
+    int selectedRow() { return palette.selected; }
+    PaletteBuilder.Scheme scheme() { return palette.scheme; }
 
     private void home(GuiGraphicsExtractor g) {
-        // Rebuild only when the palette, inventory or generation settings change.
-        if (suggestions == null) suggestions = palette.suggestions(available(), preview.creative(), swatches);
-        swatchStrip(g, suggestions.isEmpty() ? null : suggestions.getFirst());
+        BrushPattern current = BrushPattern.of(draft);
+        if (palette.choices == null)
+            palette.rows(current, available(), preview.creative(), swatches, false);
+        patternStrip(g, current);
+        paletteHeader(g, current);
+        for (int i = 0; i < palette.choices.rows().size(); i++) paletteRow(g, i, suggestedColors(i));
         for (int i = 0; i < HUES.length; i++) {
             int rgb = HUES[i], left = EDGE + i * 12;
-            if (region(left, 70, 11, 14, emptyInventory() ? null :
+            if (region(left, 233, 11, 14, emptyInventory() ? null :
                     () -> generate(() -> palette.color(rgb, available(), preview.creative())))) {
-                g.fill(left, 70, left + 11, 84, TEXT);
+                g.fill(left, 233, left + 11, 247, TEXT);
                 tip = label(emptyInventory() ? "palette_empty" : "palette_color");
             }
-            g.fill(left + 1, 71, left + 10, 83, 0xff000000 | rgb);
+            g.fill(left + 1, 234, left + 10, 246, 0xff000000 | rgb);
         }
-        for (var scheme : PaletteBuilder.Scheme.values()) {
-            String key = "scheme_" + scheme.name().toLowerCase(Locale.ROOT);
-            if (button(g, EDGE + 56 * scheme.ordinal(), 88, 54, 17, label(key), palette.scheme == scheme,
-                    emptyInventory() ? null : () -> {
-                        if (scheme != palette.scheme) generate(() -> palette.scheme = scheme);
-                    })) tip = label(key + "_hint");
-        }
-        for (int i = 0; i < suggestions.size(); i++) {
-            var option = suggestions.get(i);
-            int top = BrushLayout.SUGGESTIONS_TOP + i * 20;
-            if (button(g, EDGE, top, WIDTH, 18, "", false, () -> useSuggestion(option)))
-                tip = label("try_palette");
-            int stride = Math.min(22, (WIDTH - 4) / option.colors().size());
-            for (int j = 0; j < option.colors().size(); j++) {
-                String id = option.colors().get(j);
-                int x = EDGE + 2 + j * stride;
-                if (grayscale) {
-                    g.fill(x, top + 1, x + 16, top + 17, BrushLayout.gray(swatches.tone(id).l()));
-                } else if (Pigments.shape(id) == BrushSettings.Shape.FULL) {
-                    swatches.draw(g, id, x, top + 1, 16);
-                } else g.item(item(id), x, top + 1);
-                if (region(x, top + 1, 16, 16, null)) tip = name(id) + "\n" + label("try_palette");
-            }
-        }
-        if (suggestions.isEmpty()) center(g, fit(label(emptyInventory() ? "palette_empty" : "no_options"),
-                WIDTH), EDGE + WIDTH / 2, 133, QUIET);
-        g.fill(EDGE, 169, RIGHT, 170, LINE);
-        pattern(g);
-        int y = BrushLayout.DEPTH_TOP;
-        if (button(g, EDGE, y, WIDTH, 18, "", false, () -> open("depth"))) tip = label("depth_hint");
-        text(g, label("depth"), EDGE + 5, y + 5, TEXT);
-        String value = draft.depth + "%";
-        text(g, value, RIGHT - 19 - font.width(value), y + 5, QUIET);
-        BrushIcon.RIGHT.draw(g, RIGHT - 9, y + 9, QUIET);
-        costs(g, y + 18);
+        button(g, EDGE, 254, WIDTH, 18, label("advanced"), false, () -> open("pattern_advanced"));
+        costs(g, 272);
     }
 
     private void anchor(GuiGraphicsExtractor g, int y, int index, String id) {
@@ -501,35 +485,42 @@ final class BrushScreen extends Screen {
 
     private void paletteAdvanced(GuiGraphicsExtractor g) {
         heading(g, label("palette"));
-        anchor(g, 42, 0, palette.anchor(true));
-        if (palette.scheme == PaletteBuilder.Scheme.GRADIENT) anchor(g, 67, 1, palette.anchor(false));
-        if (icon(g, EDGE, 95, BrushIcon.MINUS,
+        for (var scheme : PaletteBuilder.Scheme.values()) {
+            String key = "scheme_" + scheme.name().toLowerCase(Locale.ROOT);
+            if (button(g, EDGE + 56 * scheme.ordinal(), 42, 54, 17, label(key), palette.scheme == scheme,
+                    emptyInventory() ? null : () -> {
+                        if (scheme != palette.scheme) generate(() -> palette.scheme = scheme);
+                    })) tip = label(key + "_hint");
+        }
+        anchor(g, 63, 0, palette.anchor(true));
+        if (palette.scheme == PaletteBuilder.Scheme.GRADIENT) anchor(g, 88, 1, palette.anchor(false));
+        if (icon(g, EDGE, 114, BrushIcon.MINUS,
                 emptyInventory() || !palette.canResize(-1) ? null : () -> resize(-1))
                 && palette.steps > 2 && !palette.canResize(-1)) tip = label("unpin_last");
-        icon(g, RIGHT - BrushIcon.BUTTON, 95, BrushIcon.PLUS,
+        icon(g, RIGHT - BrushIcon.BUTTON, 114, BrushIcon.PLUS,
                 emptyInventory() || !palette.canResize(1) ? null : () -> resize(1));
-        center(g, label("palette_steps") + "  " + palette.steps, EDGE + WIDTH / 2, 99, TEXT);
+        center(g, label("palette_steps") + "  " + palette.steps, EDGE + WIDTH / 2, 118, TEXT);
         if (palette.scheme == PaletteBuilder.Scheme.GRADIENT) gradientControls(g);
-        action(g, EDGE, 199, WIDTH, label("clear_pins"), palette.locked.isEmpty() ? null : () -> {
+        action(g, EDGE, 213, WIDTH, label("clear_pins"), palette.locked.isEmpty() ? null : () -> {
             history.remember(draft, palette);
             palette.locked.clear();
+            palette.choices = null;
         });
-        g.fill(EDGE, 223, RIGHT, 224, LINE);
-        if (checkbox(g, EDGE, 230, WIDTH, 17, label("gray"), grayscale,
+        if (checkbox(g, EDGE, 233, WIDTH, 17, label("gray"), grayscale,
                 () -> grayscale = !grayscale)) tip = label("gray_hint");
-        if (checkbox(g, EDGE, 251, WIDTH, 17, label("inventory"), palette.inventory,
+        if (checkbox(g, EDGE, 253, WIDTH, 17, label("inventory"), palette.inventory,
                 () -> generate(() -> palette.inventory = !palette.inventory))) tip = label("palette_inventory_hint");
     }
 
     private void gradientControls(GuiGraphicsExtractor g) {
         for (var style : PaletteBuilder.Style.values()) {
             String title = label("palette_" + style.name().toLowerCase(Locale.ROOT));
-            button(g, EDGE + style.ordinal() * 56, 116, 54, 16, title, palette.style == style,
+            button(g, EDGE + style.ordinal() * 56, 136, 54, 16, title, palette.style == style,
                     emptyInventory() ? null : () -> generate(() -> palette.style = style));
         }
-        paletteLevel(g, 138, "range", palette.range, n -> palette.range = n);
-        paletteLevel(g, 158, "color_variation", palette.shift, n -> palette.shift = n);
-        paletteLevel(g, 178, "palette_texture", palette.texture, n -> palette.texture = n);
+        paletteLevel(g, 154, "range", palette.range, n -> palette.range = n);
+        paletteLevel(g, 174, "color_variation", palette.shift, n -> palette.shift = n);
+        paletteLevel(g, 194, "palette_texture", palette.texture, n -> palette.texture = n);
     }
 
     private void paletteLevel(GuiGraphicsExtractor g, int y, String key, int value, java.util.function.IntConsumer set) {
@@ -553,28 +544,6 @@ final class BrushScreen extends Screen {
     private void heading(GuiGraphicsExtractor g, String title) {
         if (icon(g, EDGE, 25, BrushIcon.BACK, this::back)) tip = label("back");
         center(g, fit(title, WIDTH - 40), EDGE + WIDTH / 2, 29, TEXT);
-    }
-
-    private void styles(GuiGraphicsExtractor g) {
-        heading(g, label("pattern"));
-        shapeSettings(g);
-        for (int i = 0; i < STYLES.size(); i++) {
-            String style = STYLES.get(i);
-            button(g, EDGE + i % 2 * 84, 64 + i / 2 * 21, 82, 17, label(style), style().equals(style), awaiting > 0 ? null : () -> {
-                history.remember(draft, palette);
-                if (!draft.ordered) draft.colors(palette.colors);
-                draft.mode = switch (style) {
-                    case "flat" -> "paint";
-                    case "vertical", "horizontal" -> "gradient";
-                    case "shadow", "runoff", "ground" -> "weather";
-                    case "depth_only" -> "depth";
-                    default -> "texture";
-                };
-                draft.pattern = style.equals("flat") || style.equals("depth_only") ? "patches" : style;
-                open(BrushLayout.initialPage(draft.mode));
-                update();
-            });
-        }
     }
 
     private void depth(GuiGraphicsExtractor g) {
@@ -728,6 +697,7 @@ final class BrushScreen extends Screen {
         if (icon(g, EDGE, 25, BrushIcon.BACK, this::back)) tip = label("back");
         checkbox(g, EDGE + 40, 48, 74, 16, label("inventory"), palette.inventory, () -> {
             palette.inventory = !palette.inventory;
+            palette.choices = null;
             page = 0;
             choices();
         });
@@ -966,7 +936,6 @@ final class BrushScreen extends Screen {
             case "home" -> home(g);
             case "mixes" -> savedPalettes(g);
             case "palette_advanced" -> { paletteAdvanced(g); costs(g, 268); }
-            case "style" -> styles(g);
             case "pattern_advanced" -> patternAdvanced(g);
             case "depth" -> { depth(g); costs(g, 178); }
             case "overrides" -> { overrides(g); costs(g, 150); }
@@ -1072,18 +1041,16 @@ final class BrushScreen extends Screen {
         boolean sidebar = x / scale() < RIGHT + EDGE;
         if (materialsOpen || tab.equals("picker")) {
             if (sidebar) page -= delta;
-        } else if (tab.equals("palette_advanced") || tab.equals("home") && y / scale() < BrushLayout.PATTERN_TOP) {
+        } else if (tab.equals("palette_advanced")) {
             if (sidebar) resize(delta);
         } else if (tab.equals("depth")) {
             change(() -> draft.adjust("depth", delta));
         } else if (sidebar && tab.equals("pattern_advanced")) {
-            var axes = BrushControls.advanced(draft.mode, draft.pattern);
             double row = (y / scale() - BrushLayout.ADVANCED_SETTINGS) / BrushLayout.SETTING_STEP;
+            var axes = BrushControls.advanced(draft.mode, draft.pattern);
             if (row >= 0 && row < axes.size()) change(() -> draft.adjust(axes.get((int) row), delta));
-        } else if (sidebar && tab.equals("home") && BrushControls.hasReach(draft.mode, draft.pattern)
-                && y / scale() >= BrushLayout.PATTERN_SETTINGS
-                && y / scale() < BrushLayout.PATTERN_SETTINGS + BrushLayout.SETTING_STEP) {
-            change(() -> draft.adjust("reach", delta));
+            else if (row >= 1 && row < 2 && BrushControls.hasReach(draft.mode, draft.pattern))
+                change(() -> draft.adjust("reach", delta));
         }
         return true;
     }
