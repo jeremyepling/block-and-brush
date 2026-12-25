@@ -60,7 +60,7 @@ In Roof, set two opposite wall-top corners and confirm the wheel changes style o
 
 ### Two-corner selection across targets
 
-Run `scripts/test_brush.ps1 -ControlsOnly -Target 26.3 -Loader Fabric` through the protected scripted client. The same fixture runs on the other version and loader pairs. Check both window and mouse confirmation messages for SDL clients. The fixture switches to Box, verifies the first corner survives Pick Block, selects two cells, cancels and uses Backtick to return to Surface.
+Run `scripts/test_brush.ps1 -ControlsOnly -Target 26.3 -Loader Fabric` through the protected scripted client. The same fixture runs on the other version and loader pairs. Check both window and mouse confirmation messages for SDL clients. The fixture switches to Box, verifies the first corner survives Pick Block, selects two cells, cancels and uses Backtick to return to Surface. With the Paintbrush sidebar open, walk, jump, sneak and strafe using a rebound key. Check that the 20 preview cells stay visible and the server sees movement without any change to the wall or inventory. Close the sidebar mid-strafe and check that movement stops before releasing the key or restoring the binding.
 
 Run SelectionBoxTest, SelectionChoiceTest, BrushSelectionTest, BrushPacketsTest and the survival_material_freedom GameTest. The scenario checks a hollow frame, a two-layer wall, a sky commit after Extrude, hidden paint targets, stale corner tickets and paid Undo.
 

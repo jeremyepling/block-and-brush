@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
+import java.util.function.Predicate;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushMemory;
 import net.minecraft.core.component.DataComponents;
@@ -11,6 +12,7 @@ import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 //? if >=26.1 {
@@ -41,6 +43,7 @@ final class BrushScreen extends Screen {
     private BrushSettings trial;
     private boolean sendTrial;
     private final Map<String, ItemStack> items = new HashMap<>();
+    private final Set<KeyMapping> heldMovement = new HashSet<>();
     private final List<Hit> hits = new ArrayList<>();
     private BrushPreview preview;
     private BrushDraft draft;
@@ -1073,22 +1076,38 @@ final class BrushScreen extends Screen {
             return true;
         }
         //? if >=26.1 {
-        return super.keyPressed(event);
+        return movement(binding -> binding.matches(event), true) || super.keyPressed(event);
         //?} else {
-        /*return super.keyPressed(key, scan, modifiers);
+        /*return movement(binding -> binding.matches(key, scan), true) || super.keyPressed(key, scan, modifiers);
         *///?}
     }
 
     @Override
     //? if >=26.1 {
     public boolean keyReleased(KeyEvent event) {
-        return BrushClient.compareKey().matches(event) ? compare(false) : super.keyReleased(event);
+        if (BrushClient.compareKey().matches(event)) return compare(false);
+        return movement(binding -> binding.matches(event), false) || super.keyReleased(event);
     }
     //?} else {
     /*public boolean keyReleased(int key, int scan, int modifiers) {
-        return BrushClient.compareKey().matches(key, scan) ? compare(false) : super.keyReleased(key, scan, modifiers);
+        if (BrushClient.compareKey().matches(key, scan)) return compare(false);
+        return movement(binding -> binding.matches(key, scan), false) || super.keyReleased(key, scan, modifiers);
     }
     *///?}
+
+    // Forward only movement to vanilla. Never dispatch clicks or other bindings sharing a key.
+    private boolean movement(Predicate<KeyMapping> matches, boolean down) {
+        var keys = minecraft.options;
+        boolean handled = false;
+        for (var binding : List.of(keys.keyUp, keys.keyDown, keys.keyLeft, keys.keyRight,
+                keys.keyJump, keys.keyShift, keys.keySprint)) {
+            if (!matches.test(binding)) continue;
+            // Repeated key events must not flip toggle sneak or sprint.
+            if (down ? heldMovement.add(binding) : heldMovement.remove(binding)) binding.setDown(down);
+            handled = true;
+        }
+        return handled;
+    }
 
     private boolean compare(boolean held) {
         if (held) hover(null);
@@ -1101,6 +1120,8 @@ final class BrushScreen extends Screen {
     }
 
     @Override public void removed() {
+        for (var binding : heldMovement) binding.setDown(false);
+        heldMovement.clear();
         hover(null);
         BrushClient.compare(false);
         super.removed();

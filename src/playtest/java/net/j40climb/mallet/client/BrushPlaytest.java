@@ -195,6 +195,7 @@ public final class BrushPlaytest {
         client("Space leaves the sidebar preview visible", mc -> {
             PlaytestInput.press(editor(mc), InputConstants.KEY_SPACE);
             require(preview(mc), "Space hid the sidebar preview");
+            PlaytestInput.release(editor(mc), InputConstants.KEY_SPACE);
             return true;
         });
         client("hold V to compare in the sidebar", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_V)

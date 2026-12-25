@@ -173,7 +173,7 @@ See [palette exclusions](palette-exclusions.md) for blocks the picker omits and 
 - **Delete palette** asks for confirmation and leaves the preview and locks alone. A question mark marks an unavailable block. If only a depth material is missing, you can still load the colors.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
-Scroll over a pattern setting or the depth amount to adjust it. Drag outside the sidebar to look around and hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Scroll over a pattern setting or the depth amount to adjust it. Use your normal movement keys to walk, sprint, jump, sneak or fly while the sidebar is open. Drag outside the sidebar to look around. The preview stays on your selection. Hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 ## Sculptor’s Chisel
 

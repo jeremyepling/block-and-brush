@@ -172,7 +172,126 @@ final class ControlsPlaytest {
         hover("paint");
         release("return to Paint");
         test.feedback("paintbrush · paint");
+        test.client("face the restored wall before opening J", mc -> aimed(mc, AIM) && wholeWall());
+        new SidebarMovement().steps();
         test.client("Block & Brush controls complete", mc -> aimed(mc, AIM) && wholeWall());
+    }
+
+    /** Drive KeyboardHandler with the editor open. The world-only key helper rejects screens. */
+    private final class SidebarMovement {
+        private BrushScreen sidebar;
+        private BrushPreview draft;
+        private double startX, startY, startZ;
+
+        void steps() {
+            test.openPreview();
+            test.client("rebind strafe right to G and walk toward the preview with W", mc -> {
+                // The outline pass only acknowledges world clicks after the editor closes.
+                if (!mc.player.onGround()) return false;
+                sidebar = (BrushScreen) screen(mc);
+                draft = sidebar.preview();
+                intact(mc, true);
+                startX = mc.player.getX();
+                startY = mc.player.getY();
+                startZ = mc.player.getZ();
+                require(mc.options.keyRight.isDefault(), "Expected default controls in Brush Studio");
+                mc.options.keyRight.setKey(PlaytestInput.binding(InputConstants.KEY_G));
+                KeyMapping.resetMapping();
+                PlaytestInput.key(mc, InputConstants.KEY_W, 0, InputConstants.PRESS);
+                return true;
+            });
+            test.client("walk while J retains every preview cell, then release W", mc -> {
+                intact(mc, true);
+                if (mc.player.getZ() < startZ + .35) return false;
+                PlaytestInput.key(mc, InputConstants.KEY_W, 0, InputConstants.RELEASE);
+                return true;
+            });
+            stopped(true);
+            test.server("the server saw the player approach the unpainted wall", p -> {
+                require(BrushPlaytest.state(p, false), "Walking spent materials or painted the wall");
+                return p.getZ() > startZ + .25;
+            });
+            test.client("jump with Space in the same sidebar", mc -> {
+                intact(mc, true);
+                PlaytestInput.key(mc, InputConstants.KEY_SPACE, 0, InputConstants.PRESS);
+                return true;
+            });
+            test.client("leave the floor without comparing or applying", mc -> {
+                intact(mc, true);
+                if (mc.player.getY() < startY + .3) return false;
+                PlaytestInput.key(mc, InputConstants.KEY_SPACE, 0, InputConstants.RELEASE);
+                return true;
+            });
+            test.client("land and sneak with Shift in J", mc -> {
+                intact(mc, true);
+                if (!mc.player.onGround()) return false;
+                require(!mc.options.keyJump.isDown(), "Space still held after release");
+                PlaytestInput.key(mc, InputConstants.KEY_LSHIFT, 0, InputConstants.PRESS);
+                return true;
+            });
+            test.client("release Shift once the player crouches", mc -> {
+                intact(mc, true);
+                if (!mc.player.isCrouching()) return false;
+                PlaytestInput.key(mc, InputConstants.KEY_LSHIFT, 0, InputConstants.RELEASE);
+                return true;
+            });
+            test.client("stand up and strafe with the rebound G key", mc -> {
+                intact(mc, true);
+                if (mc.player.isCrouching()) return false;
+                require(!mc.options.keyShift.isDown(), "Shift still held after release");
+                require(Math.abs(mc.player.getX() - startX) < .01, "Player already moved sideways before G");
+                PlaytestInput.key(mc, InputConstants.KEY_G, 0, InputConstants.PRESS);
+                return true;
+            });
+            test.client("close J while still moving right", mc -> {
+                intact(mc, true);
+                // Facing south, right is negative X. Do not release G or rebind until motion stops.
+                if (mc.player.getX() > startX - .35) return false;
+                require(PlaytestInput.press(sidebar, InputConstants.KEY_ESCAPE), "Escape ignored during movement");
+                intact(mc, false);
+                require(!mc.options.keyRight.isDown(), "Closing J left strafe held before key release");
+                return true;
+            });
+            stopped(false);
+            test.client("release G in the world and restore the original binding", mc -> {
+                key(mc, InputConstants.KEY_G, 0, InputConstants.RELEASE);
+                mc.options.keyRight.setKey(mc.options.keyRight.getDefaultKey());
+                KeyMapping.resetMapping();
+                return true;
+            });
+            test.cancelSelection("cancel the unchanged moving preview");
+            test.server("verify the strafe and supplies before restoring the studio viewpoint", p -> {
+                require(p.getX() < startX - .25 && BrushPlaytest.state(p, false),
+                        "Server missed the strafe or the preview changed the wall or inventory");
+                return PlaytestWorld.teleport(p, PlaytestWorld.level(p), startX, startY, startZ, 0);
+            });
+            test.client("restore the original position before continuing", mc ->
+                    mc.player.distanceToSqr(startX, startY, startZ) < .0001);
+        }
+
+        private void intact(Minecraft mc, boolean open) {
+            require(screen(mc) == (open ? sidebar : null) && draft.equals(BrushClient.selection())
+                    && (!open || draft.equals(sidebar.preview())), "Movement closed or revised the Paintbrush preview");
+            var terrain = BrushTerrain.current();
+            require(terrain != null && terrain.size() == 20, "Movement hid the wall preview");
+            for (var pos : BrushPlaytest.positions())
+                require(PlaytestWorld.RED_WOOL.defaultBlockState() == terrain.get(pos.asLong()),
+                        "Movement displaced the preview at " + pos);
+        }
+
+        private void stopped(boolean open) {
+            int[] ticks = {0};
+            test.client(open ? "stop walking after releasing W inside J" : "stay stopped before releasing G outside J", mc -> {
+                intact(mc, open);
+                require(!mc.options.keyUp.isDown() && !mc.options.keyRight.isDown(), "Movement binding stayed down");
+                // Let vanilla ground friction dissipate the previous movement, then check several ticks.
+                if (++ticks[0] < 10) return false;
+                require(mc.player.getZ() < startZ + 2 && mc.player.getX() > startX - 2
+                        && mc.player.getDeltaMovement().horizontalDistanceSqr() < .0001,
+                        "Player kept moving or reached the edge of the test area");
+                return ticks[0] >= 14;
+            });
+        }
     }
 
     private void selectBox() {
