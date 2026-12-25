@@ -4,33 +4,11 @@ import java.util.*;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.Pigments.Tone;
 
-/** One visible block face per choice. Use HSL for the controls and OKLab for matching. */
+/** One visible block face per choice. The map stays fixed as the neighborhood recenters. */
 final class BrushColors {
     static final int SIDE = 9, CENTER = SIDE * SIDE / 2, SHADES = 7;
 
-    record Hsl(double hue, double saturation, double lightness) {
-        static Hsl from(int rgb) {
-            double r = (rgb >> 16 & 255) / 255., g = (rgb >> 8 & 255) / 255., b = (rgb & 255) / 255.;
-            double high = Math.max(r, Math.max(g, b)), low = Math.min(r, Math.min(g, b));
-            double span = high - low, light = (high + low) / 2;
-            if (span == 0) return new Hsl(0, 0, light);
-            double h = high == r ? (g - b) / span : high == g ? 2 + (b - r) / span : 4 + (r - g) / span;
-            return new Hsl((h + 6) % 6 / 6, span / (1 - Math.abs(2 * light - 1)), light);
-        }
-
-        int rgb() {
-            return channel(0) << 16 | channel(8) << 8 | channel(4);
-        }
-
-        private int channel(int offset) {
-            double k = (offset + hue * 12) % 12;
-            double amount = saturation * Math.min(lightness, 1 - lightness);
-            double wave = Math.clamp(Math.min(k - 3, 9 - k), -1, 1);
-            return (int) Math.round((lightness - amount * wave) * 255);
-        }
-    }
-
-    private record Block(String id, Tone tone) {
+    record Block(String id, Tone tone) {
         double distance(Tone target) {
             return squared(tone.l() - target.l()) + squared(tone.a() - target.a()) + squared(tone.b() - target.b());
         }
@@ -42,6 +20,7 @@ final class BrushColors {
     private final String[] shades = new String[SHADES];
     private final String[] grid = new String[SIDE * SIDE];
     private String base;
+    private Block[] atlas;
 
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
@@ -54,9 +33,25 @@ final class BrushColors {
     String block(int index) { return grid[index]; }
     boolean empty() { return blocks.isEmpty(); }
 
-    String nearest(Hsl color) {
-        Tone target = Tone.of(color.rgb());
-        return blocks.stream().min(Comparator.comparingDouble(b -> b.distance(target))).map(Block::id).orElse(base);
+    Block atlas(int index) {
+        if (atlas == null) atlas = BrushAtlas.build(blocks);
+        return atlas[index];
+    }
+
+    int highlighted() {
+        Tone target = faces.tone(base);
+        double best = Double.POSITIVE_INFINITY;
+        int index = -1;
+        for (int i = 0; i < BrushAtlas.SIZE; i++) {
+            Block block = atlas(i);
+            if (block == null) continue;
+            double distance = block.distance(target);
+            if (distance < best) {
+                index = i;
+                best = distance;
+            }
+        }
+        return index;
     }
 
     void center(String id) {

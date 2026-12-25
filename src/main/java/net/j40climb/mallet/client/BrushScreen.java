@@ -40,7 +40,6 @@ final class BrushScreen extends Screen {
 
     private SwatchFace swatches;
     private BrushColors browser;
-    private BrushColors.Hsl cursor;
     private boolean stockOnly;
     private String hovered;
     private BrushSettings trial;
@@ -481,10 +480,12 @@ final class BrushScreen extends Screen {
         if (!id.equals(colorBase())) generate(() -> palette.anchor(true, id));
     }
 
+    String atlasBlock(int index) {
+        var block = colors().atlas(index);
+        return block == null ? null : block.id();
+    }
+
     private void browse() {
-        var color = BrushColors.Hsl.from(swatches.tone(colorBase()).rgb());
-        // A gray base should still open onto a usable spectrum.
-        cursor = new BrushColors.Hsl(color.hue(), Math.max(.6, color.saturation()), color.lightness());
         open("color");
     }
 
@@ -496,6 +497,9 @@ final class BrushScreen extends Screen {
         drawBlock(g, id, x + inset, y + inset, 18 - inset * 2, false);
         if (hover) tip = base ? label("color_base", name(id)) : name(id);
     }
+
+    private static final int[] SPECTRUM = {0xe83737, 0xe98223, 0xeccd2e, 0x8bdf39, 0x36e05c, 0x30daca,
+            0x389deb, 0x4444ec, 0x912be5, 0xd934cf, 0xe12f7f};
 
     private void shades(GuiGraphicsExtractor g) {
         var colors = emptyInventory() ? null : colors();
@@ -510,50 +514,33 @@ final class BrushScreen extends Screen {
         boolean hover = button(g, left, 232, RIGHT - left, 18, "", false, enabled ? this::browse : null);
         if (hover) tip = label(enabled ? "palette_color" : "no_choices");
         for (int x = 0; x < 22; x++) {
-            int color = new BrushColors.Hsl(x / 22., .8, .56).rgb();
+            int color = SPECTRUM[x / 2];
             g.fill(left + 2 + x, 235, left + 3 + x, 247, enabled ? 0xff000000 | color : LINE);
         }
         BrushIcon.RIGHT.draw(g, RIGHT - 6, 241, enabled ? TEXT : QUIET);
     }
 
-    private void pickColor(BrushColors.Hsl point) {
-        cursor = point;
-        startWith(colors().nearest(point));
-    }
-
     private void colorPage(GuiGraphicsExtractor g) {
         heading(g, name(colorBase()));
+        if (emptyInventory()) return;
         var colors = colors();
-        int left = EDGE + 2, width = BrushColors.SIDE * 18;
-        for (int x = 0; x < width; x++) {
-            double hue = x / (double) width;
-            int mid = 0xff000000 | new BrushColors.Hsl(hue, cursor.saturation(), .5).rgb();
-            g.fillGradient(left + x, 44, left + x + 1, 70, 0xffffffff, mid);
-            g.fillGradient(left + x, 70, left + x + 1, 96, mid, 0xff000000);
-            int saturation = new BrushColors.Hsl(cursor.hue(), x / (width - 1.), .5).rgb();
-            g.fill(left + x, 99, left + x + 1, 110, 0xff000000 | saturation);
+        int selected = colors.highlighted();
+        for (int i = 0; i < BrushAtlas.SIZE; i++) {
+            var block = colors.atlas(i);
+            if (block == null) continue;
+            int x = EDGE + 3 + i % BrushAtlas.COLUMNS * 10;
+            int y = 44 + i / BrushAtlas.COLUMNS * 11;
+            boolean over = region(x, y, 10, 11, () -> startWith(block.id()));
+            if (over) tip = name(block.id());
+            if (over || i == selected) g.fill(x, y, x + 10, y + 11, over ? TEXT : ACCENT);
+            int inset = i == selected ? 2 : over ? 1 : 0;
+            if (i == selected) g.fill(x + 1, y + 1, x + 9, y + 10, PANEL);
+            g.fill(x + inset, y + inset, x + 10 - inset, y + 11 - inset, 0xff000000 | block.tone().rgb());
         }
-        if (region(left, 44, width, 52, () -> pickColor(new BrushColors.Hsl(
-                (mouseX - left) / (double) width, cursor.saturation(), 1 - (mouseY - 44) / 51.))))
-            tip = label("color_hue_lightness");
-        if (region(left, 99, width, 11, () -> pickColor(new BrushColors.Hsl(
-                cursor.hue(), (mouseX - left) / (width - 1.), cursor.lightness()))))
-            tip = label("color_saturation");
-        int x = left + (int) (cursor.hue() * width);
-        int y = 44 + (int) Math.round((1 - cursor.lightness()) * 51);
-        g.fill(x - 3, y - 3, x + 4, y + 4, PANEL);
-        g.fill(x - 2, y - 2, x + 3, y + 3, TEXT);
-        g.fill(x - 1, y - 1, x + 2, y + 2, 0xff000000 | cursor.rgb());
-        int slider = left + (int) Math.round(cursor.saturation() * (width - 1));
-        g.fill(slider - 2, 98, slider + 3, 111, PANEL);
-        g.fill(slider - 1, 99, slider + 2, 110, TEXT);
         for (int i = 0; i < BrushColors.SIDE * BrushColors.SIDE; i++) {
             String id = colors.block(i);
-            colorTile(g, id, left + i % BrushColors.SIDE * 18, 116 + i / BrushColors.SIDE * 18,
-                    i == BrushColors.CENTER, () -> {
-                        cursor = BrushColors.Hsl.from(swatches.tone(id).rgb());
-                        startWith(id);
-                    });
+            colorTile(g, id, EDGE + 2 + i % BrushColors.SIDE * 18, 116 + i / BrushColors.SIDE * 18,
+                    i == BrushColors.CENTER, () -> startWith(id));
         }
     }
 

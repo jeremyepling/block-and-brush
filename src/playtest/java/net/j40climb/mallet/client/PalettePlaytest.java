@@ -1166,20 +1166,15 @@ final class PalettePlaytest {
         test.frame("palette-color-page", PalettePlaytest::colorPageVisible);
         unchangedPreview();
         checkCenter("opening Color");
-        test.click("choose a mid-light green in the hue rectangle", 62, 69);
-        colorRevision("change hue and lightness");
-        checkCenter("choosing green");
-        test.client("the hue rectangle selected a green material", mc -> {
-            int rgb = new SwatchFace(preview).tone(preview.settings().mix().getFirst()).rgb();
-            require((rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255), "Expected a green anchor");
+        String[] atlas = new String[16 * 6];
+        test.client("remember every tile of the opening color map", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            for (int i = 0; i < atlas.length; i++) atlas[i] = editor.atlasBlock(i);
             return true;
         });
-        test.click("reduce saturation to near zero", 9, 104);
-        colorRevision("desaturate the anchor");
-        checkCenter("desaturating");
-        test.client("the slider chose a neutral material before selecting a block", mc -> {
-            var tone = new SwatchFace(preview).tone(preview.settings().mix().getFirst());
-            require(Math.hypot(tone.a(), tone.b()) < .04, "Saturation slider did not desaturate " + tone);
+        chooseAtlasTile(atlas, true);
+        chooseAtlasTile(atlas, false);
+        test.client("remember the neutral preview before choosing a nearby block", mc -> {
             original = preview;
             return true;
         });
@@ -1200,6 +1195,7 @@ final class PalettePlaytest {
         checkCenter("selecting a grid block");
         test.client("the clicked block became the exact anchor", mc -> {
             require(chosen[0].equals(preview.settings().mix().getFirst()), "Grid selected the wrong material");
+            sameAtlas((BrushScreen) screen(mc), atlas);
             return true;
         });
         test.back("keep the Color choice and return home");
@@ -1212,7 +1208,52 @@ final class PalettePlaytest {
             return true;
         });
         test.previous("undo only the grid choice");
-        revision("Previous restores the exact desaturated preview", next -> samePreview(original, next));
+        revision("Previous restores the exact neutral preview", next -> samePreview(original, next));
+    }
+
+    private void chooseAtlasTile(String[] atlas, boolean green) {
+        String name = green ? "green" : "neutral";
+        String[] selected = {null};
+        test.client("choose a " + name + " tile by its visible block face", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            sameAtlas(editor, atlas);
+            var faces = new SwatchFace(preview);
+            int index = -1;
+            double best = Double.POSITIVE_INFINITY;
+            for (int i = 0; i < atlas.length; i++) {
+                String id = atlas[i];
+                if (id == null || id.equals(editor.colorBase())) continue;
+                var tone = faces.tone(id);
+                int rgb = tone.rgb();
+                int contrast = (rgb >> 8 & 255) - Math.max(rgb >> 16 & 255, rgb & 255);
+                double chroma = Math.hypot(tone.a(), tone.b());
+                if (green ? contrast < 20 || chroma < .06 : chroma > .04) continue;
+                // Prefer a clearly green face and a mid-gray face over very dark tiles.
+                double score = Math.abs(tone.l() - .6) + (green ? -contrast / 255.0 : chroma * 4);
+                if (score < best) {
+                    best = score;
+                    index = i;
+                }
+            }
+            require(index >= 0, "No " + name + " tile on the Creative color map");
+            selected[0] = atlas[index];
+            return PlaytestInput.click(editor, (14 + 10 * (index % 16)) * editor.scale(),
+                    (49 + 11 * (index / 16)) * editor.scale());
+        });
+        colorRevision("select the " + name + " tile");
+        checkCenter("choosing " + name);
+        test.client("the exact " + name + " block is centered without rearranging the map", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(selected[0].equals(editor.colorBase()), "Expected " + selected[0] + ", got " + editor.colorBase());
+            sameAtlas(editor, atlas);
+            return true;
+        });
+        test.frame("palette-color-" + name, PalettePlaytest::colorPageVisible);
+    }
+
+    private static void sameAtlas(BrushScreen editor, String[] atlas) {
+        for (int i = 0; i < atlas.length; i++)
+            require(java.util.Objects.equals(atlas[i], editor.atlasBlock(i)), "Color map changed at tile " + i);
     }
 
     private void colorRevision(String action) {
@@ -1243,9 +1284,11 @@ final class PalettePlaytest {
     }
 
     private static boolean colorPageVisible(NativeImage image) {
-        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 80, 197)
-                && brightness(PlaytestFrame.pixel(image, 2 * 60, 2 * 49))
-                > brightness(PlaytestFrame.pixel(image, 2 * 60, 2 * 89)) + 180;
+        if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 80, 197)) return false;
+        var tiles = new HashSet<Integer>();
+        for (int row = 0; row < 6; row++) for (int col = 0; col < 16; col++)
+            tiles.add(PlaytestFrame.pixel(image, 2 * (14 + col * 10), 2 * (49 + row * 11)));
+        return tiles.size() > 1;
     }
 
     // Four 4x4 bays on the same north-facing wall. A solid sill supports every scaffold.
