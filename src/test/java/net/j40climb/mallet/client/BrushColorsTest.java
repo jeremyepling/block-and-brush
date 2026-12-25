@@ -53,7 +53,7 @@ class BrushColorsTest {
         var snapshot = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) snapshot.add(browser.atlas(i));
         var populated = snapshot.stream().filter(Objects::nonNull).toList();
-        assertTrue(populated.size() > 50);
+        assertTrue(populated.size() > 15);
         assertEquals(populated.size(), populated.stream().map(b -> b.tone().rgb()).distinct().count());
         for (int i = 0; i < snapshot.size(); i++) {
             var block = snapshot.get(i);
@@ -69,13 +69,27 @@ class BrushColorsTest {
         assertEquals(0, new BrushAtlas(List.of()).rows());
     }
 
+    @Test void neutralAndBrownFamiliesStayBroadWithoutMixingBlackAndWhite() {
+        var blocks = new ArrayList<BrushColors.Block>();
+        for (int i = 0; i < 50; i++) {
+            blocks.add(new BrushColors.Block("neutral" + i, new Pigments.Tone(i, .15 + .017 * i, .02, -.016)));
+            blocks.add(new BrushColors.Block("brown" + i, new Pigments.Tone(50 + i, .35 + .005 * i, .05, .07)));
+        }
+        var atlas = new BrushAtlas(blocks);
+        assertEquals(5, atlas.rows());
+        assertEquals(50, atlas.members(atlas.group("brown0")).size());
+        assertNotEquals(atlas.group("neutral0"), atlas.group("neutral49"));
+        assertEquals(5, blocks.stream().filter(b -> b.id().startsWith("neutral"))
+                .map(b -> atlas.group(b.id())).distinct().count());
+    }
+
     @Test void tallBandsAndIdenticalTexturesKeepEveryFaceAccessible() {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 160; i++) blocks.add(new BrushColors.Block("red" + i, Pigments.Tone.of(0xeb2121)));
-        for (int i = 0; i <= 20; i++) blocks.add(new BrushColors.Block("gray" + i,
-                new Pigments.Tone(i, i * .05, 0, 0)));
+        for (int i = 0; i < 75 * 13; i++) blocks.add(
+                new BrushColors.Block("gray" + i, Pigments.Tone.of(0x888888)));
         var atlas = new BrushAtlas(blocks);
-        assertEquals(21, atlas.rows());
+        assertEquals(13, atlas.rows());
         for (var block : blocks) {
             int index = atlas.group(block.id());
             assertTrue(atlas.members(index).contains(block));
@@ -106,7 +120,10 @@ class BrushColorsTest {
                     assertTrue(matches.add(id));
                     assertTrue(seen.add(id), id);
                     assertEquals(i, browser.group(id));
-                    assertTrue(tile.distance(FACES.tone(id)) <= .043 * .043);
+                    int column = BrushAtlas.column(FACES.tone(id));
+                    assertEquals(i % 16, column);
+                    double radius = column == 0 ? .35 : column == 2 || column == 3 ? .155 : .125;
+                    assertTrue(tile.distance(FACES.tone(id)) <= radius * radius);
                 }
             }
             assertEquals(6, neighbors.size());
@@ -147,6 +164,28 @@ class BrushColorsTest {
                 previous = light;
             }
         }
+    }
+
+    @Test void aSavedRotationCanReplaceAnAliasWithoutLosingItsGroup() {
+        String pillar = "minecraft:quartz_pillar", rotated = pillar + "[axis=x]";
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, net.j40climb.mallet.brush.BrushSettings.Shape filter) {
+                return List.of(STONE, pillar);
+            }
+            @Override public List<String> variants(String item, String sample) {
+                return List.of(item.equals(pillar) && rotated.equals(sample) ? rotated : item);
+            }
+        };
+        var browser = new BrushColors(STONE, Set.of(), true, faces);
+        assertTrue(browser.canCenter(pillar));
+        assertFalse(browser.canCenter(rotated));
+        var restored = new BrushColors(rotated, Set.of(), true, faces);
+        assertTrue(restored.canCenter(rotated));
+        assertTrue(restored.highlighted() >= 0);
+        assertEquals(rotated, restored.block(BrushColors.CENTER));
+        assertFalse(restored.canCenter(pillar));
+        var restricted = new BrushColors(rotated, Set.of(STONE), false, faces);
+        assertTrue(restricted.canCenter(rotated), "Do not rebuild on every frame for an out-of-stock base");
     }
 
     @Test void inventoryRestrictsShadesAndMatchesWithoutDuplicatingScarceBlocks() {

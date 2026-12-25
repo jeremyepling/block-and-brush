@@ -7,7 +7,9 @@ import net.j40climb.mallet.client.BrushColors.Block;
 /** Quantize visible block colors in OKLab. Every tile is an eligible face, never a synthetic average. */
 final class BrushAtlas {
     static final int COLUMNS = 16;
-    private static final double RADIUS = .043;
+    // The browser groups broadly. Blend's tighter color limits still apply to generated palettes.
+    private static final double RADIUS = .125;
+    private static final double EARTH_RADIUS = .155;
 
     private record Group(Block tile, List<Block> members) {}
 
@@ -25,7 +27,14 @@ final class BrushAtlas {
             // Stable input makes ties independent of registry order.
             band.sort(Comparator.comparingInt((Block b) -> b.tone().rgb()).thenComparing(Block::id));
             var shades = new ArrayList<Group>();
-            split(band, shades);
+            if (col == 0) {
+                // Keep black, dark gray, gray, light gray and white distinct even when
+                // the available inventory contains only a few of those tones.
+                band.stream().collect(java.util.stream.Collectors.groupingBy(b -> neutralBand(b.tone())))
+                        .values().forEach(values -> split(values, shades, Double.POSITIVE_INFINITY));
+            } else {
+                split(band, shades, col == 2 || col == 3 ? EARTH_RADIUS : RADIUS);
+            }
             shades.sort(Comparator.comparingDouble((Group g) -> g.tile.tone().l()).reversed()
                     .thenComparing(g -> g.tile.id()));
             while (rows() < shades.size()) groups.addAll(Collections.nCopies(COLUMNS, null));
@@ -56,24 +65,32 @@ final class BrushAtlas {
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).limit(limit).toList();
     }
 
+    private static int neutralBand(Tone tone) {
+        double l = tone.l();
+        if (l < .34) return 0;
+        if (l < .51) return 1;
+        if (l < .68) return 2;
+        return l < .84 ? 3 : 4;
+    }
+
     // A fixed OKLCh hue interval stays in the same place even when the stock filter changes.
     // Center the red band near 29 degrees so warm reds stay together across the spectrum.
     static int column(Tone tone) {
-        if (Math.hypot(tone.a(), tone.b()) < .025) return 0;
+        if (Math.hypot(tone.a(), tone.b()) < .035) return 0;
         double degrees = Math.toDegrees(Math.atan2(tone.b(), tone.a()));
         return 1 + (int) (((degrees + 360 - 17) % 360) * (COLUMNS - 1) / 360);
     }
 
     // Count identical RGBs only once when choosing a split or a tile, but keep every
     // distinct block face browsable. Test the radius against the real selectable tile.
-    private static void split(List<Block> members, List<Group> result) {
+    private static void split(List<Block> members, List<Group> result, double radius) {
         var distinct = new ArrayList<Block>();
         for (var b : members)
             if (distinct.isEmpty() || b.tone().rgb() != distinct.getLast().tone().rgb()) distinct.add(b);
         var mean = average(distinct);
         var tile = distinct.stream().min(Comparator.comparingDouble(b -> b.distance(mean))).orElseThrow();
         if (members.size() <= BrushColors.CAPACITY
-                && distinct.stream().allMatch(b -> b.distance(tile.tone()) <= RADIUS * RADIUS)) {
+                && distinct.stream().allMatch(b -> b.distance(tile.tone()) <= radius * radius)) {
             result.add(new Group(tile, List.copyOf(members)));
             return;
         }
@@ -98,8 +115,8 @@ final class BrushAtlas {
             };
             (lower ? low : high).add(block);
         }
-        split(low, result);
-        split(high, result);
+        split(low, result, radius);
+        split(high, result, radius);
     }
 
     private static Tone average(List<Block> members) {

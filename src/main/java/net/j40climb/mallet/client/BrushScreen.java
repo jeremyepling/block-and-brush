@@ -390,8 +390,7 @@ final class BrushScreen extends Screen {
 
     private BrushColors colors() {
         String base = colorBase();
-        if (browser == null || stockOnly != palette.inventory
-                || Pigments.shape(browser.base()) != Pigments.shape(base)) {
+        if (browser == null || stockOnly != palette.inventory || !browser.canCenter(base)) {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
             atlasOffset = 0;
@@ -463,18 +462,19 @@ final class BrushScreen extends Screen {
         if (emptyInventory()) return;
         var colors = colors();
         int selected = colors.highlighted();
+        int height = Math.min(12, 72 / Math.max(1, Math.min(colors.rows(), ATLAS_ROWS)));
         int last = Math.min(colors.rows(), atlasOffset + ATLAS_ROWS);
         for (int i = atlasOffset * BrushAtlas.COLUMNS; i < last * BrushAtlas.COLUMNS; i++) {
             var block = colors.atlas(i);
             if (block == null) continue;
             int x = EDGE + 3 + i % BrushAtlas.COLUMNS * 10;
-            int y = 43 + (i / BrushAtlas.COLUMNS - atlasOffset) * 6;
-            boolean over = region(x, y, 10, 6, () -> startWith(block.id()));
+            int y = 43 + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
+            boolean over = region(x, y, 10, height, () -> startWith(block.id()));
             if (over) tip = name(block.id());
-            if (over || i == selected) g.fill(x, y, x + 10, y + 6, over ? TEXT : ACCENT);
+            if (over || i == selected) g.fill(x, y, x + 10, y + height, over ? TEXT : ACCENT);
             int inset = i == selected ? 2 : over ? 1 : 0;
-            if (i == selected) g.fill(x + 1, y + 1, x + 9, y + 5, PANEL);
-            g.fill(x + inset, y + inset, x + 10 - inset, y + 6 - inset, 0xff000000 | block.tone().rgb());
+            if (i == selected) g.fill(x + 1, y + 1, x + 9, y + height - 1, PANEL);
+            g.fill(x + inset, y + inset, x + 10 - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
         if (colors.rows() > ATLAS_ROWS) {
             int top = 43 + 72 * atlasOffset / colors.rows();

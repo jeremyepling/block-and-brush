@@ -1308,9 +1308,23 @@ final class PalettePlaytest {
             verifyTerrain(preview);
             return true;
         });
+        // Add support only after selection so gravel can preview without expanding the canvas.
+        var support = BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, 0),
+                CENTER.offset(HALF_WIDTH, -HALF_HEIGHT - 1, 0));
+        test.server("support falling colors under the selected wall", p -> {
+            for (var pos : support) {
+                require(p.level().getBlockState(pos).isAir(), "Occupied support position " + pos);
+                p.level().setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
+            }
+            return true;
+        });
         colorPage();
         test.cancelPreview("cancel the color exploration without applying it");
         test.server("color navigation left the Pink Wool wall and brush untouched", p -> {
+            for (var pos : support) {
+                require(p.level().getBlockState(pos) == BACKDROP, "Edited support at " + pos);
+                p.level().setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
             for (var pos : wall()) require(p.level().getBlockState(pos) == wool, "Edited pink wall at " + pos);
             DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
             return true;
@@ -1338,14 +1352,13 @@ final class PalettePlaytest {
             for (int i = 0; i < 81; i++) if (editor.colorBlock(i) == null) blank = i;
             require(gap >= 0 && blank >= 0, "Expected a short hue column and space around Pink Wool");
             require(!PlaytestInput.click(editor, (14 + gap % 16 * 10) * editor.scale(),
-                    (46 + gap / 16 * 6) * editor.scale()), "Empty atlas cell accepted a click");
+                    map.tileY(gap / 16) * editor.scale()), "Empty atlas cell accepted a click");
             require(!clickColor(editor, blank), "Empty grid cell accepted a click");
             return true;
         });
         unchangedPreview();
         checkCenter("clicking empty tiles");
-        map.chooseAtlas(true);
-        map.chooseAtlas(false);
+        for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
         map.chooseGrid(false);
         map.chooseGrid(true);
         test.back("keep the nearby group choice and return home");
@@ -1387,6 +1400,7 @@ final class PalettePlaytest {
                 int group = editor.colorGroup(id);
                 require(group >= 0 && group < atlas.length && atlas[group] != null, "No group for " + id);
                 members.computeIfAbsent(group, k -> new HashSet<>()).add(id);
+                LogUtils.getLogger().info("Color face {} rgb {}", id, faces.tone(id).rgb() & 0xffffff);
             }
             for (int i = 0; i < atlas.length; i++) if (atlas[i] != null)
                 require(members.containsKey(i) && members.get(i).contains(atlas[i]), "Unrepresented atlas group " + i);
@@ -1395,6 +1409,14 @@ final class PalettePlaytest {
             LogUtils.getLogger().info("Color atlas: {} eligible full-block faces, {} distinct items, {} groups, "
                     + "max height {}, largest group {}", sizes.getSum(), items, sizes.getCount(),
                     editor.atlasRows(), sizes.getMax());
+            for (int i = 0; i < atlas.length; i++) if (atlas[i] != null)
+                LogUtils.getLogger().info("Color group {} tile {} rgb {} faces {}", i, atlas[i], pixels[i] & 0xffffff,
+                        String.join(",", members.get(i).stream().sorted().toList()));
+        }
+
+        int tileY(int row) {
+            int height = Math.min(12, 72 / Math.clamp(atlas.length / 16, 1, 12));
+            return 43 + height / 2 + row * height;
         }
 
         void capture(String name) {
@@ -1443,11 +1465,11 @@ final class PalettePlaytest {
                 return true;
             });
             test.frame("palette-color-" + name, image -> {
-                if (!colorPageVisible(image)) return false;
-                for (int i = 0; i < 16 * 12; i++) {
+                if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 80, 197)) return false;
+                for (int i = 0; i < Math.min(atlas.length, 16 * 12); i++) {
                     int absolute = offset * 16 + i;
-                    int actual = PlaytestFrame.pixel(image, 2 * (14 + 10 * (i % 16)), 2 * (46 + 6 * (i / 16)));
-                    if ((actual & 0xffffff) != (absolute < pixels.length ? pixels[absolute] : 0x202020)) return false;
+                    int actual = PlaytestFrame.pixel(image, 2 * (14 + 10 * (i % 16)), 2 * tileY(i / 16));
+                    if ((actual & 0xffffff) != pixels[absolute]) return false;
                 }
                 return true;
             });
@@ -1469,8 +1491,7 @@ final class PalettePlaytest {
                     && (down ? editor.atlasOffset() > before : editor.atlasOffset() < before), "Atlas did not scroll");
         }
 
-        void chooseAtlas(boolean green) {
-            String name = green ? "green" : "neutral";
+        void chooseAtlas(String name) {
             test.client("find the " + name + " group using visible block faces", mc -> {
                 target = -1;
                 double best = Double.POSITIVE_INFINITY;
@@ -1479,8 +1500,19 @@ final class PalettePlaytest {
                     var tone = faces.tone(atlas[i]);
                     int rgb = tone.rgb();
                     int contrast = (rgb >> 8 & 255) - Math.max(rgb >> 16 & 255, rgb & 255);
-                    if (green ? contrast < 20 || Math.hypot(tone.a(), tone.b()) < .06 : i % 16 != 0) continue;
-                    double score = Math.abs(tone.l() - .6) - (green ? contrast / 255.0 : members.get(i).size());
+                    int col = i % 16;
+                    double light = tone.l();
+                    double score = switch (name) {
+                        case "green" -> contrast >= 20 && Math.hypot(tone.a(), tone.b()) >= .06
+                                ? Math.abs(light - .6) - contrast / 255.0 : Double.POSITIVE_INFINITY;
+                        case "brown" -> (col == 2 || col == 3) && light >= .35 && light <= .7
+                                ? Math.abs(light - .5) - members.get(i).size() : Double.POSITIVE_INFINITY;
+                        case "black" -> col == 0 ? light : Double.POSITIVE_INFINITY;
+                        case "white" -> col == 0 ? -light : Double.POSITIVE_INFINITY;
+                        case "neutral" -> col == 0 && i > 0 && i + 16 < atlas.length && atlas[i + 16] != null
+                                ? Math.abs(light - .6) - members.get(i).size() : Double.POSITIVE_INFINITY;
+                        default -> throw new AssertionError("Unknown color " + name);
+                    };
                     if (score < best) {
                         best = score;
                         target = i;
@@ -1498,7 +1530,7 @@ final class PalettePlaytest {
                     return false;
                 }
                 beforeSelection = editor.atlasOffset();
-                return PlaytestInput.click(editor, (14 + 10 * (target % 16)) * editor.scale(), (46 + 6 * row) * editor.scale());
+                return PlaytestInput.click(editor, (14 + 10 * (target % 16)) * editor.scale(), tileY(row) * editor.scale());
             });
             verifyChoice(name);
         }
@@ -1560,7 +1592,7 @@ final class PalettePlaytest {
                 // The first 24-degree band is centered on red at 29 degrees.
                 double hue = Math.toDegrees(Math.atan2(tone.b(), tone.a())) - 17;
                 if (hue < 0) hue += 360;
-                int band = Math.hypot(tone.a(), tone.b()) < .025 ? 0 : 1 + (int) (hue / 24);
+                int band = Math.hypot(tone.a(), tone.b()) < .035 ? 0 : 1 + (int) (hue / 24);
                 require(band == col, "Wrong hue band for " + atlas[i] + ": expected " + band + ", got " + col);
             }
             if (col == 0) require(height > 1, "Expected a separate column of neutral shades");
@@ -1578,6 +1610,8 @@ final class PalettePlaytest {
     private void colorRevision(String action) {
         revision(action + " immediately updates the Blend preview", next -> {
             var mix = next.settings().mix();
+            require(next.message().isBlank() && next.blocked().isEmpty(),
+                    "Cannot apply " + mix + ": " + next.message());
             require(!mix.getFirst().equals(preview.settings().mix().getFirst())
                     && next.settings().equals(preview.settings().withMix(mix))
                     && !next.blocks().equals(preview.blocks()) && !next.blocks().isEmpty(),
@@ -1600,14 +1634,6 @@ final class PalettePlaytest {
         var colors = new HashSet<Integer>();
         for (int x = 139; x <= 168; x++) colors.add(PlaytestFrame.pixel(image, x * 2, 241 * 2));
         return colors.size() >= 5 && BrushPlaytest.mint(image, 60, 241);
-    }
-
-    private static boolean colorPageVisible(NativeImage image) {
-        if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 80, 197)) return false;
-        var tiles = new HashSet<Integer>();
-        for (int row = 0; row < 12; row++) for (int col = 0; col < 16; col++)
-            tiles.add(PlaytestFrame.pixel(image, 2 * (14 + col * 10), 2 * (46 + row * 6)));
-        return tiles.size() > 1;
     }
 
     // Four 4x4 bays on the same north-facing wall. A solid sill supports every scaffold.

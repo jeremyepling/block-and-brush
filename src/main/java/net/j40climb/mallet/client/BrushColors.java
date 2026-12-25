@@ -42,7 +42,11 @@ final class BrushColors {
     }
 
     String shade(int index) { return shades[index]; }
-    String base() { return base; }
+    // A saved rotation may share its sprite with another orientation. Rebuild once so
+    // SwatchFace can prefer that exact ID, even when the material shape did not change.
+    boolean canCenter(String id) {
+        return base.equals(id) || blocks.stream().anyMatch(b -> b.id.equals(id));
+    }
     boolean empty() { return blocks.isEmpty(); }
     String block(int index) {
         atlas();
