@@ -122,7 +122,12 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         double total = main.weight + accent.weight;
         double tolerance = 8 * Math.ulp(total);
         if (accent.weight + tolerance < MIN_ACCENT_SHARE * total) return List.of();
-        return List.of(main.tone(), accent.tone());
+        // A diffuse cluster can average unrelated details into an invented color. Prefer
+        // its most common real pixel in that case. For a close split, lead with the
+        // more coherent color instead of letting scattered details win by one pixel.
+        if (main.weight < 1.25 * accent.weight && main.diffuse() && !accent.diffuse())
+            return List.of(accent.representative(), main.representative());
+        return List.of(main.representative(), accent.representative());
     }
 
     private static Tone farthest(Tone[] colors, Tone target) {
@@ -140,14 +145,20 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
 
     private static final class Cluster {
         double weight;
-        double l, a, b, red, green, blue;
+        double l, a, b, red, green, blue, squares, peakWeight;
+        Tone peak;
 
         void clear() {
-            weight = 0;
+            weight = squares = peakWeight = 0;
             l = a = b = red = green = blue = 0;
         }
 
         void add(Tone t, double w) {
+            if (w > peakWeight) {
+                peakWeight = w;
+                peak = t;
+            }
+            squares += (t.a() * t.a() + t.b() * t.b()) * w;
             weight += w;
             l += t.l() * w;
             a += t.a() * w;
@@ -156,6 +167,13 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             green += Tone.linear(t.rgb() >> 8) * w;
             blue += Tone.linear(t.rgb()) * w;
         }
+
+        boolean diffuse() {
+            double variance = squares / weight - (a * a + b * b) / (weight * weight);
+            return variance > .055 * .055;
+        }
+
+        Tone representative() { return diffuse() ? peak : tone(); }
 
         Tone center() { return new Tone(0, l / weight, a / weight, b / weight); }
 

@@ -228,7 +228,11 @@ public final class WorkshopStates {
     }
 
     private static BlockState shellState(BlockState state) {
-        var base = state.getBlock().defaultBlockState();
+        return orientShell(state.getBlock().defaultBlockState(), state);
+    }
+
+    /** Same-shell rotations must retain live slot flags, charges, and other non-geometric state. */
+    static BlockState orientShell(BlockState base, BlockState state) {
         for (var key : List.of(BlockStateProperties.FACING, BlockStateProperties.HORIZONTAL_FACING))
             if (state.hasProperty(key)) return base.setValue(key, state.getValue(key));
         if (state.hasProperty(BlockStateProperties.ORIENTATION))

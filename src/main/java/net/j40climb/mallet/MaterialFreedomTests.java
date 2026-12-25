@@ -13,6 +13,7 @@ import net.j40climb.mallet.BrushPackets.Request;
 import net.j40climb.mallet.BrushPackets.Step;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.edit.Plan;
 import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.j40climb.mallet.edit.Planner;
@@ -27,7 +28,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -35,10 +39,12 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** One paid wall, through the server handlers. The off-aim center is never a box corner. */
@@ -115,10 +121,13 @@ final class MaterialFreedomTests {
             test.protectContainer();
             test.moveCarpet();
             test.protectPlannedBlossom();
+            var checkShelf = test.rotateBookshelf();
+            test.protectProjectedTnt();
             var checkAttachments = test.protectAttachments();
             var checkCactus = test.protectCactus();
             helper.runAfterDelay(3, () -> {
                 try (fixture) {
+                    checkShelf.run();
                     checkCactus.run();
                     checkAttachments.run();
                     helper.succeed();
@@ -575,6 +584,72 @@ final class MaterialFreedomTests {
                 "Rejected Break changed the barrel, resolved its loot or changed history");
         balance(8, 8, 1);
         barrel.setLootTable(null); // Keep fixture teardown from generating loot.
+    }
+
+    private Runnable rotateBookshelf() {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(CENTER.east(2).north().above());
+        var north = Blocks.CHISELED_BOOKSHELF.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        var east = north.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+        level.setBlock(pos, north, Block.UPDATE_ALL);
+        var book = new ItemStack(Items.BOOK);
+        book.set(DataComponents.CUSTOM_NAME, Component.literal("Workshop notes"));
+        ((Container) level.getBlockEntity(pos)).setItem(0, book.copy());
+        checkShelf(pos, Direction.NORTH, book);
+        var point = new Point(pos.getX(), pos.getY(), pos.getZ());
+        var plan = new Plan("edit", List.of(new Plan.Change(point,
+                new Cell(WorkshopStates.encode(north), null), new Cell(WorkshopStates.encode(east), null))));
+        helper.assertTrue(plan.costs().isEmpty(), "Turning the shelf should be free");
+        BuildService.engine(level).apply(player.getUUID(), player.isCreative(), new BuildService.World(level, player),
+                PlayerMaterials.resolve(player), plan);
+        checkShelf(pos, Direction.EAST, book);
+        replay(false);
+        checkShelf(pos, Direction.NORTH, book);
+        replay(true);
+        checkShelf(pos, Direction.EAST, book);
+        return () -> checkShelf(pos, Direction.EAST, book);
+    }
+
+    private void checkShelf(BlockPos pos, Direction facing, ItemStack book) {
+        var level = helper.getLevel();
+        var state = level.getBlockState(pos);
+        helper.assertTrue(state.is(Blocks.CHISELED_BOOKSHELF) && state.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing,
+                "Expected a bookshelf facing " + facing + ", found " + state);
+        var slots = ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES;
+        for (int i = 0; i < slots.size(); i++)
+            helper.assertTrue(state.getValue(slots.get(i)) == (i == 0), "Incorrect occupancy at slot " + i + ": " + state);
+        var shelf = (Container) level.getBlockEntity(pos);
+        for (int i = 0; i < slots.size(); i++)
+            helper.assertTrue(ItemStack.matches(i == 0 ? book : ItemStack.EMPTY, shelf.getItem(i)),
+                    "Bookshelf contents changed in slot " + i + " facing " + facing);
+        helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2)).isEmpty()
+                        && player.getInventory().countItem(Items.BOOK) == 0, "Turning the shelf spilled or refunded the book");
+    }
+
+    private void protectProjectedTnt() {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(CENTER.west().north().above());
+        var tnt = new Point(pos.getX(), pos.getY(), pos.getZ());
+        var power = tnt.offset(1, 0, 0);
+        var plan = new Plan("edit", List.of(
+                new Plan.Change(tnt, Plan.EMPTY, new Cell(WorkshopStates.material(Blocks.TNT), null)),
+                new Plan.Change(power, Plan.EMPTY, new Cell(WorkshopStates.material(Blocks.REDSTONE_BLOCK), null))));
+        var journal = BuildService.journal(level);
+        var before = journal.load();
+        var stock = PlayerMaterials.resolve(player);
+        var balances = stock.stock();
+        try {
+            BuildService.engine(level).apply(player.getUUID(), player.isCreative(), new BuildService.World(level, player),
+                    (costs, edit) -> { throw new AssertionError("Projected TNT reached payment"); }, plan);
+            helper.fail("Allowed TNT and its power source in the same edit");
+        } catch (PreviewService.BlockedCell blocked) {
+            helper.assertTrue(blocked.point.equals(tnt) && blocked.getMessage().contains("TNT and redstone"),
+                    "Wrong projected TNT refusal: " + blocked);
+        }
+        helper.assertTrue(level.getBlockState(pos).isAir() && level.getBlockState(pos.east()).isAir()
+                        && level.getEntitiesOfClass(PrimedTnt.class, new AABB(pos).inflate(2)).isEmpty()
+                        && before.equals(journal.load()) && balances.equals(PlayerMaterials.resolve(player).stock()),
+                "Rejected TNT edit changed the world, history or materials");
     }
 
     private void shulkerPayment() {

@@ -137,7 +137,7 @@ public final class BuildService {
                 throw new IllegalStateException("Protected or distant block " + p);
             var before = WorkshopStates.decode(change.before().block());
             var after = WorkshopStates.decode(change.after().block());
-            if (before.hasBlockEntity() && before.getBlock() != after.getBlock())
+            if (before.hasBlockEntity() && before != after)
                 BlockContents.validate(level, p, player);
             if (after.hasProperty(TrapDoorBlock.POWERED)
                     && after.getValue(TrapDoorBlock.POWERED) != level.hasNeighborSignal(p))
@@ -261,10 +261,13 @@ public final class BuildService {
         public void set(Point point, String id) {
             var p = pos(point);
             var state = WorkshopStates.decode(id);
+            var live = level.getBlockState(p);
+            if (WorkshopStates.shell(state) && state.getBlock() == live.getBlock())
+                state = WorkshopStates.orientShell(live, state);
             int flags = Block.UPDATE_ALL;
             // A tool edit must not fire a dispenser, absorb water, assemble a golem or
             // prime TNT as a side effect of a speculative write. Stage inventory separately.
-            if (WorkshopStates.shell(state) || WorkshopStates.shell(level.getBlockState(p)) || reactiveNeighbor(p)) {
+            if (WorkshopStates.shell(state) || WorkshopStates.shell(live) || reactiveNeighbor(p)) {
                 flags = BlockContents.writeFlags();
             }
             // The journal writes connected shapes itself, including neighboring wall heights.
