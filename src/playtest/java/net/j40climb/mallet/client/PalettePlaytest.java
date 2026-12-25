@@ -1548,7 +1548,8 @@ final class PalettePlaytest {
 
     private void inspectOakLeaves() {
         int[] page = {0}, slot = {0};
-        boolean[] leaf = new boolean[40 * 40];
+        final int side = 16;
+        boolean[] leaf = new boolean[side * side];
         test.client("page through All to the Oak Leaves swatch", mc -> {
             var editor = (BrushScreen) screen(mc);
             int index = editor.choiceIndex("minecraft:oak_leaves");
@@ -1560,11 +1561,13 @@ final class PalettePlaytest {
             }
             slot[0] = index % capacity;
             PlaytestInput.move(mc, 300, 150);
-            // Sample the untinted atlas mask at the centers of the 20x20 swatch's framebuffer pixels.
+            // Compare vanilla texel centers. At 2.5 framebuffer pixels per texel, some pixel
+            // centers lie on texel boundaries where either neighbor can win nearest sampling.
             var source = AtlasReload.read(mc, "oak_leaves").image();
-            for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++)
-                leaf[y * 40 + x] = (PlaytestFrame.pixel(source, (2 * x + 1) * source.getWidth() / 80,
-                        (2 * y + 1) * source.getHeight() / 80) >>> 24) >= 128;
+            for (int y = 0; y < side; y++) for (int x = 0; x < side; x++)
+                leaf[y * side + x] = (PlaytestFrame.pixel(source, (2 * x + 1) * source.getWidth() / (2 * side),
+                        (2 * y + 1) * source.getHeight() / (2 * side)) >>> 24) >= 128;
+            LogUtils.getLogger().info("Oak Leaves All picker page {} slot {}", page[0] + 1, slot[0]);
             return true;
         });
         test.frame("palette-oak-leaves-picker", image -> {
@@ -1572,7 +1575,9 @@ final class PalettePlaytest {
             int top = 2 * (BrushLayout.ALL_TOP + 1 + slot[0] / 7 * 23);
             int opaque = 0, tinted = 0, holes = 0;
             for (int i = 0; i < leaf.length; i++) {
-                int rgb = PlaytestFrame.pixel(image, left + i % 40, top + i / 40);
+                int x = (2 * (i % side) + 1) * 20 / side;
+                int y = (2 * (i / side) + 1) * 20 / side;
+                int rgb = PlaytestFrame.pixel(image, left + x, top + y);
                 boolean green = (rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255);
                 if (leaf[i]) {
                     opaque++;
@@ -1580,7 +1585,7 @@ final class PalettePlaytest {
                 } else if (!green) holes++;
             }
             // An inset isometric item misses the edges and cannot reproduce the flat sprite's gaps.
-            return opaque > 0 && tinted >= .9 * opaque && holes >= .9 * (leaf.length - opaque);
+            return opaque > 0 && opaque < leaf.length && tinted >= .98 * opaque && holes >= .98 * (leaf.length - opaque);
         });
     }
 
