@@ -131,9 +131,12 @@ final class SwatchFace implements Pigments.Faces {
 
     SwatchSample measured(String id) {
         // Preserve orientation on full blocks. Construction shapes inherit the parent's entire profile.
-        String parent = Pigments.base(id);
-        String key = !parent.equals(Pigments.swatch(id)) && WorkshopStates.validSwatch(parent) ? parent : id;
-        return colors.computeIfAbsent(key, this::measure);
+        var cached = colors.get(id);
+        if (cached != null) return cached;
+        String key = Pigments.colorSource(id, WorkshopStates::validSwatch);
+        var sample = colors.computeIfAbsent(key, this::measure);
+        if (!key.equals(id)) colors.put(id, sample);
+        return sample;
     }
 
     private SwatchSample measure(String id) {

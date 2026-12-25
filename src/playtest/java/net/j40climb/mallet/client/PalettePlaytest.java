@@ -1497,6 +1497,7 @@ final class PalettePlaytest {
         });
         test.frame("palette-pink-wool-floating", image -> pinkApplyEnabled(image, 0));
         checkPickerFaces(false);
+        BrushPreview[] automatic = {null};
         var alternative = new ArrayList<String>();
         test.client("read automatic rows without falling blocks over the same air", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1508,6 +1509,7 @@ final class PalettePlaytest {
             var second = rows.get(1);
             require(second.size() > 1 && second.getFirst().equals(pink) && !second.equals(rows.getFirst()),
                     "Expected a distinct actionable alternative");
+            automatic[0] = preview;
             alternative.addAll(second);
             return true;
         });
@@ -1517,6 +1519,15 @@ final class PalettePlaytest {
             actionableWithoutFalling(next);
         });
         test.frame("palette-pink-wool-floating-alternative", image -> pinkApplyEnabled(image, 1));
+        test.server("a stale automatic suggestion preserves the explicit same-anchor offer and revision", p -> {
+            var old = automatic[0];
+            require(old.id() < preview.id() && old.settings().mix().getFirst().equals(pink)
+                    && preview.settings().mix().getFirst().equals(pink)
+                    && !old.settings().mix().equals(preview.settings().mix()),
+                    "Expected distinct automatic and explicit Pink Wool revisions");
+            DimensionProbe.staleSuggestion(p, old, preview);
+            return true;
+        });
         test.cancelPreview("leave the floating Pink Wool wall without applying");
         test.server("the Pink Wool wall still has no support or edits", p -> {
             require(floatingPink(p.level(), wool), "The unsupported Pink Wool setup changed");

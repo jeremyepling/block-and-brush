@@ -325,6 +325,22 @@ public final class Pigments {
         return FAMILIES.getOrDefault(id, id);
     }
 
+    /** Resolve newer material families from the active registry without expanding the server catalog. */
+    public static String colorSource(String choice, java.util.function.Predicate<String> registered) {
+        String id = swatch(choice);
+        String mapped = FAMILIES.get(id);
+        if (mapped != null && registered.test(mapped)) return mapped;
+        var shape = shape(id);
+        if (shape != Shape.STAIRS && shape != Shape.SLAB && shape != Shape.WALL) return choice;
+        String stem = id.substring(0, id.lastIndexOf('_'));
+        if (stem.equals("minecraft:petrified_oak")) stem = "minecraft:oak";
+        for (String suffix : List.of("", "s", "_block", "_planks")) {
+            String parent = stem + suffix;
+            if (registered.test(parent)) return parent;
+        }
+        return choice;
+    }
+
     public static Shape shape(String encoded) {
         String id = swatch(encoded);
         if (id.endsWith("_trapdoor")) return Shape.TRAPDOOR;

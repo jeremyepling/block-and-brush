@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import java.util.List;
+import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -100,6 +101,13 @@ public final class DimensionProbe {
 
     public static void brushCleared(ServerPlayer player) {
         if (!BrushService.outline(player).isEmpty()) throw new AssertionError("Selection crossed levels");
+    }
+
+    public static void staleSuggestion(ServerPlayer player, BrushPreview old, BrushPreview current) {
+        var result = BrushService.dispatch(player, new BrushPackets.Request("suggest", old.id(), old.settings(), null, null));
+        if (!current.equals(result))
+            throw new AssertionError("Late suggestion changed explicit preview " + current.id() + " to "
+                    + (result == null ? "null" : result.id() + " " + result.settings()));
     }
 
     public static long pendingBrush(ServerPlayer player, long revision) {

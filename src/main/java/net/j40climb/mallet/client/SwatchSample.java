@@ -29,7 +29,8 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             if (probability <= 0) return this;
             long area = (long) width * height;
             pixels += area;
-            double scale = probability / area;
+            // Accumulate alpha as integers before normalizing to avoid rounding on repeated pixels.
+            var weights = counts.isEmpty() ? counts : new Int2DoubleOpenHashMap();
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
                 int pixel = argb.applyAsInt(x, y);
                 int alpha = pixel >>> 24;
@@ -38,7 +39,12 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
                 if ((tint & 0xffffff) != 0xffffff)
                     rgb = multiply(pixel >> 16, tint >> 16) << 16 | multiply(pixel >> 8, tint >> 8) << 8
                             | multiply(pixel, tint);
-                counts.addTo(rgb, alpha * scale);
+                weights.addTo(rgb, alpha);
+            }
+            for (var entry : weights.int2DoubleEntrySet()) {
+                double weight = probability * entry.getDoubleValue() / area;
+                if (weights == counts) entry.setValue(weight);
+                else counts.addTo(entry.getIntKey(), weight);
             }
             return this;
         }
@@ -100,8 +106,10 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         Cluster main = left.weight >= right.weight ? left : right;
         Cluster accent = main == left ? right : left;
         // A tiny speck or a nearly transparent edge should not add a search result.
-        if (main.weight + 1e-12 < 2 * accent.weight
-                || accent.weight < MIN_ACCENT_SHARE * (main.weight + accent.weight)) return List.of();
+        double total = main.weight + accent.weight;
+        double tolerance = 8 * Math.ulp(total);
+        if (main.weight + tolerance < 2 * accent.weight
+                || accent.weight + tolerance < MIN_ACCENT_SHARE * total) return List.of();
         return List.of(main.tone(), accent.tone());
     }
 

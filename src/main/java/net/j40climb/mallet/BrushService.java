@@ -37,6 +37,7 @@ final class BrushService {
         final StrokePalettes palettes = new StrokePalettes();
         boolean automaticMix;
         boolean requestPalette;
+        BrushPreview latest;
         final PreviewOffer<Plan> offers = new PreviewOffer<>();
         PreviewBinding<ItemStack> binding;
 
@@ -196,16 +197,6 @@ final class BrushService {
             return;
         }
         Session active = SESSIONS.get(player);
-        if (request.action().equals("suggest") || request.action().equals("suggest_open")) {
-            tick(player);
-            // A late texture reply cannot consume another selection or a pending box corner.
-            if (active == null || SESSIONS.get(player) != active || active.corner != null
-                    || active.selection == null || !active.requestPalette || request.target() != null
-                    || !new Draft(active.settings, active.automaticMix).accepts(active.revision, request.id(), request.settings())) {
-                restore(player, request.ticket());
-                return;
-            }
-        }
         if ((request.action().equals("confirm") || request.action().equals("apply"))
                 && (active == null || request.id() != active.revision || request.target() != null)) {
             restore(player,request.ticket());
@@ -335,9 +326,19 @@ final class BrushService {
         if (tool.tool != Tool.BRUSH)
             throw new IllegalStateException("Hold a Paintbrush to paint");
         // A slot or game-mode change can precede the next player tick.
-        if (request.action().equals("box_start") || request.action().equals("box_finish")) tick(player);
+        boolean suggestion = request.action().equals("suggest") || request.action().equals("suggest_open");
+        if (suggestion || request.action().equals("box_start") || request.action().equals("box_finish")) tick(player);
         ServerLevel level = player.level();
         Session s = SESSIONS.get(player);
+        if (suggestion) {
+            // Never rebuild an offer in response to a stale ticket. Its reply can be ignored
+            // by a client which has already acknowledged the current revision.
+            if (s == null || s.selection == null || s.brush != player.getMainHandItem()
+                    || !s.dimension.equals(level.dimension().identifier().toString())) return null;
+            if (s.corner != null || s.latest == null || !s.latest.requestPalette() || request.target() != null
+                    || !new Draft(s.settings, s.automaticMix).accepts(s.revision, request.id(), request.settings()))
+                return s.latest;
+        }
         if (s == null || !s.dimension.equals(level.dimension().identifier().toString())
                 || s.brush != player.getMainHandItem()) {
             s = new Session(level,player.getMainHandItem());
@@ -502,6 +503,7 @@ final class BrushService {
                 // old plan immediately so its revision cannot paint the next selection.
                 session.offers.clear();
                 session.settings = null;
+                session.latest = null;
                 session.palettes.clear();
                 session.anchor = null;
                 session.automaticMix = false;
@@ -624,10 +626,13 @@ final class BrushService {
         session.binding = PreviewBinding.capture(player,session.revision);
         var selection = session.selection;
         var anchor = selection.cells().entrySet().iterator().next();
-        return new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
+        session.latest = new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
                 direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported,session.requestPalette);
+        // Even an identical client mix needs only one request per automatic draft.
+        session.requestPalette = false;
+        return session.latest;
     }
 
     private BrushPreview apply(long id) {

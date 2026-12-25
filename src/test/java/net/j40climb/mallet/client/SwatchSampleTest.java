@@ -62,6 +62,13 @@ class SwatchSampleTest {
         assertTrue(sample.lightnessVariance() < .00001);
     }
 
+    @Test void includesExactlyTwoPercentAccentEvenWithNonBinaryFrameWeights() {
+        var boundary = SwatchSample.measure(10, 10, (x, y) -> y == 0 && x < 2 ? 0xfffbdb66 : 0xff652929);
+        var below = SwatchSample.measure(10, 10, (x, y) -> y == 0 && x < 2 ? 0xfefbdb66 : 0xff652929);
+        assertEquals(2, boundary.components().size());
+        assertTrue(below.components().isEmpty());
+    }
+
     @Test void clearMainColorAndAccentAreIndependentOfPixelOrder() {
         int red = 0xff652929, gold = 0xfffbdb66;
         var a = SwatchSample.measure(3, 1, (x, y) -> x == 0 ? gold : red);

@@ -8,6 +8,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PigmentsTest {
+    @Test void exactParentsWinAndUnmappedShapesUseOnlyRegisteredParents() {
+        var known = Set.of("minecraft:oak_planks", "minecraft:oak", "minecraft:bamboo_mosaic",
+                "minecraft:tuff_bricks", "minecraft:cut_copper", "minecraft:purpur_block");
+        assertEquals("minecraft:oak_planks", Pigments.colorSource("minecraft:oak_stairs", known::contains));
+        assertEquals("minecraft:bamboo_mosaic", Pigments.colorSource("minecraft:bamboo_mosaic_slab", known::contains));
+        assertEquals("minecraft:tuff_bricks", Pigments.colorSource("minecraft:tuff_brick_wall", known::contains));
+        assertEquals("minecraft:cut_copper", Pigments.colorSource("minecraft:cut_copper_stairs", known::contains));
+        assertEquals("minecraft:purpur_block", Pigments.colorSource("minecraft:purpur_slab", known::contains));
+        assertEquals("mod:oak_stairs", Pigments.colorSource("mod:oak_stairs", known::contains));
+        String rotated = "minecraft:quartz_pillar[axis=x]";
+        assertEquals(rotated, Pigments.colorSource(rotated, known::contains));
+    }
+
     @Test void livePickerAcceptsShortRegistryIdsWithoutAServerColorEntry() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, Shape filter) { return List.of("mod:tile"); }

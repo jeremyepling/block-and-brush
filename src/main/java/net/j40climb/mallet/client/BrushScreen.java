@@ -667,6 +667,8 @@ final class BrushScreen extends Screen {
 
     @Override public void tick() {
         if (!swatches.current()) {
+            hits.clear();
+            hover(null);
             swatches = new SwatchFace(preview);
             browser = null;
             palette.choices = null;
@@ -983,7 +985,7 @@ final class BrushScreen extends Screen {
         if (BrushClient.compareKey().matchesMouse(button)) return compare(true);
     *///?}
         if (!BrushLayout.acceptsClick(button, comparing)) return false;
-        if (switchingMode()) return true;
+        if (switchingMode() || !swatches.current()) return true;
         // The pointer may have moved since the last frame, especially on a scrollbar click.
         mouseX = (int) (x / scale());
         mouseY = (int) (y / scale());
