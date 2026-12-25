@@ -4,8 +4,8 @@ import java.util.function.IntBinaryOperator;
 import net.j40climb.mallet.brush.Pigments.Tone;
 
 /** Alpha-weighted OKLab population variances over the full source image, before tint or lighting. */
-record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance) {
-    static SwatchSample measure(int width, int height, IntBinaryOperator argb) {
+public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance) {
+    public static SwatchSample measure(int width, int height, IntBinaryOperator argb) {
         double weight = 0, meanL = 0, meanA = 0, meanB = 0, lightness = 0, color = 0;
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
             int pixel = argb.applyAsInt(x, y);

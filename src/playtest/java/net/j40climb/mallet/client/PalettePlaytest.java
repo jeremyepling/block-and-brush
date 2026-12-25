@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.j40climb.mallet.BrushMemory;
 import net.j40climb.mallet.DimensionProbe;
@@ -25,9 +26,12 @@ import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Point;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -62,6 +66,8 @@ final class PalettePlaytest {
     }
 
     void steps() {
+        var atlas = new AtlasReload();
+        test.client("read precomputed block sprite metadata before opening the Paintbrush", atlas::before);
         test.server("prepare the Creative palette studio in clear daylight", p -> {
             var level = PlaytestWorld.level(p);
             p.setGameMode(GameType.CREATIVE);
@@ -99,7 +105,61 @@ final class PalettePlaytest {
         windowRunoff();
         floatingGround();
         stockedPalette();
+        test.client("reload resources and verify fresh block sprite metadata", atlas::reload);
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
+    }
+
+    private record SpriteSnapshot(SwatchSprite contents, NativeImage image, SwatchSample sample) {}
+
+    private static final class AtlasReload {
+        private final Map<String, SpriteSnapshot> initial = new HashMap<>();
+        private CompletableFuture<Void> pending;
+
+        boolean before(Minecraft mc) {
+            if (PlaytestWorld.loading(mc)) return false;
+            for (String block : List.of("prismarine", "oak_leaves")) initial.put(block, read(mc, block));
+            return true;
+        }
+
+        boolean reload(Minecraft mc) {
+            if (pending == null) {
+                if (PlaytestWorld.loading(mc) || screen(mc) != null || BrushTerrain.current() != null) return false;
+                initial.forEach((block, old) -> require(read(mc, block).sample() == old.sample(),
+                        "Brush use replaced cached metadata for " + block));
+                pending = mc.reloadResourcePacks();
+                return false;
+            }
+            if (!pending.isDone()) return false;
+            pending.join();
+            if (PlaytestWorld.loading(mc)) return false;
+            initial.forEach((block, old) -> {
+                var fresh = read(mc, block);
+                require(fresh.contents() != old.contents() && fresh.image() != old.image()
+                        && fresh.sample() != old.sample(), "Reload retained stale sprite data for " + block);
+                require(fresh.sample().equals(old.sample()), "Unchanged resource measured differently for " + block);
+            });
+            return true;
+        }
+
+        // Read the atlas directly. Querying a brush swatch first could hide lazy initialization.
+        private static SpriteSnapshot read(Minecraft mc, String block) {
+            var id = Identifier.parse("minecraft:block/" + block);
+            //? if >=26.1 {
+            var contents = mc.getAtlasManager().getAtlasOrThrow(TextureAtlas.LOCATION_BLOCKS).getSprite(id).contents();
+            //?} else {
+            /*var contents = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(id).contents();
+            *///?}
+            require(id.equals(contents.name()), "Missing block sprite " + id);
+            var sprite = (SwatchSprite) (Object) contents;
+            var sample = sprite.workshop$metadata();
+            require(sample != null && sample == sprite.workshop$metadata(), "Missing or unstable metadata for " + id);
+            var image = sprite.workshop$originalImage();
+            long area = (long) image.getWidth() * image.getHeight();
+            require(area > 0 && sample.pixelCount() == area, "Incomplete sprite measurement for " + id + ": " + sample);
+            if (block.equals("prismarine"))
+                require(area > (long) contents.width() * contents.height(), "Expected animated prismarine sheet");
+            return new SpriteSnapshot(sprite, image, sample);
+        }
     }
 
     private static Iterable<BlockPos> wall() {
@@ -1545,7 +1605,7 @@ final class PalettePlaytest {
             pixels = new int[atlas.length];
             for (int i = 0; i < atlas.length; i++) atlas[i] = editor.atlasBlock(i);
             verifyAtlas(atlas, pixels, faces);
-            var resampled = new SwatchFace(preview);
+            var otherFaces = new SwatchFace(preview);
             boolean colorVaries = false, lightnessVaries = false;
             String base = editor.colorBase();
             for (String id : Pigments.suggestions(base, Set.of(), Pigments.shape(base), true, Pigments.Group.ALL, faces)) {
@@ -1555,7 +1615,7 @@ final class PalettePlaytest {
                 var sample = faces.metadata(id);
                 double color = sample.colorVariance(), lightness = sample.lightnessVariance();
                 require(sample == faces.metadata(id), "Sprite metadata was not cached for " + id);
-                require(sample.equals(resampled.metadata(id)), "Unstable sprite measurements for " + id);
+                require(sample == otherFaces.metadata(id), "Sprite metadata was not shared across swatches for " + id);
                 require(sample.pixelCount() > 0 && Double.isFinite(color) && color >= 0
                         && Double.isFinite(lightness) && lightness >= 0,
                         "Invalid sprite measurements for " + id + ": " + sample);
