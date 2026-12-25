@@ -512,19 +512,28 @@ class BrushPaletteTest {
         assertEquals(brown, BrushColor.AVERAGE.forPalette(faces, ore).tone(ore));
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(ore, LIGHT), 7));
         var palette = new BrushPalette(draft);
-        palette.color = BrushColor.ACCENT;
+        palette.startWith(ore, BrushColor.ACCENT);
         var history = new BrushHistory();
         history.remember(draft, palette);
         palette.rows.rememberSize(palette);
         palette.anchor(true, LIGHT);
-        assertEquals(BrushColor.MAIN, palette.color);
-        assertEquals(BrushColor.ACCENT, history.previous().palette().color);
+        assertEquals(BrushColor.MAIN, palette.pick().forFace(ore));
+        assertEquals(BrushColor.ACCENT, history.previous().palette().pick().forFace(ore));
         var reopened = new BrushPalette(draft);
         reopened.attachRows(palette.rows, draft, true);
-        assertEquals(BrushColor.ACCENT, reopened.color);
+        assertEquals(BrushColor.ACCENT, reopened.pick().forFace(ore));
         assertEquals(ore, reopened.anchor(true));
+        reopened.editEndpoints(other, ore);
+        assertEquals(gold, reopened.pick().matching(faces).tone(ore));
+        assertEquals(red, reopened.pick().matching(faces).tone(other));
+        reopened.anchor(false, LIGHT);
+        assertEquals(red, reopened.pick().matching(faces).tone(ore));
+        palette.startWith(ore, BrushColor.ACCENT);
+        palette.locked.put(0, other);
+        assertEquals(BrushColor.Pick.AUTO, palette.current().pick());
+        assertEquals(red, palette.pick().matching(faces).tone(other));
         var fresh = new BrushPalette(draft);
         fresh.attachRows(new BrushRows(), draft, true);
-        assertEquals(BrushColor.MAIN, fresh.color);
+        assertEquals(BrushColor.MAIN, fresh.pick().forFace(ore));
     }
 }

@@ -9,6 +9,21 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 enum BrushColor {
     AVERAGE, MAIN, ACCENT;
 
+    // A ramp may sort its start to the far end. The color belongs to the face, not a slot.
+    record Pick(String face, BrushColor role) {
+        static final Pick AUTO = new Pick("", MAIN);
+
+        BrushColor forFace(String id) { return face.equals(id) ? role : MAIN; }
+
+        Pick forEndpoints(String first, String last) {
+            return face.equals(first) || face.equals(last) ? this : AUTO;
+        }
+
+        Pigments.Faces matching(Pigments.Faces faces) {
+            return role.forPalette(faces, face);
+        }
+    }
+
     Tone tone(Pigments.Faces faces, String id) {
         if (this != AVERAGE) {
             var pair = faces.components(id);

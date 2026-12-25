@@ -401,7 +401,7 @@ final class BrushScreen extends Screen {
             browser = new BrushColors(base, available(), preview.creative(), swatches);
             atlasOffset = 0;
         }
-        browser.center(base, palette.color);
+        browser.center(base, palette.pick().forFace(base));
         return browser;
     }
 
@@ -411,10 +411,8 @@ final class BrushScreen extends Screen {
 
     private void startWith(String id, int group) {
         var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
-        if (!id.equals(colorBase()) || palette.color != color) generate(() -> {
-            palette.anchor(true, id);
-            palette.color = color;
-        });
+        if (!id.equals(colorBase()) || palette.pick().forFace(id) != color && !swatches.components(id).isEmpty())
+            generate(() -> palette.startWith(id, color));
         if (tab.equals("color")) revealGroup();
     }
 
@@ -547,9 +545,7 @@ final class BrushScreen extends Screen {
 
     private void editRamp(Runnable edit) {
         generate(() -> {
-            if (!palette.start.equals(endpoint(true))) palette.color = BrushColor.MAIN;
-            palette.start = endpoint(true);
-            palette.end = endpoint(false);
+            palette.editEndpoints(endpoint(true), endpoint(false));
             palette.scheme = PaletteBuilder.Scheme.GRADIENT;
             edit.run();
         });

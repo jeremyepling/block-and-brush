@@ -259,11 +259,11 @@ final class PalettePlaytest {
         revision("receive seven live Gradient stops for " + name, next -> {
             var settings = next.settings();
             var live = PaletteBuilder.generate(from, to, 7, 0, Map.of(), Set.of(), true,
-                    1, 1, new SwatchFace(next), PaletteBuilder.Scheme.GRADIENT);
+                    1, 1, gradientFaces(next), PaletteBuilder.Scheme.GRADIENT);
             require(settings.tuning().ordered() && settings.mix().equals(live) && new HashSet<>(live).size() == 7
                     && live.getFirst().equals(from) && live.getLast().equals(to)
                     && settings.pattern().equals(preview.settings().pattern()),
-                    "Wrong live Gradient settings: " + settings);
+                    "Wrong live Gradient settings: " + settings + ", expected " + live);
             expected.addAll(live);
         });
         test.back("return home from palette editing");
@@ -320,7 +320,7 @@ final class PalettePlaytest {
             test.frame("palette-edit-" + (lightness ? "lightness" : "shift"), PalettePlaytest::editPage);
             test.click("increase " + control + " on the opening Blend", 164, lightness ? 175 : 199);
             revision(control + " generates the requested five-step gradient", next -> {
-                var faces = new SwatchFace(opening);
+                var faces = gradientFaces(opening);
                 var strip = opening.settings().paletteStrip();
                 var expected = PaletteBuilder.generate(strip.getFirst(), strip.getLast(), 5,
                         0, Map.of(), Set.of(), true, lightness ? 2 : 1, lightness ? 1 : 2, faces, PaletteBuilder.Scheme.GRADIENT);
@@ -629,7 +629,7 @@ final class PalettePlaytest {
         });
         revision("only the six-color resize reached the server", next -> {
             var six = PaletteBuilder.generate(stone.getFirst(), stone.getLast(), 6, 0, Map.of(), Set.of(), true,
-                    1, 1, new SwatchFace(next), PaletteBuilder.Scheme.GRADIENT);
+                    1, 1, gradientFaces(next), PaletteBuilder.Scheme.GRADIENT);
             require(next.id() == original.id() + 1 && next.settings().equals(original.settings().withMix(six))
                     && next.blocks().size() == CELLS, "Unexpected result after resize over " + target);
             verifyTerrain(next);
@@ -1618,6 +1618,7 @@ final class PalettePlaytest {
         checkCenter("clicking empty tiles");
         map.chooseOre("red", "red_terracotta", 0, 0x6d2d29);
         map.chooseOre("yellow", "end_stone", 1, 0xfbdb66);
+        map.reopenYellow();
         map.chooseOre("brown", null, -1, 0x7f4e30);
         for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
         map.chooseGrid(false);
@@ -1639,6 +1640,20 @@ final class PalettePlaytest {
 
     private static boolean clickColor(BrushScreen editor, int i) {
         return PlaytestInput.click(editor, (17 + 18 * (i % 9)) * editor.scale(), (125 + 18 * (i / 9)) * editor.scale());
+    }
+
+    // Explicit gradient endpoints and automatic candidates use the main color, unlike atlas tiles.
+    private static Pigments.Faces gradientFaces(BrushPreview preview) {
+        var source = new SwatchFace(preview);
+        return new Pigments.Faces() {
+            @Override public Pigments.Tone tone(String id) { return candidateTone(source, id); }
+            @Override public double contrast(String id) { return source.contrast(id); }
+            @Override public boolean supported(String id) { return source.supported(id); }
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return source.materials(creative, shape);
+            }
+            @Override public List<String> variants(String item, String sample) { return source.variants(item, sample); }
+        };
     }
 
     private static Pigments.Tone candidateTone(SwatchFace faces, String id) {
@@ -1874,17 +1889,69 @@ final class PalettePlaytest {
                 var states = choiceStates(preview, List.copyOf(matches));
                 require(preview.blocks().values().stream().map(WorkshopStates::decode).anyMatch(states::contains),
                         "No non-ore match rendered for " + color);
-                double chroma = Math.hypot(oreTarget.a(), oreTarget.b());
-                for (String id : matches) {
-                    var tone = candidateTone(faces, id);
-                    double other = Math.hypot(tone.a(), tone.b());
-                    require(Math.abs(oreTarget.l() - tone.l()) <= .13 && Math.abs(chroma - other) <= .07
-                            && other >= .025 && oreTarget.a() * tone.a() + oreTarget.b() * tone.b()
-                            >= chroma * other * Math.cos(Math.toRadians(30)),
-                            "Wrong " + color + " ore match " + id + ": " + tone);
-                }
+                checkOreMatches(color, matches);
                 return true;
             });
+        }
+
+        void checkOreMatches(String color, Set<String> matches) {
+            double chroma = Math.hypot(oreTarget.a(), oreTarget.b());
+            for (String id : matches) {
+                var tone = candidateTone(faces, id);
+                double other = Math.hypot(tone.a(), tone.b());
+                require(Math.abs(oreTarget.l() - tone.l()) <= .13 && Math.abs(chroma - other) <= .07
+                        && other >= .025 && oreTarget.a() * tone.a() + oreTarget.b() * tone.b()
+                        >= chroma * other * Math.cos(Math.toRadians(30)),
+                        "Wrong " + color + " ore match " + id + ": " + tone);
+            }
+        }
+
+        void reopenYellow() {
+            var first = new BrushScreen[1];
+            var before = new ArrayList<List<String>>();
+            test.back("leave the yellow ore group without locking its palette");
+            test.frame("palette-yellow-ore-home", image -> homeRow(image, 0) && rainbow(image));
+            test.client("the yellow ore strip has no matching lock", mc -> {
+                var editor = first[0] = (BrushScreen) screen(mc);
+                for (int i = 0; i < 7; i++) require(!editor.rowLocked(i), "Unexpected locked row " + i);
+                samePreview(preview, editor.preview());
+                return true;
+            });
+            test.minimize();
+            test.openEditor();
+            test.frame("palette-yellow-ore-reopened", image -> homeRow(image, 0) && rainbow(image));
+            test.client("J restores the same unlocked yellow ore preview", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                require(editor != first[0] && editor.selectedRow() == 0, "Expected a new sidebar");
+                samePreview(preview, editor.preview());
+                preview = editor.preview();
+                before.addAll(suggestions(editor));
+                return true;
+            });
+            test.click("shuffle yellow alternatives before revisiting Color", SHUFFLE_X, SHUFFLE_ROWS_Y);
+            test.client("fresh unlocked matches still use the yellow ore accent", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                require(preview.equals(editor.preview()) && editor.selectedRow() == 0
+                        && editor.suggestedColors(0).equals(before.getFirst()), "Shuffle replaced the yellow selection");
+                boolean changed = false;
+                for (int i = 1; i < 7; i++) {
+                    var row = editor.suggestedColors(i);
+                    if (row.isEmpty()) continue;
+                    require(!editor.rowLocked(i) && row.getFirst().equals(ORE), "Wrong unlocked ore row " + row);
+                    var matches = new HashSet<>(row);
+                    matches.remove(ORE);
+                    require(!matches.isEmpty(), "Missing yellow alternative " + row);
+                    checkOreMatches("reopened yellow", matches);
+                    changed |= !row.equals(before.get(i));
+                }
+                require(changed, "No newly shuffled yellow alternatives");
+                return true;
+            });
+            test.click("return to Color without selecting a new tile", 154, 241);
+            unchangedPreview();
+            test.client("the yellow ore group is still active after reopening", mc ->
+                    ((BrushScreen) screen(mc)).activeColorGroup() == target);
+            capture("yellow-ore-reopened");
         }
 
         void clickRepresentative(String name) {
