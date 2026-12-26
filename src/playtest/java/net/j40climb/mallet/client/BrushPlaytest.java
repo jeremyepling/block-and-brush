@@ -326,6 +326,14 @@ public final class BrushPlaytest {
                     "Missing blue stock or red preview");
             return true;
         });
+        client("a right click cannot remove the only swatch", mc -> {
+            var screen = editor(mc);
+            require(screen.workingColors().equals(List.of(RED)) && !PlaytestInput.click(screen,
+                    homeSwatchX(0) * screen.scale(), 101 * screen.scale(), InputConstants.MOUSE_BUTTON_RIGHT),
+                    "The only swatch could be removed");
+            require(screen.preview().equals(lockedPaint), "Removing the only swatch edited the draft");
+            return true;
+        });
         swatch("target the red wool swatch", 0);
         chooseSwatch(BLUE);
         client("blue wool changes the draft and cost without applying", mc -> {
