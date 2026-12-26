@@ -54,7 +54,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 164, SHUFFLE_ROWS_Y = 77;
+    static final int PREVIOUS_X = 144, SHUFFLE_X = 164, SHUFFLE_ROWS_Y = 77;
     static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
@@ -606,7 +606,7 @@ public final class BrushPlaytest {
     }
 
     void back(String name) { click(name, 14, 33); }
-    void previous(String name) { click(name, 45, -34); }
+    void previous(String name) { click(name, PREVIOUS_X, SHUFFLE_ROWS_Y); }
     void apply(String name) { click(name, 89, -14); }
 
     void noAdjustments(String name, int cells) {
@@ -755,7 +755,7 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        if (!panel(image) || !(buttonFace(image, 86, 77) || gray(image, 86, 77, 0x30))) return false;
+        if (!panel(image) || !(buttonFace(image, 72, 77) || gray(image, 72, 77, 0x30))) return false;
         for (int row = 0; row < 7; row++)
             if (mint(image, 7, 99 + row * 20)) return true;
         return false;

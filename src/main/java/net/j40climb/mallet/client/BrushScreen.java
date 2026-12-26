@@ -292,9 +292,14 @@ final class BrushScreen extends Screen {
     private void paletteHeader(GuiGraphicsExtractor g, BrushPattern current) {
         int y = 69;
         text(g, label("palette"), EDGE, y + 4, TEXT);
-        stepControls(g, 84, 120, y, Integer.toString(palette.steps));
+        stepControls(g, 70, 106, y, Integer.toString(palette.steps));
+        int shuffle = RIGHT - BrushIcon.BUTTON;
+        boolean previous = history.canRestore(rows, false);
+        if (icon(g, shuffle - BrushIcon.BUTTON - 4, y, BrushIcon.BACK,
+                awaiting == 0 && previous ? () -> restore(history.previous()) : null))
+            tip = label(!previous && history.hasPrevious() ? "unlock_first" : "previous_hint");
         boolean canShuffle = palette.canShuffleRows();
-        if (icon(g, RIGHT - BrushIcon.BUTTON, y, BrushIcon.SHUFFLE, canShuffle
+        if (icon(g, shuffle, y, BrushIcon.SHUFFLE, canShuffle
                 ? () -> palette.rows(current, available(), preview.creative(), swatches, true) : null))
             tip = label(canShuffle ? "shuffle_palettes" : !rows.empty() ? "unlock_first"
                     : emptyInventory() ? "palette_empty" : "no_free_shades");
@@ -941,12 +946,8 @@ final class BrushScreen extends Screen {
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
         center(g, BrushClient.compareHint().getString(), EDGE + WIDTH / 2, y + 19, QUIET);
         g.fill(EDGE, y + 28, RIGHT, y + 29, LINE);
-        boolean previous = history.canRestore(rows, false);
         boolean reset = history.canRestore(rows, true);
-        if (button(g, EDGE, y + 32, 62, 17, label("previous"), false,
-                !pending && previous ? () -> restore(history.previous()) : null))
-            tip = label(!previous && history.hasPrevious() ? "unlock_first" : "previous_hint");
-        if (button(g, EDGE + 66, y + 32, 100, 17, label("reset"), false,
+        if (button(g, EDGE, y + 32, WIDTH, 17, label("reset"), false,
                 !pending && reset ? () -> restore(history.reset(draft, palette)) : null))
             tip = label(!reset && history.canReset() ? "unlock_first" : "reset_hint");
         boolean hover = region(EDGE, y + 53, WIDTH, 17, ready ? () -> command("apply") : null);

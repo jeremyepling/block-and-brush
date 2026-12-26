@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import static net.j40climb.mallet.client.BrushPlaytest.PREVIOUS_X;
 import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_ROWS_Y;
 import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_X;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
@@ -230,7 +231,8 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> homeRow(image, 0) && distinctIcons(image)
-                    && BrushPlaytest.buttonFace(image, 86, 77) && pencil(image, 0) && !pencil(image, 1));
+                    && BrushPlaytest.buttonFace(image, 72, 77) && historyArrow(image, false)
+                    && pencil(image, 0) && !pencil(image, 1));
             test.client("the magenta wall offers seven distinct Blend palettes", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 var rows = new HashSet<List<String>>();
@@ -335,6 +337,7 @@ final class PalettePlaytest {
                         "Wrong edit for " + control + ": " + next.settings());
                 verifyTerrain(next);
             });
+            test.back("return home after editing " + control);
             test.previous("undo " + control);
             revision("restore the opening Blend after " + control, next -> samePreview(opening, next));
         }
@@ -586,7 +589,7 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> homeRow(image, 0)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.buttonFace(image, 86, 77) && transparentCheckbox(image, false)
+                && BrushPlaytest.buttonFace(image, 72, 77) && historyArrow(image, true) && transparentCheckbox(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -635,6 +638,7 @@ final class PalettePlaytest {
                     && next.blocks().size() == CELLS, "Unexpected result after resize over " + target);
             verifyTerrain(next);
         });
+        test.back("leave Edit before undoing the resize");
         test.previous("undo the resize over " + target);
         revision("one Previous restores all seven colors and cells", next -> {
             require(next.id() == original.id() + 2, "Extra preview from stale click on " + target);
@@ -664,10 +668,18 @@ final class PalettePlaytest {
                 && BrushPlaytest.buttonFace(image, 158, 175) && BrushPlaytest.buttonFace(image, 158, 199);
     }
 
+    private static boolean historyArrow(NativeImage image, boolean enabled) {
+        int ink = enabled ? 0xf5 : 0x88;
+        return (enabled ? BrushPlaytest.buttonFace(image, 138, 77) : BrushPlaytest.gray(image, 138, 77, 0x30))
+                && BrushPlaytest.gray(image, 143, 73, ink) && BrushPlaytest.gray(image, 140, 77, ink)
+                && BrushPlaytest.gray(image, 147, 77, ink);
+    }
+
     private static boolean footer(NativeImage image) {
         int height = (int) (image.getHeight() / 2 / BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2));
-        return BrushPlaytest.buttonFace(image, 10, height - 39)
-                && BrushPlaytest.buttonFace(image, 129, height - 39) && BrushPlaytest.mint(image, 10, height - 14);
+        // The old gap between the two footer actions must now be part of Reset.
+        return BrushPlaytest.buttonFace(image, 10, height - 39) && BrushPlaytest.buttonFace(image, 70, height - 39)
+                && BrushPlaytest.buttonFace(image, 169, height - 39) && BrushPlaytest.mint(image, 10, height - 14);
     }
 
     private void hoverShuffle() {
@@ -776,7 +788,7 @@ final class PalettePlaytest {
             require(!kept.settings().mix().equals(saved.settings().mix()), "Expected distinct saved and current colors");
             return true;
         });
-        test.click("reset the paintbrush to the opening draft", 129, -34);
+        test.click("reset via the former Previous area of the full-width footer", 45, -34);
         revision("Reset paintbrush restores Blend with the original five swatches and settings", next -> {
             samePreview(opening, next);
         });
@@ -1192,7 +1204,7 @@ final class PalettePlaytest {
             });
         }
         for (int size : List.of(4, 5)) {
-            test.click("resize the unlocked palettes to " + size, size == 4 ? 92 : 128, 77);
+            test.click("resize the unlocked palettes to " + size, size == 4 ? 78 : 114, 77);
             revision("resize the first free row without rewriting either lock", next -> {
                 require(next.settings().mix().size() == size, "Wrong resized strip " + next.settings().mix());
                 verifyTerrain(next);
@@ -1257,7 +1269,7 @@ final class PalettePlaytest {
                     && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
             return true;
         });
-        test.click("grow the next strip to six", 128, 77);
+        test.click("grow the next strip to six", 114, 77);
         revision("the editable row has six swatches before pinning", next -> {
             var mix = next.settings().mix();
             require(mix.size() == 6 && !mix.contains(pin), "Expected a new sixth color " + mix);
@@ -1315,7 +1327,7 @@ final class PalettePlaytest {
 
     private void fullLockHistory() {
         fiveColorGradient();
-        test.click("grow all seven Gradient options to six colors", 128, 77);
+        test.click("grow all seven Gradient options to six colors", 114, 77);
         revision("remember the five-color draft before locking the new strips", next -> {
             original = preview;
             require(next.settings().mix().size() == 6, "Expected six colors before locking all options");
@@ -1323,24 +1335,25 @@ final class PalettePlaytest {
         for (int i = 0; i < 7; i++) test.click("lock six-color row " + i, 148, 99 + 20 * i);
         test.frame("palette-history-full", image -> {
             int y = image.getHeight() / 2 - 39;
-            return homeRow(image, 0) && BrushPlaytest.gray(image, 10, y, 0x30)
-                    && BrushPlaytest.gray(image, 129, y, 0x30);
+            return homeRow(image, 0) && historyArrow(image, false) && BrushPlaytest.gray(image, 10, y, 0x30)
+                    && BrushPlaytest.gray(image, 70, y, 0x30) && BrushPlaytest.gray(image, 169, y, 0x30);
         });
         test.client("neither Previous nor Reset can displace a locked row", mc -> {
             var editor = (BrushScreen) screen(mc);
             alternatives = suggestions(editor);
             for (int i = 0; i < 7; i++)
                 require(editor.rowLocked(i) && alternatives.get(i).size() == 6, "Expected seven locked six-color rows");
-            for (int x : List.of(45, 129))
-                require(!PlaytestInput.click(editor, x * editor.scale(), (editor.panelHeight() - 34) * editor.scale()),
-                        "History accepted a missing strip without a free row");
+            require(!PlaytestInput.click(editor, PREVIOUS_X * editor.scale(), SHUFFLE_ROWS_Y * editor.scale()),
+                    "Back accepted a missing strip without a free row");
+            require(!PlaytestInput.click(editor, 89 * editor.scale(), (editor.panelHeight() - 34) * editor.scale()),
+                    "Reset accepted a missing strip without a free row");
             return true;
         });
         unchangedPreview();
         test.click("free one row for the missing history strip", 148, 99);
         test.previous("restore the five-color Gradient in the free row");
         revision("blocked Previous did not consume history", next -> samePreview(original, next));
-        test.click("reset the unlocked row to the opening Blend", 129, -34);
+        test.click("reset the unlocked row to the opening Blend", 89, -34);
         revision("Reset restores the original Blend after unlocking", next -> samePreview(opening, next));
         test.client("both history actions preserved the six other locks", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -2589,6 +2602,7 @@ final class PalettePlaytest {
             require(((BrushScreen) screen(mc)).paletteCurve() == PaletteBuilder.Curve.FAST, "Curve did not switch to Fast");
             return true;
         });
+        test.back("return home with the Fast curve");
         test.previous("restore Smooth from Fast");
         revision("Previous restores the Smooth preview", next -> samePreview(smooth[0], next));
         test.client("Previous also restores the Smooth control", mc -> {
