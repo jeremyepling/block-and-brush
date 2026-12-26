@@ -42,7 +42,7 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
             id = BuildService.material(item.getBlock());
         } else throw new IllegalStateException("Hold a block in your offhand");
         if (settings.mix() && mode.fixedVolume()) {
-            String choice = companion(Plan.item(id), WorkshopStates.materials(), ChiselMaterials::tone);
+            String choice = companion(Plan.item(id), WorkshopStates.materials(), player.isCreative(), ChiselMaterials::tone);
             return new ChiselMaterials(settings, id, id, id, WorkshopStates.material(WorkshopStates.block(choice)));
         }
         if (settings.profile() == Profile.SOLID) return new ChiselMaterials(settings, id);
@@ -65,14 +65,14 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
         return Pigments.Tone.of(state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col);
     }
 
-    static String companion(String base, Iterable<String> choices,
+    static String companion(String base, Iterable<String> choices, boolean creative,
                             java.util.function.Function<String, Pigments.Tone> tones) {
         var source = tones.apply(base);
         var shape = Pigments.paletteShape(base);
         double best = Double.POSITIVE_INFINITY;
         String result = base;
         for (String item : choices) {
-            if (item.equals(base) || Pigments.paletteShape(item) != shape) continue;
+            if (item.equals(base) || Pigments.paletteShape(item) != shape || !Pigments.suggestible(item, creative)) continue;
             var c = tones.apply(item);
             double tint = Math.hypot(c.a() - source.a(), c.b() - source.b());
             // Aim for a small but visible change of value, keeping the hue close.
@@ -85,11 +85,11 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
         return result;
     }
 
-    String stableAccent() {
+    String stableAccent(boolean creative) {
         var choices = WorkshopStates.materials().stream()
                 .filter(item -> !(WorkshopStates.block(item) instanceof net.minecraft.world.level.block.FallingBlock))
                 .toList();
-        String choice = companion(Plan.item(base), choices, ChiselMaterials::tone);
+        String choice = companion(Plan.item(base), choices, creative, ChiselMaterials::tone);
         return WorkshopStates.material(WorkshopStates.block(choice));
     }
 

@@ -278,7 +278,7 @@ public final class ChiselService {
                     for (var side : Direction.values())
                         if (!level.getBlockState(pos(p).relative(side)).getFluidState().isEmpty()) supported = false;
                 if (!supported) {
-                    if (stable == null) stable = materials.stableAccent();
+                    if (stable == null) stable = materials.stableAccent(player.isCreative());
                     block = stable;
                 }
             }

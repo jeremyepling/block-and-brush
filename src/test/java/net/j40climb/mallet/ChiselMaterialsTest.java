@@ -3,6 +3,8 @@ package net.j40climb.mallet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.ChiselPlanner;
 import net.j40climb.mallet.edit.ChiselPlanner.Band;
 import net.j40climb.mallet.edit.ChiselPlanner.Voxel;
@@ -51,14 +53,24 @@ class ChiselMaterialsTest {
         assertEquals("minecraft:oak_fence",ChiselMaterials.fenceItem(wall));
     }
 
+    @Test void automaticAccentsRespectAvailabilityWithoutReplacingTheOffhand() {
+        String base = "minecraft:stone", restricted = "minecraft:infested_stone";
+        var choices = List.of(base, restricted);
+        Function<String, Pigments.Tone> tones =
+                id -> Pigments.Tone.of(0x707070);
+        assertEquals(base, ChiselMaterials.companion(base, choices, false, tones));
+        assertEquals(restricted, ChiselMaterials.companion(base, choices, true, tones));
+        assertEquals(restricted, ChiselMaterials.companion(restricted, List.of(restricted), false, tones));
+    }
+
     @Test void mixedVolumesUseTheClosestVisibleAccentRegardlessOfItsName() {
         for (var mode : java.util.List.of(FORM, FOLIAGE)) {
             var settings = ChiselSettings.defaults(mode).adjust("mix",1);
             for (String base : java.util.List.of("minecraft:white_wool", "minecraft:oak_leaves")) {
                 String suffix = base.endsWith("_leaves") ? "_leaves" : "";
                 String near = "mod:close" + suffix, far = "minecraft:andesite" + suffix;
-                var accent = ChiselMaterials.companion(base, java.util.List.of(far, near, base), id ->
-                        net.j40climb.mallet.brush.Pigments.Tone.of(id.equals(base) ? 0xeeeeee :
+                var accent = ChiselMaterials.companion(base, List.of(far, near, base), false, id ->
+                        Pigments.Tone.of(id.equals(base) ? 0xeeeeee :
                                 id.equals(near) ? 0xdfdfdf : 0x707070));
                 assertEquals(near, accent);
                 var mixed = new ChiselMaterials(settings,base,base,base,accent);

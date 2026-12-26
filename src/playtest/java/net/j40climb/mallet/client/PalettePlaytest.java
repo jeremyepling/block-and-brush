@@ -3393,27 +3393,35 @@ final class PalettePlaytest {
 
     private void floorClearance() {
         var center = new BlockPos(7, 154, -1);
+        var footing = new BlockPos(7, 154, -5);
         var corner = center.south().east().above();
         var floor = new HashSet<BlockPos>();
         for (var pos : BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 0, 1)))
             floor.add(pos.immutable());
         test.server("prepare an isolated supported three-by-three floor", p -> {
+            require(p.level().getBlockState(footing).is(Blocks.STONE), "Missing studio footing");
             for (var pos : floor) {
-                require(p.level().getBlockState(pos.above()).isAir(), "Unexpected obstruction at " + pos);
+                require(p.level().getBlockState(pos.above()).isAir() && p.level().getBlockState(pos).isAir()
+                        && p.level().getBlockState(pos.below()).isAir(), "Unexpected obstruction at " + pos);
                 p.level().setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
                 p.level().setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
             DimensionProbe.freshBlendBrush(p);
-            return PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 155, -4.5, 25);
+            // Yaw zero and a standing eye 1.62 above the top face put the ray four blocks south.
+            return PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 155, -4.5, 22);
         });
         test.client("aim at the exposed top of the middle stone", mc -> {
             PlaytestFrame.hideGui(mc, false);
             var hit = ToolTarget.pick(mc.player);
-            return hit != null && hit.getBlockPos().equals(center) && hit.getDirection() == Direction.UP;
+            return mc.player.blockPosition().below().equals(footing) && mc.level.getBlockState(footing).is(Blocks.STONE)
+                    && hit != null && hit.getBlockPos().equals(center) && hit.getDirection() == Direction.UP;
         });
         test.openEditor();
         test.client("read the first floor preview", mc -> {
             preview = ((BrushScreen) screen(mc)).preview();
+            require(preview.creative() && preview.source().equals("minecraft:stone")
+                    && selected(preview.settings(), "blend") && preview.settings().mix().getFirst().equals("minecraft:stone"),
+                    "Expected a fresh stone Blend, got " + preview.settings());
             return true;
         });
         for (int step = 0; step < 3; step++) {
@@ -3456,6 +3464,13 @@ final class PalettePlaytest {
         test.server("Undo restores stone and leaves all backing intact", p ->
                 floor.stream().allMatch(pos -> p.level().getBlockState(pos).is(Blocks.STONE)
                         && p.level().getBlockState(pos.below()).is(Blocks.STONE) && p.level().getBlockState(pos.above()).isAir()));
+        test.server("remove the temporary floor and backing before the barrel checks", p -> {
+            for (var pos : floor) {
+                p.level().setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                p.level().setBlock(pos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            return true;
+        });
     }
 
     private void stockedPalette() {
