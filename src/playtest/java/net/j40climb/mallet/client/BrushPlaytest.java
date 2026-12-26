@@ -54,8 +54,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 31, NOISE_X = 85, SHUFFLE_Y = 126;
-    static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
+    static final int SHUFFLE_X = 25, NOISE_X = 67, SHUFFLE_Y = 126;
     private static BrushPlaytest active;
 
     private record Step(String name, Function<Minecraft, CompletableFuture<Boolean>> action) {}
@@ -144,7 +143,7 @@ public final class BrushPlaytest {
         var controls = new ControlsPlaytest(this);
         controls.steps();
         if (Files.exists(game.resolve("controls-only"))) return;
-        server("stock a second payable wool color for the picker", p -> {
+        server("stock a second payable wool color for the editor", p -> {
             require(p.getInventory().getItem(9).isEmpty(), "Expected a free slot for blue wool");
             p.getInventory().setItem(9, new ItemStack(PlaytestWorld.BLUE_WOOL, 20));
             p.inventoryMenu.broadcastChanges();
@@ -222,14 +221,13 @@ public final class BrushPlaytest {
             return true;
         });
         back("return from Materials to the palette and pattern");
-        hoverSwatch();
-        // No draft updates or reopening the editor between the rejected hover and Apply.
+        editWool();
         applyAndUndo();
-        server("hover spent no blue wool and Undo returned all the red wool", p -> {
+        server("editing spent no blue wool and Undo returned all the red wool", p -> {
             var stock = p.getInventory();
             require(state(p, false) && stock.countItem(PlaytestWorld.BLUE_WOOL.asItem()) == 20
                     && stock.getItem(9).is(PlaytestWorld.BLUE_WOOL.asItem()) && stock.getItem(9).getCount() == 20,
-                    "Hover or Apply changed the temporary stock");
+                    "Editing or Apply changed the temporary stock");
             stock.setItem(9, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
             return true;
@@ -332,84 +330,32 @@ public final class BrushPlaytest {
         frame("05-undo", false);
     }
 
-    private void hoverSwatch() {
-        hoverBlue();
-        click("choose the hovered blue wool", 41, FIRST_SHADE_Y);
-        client("click changes the draft and its cost without applying", mc -> {
-            var chosen = editor(mc).preview();
-            if (chosen.id() == lockedPaint.id()) return false;
-            require(chosen.settings().mix().equals(java.util.List.of(BLUE))
-                    && chosen.costs().equals(Map.of(BLUE, 20, WHITE, -20)) && terrain(PlaytestWorld.BLUE_WOOL),
-                    "Wrong confirmed blue draft " + chosen);
-            ControlsPlaytest.move(mc, 240, 130);
-            return true;
-        });
-        swatch("open the chosen blue swatch", 0);
-        allStockedShades();
-        click("choose red wool again", 17, FIRST_SHADE_Y);
-        client("confirm the restored red draft", mc -> editor(mc).preview().settings().mix().getFirst().equals(RED)
-                && preview(mc));
-        hoverBlue();
-        frame("03-hover-blue", image -> wallRendered(image, PlaytestWorld.BLUE_WOOL, 40, 60));
-        client("leave the picker cells without clicking", mc -> {
-            ControlsPlaytest.move(mc, 240, 130);
-            return true;
-        });
-        client("leaving restores the same red revision", mc -> hoverWall(mc, PlaytestWorld.RED_WOOL));
-        client("reject a delayed blue reply while the picker is still open", mc -> {
-            var draft = new BrushDraft(lockedPaint.settings());
-            draft.choose(0, BLUE);
-            var blocks = new java.util.HashMap<Point,String>();
-            for (var pos : positions()) blocks.put(new Point(pos.getX(), pos.getY(), pos.getZ()), BLUE);
-            BrushClient.swatch(new BrushPreview(lockedPaint.id(), "", draft.settings(), blocks,
-                    Map.of(), Map.of(), false, "", false));
-            require(hoverWall(mc, PlaytestWorld.RED_WOOL), "Late reply restored a dismissed hover");
-            return true;
-        });
-        frame("03-hover-left", true);
-        client("return to the same blue shade", mc -> {
-            ControlsPlaytest.move(mc, 41, FIRST_SHADE_Y);
-            return true;
-        });
-        client("Escape while the temporary blue preview is active", mc -> {
-            if (!hoverWall(mc, PlaytestWorld.BLUE_WOOL)) return false;
-            require(PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE), "Picker ignored Escape");
-            return true;
-        });
-        client("Escape restores red without a new revision", mc -> {
-            require(hoverWall(mc, PlaytestWorld.RED_WOOL), "Escape kept the temporary blue preview");
-            ControlsPlaytest.move(mc, 240, 130);
-            return true;
-        });
-        frame("03-hover-escape", image -> home(image) && wallRendered(image, PlaytestWorld.RED_WOOL, 40, 60));
-        server("hover left the real wall and both payable colors intact", p -> {
-            require(state(p, false) && p.getInventory().countItem(PlaytestWorld.BLUE_WOOL.asItem()) == 20,
-                    "Hover changed the world or spent stock");
-            return true;
-        });
-        client("Apply still targets the original red revision", mc -> hoverWall(mc, PlaytestWorld.RED_WOOL));
-    }
-
-    void allStockedShades() {
-        click("show all stocked shades", 156, 75);
-    }
-
-    private void hoverBlue() {
-        swatch("open the red wool picker", 0);
-        allStockedShades();
-        client("hover the second stocked shade, blue wool", mc -> {
+    private void editWool() {
+        client("confirm blue stock before editing the red draft", mc -> {
             lockedPaint = editor(mc).preview();
             require(lockedPaint.stock().getOrDefault(BLUE, 0) == 20 && terrain(PlaytestWorld.RED_WOOL),
                     "Missing blue stock or red preview");
-            ControlsPlaytest.move(mc, 41, FIRST_SHADE_Y);
             return true;
         });
-        client("hover paints all twenty preview cells blue without changing the draft", mc -> hoverWall(mc, PlaytestWorld.BLUE_WOOL));
-    }
-
-    private boolean hoverWall(Minecraft mc, Block material) {
-        require(editor(mc).preview().equals(lockedPaint), "Hover replaced the confirmed draft or revision");
-        return terrain(material);
+        swatch("target the red wool swatch", 0);
+        chooseSwatch(BLUE);
+        client("blue wool changes the draft and cost without applying", mc -> {
+            var chosen = editor(mc).preview();
+            require(chosen.id() != lockedPaint.id() && chosen.settings().mix().equals(List.of(BLUE))
+                    && chosen.costs().equals(Map.of(BLUE, 20, WHITE, -20)) && terrain(PlaytestWorld.BLUE_WOOL),
+                    "Wrong confirmed blue draft " + chosen);
+            return true;
+        });
+        frame("03-blue", image -> home(image) && wallRendered(image, PlaytestWorld.BLUE_WOOL, 40, 60));
+        swatch("target the blue wool swatch", 0);
+        chooseSwatch(RED);
+        client("confirm the restored red draft", mc -> preview(mc) && terrain(PlaytestWorld.RED_WOOL));
+        frame("03-red", image -> home(image) && wallRendered(image, PlaytestWorld.RED_WOOL, 40, 60));
+        server("editing left the wall and both payable colors intact", p -> {
+            require(state(p, false) && p.getInventory().countItem(PlaytestWorld.BLUE_WOOL.asItem()) == 20,
+                    "Editing changed the world or spent stock");
+            return true;
+        });
     }
 
     private static boolean terrain(Block material) {
@@ -423,6 +369,12 @@ public final class BrushPlaytest {
     }
 
     private void mixedPreview() {
+        server("make white wool available to the Survival color map", p -> {
+            require(state(p, false) && p.getInventory().getItem(9).isEmpty(), "Unexpected wool stock");
+            p.getInventory().setItem(9, new ItemStack(PlaytestWorld.WHITE_WOOL, 1));
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        });
         new ControlsPlaytest(this).sample("minecraft:white_wool");
         openEditor();
         client("sample white wool and four related shades", mc -> {
@@ -435,23 +387,34 @@ public final class BrushPlaytest {
                     && settings.mix().getFirst().equals(WHITE), "Wrong sample: " + settings);
             return true;
         });
-        for (int slot : List.of(4, 3)) {
-            swatch("edit the last generated shade", slot);
-            click("remove the last generated shade", 145, 54);
-            client("retain the first " + slot + " sampled shades", mc -> editor(mc).preview().settings().mix()
-                    .equals(sampled.settings().mix().subList(0, slot)));
+        swatch("target the second shade of the sample", 1);
+        chooseSwatch(WHITE);
+        client("reusing white in slot two preserves slot one and the tail", mc -> {
+            var expected = new java.util.ArrayList<>(sampled.settings().paletteStrip());
+            expected.set(1, WHITE);
+            require(editor(mc).preview().settings().paletteStrip().equals(expected), "Reusing white moved another swatch");
+            return true;
+        });
+        swatch("target the first shade", 0);
+        chooseSwatch(RED);
+        client("the first two pinned slots are ready for resizing", mc -> {
+            lockedPaint = editor(mc).preview();
+            require(lockedPaint.settings().paletteStrip().subList(0, 2).equals(List.of(RED, WHITE)),
+                    "Editing the first swatch changed the second");
+            return true;
+        });
+        for (int size : List.of(4, 3, 2)) {
+            click("reduce the palette size to " + size, 128, 77);
+            client("retain the red and white pins at size " + size, mc -> {
+                var screen = editor(mc);
+                if (screen.preview().id() == lockedPaint.id()) return false;
+                lockedPaint = screen.preview();
+                require(screen.paletteSize() == size && lockedPaint.settings().paletteStrip().equals(screen.workingColors())
+                        && screen.pinned(0) && screen.pinned(1)
+                        && screen.workingColors().equals(List.of(RED, WHITE)), "Sparse Blend lost the pinned endpoints");
+                return true;
+            });
         }
-        swatch("edit the third shade", 2);
-        allStockedShades();
-        click("choose the only stocked shade, red wool", 17, FIRST_SHADE_Y);
-        client("receive red in slot three", mc -> editor(mc).preview().settings().mix().get(2).equals(RED));
-        swatch("edit the first shade", 0);
-        allStockedShades();
-        click("swap red and white", 17, FIRST_SHADE_Y);
-        client("preserve the middle shade and both endpoints", mc -> editor(mc).preview().settings().mix()
-                .equals(java.util.List.of(RED, sampled.settings().mix().get(1), WHITE)));
-        swatch("edit the generated middle shade", 1);
-        click("remove it for a two-color gradient", 145, 54);
         client("keep just red and white", mc -> editor(mc).preview().settings().mix().equals(List.of(RED, WHITE)));
         frame("05-patterns", BrushPlaytest::home);
         pattern("vertical");
@@ -474,6 +437,11 @@ public final class BrushPlaytest {
         cancelPreview("cancel the gradient without spending");
         client("close the sidebar and remove the preview", mc -> screen(mc) == null && BrushTerrain.current() == null);
         server("cancelling preserved all materials", p -> {
+            var stock = p.getInventory();
+            require(stock.countItem(PlaytestWorld.WHITE_WOOL.asItem()) == 1
+                    && stock.getItem(9).is(PlaytestWorld.WHITE_WOOL.asItem()), "Escape changed the temporary white stock");
+            stock.setItem(9, ItemStack.EMPTY);
+            p.inventoryMenu.broadcastChanges();
             require(state(p, false), "Escape spent materials or changed blocks");
             return true;
         });
@@ -589,6 +557,55 @@ public final class BrushPlaytest {
             int x = BrushLayout.STRIP_LEFT + slot * stride + stride / 2;
             return PlaytestInput.click(screen, x * screen.scale(), 101 * screen.scale());
         });
+        client("target only working swatch " + slot, mc -> {
+            var screen = editor(mc);
+            require(screen.editingSwatch() == slot && screen.workingColors().get(slot).equals(screen.colorBlock(40)),
+                    "The inline browser did not center slot " + slot);
+            return true;
+        });
+    }
+
+    void chooseSwatch(String id) {
+        // Each atlas click commits its representative. Wait for that response before selecting a member.
+        var representative = new String[1];
+        client("navigate to the primary hue group for " + id, mc -> {
+            var screen = editor(mc);
+            int group = screen.colorGroup(id);
+            require(group >= 0, "No hue group for " + id);
+            if (group == screen.activeColorGroup()) return true;
+            int row = group / 16 - screen.atlasOffset();
+            if (row < 0 || row >= 8) {
+                require(screen.mouseScrolled(80 * screen.scale(), 119 * screen.scale(), 0, row < 0 ? 1 : -1),
+                        "Could not scroll to " + id);
+                return false;
+            }
+            int height = Math.min(12, 48 / Math.clamp(screen.atlasRows(), 1, 8));
+            representative[0] = screen.atlasBlock(group);
+            return PlaytestInput.click(screen, (14 + group % 16 * 10) * screen.scale(),
+                    (101 + row * height + height / 2) * screen.scale());
+        });
+        client("choose the exact face " + id, mc -> {
+            var screen = editor(mc);
+            int slot = screen.editingSwatch();
+            if (representative[0] != null) {
+                if (!representative[0].equals(screen.preview().settings().paletteStrip().get(slot))) return false;
+                require(screen.activeColorGroup() == screen.colorGroup(id), "Wrong hue group for " + id);
+                if (id.equals(representative[0])) return true;
+            }
+            for (int i = 0; i < 81; i++) if (id.equals(screen.colorBlock(i))) {
+                int half = screen.colorSize() / 2;
+                return PlaytestInput.click(screen, (screen.colorX(i) + half) * screen.scale(),
+                        (screen.colorY(i) + half) * screen.scale());
+            }
+            throw new AssertionError("No matching tile for " + id);
+        });
+        client("confirm the pinned face " + id, mc -> {
+            var screen = editor(mc);
+            int slot = screen.editingSwatch();
+            return screen.pinned(slot) && id.equals(screen.colorBlock(40))
+                    && id.equals(screen.preview().settings().paletteStrip().get(slot));
+        });
+        back("keep " + id + " and return home");
     }
 
     static final List<String> PATTERNS = List.of("blend", "patches", "vertical", "shadow", "ground", "runoff", "flat", "random");
@@ -599,10 +616,10 @@ public final class BrushPlaytest {
         click("choose " + name, 16 + 21 * index, 51);
     }
 
-    void editPalette() { click("open Edit with the working palette pencil", 145, 101); }
+    void editPalette() { click("open Edit from the blank end of the working strip", 165, 101); }
 
     void back(String name) { click(name, 14, 33); }
-    void previous(String name) { click(name, 143, 126); }
+    void previous(String name) { click(name, 152, 126); }
     void apply(String name) { click(name, 89, -14); }
 
     void noAdjustments(String name, int cells) {
@@ -751,8 +768,8 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        return panel(image) && mint(image, 7, 101) && (buttonFace(image, 72, 77) || gray(image, 72, 77, 0x30))
-                && (buttonFace(image, 118, 126) || gray(image, 118, 126, 0x30));
+        return panel(image) && mint(image, 7, 101) && (buttonFace(image, 122, 77) || gray(image, 122, 77, 0x30))
+                && (buttonFace(image, 136, 126) || gray(image, 136, 126, 0x30));
     }
 
     static boolean subpage(NativeImage image) {
@@ -769,10 +786,6 @@ public final class BrushPlaytest {
 
     static boolean gray(NativeImage image, int x, int y, int shade) {
         return color(image, x, y, shade, shade, shade);
-    }
-
-    static boolean tabIndicator(NativeImage image, int x, int y, boolean active) {
-        return active ? mint(image, x, y) : gray(image, x, y, 0x47);
     }
 
     static boolean mint(NativeImage image, int x, int y) {

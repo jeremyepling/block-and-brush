@@ -114,10 +114,6 @@ public final class BrushNetwork {
     }
 
     private static void receive(Result result) {
-        if (result.aim() == BrushPackets.SWATCH) {
-            net.j40climb.mallet.client.BrushClient.swatch(result.preview());
-            return;
-        }
         if (result.aim() == BrushPackets.TOOL_MODE) {
             net.j40climb.mallet.client.WorkshopTarget.modeChanged(result.hoverMode());
             return;

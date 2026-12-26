@@ -12,22 +12,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
     @Test
-    void hidingShapesKeepsFullBlocksAndLeavesInTheirOriginalOrder() {
-        var matches = List.of("minecraft:oak_stairs", "minecraft:oak_leaves", "minecraft:oak_slab",
-                "minecraft:stone_brick_wall", "minecraft:oak_fence", "minecraft:oak_planks");
-        assertEquals(List.of("minecraft:oak_leaves", "minecraft:oak_planks"),
-                BrushLayout.visibleBlocks(matches, false));
-        assertEquals(matches, BrushLayout.visibleBlocks(matches, true));
-        assertTrue(BrushLayout.visibleBlocks(List.of("minecraft:stone_slab"), false).isEmpty());
-    }
-
-    @Test
-    void differentMaterialsKeepSeparateChoicesWhenTheyShareASideTexture() {
-        var bark = List.of("minecraft:birch_log", "minecraft:birch_wood");
-        assertEquals(bark, BrushLayout.visibleBlocks(bark, false));
-    }
-
-    @Test
     void sidebarAcceptsOnlyMinecraftLeftClickOutsideComparison() {
         assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, false));
         assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT, false));
@@ -71,16 +55,12 @@ class BrushLayoutTest {
     }
 
     @Test
-    void pickerAndMaterialsFitAbovePaginationAtEveryRowBoundary() {
+    void materialsFitAbovePaginationAtEveryRowBoundary() {
         for (int height = BrushLayout.MIN_HEIGHT; height <= 600; height++) {
             int pager = height - BrushLayout.PAGER;
             int footer = height - BrushLayout.FOOTER;
             assertTrue(footer > 284);
             assertTrue(pager + 16 <= footer);
-            int shades = BrushLayout.pickerRows(height);
-            assertTrue(shades >= 2 && BrushLayout.PICKER_TOP + shades * 23 <= pager - BrushLayout.PICKER_CONTROLS);
-            int all = BrushLayout.pickerRows(height, BrushLayout.ALL_TOP);
-            assertTrue(all >= 1 && BrushLayout.ALL_TOP + all * 23 <= pager - BrushLayout.PICKER_CONTROLS);
             int materials = BrushLayout.costRows(height, 0, true);
             assertTrue(materials >= 1 && 80 + materials * 18 <= pager);
             for (int end : new int[] {149, 150, 155, 183, 199, 247, 259, 284}) {

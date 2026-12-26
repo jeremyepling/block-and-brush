@@ -94,7 +94,6 @@ public final class BrushPackets {
                 }));
     }
 
-    static final long SWATCH = -1;
     public static final long BOX_START = -2;
     static final long TOOL_MODE = -3;
 

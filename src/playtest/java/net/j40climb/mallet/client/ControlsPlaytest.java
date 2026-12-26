@@ -572,14 +572,8 @@ final class ControlsPlaytest {
     }
 
     private void chooseStockedRed() {
-        test.swatch("edit the current Paint swatch", 0);
-        test.allStockedShades();
-        test.client("choose red offhand wool even when refunded white is in stock", mc -> {
-            var editor = (BrushScreen) screen(mc);
-            int slot = editor.choiceIndex("minecraft:red_wool");
-            require(slot >= 0 && slot < 7, "Expected stocked red wool in the first row");
-            return PlaytestInput.click(editor, (17 + 24 * slot) * editor.scale(), BrushPlaytest.FIRST_SHADE_Y * editor.scale());
-        });
+        test.swatch("edit the Paint swatch even when refunded white is in stock", 0);
+        test.chooseSwatch("minecraft:red_wool");
     }
 
     private void whiteSample(int count) {
@@ -624,8 +618,7 @@ final class ControlsPlaytest {
                 && editor.preview().blocks().size() == 2
                 && editor.preview().blocks().values().stream().allMatch("minecraft:red_wool"::equals));
         test.swatch("open the red swatch", 0);
-        test.allStockedShades();
-        test.click("choose blue for both selected cells", 41, BrushPlaytest.FIRST_SHADE_Y);
+        test.chooseSwatch("minecraft:blue_wool");
         test.client("receive a payable blue pair", mc -> screen(mc) instanceof BrushScreen editor
                 && editor.preview().costs().equals(Map.of("minecraft:blue_wool", 2, "minecraft:white_wool", -2)));
         test.minimize();

@@ -219,10 +219,6 @@ final class BrushService {
                 return;
             }
         }
-        if (request.action().equals("swatch")) {
-            swatch(player, request);
-            return;
-        }
         if (request.action().equals("hover") || request.action().equals("box_hover")) {
             hover(player,request);
             return;
@@ -238,29 +234,6 @@ final class BrushService {
             }
         }
         handle(player,request);
-    }
-
-    /** A picker trial only renders. It never replaces the acknowledged plan or changes a preset. */
-    private static void swatch(ServerPlayer player, Request request) {
-        Session s = SESSIONS.get(player);
-        if (s == null || s.revision != request.id() || s.selection == null
-                || request.settings() == null || request.target() != null || !BuildService.canBuild(player) || s.brush != player.getMainHandItem()
-                || !(s.brush.getItem() instanceof ToolItem item) || item.tool != Tool.BRUSH) return;
-        ServerLevel level = player.level();
-        if (!s.dimension.equals(level.dimension().identifier().toString())) return;
-        var blocks = new LinkedHashMap<Point,String>();
-        try {
-            var brush = new BrushService(player, level, item, s);
-            var trial = brush.plan(request.settings());
-            if (trial != null) for (var change : brush.world.resolveConnections(trial).changes())
-                blocks.put(change.point(),change.after().block());
-        } catch (IllegalStateException | IllegalArgumentException invalid) {
-            return;
-        }
-        // Echo the requested settings so the client can match the pointer without committing the edit.
-        var view = new BrushPreview(s.revision, "", request.settings(), blocks, Map.of(), Map.of(),
-                player.isCreative(), "", false);
-        BrushNetwork.reply(player, new BrushPackets.Result(view, BrushPackets.SWATCH, List.of()));
     }
 
     private static void handle(ServerPlayer player, Request request) {

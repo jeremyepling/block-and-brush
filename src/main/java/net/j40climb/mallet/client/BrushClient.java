@@ -91,18 +91,6 @@ public final class BrushClient {
                 && preview.id() < locked.id();
     }
 
-    public static void swatch(BrushPreview trial) {
-        var mc = Minecraft.getInstance();
-        if (trial == null || comparing || locked == null || level != mc.level || locked.id() != trial.id()
-                || !owner.equals(MalletWheelInput.Context.capture(mc.player))) return;
-        if (MalletWheelInput.screen(mc) instanceof BrushScreen editor && editor.accepts(trial))
-            BrushTerrain.show(level, trial);
-    }
-
-    static void restoreSwatch() {
-        if (!comparing && locked != null && level == Minecraft.getInstance().level) BrushTerrain.show(level, locked);
-    }
-
     public static void reply(BrushPackets.Result result) {
         var client = Minecraft.getInstance();
         var context = MalletWheelInput.Context.capture(client.player);

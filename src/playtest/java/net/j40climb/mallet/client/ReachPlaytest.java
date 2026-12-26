@@ -256,25 +256,33 @@ final class ReachPlaytest {
                     "Unexpected Creative sample: " + preview);
             return true;
         });
-        test.swatch("inspect the default Similar suggestions for red wool", 0);
-        int[] wool = new int[256], concrete = new int[256], terracotta = new int[256];
-        test.client("read the current block and two nearby red textures", mc -> {
+        test.swatch("open the color map on the sampled red wool", 0);
+        int[] wool = new int[256], concrete = new int[256];
+        test.client("read the sampled and replacement textures", mc -> {
             readFace(mc, "red_wool", wool);
             readFace(mc, "red_concrete", concrete);
-            readFace(mc, "red_terracotta", terracotta);
+            require(!((BrushScreen) screen(mc)).pinned(0), "Opening the sampled swatch pinned it");
+            PlaytestInput.move(mc, 300, 150);
             return true;
         });
-        test.frame("16-creative-red-suggestions", image -> {
-            for (int x : new int[]{30, 76, 117, 156})
-                if (!BrushPlaytest.tabIndicator(image, x, 83, x == 30)) return false;
-            if (!matchesFace(image, 0, wool)) return false;
-            // Rotated faces can change the ordering. Look for a neighbor in the actual visible grid.
-            int capacity = BrushLayout.pickerRows(image.getHeight() / 2) * 7;
-            for (int slot = 1; slot < capacity; slot++)
-                if (matchesFace(image, slot, concrete) || matchesFace(image, slot, terracotta)) return true;
-            return false;
+        test.frame("16-creative-red-wool", image -> matchesEditedFace(image, wool));
+        test.chooseSwatch("minecraft:red_concrete");
+        test.swatch("reopen the replaced Creative swatch", 0);
+        test.client("keep the pin after returning home", mc -> {
+            require(((BrushScreen) screen(mc)).pinned(0), "Lost the red concrete pin");
+            return true;
         });
-        test.back("return from the suggestion picker");
+        test.click("click the targeted swatch again to unpin it", 18, 56);
+        test.client("unpin without changing the target or color", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(!editor.pinned(0) && editor.editingSwatch() == 0
+                    && "minecraft:red_concrete".equals(editor.colorBlock(BrushColors.CENTER)),
+                    "Unpin changed the selected material or left it pinned");
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.frame("16-creative-red-concrete", image -> matchesEditedFace(image, concrete));
+        test.back("return from the color map");
         test.cancelPreview("cancel the Creative sample");
         test.client("release the Creative sample", mc -> screen(mc) == null && BrushTerrain.current() == null);
         editWall();
@@ -1006,13 +1014,12 @@ final class ReachPlaytest {
         }
     }
 
-    private static boolean matchesFace(NativeImage image, int slot, int[] face) {
-        int left = 2 * (6 + slot % 7 * 24 + 1), top = 2 * (BrushLayout.PICKER_TOP + slot / 7 * 23 + 1);
-        // Compare all 256 texel centers in the 40×40 framebuffer square, including the upper-left corner.
+    private static boolean matchesEditedFace(NativeImage image, int[] face) {
+        if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 9, 56)) return false;
+        // The first unpinned editor swatch displays all 16×16 texels at GUI scale two.
         for (int i = 0; i < face.length; i++) {
-            int x = (int) ((i % 16 + .5) * 40 / 16);
-            int y = (int) ((i / 16 + .5) * 40 / 16);
-            if ((PlaytestFrame.pixel(image, left + x, top + y) & 0xffffff) != (face[i] & 0xffffff)) return false;
+            int x = 2 * (10 + i % 16) + 1, y = 2 * (48 + i / 16) + 1;
+            if ((PlaytestFrame.pixel(image, x, y) & 0xffffff) != (face[i] & 0xffffff)) return false;
         }
         return true;
     }

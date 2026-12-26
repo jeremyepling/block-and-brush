@@ -1,15 +1,12 @@
 package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
-import net.j40climb.mallet.brush.Pigments;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
     static final int EDGE = 6, WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
 
-    static final int PICKER_CONTROLS = 20;
     static final int PATTERN_TOP = 41;
     static final int PALETTE_TOP = PATTERN_TOP + 28;
     static final int WORKING_TOP = PALETTE_TOP + 20;
@@ -20,7 +17,6 @@ final class BrushLayout {
     static final int STRIP_LEFT = EDGE + 4;
     static final int STRIP_WIDTH = EDIT_LEFT - STRIP_LEFT - 1;
     static final int LOCKED_STRIP_WIDTH = PATTERN_LEFT - STRIP_LEFT - 1;
-    static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
 
@@ -34,19 +30,6 @@ final class BrushLayout {
 
     static float scale(int width, int height) {
         return Math.min(1f, Math.min((width / 2f - 8) / WIDTH, height / (float) MIN_HEIGHT));
-    }
-
-    static int pickerRows(int height) {
-        return pickerRows(height, PICKER_TOP);
-    }
-
-    static int pickerRows(int height, int top) {
-        return (height - PAGER - PICKER_CONTROLS - top) / 23;
-    }
-
-    static List<String> visibleBlocks(List<String> matches, boolean showShapes) {
-        if (showShapes) return matches;
-        return matches.stream().filter(id -> Pigments.paletteShape(id) == BrushSettings.Shape.FULL).toList();
     }
 
     static int channel(double linear) {

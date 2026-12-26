@@ -229,9 +229,10 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> BrushPlaytest.home(image) && distinctIcons(image)
-                    && BrushPlaytest.gray(image, 42, 70, 0x20) && BrushPlaytest.buttonFace(image, 72, 77)
-                    && BrushPlaytest.gray(image, 33, 122, 0xf5) && BrushPlaytest.gray(image, 82, 122, 0xf5)
-                    && BrushPlaytest.gray(image, 84, 126, 0xf5) && BrushPlaytest.gray(image, 85, 125, 0x39)
+                    && BrushPlaytest.gray(image, 42, 70, 0x20) && BrushPlaytest.buttonFace(image, 122, 77)
+                    && BrushPlaytest.gray(image, 27, 122, 0xf5) && BrushPlaytest.gray(image, 64, 122, 0xf5)
+                    && BrushPlaytest.gray(image, 66, 126, 0xf5) && BrushPlaytest.gray(image, 67, 125, 0x39)
+                    && BrushPlaytest.gray(image, 107, 122, 0xf5) && BrushPlaytest.gray(image, 111, 125, 0x39)
                     && undoButton(image, false));
             test.client("the opening Blend shows one editable palette and no locks", mc -> {
                 var editor = (BrushScreen) screen(mc);
@@ -248,21 +249,21 @@ final class PalettePlaytest {
         pattern("vertical");
         // A fresh brush starts at five. Later strokes reuse the last seven-swatch treatment.
         if (first) for (int size : new int[]{6, 7}) {
-            test.click("increase to " + size + " swatches", 114, 77);
+            test.click("increase to " + size + " swatches", 164, 77);
             revision("receive " + size + " swatches", next -> require(next.settings().mix().size() == size,
                     "Wrong palette length: " + next.settings().mix()));
         }
         pinMaterial(0, from);
         pinMaterial(6, to);
         // Regenerate the unpinned interior deterministically without a palette shuffle.
-        test.click("grow the Gradient beyond both pinned slots", 114, 77);
+        test.click("grow the Gradient beyond both pinned slots", 164, 77);
         revision("the two pinned positions survive growth", next -> {
             var strip = next.settings().paletteStrip();
             require(strip.size() == 8 && strip.getFirst().equals(from) && strip.get(6).equals(to),
                     "Growth moved a pinned endpoint: " + strip);
             verifyTerrain(next);
         });
-        test.click("return to seven stops between the pins", 78, 77);
+        test.click("return to seven stops between the pins", 128, 77);
         revision("receive seven live Gradient stops for " + name, next -> {
             var settings = next.settings();
             var live = PaletteBuilder.generate(from, to, 7, 0, Map.of(), Set.of(), true,
@@ -587,7 +588,7 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.gray(image, 72, 77, 0x30) && undoButton(image, true) && transparentToggle(image, false)
+                && BrushPlaytest.gray(image, 122, 77, 0x30) && undoButton(image, true) && transparentToggle(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -601,7 +602,7 @@ final class PalettePlaytest {
         test.client("the pinned last material prevents shrinking the Gradient", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.pinned(0) && editor.pinned(6)
-                    && !PlaytestInput.click(editor, 78 * editor.scale(), 77 * editor.scale()),
+                    && !PlaytestInput.click(editor, 128 * editor.scale(), 77 * editor.scale()),
                     "A resize discarded the last pin");
             return true;
         });
@@ -609,7 +610,7 @@ final class PalettePlaytest {
         test.frame("palette-resize-restored", image -> BrushPlaytest.home(image) && painted(image, true));
         test.swatch("inspect the middle swatch", 3);
         test.frame("palette-picker", image -> BrushPlaytest.subpage(image)
-                && BrushPlaytest.tabIndicator(image, 30, 83, true) && painted(image, true));
+                && BrushPlaytest.mint(image, 60, 56) && painted(image, true));
         test.back("return without replacing the swatch");
     }
 
@@ -634,13 +635,13 @@ final class PalettePlaytest {
     }
 
     private static boolean undoButton(NativeImage image, boolean enabled) {
-        if (!(enabled ? BrushPlaytest.buttonFace(image, 118, 126) : BrushPlaytest.gray(image, 118, 126, 0x30)))
+        if (!(enabled ? BrushPlaytest.buttonFace(image, 136, 126) : BrushPlaytest.gray(image, 136, 126, 0x30)))
             return false;
-        int ink = enabled ? 0xf5 : 0x99;
-        int pixels = 0;
-        for (int y = 122; y < 130; y++) for (int x = 129; x < 157; x++)
-            if (BrushPlaytest.gray(image, x, y, ink)) pixels++;
-        return pixels > 12;
+        int ink = enabled ? 0xf5 : 0x88;
+        // Left-pointing head, curved return and open center distinguish Undo from a plain Back arrow.
+        return BrushPlaytest.gray(image, 148, 124, ink) && BrushPlaytest.gray(image, 150, 122, ink)
+                && BrushPlaytest.gray(image, 155, 127, ink) && BrushPlaytest.gray(image, 151, 129, ink)
+                && !BrushPlaytest.gray(image, 152, 126, ink);
     }
 
     private static boolean footer(NativeImage image) {
@@ -1094,7 +1095,7 @@ final class PalettePlaytest {
     private static final String PIN = "minecraft:black_concrete";
 
     private void lockCurrent(List<BrushPreview> locks) {
-        test.click("lock the current working preview", 164, 101);
+        test.click("lock the current working preview", 109, 126);
         test.client("append an independent preview without changing the active draft", mc -> {
             var editor = (BrushScreen) screen(mc);
             locks.add(preview);
@@ -1210,23 +1211,24 @@ final class PalettePlaytest {
         test.frame("palette-unlocked", BrushPlaytest::home);
         test.swatch("open the second swatch of the working palette", 1);
         test.frame("palette-working-picker", BrushPlaytest::subpage);
-        chooseMaterial(PIN);
+        test.chooseSwatch(PIN);
         revision("the second swatch alone becomes black concrete", next -> {
             var colors = new ArrayList<>(preview.settings().mix());
             colors.set(1, PIN);
             require(next.settings().equals(preview.settings().withMix(colors)), "Wrong manual replacement");
             verifyTerrain(next);
         });
+        test.swatch("inspect the black concrete pin", 1);
         for (boolean pinned : List.of(false, true)) {
-            test.swatch("inspect the black concrete pin", 1);
-            test.click(pinned ? "pin the interior swatch" : "unpin the interior swatch", 40,
-                    8 - BrushLayout.PAGER - BrushLayout.PICKER_CONTROLS);
+            test.click(pinned ? "pin the interior swatch" : "unpin the interior swatch", 35, 56);
             test.client("pin controls change only the regeneration rule", mc -> {
                 var editor = (BrushScreen) screen(mc);
-                require(editor.pinned(1) == pinned && editor.preview().equals(preview), "Pin action edited the draft");
+                require(editor.pinned(1) == pinned && editor.preview().equals(preview)
+                        && editor.editingSwatch() == 1 && PIN.equals(editor.colorBlock(40)), "Pin action changed the draft or target");
                 return true;
             });
         }
+        test.back("return home with the interior swatch pinned");
         test.frame("palette-working-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 39, 95));
         lockCurrent(locks);
         test.click("shuffle only the noise", NOISE_X, SHUFFLE_Y);
@@ -1315,7 +1317,7 @@ final class PalettePlaytest {
         var sidebar = new BrushScreen[1];
         var five = new ArrayList<String>();
         String pin = "minecraft:black_concrete", replacement = "minecraft:lime_wool";
-        test.click("lock the five-swatch Gradient", 164, 101);
+        test.click("lock the five-swatch Gradient", 109, 126);
         test.client("snapshot the locked first strip", mc -> {
             var editor = sidebar[0] = (BrushScreen) screen(mc);
             five.addAll(editor.lockedColors(0));
@@ -1323,13 +1325,13 @@ final class PalettePlaytest {
                     && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
             return true;
         });
-        test.click("grow the working strip to six", 114, 77);
+        test.click("grow the working strip to six", 164, 77);
         revision("the editable row has six swatches before pinning", next -> {
             var mix = next.settings().mix();
             require(mix.size() == 6 && !mix.contains(pin), "Expected a new sixth color " + mix);
         });
         test.swatch("edit the sixth swatch", 5);
-        chooseMaterial(pin);
+        test.chooseSwatch(pin);
         revision("replace and pin the sixth swatch", next -> {
             var expected = new ArrayList<>(preview.settings().mix());
             expected.set(5, pin);
@@ -1347,7 +1349,7 @@ final class PalettePlaytest {
         });
         test.client("minus cannot discard the pinned sixth swatch", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(!PlaytestInput.click(editor, 78 * editor.scale(), 77 * editor.scale()), "Resize discarded the pin");
+            require(!PlaytestInput.click(editor, 128 * editor.scale(), 77 * editor.scale()), "Resize discarded the pin");
             return true;
         });
         test.click("return to the locked five-swatch row", 45, 172);
@@ -1356,17 +1358,16 @@ final class PalettePlaytest {
             verifyTerrain(next);
         });
         test.swatch("edit the first color of the shorter strip", 0);
-        pickerMaterial(replacement, true);
         var top = CENTER.above(HALF_HEIGHT);
-        test.client("hover previews the new top color without editing the locked row", mc -> {
+        test.client("targeting the first swatch leaves the shorter comparison intact", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor == sidebar[0] && editor.lockedCount() == 1 && editor.selectedLock() == 0
                     && five.equals(editor.lockedColors(0)) && preview.equals(editor.preview())
-                    && !replacement.equals(preview.blocks().get(point(top))), "Hover mutated the locked Gradient");
-            var terrain = BrushTerrain.current();
-            return terrain != null && terrain.get(top.asLong()) == WorkshopStates.decode(replacement);
+                    && !replacement.equals(preview.blocks().get(point(top))), "Targeting mutated the locked Gradient");
+            verifyTerrain(preview);
+            return true;
         });
-        test.client("choose the hovered color without leaving the picker", PlaytestInput::clickHovered);
+        test.chooseSwatch(replacement);
         revision("replace only slot one on a five-color copy", next -> {
             var expected = new ArrayList<>(five);
             expected.set(0, replacement);
@@ -1472,6 +1473,7 @@ final class PalettePlaytest {
         transparentFilter();
         checkPickerFaces(true);
         colorPage();
+        inspectOakLeaves();
         test.cancelPreview("cancel the color exploration without applying it");
         test.server("color navigation left the Pink Wool wall and brush untouched", p -> {
             for (var pos : BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, 0),
@@ -1552,7 +1554,7 @@ final class PalettePlaytest {
             DimensionProbe.staleSuggestion(p, old, preview);
             return true;
         });
-        test.click("restore the default Transparent blocks preference", 164, 77);
+        test.click("restore the default Transparent blocks preference", 80, 77);
         test.client("the next selection will start with transparent blocks disabled", mc -> {
             var editor = (BrushScreen) screen(mc);
             if (editor.transparentBlocks() || BrushClient.preferences().transparent()) return false;
@@ -1662,7 +1664,6 @@ final class PalettePlaytest {
 
     private void checkPickerFaces(boolean supported) {
         test.swatch("inspect the Pink Wool anchor", 0);
-        test.click("show all manual choices", 156, 75);
         test.client("compare all full-block faces with automatic choices " + (supported ? "over support" : "over air"), mc -> {
             var editor = (BrushScreen) screen(mc);
             require(preview.creative() && preview.supportsFalling() == supported, "Wrong Pink Wool wall support");
@@ -1676,8 +1677,9 @@ final class PalettePlaytest {
                 if (shape == BrushSettings.Shape.FULL || shape == BrushSettings.Shape.LEAVES)
                     picker.addAll(faces.variants(item, anchor));
             }
-            for (String id : picker)
-                require(editor.choiceIndex(id) >= 0, "Missing full-block face in All: " + id);
+            var visible = new HashSet<String>();
+            for (int i = 0; i < editor.atlasRows() * 16; i++) visible.addAll(editor.colorMembers(i));
+            require(visible.equals(picker), "Inline browser does not match the supported full-block faces");
             for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood", "oak_leaves",
                     "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
                     "crafting_table", "smithing_table", "white_glazed_terracotta", "barrel", "furnace",
@@ -1686,7 +1688,7 @@ final class PalettePlaytest {
             for (String item : List.of("command_block", "bedrock", "spawner", "trial_spawner", "vault",
                     "suspicious_gravel", "suspicious_sand")) {
                 String id = "minecraft:" + item;
-                require(editor.choiceIndex(id) < 0 && !picker.contains(id), "Protected cube in picker: " + id);
+                require(!visible.contains(id) && !picker.contains(id), "Protected cube in picker: " + id);
             }
             if (supported) {
                 supportedFaces = picker;
@@ -1697,8 +1699,7 @@ final class PalettePlaytest {
             if (!supported) expected.removeIf(PalettePlaytest::isFalling);
             var actual = PaletteBuilder.neighbors(anchor, Set.of(), true, faces);
             String side = "minecraft:quartz_pillar", end = "minecraft:quartz_pillar[axis=z]";
-            require(editor.choiceIndex(side) >= 0 && editor.choiceIndex(end) >= 0
-                    && editor.choiceIndex(side) != editor.choiceIndex(end) && actual.containsAll(List.of(side, end)),
+            require(visible.containsAll(List.of(side, end)) && actual.containsAll(List.of(side, end)),
                     "Quartz pillar side and end must both be independent manual and automatic choices");
             var missing = new HashSet<>(expected);
             missing.removeAll(actual);
@@ -1709,51 +1710,41 @@ final class PalettePlaytest {
                     + ", expected " + expected.size() + ", got " + actual.size());
             return true;
         });
-        if (supported) inspectOakLeaves();
         test.back("return without replacing Pink Wool");
         unchangedPreview();
     }
 
     private void inspectOakLeaves() {
-        int[] page = {0}, slot = {0};
         final int side = 16;
         boolean[] leaf = new boolean[side * side];
-        test.client("page through All to the Oak Leaves swatch", mc -> {
-            var editor = (BrushScreen) screen(mc);
-            int index = editor.choiceIndex("minecraft:oak_leaves");
-            require(index >= 0, "Missing Oak Leaves picker entry");
-            int capacity = 7 * BrushLayout.pickerRows(editor.panelHeight(), BrushLayout.ALL_TOP);
-            if (page[0] < index / capacity) {
-                if (PlaytestInput.click(editor, 150, editor.panelHeight() - BrushLayout.PAGER + 8)) page[0]++;
-                return false;
-            }
-            slot[0] = index % capacity;
+        test.swatch("target the first swatch for Oak Leaves", 0);
+        test.chooseSwatch("minecraft:oak_leaves");
+        test.client("read the Oak Leaves sprite for the pinned working strip", mc -> {
             PlaytestInput.move(mc, 300, 150);
-            // Compare vanilla texel centers. At 2.5 framebuffer pixels per texel, some pixel
-            // centers lie on texel boundaries where either neighbor can win nearest sampling.
             var source = AtlasReload.read(mc, "oak_leaves").image();
             for (int y = 0; y < side; y++) for (int x = 0; x < side; x++)
                 leaf[y * side + x] = (PlaytestFrame.pixel(source, (2 * x + 1) * source.getWidth() / (2 * side),
                         (2 * y + 1) * source.getHeight() / (2 * side)) >>> 24) >= 128;
-            LogUtils.getLogger().info("Oak Leaves All picker page {} slot {}", page[0] + 1, slot[0]);
             return true;
         });
         test.frame("palette-oak-leaves-picker", image -> {
-            int left = 2 * (BrushLayout.EDGE + 1 + slot[0] % 7 * 24);
-            int top = 2 * (BrushLayout.ALL_TOP + 1 + slot[0] / 7 * 23);
-            int opaque = 0, tinted = 0, holes = 0;
+            if (!BrushPlaytest.home(image) || !BrushPlaytest.mint(image, 22, 95)) return false;
+            int opaque = 0, tinted = 0, transparent = 0, holes = 0;
             for (int i = 0; i < leaf.length; i++) {
-                int x = (2 * (i % side) + 1) * 20 / side;
-                int y = (2 * (i / side) + 1) * 20 / side;
-                int rgb = PlaytestFrame.pixel(image, left + x, top + y);
-                boolean green = (rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255);
+                int x = i % side, y = i / side;
+                if (x >= 9 && y < 7) continue; // Exclude only the pin overlay.
+                int rgb = PlaytestFrame.pixel(image, 2 * (10 + x) + 1, 2 * (93 + y) + 1) & 0xffffff;
+                boolean green = rgb != 0x304b46 && (rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255);
                 if (leaf[i]) {
                     opaque++;
                     if (green) tinted++;
-                } else if (!green) holes++;
+                } else {
+                    transparent++;
+                    if (rgb == 0x304b46) holes++;
+                }
             }
             // An inset isometric item misses the edges and cannot reproduce the flat sprite's gaps.
-            return opaque > 0 && opaque < leaf.length && tinted >= .98 * opaque && holes >= .98 * (leaf.length - opaque);
+            return opaque > 0 && transparent > 0 && tinted >= .98 * opaque && holes >= .98 * transparent;
         });
     }
 
@@ -1765,11 +1756,11 @@ final class PalettePlaytest {
     }
 
     private static boolean transparentToggle(NativeImage image, boolean enabled) {
-        if (BrushPlaytest.mint(image, 156, 77) != enabled || BrushPlaytest.mint(image, 157, 77) != enabled)
+        if (BrushPlaytest.mint(image, 72, 77) != enabled || BrushPlaytest.mint(image, 73, 77) != enabled)
             return false;
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
-            boolean ink = enabled ? BrushPlaytest.mint(image, 160 + x, 73 + y)
-                    : BrushPlaytest.gray(image, 160 + x, 73 + y, 0xf5);
+            boolean ink = enabled ? BrushPlaytest.mint(image, 76 + x, 73 + y)
+                    : BrushPlaytest.gray(image, 76 + x, 73 + y, 0xf5);
             if (ink != ((x / 2 + y / 2) % 2 == 0)) return false;
         }
         return true;
@@ -1821,7 +1812,7 @@ final class PalettePlaytest {
     }
 
     private void toggleTransparent(boolean enabled) {
-        test.click("set Transparent blocks to " + enabled, 164, 77);
+        test.click("set Transparent blocks to " + enabled, 80, 77);
         revision("regenerate the unlocked Pink Wool preview with transparency " + enabled, next -> {
             var mix = next.settings().mix();
             require(!mix.equals(preview.settings().mix()) && next.settings().equals(preview.settings().withMix(mix))
@@ -2787,40 +2778,14 @@ final class PalettePlaytest {
 
     private void pinMaterial(int slot, String id) {
         test.swatch("pick " + id + " for slot " + slot, slot);
-        chooseMaterial(id);
+        test.chooseSwatch(id);
         revision("replace the exact requested slot with " + id, next -> {
             var expected = new ArrayList<>(preview.settings().paletteStrip());
-            int other = expected.indexOf(id);
-            if (other >= 0) java.util.Collections.swap(expected, slot, other);
-            else expected.set(slot, id);
+            expected.set(slot, id);
             require(next.settings().equals(preview.settings().withColors(expected)), "Unexpected replacement " + next.settings());
             verifyTerrain(next);
         });
         test.client("the replacement pinned slot " + slot, mc -> ((BrushScreen) screen(mc)).pinned(slot));
-    }
-
-    private void chooseMaterial(String id) {
-        pickerMaterial(id, false);
-    }
-
-    private void pickerMaterial(String id, boolean hover) {
-        test.click("show all materials", 156, 75);
-        int[] page = {0};
-        test.client((hover ? "hover " : "choose ") + id, mc -> {
-            var editor = (BrushScreen) screen(mc);
-            int choice = editor.choiceIndex(id);
-            require(choice >= 0, "Missing Palette picker entry " + id);
-            int capacity = 7 * BrushLayout.pickerRows(editor.panelHeight(), BrushLayout.ALL_TOP);
-            if (page[0] < choice / capacity) {
-                if (PlaytestInput.click(editor, 150, editor.panelHeight() - BrushLayout.PAGER + 8)) page[0]++;
-                return false;
-            }
-            int slot = choice % capacity;
-            int x = 17 + slot % 7 * 24, y = BrushLayout.ALL_TOP + 11 + slot / 7 * 23;
-            if (!hover) return PlaytestInput.click(editor, x, y);
-            PlaytestInput.move(mc, x, y);
-            return true;
-        });
     }
 
     private static Point point(BlockPos pos) {
