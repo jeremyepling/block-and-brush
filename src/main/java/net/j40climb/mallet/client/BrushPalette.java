@@ -194,11 +194,33 @@ final class BrushPalette {
         choices = null;
     }
 
+    // A locked row or a loaded palette can be outside the current filters. Derive
+    // alternatives from the closest eligible face without changing the original row.
+    boolean prepareMatches(Set<String> available, boolean creative, Pigments.Faces faces) {
+        var match = pick().matching(faces);
+        locked.values().removeIf(id -> !eligible(id, creative, faces));
+        if (end != null && !eligible(end, creative, faces)) end = null;
+        if (eligible(start, creative, faces)) return true;
+        var options = PaletteBuilder.neighbors(start, available, creative, match);
+        if (options.isEmpty()) return false;
+        startWith(options.getFirst(), BrushColor.MAIN);
+        return true;
+    }
+
+    static boolean eligible(String id, boolean creative, Pigments.Faces faces) {
+        return Pigments.suggestible(id, creative) && faces.included(id);
+    }
+
+    void invalidateIfFiltered(int row, boolean creative, Pigments.Faces faces) {
+        if (choices != null && row >= 0 && row != selected && !rows.locked(row)
+                && choices.rows().get(row).colors().stream().anyMatch(id -> !eligible(id, creative, faces)))
+            choices = null;
+    }
+
     void rows(BrushPattern pattern, Set<String> available, boolean creative, Pigments.Faces faces, boolean shuffle) {
         if (choices != null && !shuffle) return;
         if (shuffle) generation++;
-        choices = BrushChoices.build(this, pattern,
-                available, creative, pick().matching(faces), shuffle ? choices : null);
+        choices = BrushChoices.build(this, pattern, available, creative, faces, shuffle ? choices : null);
         selected = rows.active(selected, colors);
     }
 

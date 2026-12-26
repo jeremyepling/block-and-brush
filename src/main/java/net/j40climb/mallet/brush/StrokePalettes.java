@@ -39,10 +39,10 @@ public final class StrokePalettes {
 
     /** A uniform wall gets a generated palette. On a mixed wall, show the five most common
      * materials, breaking ties by proximity to the clicked color. */
-    static List<String> palette(Collection<Cell> cells, String clicked) {
+    static List<String> palette(Collection<Cell> cells, String clicked, boolean creative) {
         var counts = new HashMap<String,Integer>();
-        for (var cell : cells) counts.merge(Pigments.swatch(cell.block()),1,Integer::sum);
-        String anchor = Pigments.swatch(clicked);
+        for (var cell : cells) counts.merge(Pigments.sampleItem(cell.block(), creative),1,Integer::sum);
+        String anchor = Pigments.sampleItem(clicked, creative);
         return counts.keySet().stream().sorted(Comparator.<String>comparingInt(counts::get).reversed()
                 .thenComparing(id -> !id.equals(anchor)).thenComparingDouble(id -> Pigments.distance(anchor, id))
                 .thenComparingInt(Pigments::rgb))
@@ -56,12 +56,12 @@ public final class StrokePalettes {
         if (draft != null) return draft;
         if (clicked == null) return fallback;
         if (mode.equals("texture")) {
-            var mix = palette(cells,clicked);
+            var mix = palette(cells,clicked,creative);
             var sampled = controls.sampled(mix);
             return mix.size() > 1 ? new Draft(sampled,false)
                     : new Draft(sampled.automaticPalette(creative),true);
         }
-        String base = Pigments.swatch(clicked);
+        String base = Pigments.sampleItem(clicked, creative);
         return new Draft(controls.sampled(List.of(base)),false);
     }
 }

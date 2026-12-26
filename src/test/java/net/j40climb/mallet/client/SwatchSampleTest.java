@@ -28,8 +28,8 @@ class SwatchSampleTest {
 
     @Test void flatColorsAndUnseenPixelsHaveNoVariation() {
         assertEquals(new SwatchSample(256, 0, 0, List.of(), Tone.of(0x428c72)), SwatchSample.measure(16, 16, (x, y) -> 0xff428c72));
-        assertEquals(new SwatchSample(2, 0, 0, List.of(), Tone.of(0x00ff00)), SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff00ff00 : 0x00ff0000));
-        assertEquals(new SwatchSample(2, 0, 0, List.of(), null), SwatchSample.measure(2, 1, (x, y) -> 0x00ffffff));
+        assertEquals(new SwatchSample(2, 0, 0, List.of(), Tone.of(0x00ff00), true, true), SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff00ff00 : 0x00ff0000));
+        assertEquals(new SwatchSample(2, 0, 0, List.of(), null, true, true), SwatchSample.measure(2, 1, (x, y) -> 0x00ffffff));
     }
 
     @Test void tintAndVariantWeightsApplyToAllMeasurementsAcrossFramesAndResolutions() {

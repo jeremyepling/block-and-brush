@@ -556,4 +556,36 @@ class BrushPaletteTest {
         assertEquals(ore, restored.anchor(false));
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
     }
+
+    @Test void transparentPreferenceIsOffByDefaultAndSurvivesRestart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        var preferences = new BrushPreferences(dir);
+        assertFalse(preferences.transparent());
+        preferences.toggleTransparent();
+        var reopened = new BrushPreferences(dir);
+        assertTrue(reopened.transparent());
+        reopened.toggleTransparent();
+        assertFalse(new BrushPreferences(dir).transparent());
+    }
+
+    @Test void lockedRestrictedRowsStayExplicitAndCannotBecomeAlternatives() {
+        for (String id : List.of("minecraft:reinforced_deepslate", "minecraft:glass")) {
+            var faces = new Pigments.Faces() {
+                @Override public boolean included(String face) { return !face.equals("minecraft:glass"); }
+                @Override public Pigments.Tone tone(String face) { return Pigments.Tone.of(Pigments.rgb(face)); }
+            };
+            var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(id), 1));
+            var palette = new BrushPalette(draft);
+            palette.rows.toggle(0, palette.current());
+            palette.rows(BrushPattern.SOLID, Set.of(), false, faces, false);
+            assertEquals(List.of(id), palette.choices.rows().getFirst().colors());
+            palette.select(draft, 1);
+            palette.invalidateIfFiltered(0, false, faces);
+            assertNotNull(palette.choices);
+            palette.rows.toggle(0, palette.choices.rows().getFirst());
+            palette.invalidateIfFiltered(0, false, faces);
+            assertNull(palette.choices);
+            palette.rows(BrushPattern.SOLID, Set.of(), false, faces, false);
+            assertTrue(palette.choices.rows().stream().noneMatch(row -> row.colors().contains(id)));
+        }
+    }
 }

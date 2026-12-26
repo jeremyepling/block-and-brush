@@ -59,8 +59,8 @@ class StrokePalettesTest {
         var wall = List.of(WHITE,RED,RED,BLUE,"minecraft:oak_log[axis=x]","minecraft:oak_log[axis=y]",
                 "minecraft:stone","minecraft:dirt").stream().map(id -> new Cell(id,null)).toList();
         var colors = List.of("minecraft:oak_log",RED,WHITE,"minecraft:stone","minecraft:dirt");
-        assertEquals(colors,StrokePalettes.palette(wall,WHITE));
-        assertEquals(colors,StrokePalettes.palette(wall.reversed(),WHITE));
+        assertEquals(colors,StrokePalettes.palette(wall,WHITE,true));
+        assertEquals(colors,StrokePalettes.palette(wall.reversed(),WHITE,true));
         var fresh = new Draft(BrushSettings.defaults("texture",List.of(RED),31),true);
         var result = new StrokePalettes().resolve(fresh,WHITE,wall,false);
         assertEquals(colors,result.settings().mix());
@@ -107,5 +107,15 @@ class StrokePalettesTest {
         var ore = "minecraft:diamond_ore";
         var result = BrushSettings.defaults("texture",List.of(ore),11).resample(false);
         assertEquals(List.of(ore),result.mix());
+    }
+
+    @Test void freshSamplesUseObtainableItemsWithoutChangingTheSource() {
+        String block = "minecraft:reinforced_deepslate";
+        var wall = List.of(new Cell(block,null), new Cell("minecraft:infested_stone",null));
+        assertEquals(List.of("minecraft:deepslate","minecraft:stone"),StrokePalettes.palette(wall,block,false));
+        assertEquals(List.of(block,"minecraft:infested_stone"),StrokePalettes.palette(wall,block,true));
+        assertFalse(Pigments.suggestible("minecraft:petrified_oak_slab[type=top]",true));
+        assertTrue(Pigments.suggestible("example:reinforced_deepslate",false));
+        assertTrue(Pigments.suggestible("minecraft:diamond_ore",false));
     }
 }

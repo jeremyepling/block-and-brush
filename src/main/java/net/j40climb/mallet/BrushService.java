@@ -469,11 +469,11 @@ final class BrushService {
     }
 
     private Draft defaults(Cell c, String mode, boolean sample) {
-        String base = Pigments.swatch(c.block());
+        String base = Pigments.sampleItem(c.block(), player.isCreative());
         var offhand = player.getOffhandItem().getItem();
         if (!sample && offhand instanceof BlockItem block) {
             String id = BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString();
-            if (WorkshopStates.validSwatch(id)) base = Pigments.swatch(id);
+            if (WorkshopStates.validSwatch(id)) base = id;
         }
         var settings = BrushSettings.defaults(mode,List.of(base),level.getGameTime());
         return settings.wheelMode().equals("texture")

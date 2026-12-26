@@ -37,6 +37,7 @@ final class SwatchFace implements Pigments.Faces {
     private record Face(TextureAtlasSprite sprite, int tintIndex) {}
     private final Direction target;
     private final boolean supportsFalling;
+    private final boolean transparentBlocks;
     //? if >=26.1 {
     private final Object models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
     private final Map<BlockStateModel, Map<Face, Double>> sprites = new IdentityHashMap<>();
@@ -57,6 +58,11 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     SwatchFace(BrushPreview preview) {
+        this(preview, true);
+    }
+
+    SwatchFace(BrushPreview preview, boolean transparentBlocks) {
+        this.transparentBlocks = transparentBlocks;
         target = preview.face();
         supportsFalling = preview.supportsFalling();
         source = preview.source();
@@ -98,6 +104,10 @@ final class SwatchFace implements Pigments.Faces {
 
     @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
         return WorkshopStates.materials().stream().filter(id -> Pigments.matches(id,filter)).toList();
+    }
+
+    @Override public boolean included(String id) {
+        return transparentBlocks || !measured(id).transparent();
     }
 
     @Override public boolean supported(String item) {

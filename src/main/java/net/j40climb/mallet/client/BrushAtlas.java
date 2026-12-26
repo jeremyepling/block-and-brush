@@ -99,8 +99,6 @@ final class BrushAtlas {
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).limit(limit).toList();
     }
 
-    // Join the closest pair involving a sparse group first, so adjacent rare colors
-    // can form a useful group together before being absorbed by more common colors.
     private static double chroma(Tone t) { return Math.hypot(t.a(), t.b()); }
 
     private static boolean related(Tone a, Tone b) {
@@ -151,7 +149,45 @@ final class BrushAtlas {
             for (int i = 0; i < owner.length; i++) if (owner[i] == b) owner[i] = a;
         }
         groups.removeIf(Objects::isNull);
+        mergeSparse(groups);
         return groups;
+    }
+
+    // Give small groups a second chance after the strict, all-pairs pass. Keep
+    // the receiving tile fixed so a chain of merges cannot walk across the spectrum.
+    private static void mergeSparse(List<Group> groups) {
+        var edges = new ArrayList<Pair>();
+        for (int i = 0; i < groups.size(); i++) {
+            Group from = groups.get(i);
+            if (from.members.size() >= 6) continue;
+            for (int j = 0; j < groups.size(); j++) {
+                Group to = groups.get(j);
+                if (i == j) continue;
+                double distance = from.tile.distance(to.tile.tone());
+                if (distance <= .15 * .15) edges.add(new Pair(i, j, distance));
+            }
+        }
+        edges.sort(Comparator.comparingDouble(Pair::distance));
+        for (Pair edge : edges) {
+            Group from = groups.get(edge.first), to = groups.get(edge.second);
+            if (from == null || to == null || from.members.size() >= 6
+                    || from.members.size() > to.members.size()
+                    || from.members.size() + to.members.size() > BrushColors.CAPACITY) continue;
+            if (!from.members.stream().allMatch(b -> closeToTile(b, to.tile.tone()))) continue;
+            var merged = new ArrayList<>(to.members);
+            merged.addAll(from.members);
+            groups.set(edge.second, new Group(to.tile, List.copyOf(merged)));
+            groups.set(edge.first, null);
+        }
+        groups.removeIf(Objects::isNull);
+    }
+
+    private static boolean closeToTile(Block block, Tone tile) {
+        Tone tone = block.tone();
+        if (block.distance(tile) > .16 * .16) return false;
+        double tint = Math.hypot(tone.a() - tile.a(), tone.b() - tile.b());
+        if (tint <= .035) return true;
+        return related(tone, tile) && tint <= .095;
     }
 
     private static boolean compatible(List<Block> a, List<Block> b) {

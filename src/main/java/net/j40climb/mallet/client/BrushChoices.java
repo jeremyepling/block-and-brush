@@ -14,11 +14,14 @@ import net.j40climb.mallet.client.BrushPalette.Suggestion;
 record BrushChoices(List<Suggestion> rows) {
     static final int COUNT = 7;
 
-    static BrushChoices build(BrushPalette palette, BrushPattern goal, Set<String> available,
-                              boolean creative, Pigments.Faces faces, BrushChoices previous) {
-        var selected = palette.current();
-        if (palette.rows.full() || palette.inventory && available.isEmpty())
+    static BrushChoices build(BrushPalette source, BrushPattern goal, Set<String> available,
+                              boolean creative, Pigments.Faces raw, BrushChoices previous) {
+        var selected = source.current();
+        var palette = source.copy();
+        if (palette.rows.full() || palette.inventory && available.isEmpty()
+                || !palette.prepareMatches(available, creative, raw))
             return palette.rows.arrange(selected, palette.selected, List.of());
+        var faces = palette.pick().matching(raw);
         var choices = new ArrayList<Suggestion>();
         var seen = new HashSet<List<String>>();
         seen.add(selected.colors());
@@ -83,8 +86,8 @@ record BrushChoices(List<Suggestion> rows) {
             if (row.colors().isEmpty() || row.colors().equals(selected.colors()) || palette.rows.reserved(row.colors()))
                 continue;
             // A former manual selection may be unavailable or unsupported as a suggestion.
-            if (row.colors().stream().map(Pigments::swatch)
-                    .allMatch(id -> (available.isEmpty() || available.contains(id)) && faces.supported(id)))
+            if (row.colors().stream().allMatch(id -> BrushPalette.eligible(id, creative, faces)
+                    && (available.isEmpty() || available.contains(Pigments.swatch(id))) && faces.supported(Pigments.swatch(id))))
                 choices.add(row);
         }
         return palette.rows.arrange(selected, palette.selected, choices);

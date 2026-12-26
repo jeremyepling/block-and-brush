@@ -9,9 +9,9 @@ import static net.j40climb.mallet.brush.ColorMatch.squared;
 
 /** Alpha-weighted OKLab population variances over the full source image, including all source frames. */
 public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
-                           Tone average, boolean visibleAverage) {
+                           Tone average, boolean visibleAverage, boolean transparent) {
     SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components, Tone average) {
-        this(pixelCount, colorVariance, lightnessVariance, components, average, true);
+        this(pixelCount, colorVariance, lightnessVariance, components, average, true, false);
     }
     /** Same pixels as the mean and components. Retain the texture style's normalized scale. */
     public double contrast() { return Math.min(1, 8 * Math.sqrt(lightnessVariance)); }
@@ -27,6 +27,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
     static final class Histogram {
         private final Int2DoubleOpenHashMap counts = new Int2DoubleOpenHashMap();
         private long pixels;
+        private boolean transparent;
 
         Histogram add(int width, int height, IntBinaryOperator argb, int tint, double probability) {
             if (probability <= 0) return this;
@@ -37,6 +38,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
                 int pixel = argb.applyAsInt(x, y);
                 int alpha = pixel >>> 24;
+                if (alpha < 255) transparent = true;
                 if (alpha == 0) continue;
                 int rgb = pixel & 0xffffff;
                 if ((tint & 0xffffff) != 0xffffff)
@@ -54,11 +56,11 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
 
         private static int multiply(int a, int b) { return ((a & 255) * (b & 255) + 127) / 255; }
 
-        SwatchSample finish() { return analyze(counts, pixels); }
+        SwatchSample finish() { return analyze(counts, pixels, transparent); }
     }
 
-    private static SwatchSample analyze(Int2DoubleOpenHashMap counts, long pixels) {
-        if (counts.isEmpty()) return new SwatchSample(pixels, 0, 0, List.of(), null);
+    private static SwatchSample analyze(Int2DoubleOpenHashMap counts, long pixels, boolean transparent) {
+        if (counts.isEmpty()) return new SwatchSample(pixels, 0, 0, List.of(), null, true, transparent);
         var total = new Cluster();
         int[] keys = counts.keySet().toIntArray();
         Arrays.sort(keys);
@@ -91,7 +93,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             if (dl * dl + da * da + db * db <= .035 * .035) near += weights[i];
         }
         return new SwatchSample(pixels, color / weight, lightness / weight, parts, average,
-                parts.isEmpty() || near >= .12 * weight);
+                parts.isEmpty() || near >= .12 * weight, transparent);
     }
 
     // Deterministic two-means in OKLab. Two substantial colors can coexist even without a two-thirds majority.

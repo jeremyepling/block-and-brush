@@ -315,6 +315,30 @@ public final class Pigments {
     public static boolean supports(String id, boolean creative) { return creative ? CREATIVE.contains(id) : supports(id); }
     public static String swatch(String encoded) { return Plan.item(encoded); }
 
+    // Registry membership proves placement, not normal access to the item. Use the
+    // ordinary counterpart only when a fresh stroke samples a restricted world block.
+    private static final Map<String,String> CREATIVE_ITEMS = Map.of(
+            "minecraft:reinforced_deepslate", "minecraft:deepslate",
+            "minecraft:budding_amethyst", "minecraft:amethyst_block",
+            "minecraft:dirt_path", "minecraft:dirt",
+            "minecraft:infested_stone", "minecraft:stone",
+            "minecraft:infested_cobblestone", "minecraft:cobblestone",
+            "minecraft:infested_stone_bricks", "minecraft:stone_bricks",
+            "minecraft:infested_mossy_stone_bricks", "minecraft:mossy_stone_bricks",
+            "minecraft:infested_cracked_stone_bricks", "minecraft:cracked_stone_bricks",
+            "minecraft:infested_chiseled_stone_bricks", "minecraft:chiseled_stone_bricks",
+            "minecraft:infested_deepslate", "minecraft:deepslate");
+
+    public static String sampleItem(String encoded, boolean creative) {
+        String item = swatch(encoded);
+        if (item.equals("minecraft:petrified_oak_slab")) return "minecraft:oak_slab";
+        return creative ? item : CREATIVE_ITEMS.getOrDefault(item, item);
+    }
+
+    public static boolean suggestible(String encoded, boolean creative) {
+        return swatch(encoded).equals(sampleItem(encoded, creative));
+    }
+
     /** Logs and all-bark blocks intentionally have a single swatch each. */
     public static boolean timber(String id) {
         return id.endsWith("_log") || id.endsWith("_stem") || id.endsWith("_wood") || id.endsWith("_hyphae");
@@ -437,6 +461,7 @@ public final class Pigments {
     /** The client can project a single eligible item into several visible, selectable faces. */
     public interface Faces {
         default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
+        default boolean included(String face) { return true; }
         default boolean supported(String item) { return true; }
         default List<String> variants(String item, String sample) { return List.of(item); }
         // Additional browser matches never enter the list of automatic palette candidates.
@@ -455,9 +480,9 @@ public final class Pigments {
                                    boolean creative, Faces faces, boolean automatic) {
         var result = new ArrayList<String>();
         for (String item : faces.materials(creative, filter)) {
-            if (!available.isEmpty() && !available.contains(item)) continue;
+            if (!suggestible(item, creative) || !available.isEmpty() && !available.contains(item)) continue;
             if (automatic && !faces.supported(item)) continue;
-            result.addAll(faces.variants(item, sample));
+            for (String face : faces.variants(item, sample)) if (faces.included(face)) result.add(face);
         }
         return result;
     }

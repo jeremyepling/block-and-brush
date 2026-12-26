@@ -83,7 +83,7 @@ final class BrushScreen extends Screen {
         }
         preview = next;
         if (swatches == null || !swatches.matches(next)) {
-            swatches = new SwatchFace(next);
+            swatches = new SwatchFace(next, transparentBlocks());
             browser = null;
         }
         if (next.creative() && materialsOpen) back();
@@ -97,7 +97,7 @@ final class BrushScreen extends Screen {
         if (replace) history.remember(draft, palette);
         draft = new BrushDraft(next.settings());
         if (newSession || replace) {
-            String source = Pigments.swatch(preview.source());
+            String source = Pigments.sampleItem(preview.source(), preview.creative());
             String start = newSession && WorkshopStates.materials().contains(source) ? source : draft.mix.getFirst();
             palette = new BrushPalette(draft, start);
             palette.attachRows(rows, draft, newSession);
@@ -309,12 +309,13 @@ final class BrushScreen extends Screen {
                 () -> {
                     rows.toggle(row, palette.choices.rows().get(row));
                     if (palette.selected < 0) palette.choices = null;
+                    else palette.invalidateIfFiltered(row, preview.creative(), swatches);
                 });
         boolean edit = region(RIGHT - BrushIcon.BUTTON, y + 1, BrushIcon.BUTTON, BrushIcon.BUTTON, rows.full() ? null : () -> {
-            if (!selected) change(() -> palette.select(draft, row));
+            if (!selected) selectRow(row);
             open("palette_edit");
         });
-        boolean hover = region(EDGE, y, WIDTH, 18, selected ? null : () -> change(() -> palette.select(draft, row)));
+        boolean hover = region(EDGE, y, WIDTH, 18, selected ? null : () -> selectRow(row));
         rowBackground(g, y, selected, hover);
         if (hover && !selected) tip = label("try_palette");
         paletteStrip(g, colors, y + 9, selected ? Strip.ACTIVE : Strip.OPTION);
@@ -323,6 +324,12 @@ final class BrushScreen extends Screen {
         if (lockHover) tip = label(locked ? "unlock" : "lock") + "\n" + label(locked ? "unlock_hint" : "lock_hint");
         if (!rows.full() && (selected || hover)) BrushIcon.PENCIL.draw(g, RIGHT - 8, y + 9, edit ? ACCENT : TEXT);
         if (edit) tip = label(rows.full() ? "unlock_first" : "edit");
+    }
+
+    private void selectRow(int row) {
+        int previous = palette.selected;
+        change(() -> palette.select(draft, row));
+        palette.invalidateIfFiltered(previous, preview.creative(), swatches);
     }
 
     private void rowBackground(GuiGraphicsExtractor g, int y, boolean selected, boolean hover) {
@@ -388,7 +395,28 @@ final class BrushScreen extends Screen {
             rowBackground(g, 232, true, false);
             paletteStrip(g, palette.colors, 241, Strip.DISPLAY);
         } else shades(g);
-        costs(g, 252);
+        if (checkbox(g, EDGE, 254, WIDTH, 16, label("transparent_blocks"), transparentBlocks(),
+                awaiting == 0 ? this::toggleTransparent : null)) tip = label("transparent_hint");
+        costs(g, 272);
+    }
+
+    boolean transparentBlocks() { return BrushClient.preferences().transparent(); }
+
+    private void toggleTransparent() {
+        BrushClient.preferences().toggleTransparent();
+        swatches = new SwatchFace(preview, transparentBlocks());
+        browser = null;
+        history.invalidateSuggestions();
+        palette.choices = null;
+        if (palette.selected < 0 || rows.locked(palette.selected) || emptyInventory()) return;
+        var next = palette.copy();
+        if (!next.prepareMatches(available(), preview.creative(), swatches)) return;
+        history.remember(draft, palette);
+        palette = next;
+        if (BrushPattern.of(draft) == BrushPattern.SOLID)
+            palette.choose(draft, new BrushPalette.Suggestion(palette.seed, List.of(palette.anchor(true))));
+        else palette.generate(draft, available(), preview.creative(), swatches);
+        update();
     }
 
     String colorBase() { return palette.anchor(true); }
@@ -431,6 +459,30 @@ final class BrushScreen extends Screen {
     Pigments.Tone atlasTone(int index) { return colors().atlas(index).tone(); }
     boolean nearbyColor(int index) { return colors().nearby(index); }
 
+    boolean accentColor(int index) { return colors().accent(index); }
+
+    int colorSize() {
+        var colors = colors();
+        return colors.accentCount() == 0 ? 18 : Math.min(18, 148 / (colors.mainRows() + colors.accentRows()));
+    }
+
+    private int accentTop() { return 254 - colors().accentRows() * colorSize(); }
+
+    int colorX(int slot) {
+        if (slot >= BrushColors.CAPACITY) return EDGE + 58 + (slot - BrushColors.CAPACITY) * 18;
+        var colors = colors();
+        int columns = colors.accent(slot) ? Math.min(colors.accentCount(), BrushColors.SIDE) : BrushColors.SIDE;
+        return EDGE + (WIDTH - columns * colorSize()) / 2 + colors.column(slot) * colorSize();
+    }
+
+    int colorY(int slot) {
+        if (slot >= BrushColors.CAPACITY) return 261;
+        var colors = colors();
+        int top = colors.accent(slot) ? accentTop() : 91 + (accentTop() - 91
+                - (colors.accentCount() == 0 ? 0 : 15) - colors.mainRows() * colorSize()) / 2;
+        return top + colors.row(slot) * colorSize();
+    }
+
     private void browse() {
         open("color");
         revealGroup();
@@ -444,11 +496,15 @@ final class BrushScreen extends Screen {
     }
 
     private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, boolean base, Runnable action) {
+        colorTile(g, id, x, y, 18, base, action);
+    }
+
+    private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, int size, boolean base, Runnable action) {
         if (id == null) return;
-        boolean hover = region(x, y, 18, 18, action);
-        g.fill(x, y, x + 18, y + 18, base ? ACCENT : hover ? TEXT : FACE);
+        boolean hover = region(x, y, size, size, action);
+        g.fill(x, y, x + size, y + size, base ? ACCENT : hover ? TEXT : FACE);
         int inset = base ? 2 : 1;
-        swatches.draw(g, id, x + inset, y + inset, 18 - inset * 2);
+        swatches.draw(g, id, x + inset, y + inset, size - inset * 2);
         if (hover) tip = base ? label("color_base", name(id)) : name(id);
     }
 
@@ -499,15 +555,15 @@ final class BrushScreen extends Screen {
             g.fill(RIGHT - 1, 43, RIGHT + 1, 91, LINE);
             g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
         }
+        if (colors.accentCount() > 0) text(g, label("accent"), EDGE + 3, accentTop() - 11, QUIET);
+        int size = colorSize();
         for (int i = 0; i < BrushColors.CAPACITY; i++) {
             String id = colors.block(i);
             if (id == null) continue;
-            int x = EDGE + 2 + i % BrushColors.SIDE * 18;
-            int y = 91 + i / BrushColors.SIDE * 18;
-            colorTile(g, id, x, y, i == BrushColors.CENTER, () -> startWith(id, selected));
-            // A small stripe identifies which part of a patterned face matched this group.
-            if (colors.colorFor(id, selected) == BrushColor.ACCENT)
-                g.fill(x + 2, y + 14, x + 16, y + 17, 0xff000000 | colors.tone(i).rgb());
+            int x = colorX(i), y = colorY(i);
+            colorTile(g, id, x, y, size, i == BrushColors.CENTER, () -> startWith(id, selected));
+            if (colors.accent(i))
+                g.fill(x + 1, y + size - 3, x + size - 1, y + size - 1, 0xff000000 | colors.tone(i).rgb());
         }
         if (!colors.nearby(BrushColors.CAPACITY)) return;
         g.fill(EDGE, 256, RIGHT, 257, LINE);
@@ -515,7 +571,7 @@ final class BrushScreen extends Screen {
         for (int i = 0; i < BrushColors.NEARBY; i++) {
             String id = colors.block(BrushColors.CAPACITY + i);
             if (id == null) continue;
-            int x = EDGE + 58 + i * 18, y = 261;
+            int x = colorX(BrushColors.CAPACITY + i), y = colorY(BrushColors.CAPACITY + i);
             boolean over = region(x, y, 18, 18, () -> startWith(id, colors.group(id)));
             g.fill(x + 1, y + 1, x + 17, y + 17, over ? TEXT : LINE);
             swatches.draw(g, id, x + 2, y + 2, 14);
@@ -682,7 +738,7 @@ final class BrushScreen extends Screen {
         if (!swatches.current()) {
             hits.clear();
             hover(null);
-            swatches = new SwatchFace(preview);
+            swatches = new SwatchFace(preview, transparentBlocks());
             browser = null;
             palette.choices = null;
             history.invalidateSuggestions();

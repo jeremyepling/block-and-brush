@@ -311,4 +311,16 @@ class BrushColorsTest {
             assertNotEquals(atlas.group("face0"), atlas.group("face9"));
         }
     }
+
+    @Test void sparseGroupsCanReceiveNeighborsAfterGrowing() {
+        var blocks = new ArrayList<BrushColors.Block>();
+        for (int i = 0; i < 7; i++) {
+            var tone = new Pigments.Tone(i < 3 ? 1 : i < 5 ? 2 : 3, i < 3 ? .50 : .53, i < 5 ? 0 : .026, 0);
+            blocks.add(new BrushColors.Block("face" + i, tone));
+        }
+        var atlas = new BrushAtlas(blocks);
+        assertEquals(7, atlas.members(atlas.group("face0")).size());
+        Collections.reverse(blocks);
+        assertArrayEquals(tiles(atlas), tiles(new BrushAtlas(blocks)));
+    }
 }

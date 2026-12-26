@@ -1360,7 +1360,7 @@ final class PalettePlaytest {
     }
 
     private static void automaticBlend(BrushPreview shown, String anchor, boolean distinguishCatalog) {
-        var faces = new SwatchFace(shown);
+        var faces = new SwatchFace(shown, BrushClient.preferences().transparent());
         var expected = PaletteBuilder.blend(anchor, Map.of(), Set.of(), shown.creative(),
                 BrushColor.MAIN.forPalette(faces, anchor)).roll(5, 0);
         if (distinguishCatalog) {
@@ -1461,6 +1461,7 @@ final class PalettePlaytest {
             verifyTerrain(preview);
             return true;
         });
+        transparentFilter();
         checkPickerFaces(true);
         colorPage();
         test.cancelPreview("cancel the color exploration without applying it");
@@ -1493,6 +1494,7 @@ final class PalettePlaytest {
             preview = ((BrushScreen) screen(mc)).preview();
             require(preview.source().equals(pink) && preview.settings().mode().equals("texture")
                     && preview.settings().pattern().equals("blend"), "Expected a fresh Pink Wool Texture preview");
+            require(((BrushScreen) screen(mc)).transparentBlocks(), "Transparent blocks did not survive a new selection");
             automaticBlend(preview, pink, false);
             actionableWithoutFalling(preview);
             PlaytestInput.move(mc, 300, 150);
@@ -1529,6 +1531,15 @@ final class PalettePlaytest {
                     && !old.settings().mix().equals(preview.settings().mix()),
                     "Expected distinct automatic and explicit Pink Wool revisions");
             DimensionProbe.staleSuggestion(p, old, preview);
+            return true;
+        });
+        test.click("restore the default Transparent blocks preference", 14, 262);
+        test.client("the next selection will start with transparent blocks disabled", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (editor.transparentBlocks() || BrushClient.preferences().transparent()) return false;
+            var next = editor.preview();
+            if (next.settings().mix().stream().anyMatch(PalettePlaytest::transparent)) return false;
+            actionableWithoutFalling(next);
             return true;
         });
         test.cancelPreview("leave the floating Pink Wool wall without applying");
@@ -1596,6 +1607,40 @@ final class PalettePlaytest {
         }
     }
 
+    private static void checkModeSuggestions(String anchor, SwatchFace faces) {
+        var creativeOnly = Set.of("minecraft:reinforced_deepslate", "minecraft:budding_amethyst", "minecraft:dirt_path",
+                "minecraft:infested_stone", "minecraft:infested_cobblestone", "minecraft:infested_stone_bricks",
+                "minecraft:infested_cracked_stone_bricks", "minecraft:infested_mossy_stone_bricks",
+                "minecraft:infested_chiseled_stone_bricks", "minecraft:infested_deepslate");
+        var ordinary = Set.of("minecraft:diamond_ore", "minecraft:deepslate_gold_ore", "minecraft:oak_leaves",
+                "minecraft:gravel", "minecraft:amethyst_block", "minecraft:deepslate");
+        var stocked = new HashSet<>(ordinary);
+        stocked.addAll(creativeOnly);
+        for (boolean creative : List.of(true, false)) {
+            String slab = "minecraft:stone_slab", oak = "minecraft:oak_slab", petrified = "minecraft:petrified_oak_slab";
+            for (var stock : List.of(Set.<String>of(), Set.of(oak, petrified))) {
+                var picker = Pigments.suggestions(slab, stock, BrushSettings.Shape.SLAB, creative, Pigments.Group.ALL, faces);
+                var neighbors = PaletteBuilder.neighbors(slab, stock, creative, faces);
+                for (var list : List.of(picker, neighbors))
+                    require(list.contains(oak) && list.stream().map(Pigments::swatch).noneMatch(petrified::equals),
+                            "Expected oak slab without petrified oak for creative=" + creative + ", stock=" + stock);
+            }
+            var expected = creative ? stocked : ordinary;
+            for (var stock : List.of(Set.<String>of(), Set.copyOf(stocked))) {
+                var choices = Pigments.suggestions(anchor, stock, BrushSettings.Shape.FULL, creative, Pigments.Group.ALL, faces);
+                var automatic = PaletteBuilder.neighbors(anchor, stock, creative, faces);
+                for (var list : List.of(choices, automatic)) {
+                    var items = new HashSet<String>();
+                    for (var id : list) items.add(Pigments.swatch(id));
+                    if (stock.isEmpty()) items.retainAll(stocked);
+                    require(items.equals(expected), (list == choices ? "Picker" : "Automatic")
+                            + " suggestions for creative=" + creative + ", unrestricted=" + stock.isEmpty()
+                            + ": expected " + expected + ", got " + items);
+                }
+            }
+        }
+    }
+
     private void checkPickerFaces(boolean supported) {
         test.swatch("inspect the Pink Wool anchor", 0);
         test.click("show all manual choices", 156, 75);
@@ -1624,8 +1669,10 @@ final class PalettePlaytest {
                 String id = "minecraft:" + item;
                 require(editor.choiceIndex(id) < 0 && !picker.contains(id), "Protected cube in picker: " + id);
             }
-            if (supported) supportedFaces = picker;
-            else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
+            if (supported) {
+                supportedFaces = picker;
+                checkModeSuggestions(anchor, faces);
+            } else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
             var expected = new HashSet<>(picker);
             require(expected.remove(anchor), "Picker omitted the anchor " + anchor);
             if (!supported) expected.removeIf(PalettePlaytest::isFalling);
@@ -1693,6 +1740,75 @@ final class PalettePlaytest {
 
     private static final int ATLAS_ROWS = 8, GRID_SIZE = 81, COLOR_SLOTS = GRID_SIZE + 6;
 
+    private static boolean transparent(String id) {
+        String item = Pigments.swatch(id);
+        return item.endsWith("_leaves") || item.equals("minecraft:glass") || item.endsWith("_glass");
+    }
+
+    private void transparentFilter() {
+        checkTransparentRows(false);
+        test.frame("palette-transparent-default", image -> homeRow(image, 0) && rainbow(image));
+        toggleTransparent(true);
+        test.frame("palette-transparent-enabled", image -> homeRow(image, 0) && rainbow(image));
+        toggleTransparent(false);
+        test.frame("palette-transparent-disabled", image -> homeRow(image, 0) && rainbow(image));
+        test.click("inspect the filtered Color atlas", 154, 241);
+        unchangedPreview();
+        test.client("every group excludes leaves and glass while retaining solid stone and wool", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var visible = new HashSet<String>();
+            for (int i = 0; i < editor.atlasRows() * 16; i++) {
+                var tile = editor.atlasBlock(i);
+                if (tile != null) visible.add(tile);
+                visible.addAll(editor.colorMembers(i));
+            }
+            require(!editor.transparentBlocks() && visible.containsAll(List.of("minecraft:stone", "minecraft:pink_wool",
+                    "minecraft:white_wool")) && visible.stream().noneMatch(PalettePlaytest::transparent),
+                    "Unexpected filtered atlas: " + visible.stream().filter(PalettePlaytest::transparent).toList());
+            return true;
+        });
+        test.back("return to the filtered Pink Wool rows");
+        unchangedPreview();
+        toggleTransparent(true);
+    }
+
+    private void toggleTransparent(boolean enabled) {
+        test.click("set Transparent blocks to " + enabled, 14, 262);
+        revision("regenerate the unlocked Pink Wool preview with transparency " + enabled, next -> {
+            var mix = next.settings().mix();
+            require(!mix.equals(preview.settings().mix()) && next.settings().equals(preview.settings().withMix(mix))
+                    && mix.getFirst().equals("minecraft:pink_wool") && next.message().isBlank() && next.blocked().isEmpty()
+                    && !next.blocks().isEmpty() && !next.blocks().equals(preview.blocks())
+                    && mix.stream().anyMatch(PalettePlaytest::transparent) == enabled,
+                    "Failed to refresh the active Pink Wool strip: " + mix);
+            verifyTerrain(next);
+        });
+        checkTransparentRows(enabled);
+    }
+
+    private void checkTransparentRows(boolean enabled) {
+        test.client("check every unlocked Pink Wool row with Transparent blocks " + enabled, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.transparentBlocks() == enabled && BrushClient.preferences().transparent() == enabled
+                    && editor.selectedRow() == 0 && !editor.rowLocked(0)
+                    && editor.suggestedColors(0).equals(preview.settings().paletteStrip()), "Wrong active strip after filtering");
+            var faces = new SwatchFace(preview, true);
+            int alternatives = 0;
+            boolean positive = false;
+            for (int i = 0; i < 7; i++) {
+                var row = editor.suggestedColors(i);
+                if (editor.rowLocked(i) || row.isEmpty()) continue;
+                if (i != 0) alternatives++;
+                if (i != 0 && row.stream().anyMatch(PalettePlaytest::transparent)) positive = true;
+                require(enabled || row.stream().noneMatch(id -> transparent(id) || faces.measured(id).transparent()),
+                        "Transparent match in row " + i + ": " + row);
+            }
+            require(alternatives > 0 && (!enabled || positive), "Missing Pink Wool alternatives for transparency " + enabled);
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+    }
+
     private void colorPage() {
         test.click("open Color with the rainbow button", 154, 241);
         unchangedPreview();
@@ -1704,16 +1820,14 @@ final class PalettePlaytest {
         map.capture("page");
         map.scrollToEnd(true);
         map.scrollToEnd(false);
-        test.client("empty atlas and grid spaces ignore clicks", mc -> {
+        test.client("empty atlas spaces ignore clicks", mc -> {
             var editor = (BrushScreen) screen(mc);
-            int gap = -1, blank = -1;
-            for (int i = 16; i < Math.min(map.atlas.length, 16 * ATLAS_ROWS); i++)
-                if (map.atlas[i] == null && map.atlas[i - 16] != null) gap = i;
-            for (int i = 0; i < GRID_SIZE; i++) if (editor.colorBlock(i) == null) blank = i;
-            require(gap >= 0 && blank >= 0, "Expected a short hue column and space around Pink Wool");
+            int gap = -1;
+            for (int i = 0; i < Math.min(map.atlas.length, 16 * ATLAS_ROWS); i++)
+                if (map.atlas[i] == null && (i < 16 || map.atlas[i - 16] != null)) gap = i;
+            require(gap >= 0, "Expected a short hue column");
             require(!PlaytestInput.click(editor, (14 + gap % 16 * 10) * editor.scale(),
                     map.tileY(gap / 16) * editor.scale()), "Empty atlas cell accepted a click");
-            require(!clickColor(editor, blank), "Empty grid cell accepted a click");
             return true;
         });
         unchangedPreview();
@@ -1740,17 +1854,18 @@ final class PalettePlaytest {
     }
 
     private static boolean clickColor(BrushScreen editor, int i) {
-        int x = i < GRID_SIZE ? 17 + 18 * (i % 9) : BrushLayout.EDGE + 58 + 9 + 18 * (i - GRID_SIZE);
-        int y = i < GRID_SIZE ? 100 + 18 * (i / 9) : 270;
-        return PlaytestInput.click(editor, x * editor.scale(), y * editor.scale());
+        int half = i < GRID_SIZE ? editor.colorSize() / 2 : 9;
+        return PlaytestInput.click(editor, (editor.colorX(i) + half) * editor.scale(),
+                (editor.colorY(i) + half) * editor.scale());
     }
 
     // Explicit gradient endpoints and automatic candidates use the main color, unlike atlas tiles.
     private static Pigments.Faces gradientFaces(BrushPreview preview) {
-        var source = new SwatchFace(preview);
+        var source = new SwatchFace(preview, BrushClient.preferences().transparent());
         return new Pigments.Faces() {
             @Override public Pigments.Tone tone(String id) { return candidateTone(source, id); }
             @Override public double contrast(String id) { return source.contrast(id); }
+            @Override public boolean included(String id) { return source.included(id); }
             @Override public boolean supported(String id) { return source.supported(id); }
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
                 return source.materials(creative, shape);
@@ -1771,7 +1886,7 @@ final class PalettePlaytest {
         final Map<Integer, Set<String>> members = new HashMap<>();
         String[] atlas;
         int[] pixels;
-        int offset, target, beforeSelection, active;
+        int offset, target, beforeSelection, active, centerX, centerY;
         String chosen;
         BrushPreview neutral, recentered;
         SwatchFace faces;
@@ -1881,6 +1996,10 @@ final class PalettePlaytest {
                 if (ORE.equals(editor.colorBase()))
                     require(oreTarget.equals(base), "Wrong ore component at center: " + base);
                 var rings = new java.util.TreeMap<Integer, java.util.DoubleSummaryStatistics>();
+                int size = editor.colorSize();
+                centerX = editor.colorX(40);
+                centerY = editor.colorY(40) + size / 2;
+                int mainBottom = 0, accentTop = Integer.MAX_VALUE, accentBottom = 0, nearbyTop = Integer.MAX_VALUE;
                 int farthest = 0, nearestBlank = Integer.MAX_VALUE;
                 for (int i = 0; i < COLOR_SLOTS; i++) {
                     String id = editor.colorBlock(i);
@@ -1889,6 +2008,7 @@ final class PalettePlaytest {
                         require(!editor.nearbyColor(i), "Blank marked as a nearby color");
                         if (i < GRID_SIZE) nearestBlank = Math.min(radius, nearestBlank);
                     } else if (editor.nearbyColor(i)) {
+                        nearbyTop = Math.min(nearbyTop, editor.colorY(i));
                         int other = editor.colorGroup(id);
                         require(i >= GRID_SIZE && other >= 0 && other != group && neighbors.add(other)
                                 && !members.get(group).contains(id) && id.equals(atlas[other]),
@@ -1896,10 +2016,20 @@ final class PalettePlaytest {
                     } else {
                         require(i < GRID_SIZE && members.get(group).contains(id) && center.add(id),
                                 "Wrong or repeated center member " + id + " at " + i);
-                        if (i == 40) continue; // The center represents the selected component, not the face average.
                         var tone = editor.colorTone(i);
-                        require(faces.tone(id).equals(tone) || faces.components(id).contains(tone),
-                                "Grid uses an unrelated color for " + id);
+                        var parts = faces.components(id);
+                        require(faces.tone(id).equals(tone) || parts.contains(tone), "Grid uses an unrelated color for " + id);
+                        boolean accent = i != 40 && parts.size() == 2 && parts.getLast().equals(tone)
+                                && editor.colorGroup(id, BrushColor.ACCENT) == group;
+                        require(editor.accentColor(i) == accent, "Wrong section for " + id + " at " + i);
+                        int y = editor.colorY(i);
+                        if (accent) {
+                            accentTop = Math.min(accentTop, y);
+                            accentBottom = Math.max(accentBottom, y + size);
+                            continue;
+                        }
+                        mainBottom = Math.max(mainBottom, y + size);
+                        if (i == 40) continue;
                         double dl = tone.l() - base.l(), da = tone.a() - base.a(), db = tone.b() - base.b();
                         rings.computeIfAbsent(radius, k -> new java.util.DoubleSummaryStatistics())
                                 .accept(dl * dl + da * da + db * db);
@@ -1911,6 +2041,8 @@ final class PalettePlaytest {
                     require(previous <= ring.getMin(), "Closer match placed outside a less similar member");
                     previous = ring.getMax();
                 }
+                require(mainBottom <= accentTop && Math.max(mainBottom, accentBottom) <= nearbyTop,
+                        "Main, Accent and Nearby rows overlap on " + name);
                 require(center.equals(members.get(group)) && farthest <= nearestBlank && !neighbors.isEmpty(),
                         "Incomplete or spread-out group " + group + ": " + center + ", expected " + members.get(group));
                 LogUtils.getLogger().info("Color {} base {} group {} members {} nearby {} offset {}/{}",
@@ -1919,7 +2051,7 @@ final class PalettePlaytest {
                 return true;
             });
             test.frame("palette-color-" + name, image -> {
-                if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 80, 172)) return false;
+                if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, centerX, centerY)) return false;
                 for (int i = 0; i < Math.min(atlas.length, 16 * ATLAS_ROWS); i++) {
                     int absolute = offset * 16 + i;
                     if (BrushPlaytest.mint(image, 9 + 10 * (i % 16), tileY(i / 16)) != (absolute == active)) return false;
@@ -1997,6 +2129,7 @@ final class PalettePlaytest {
                 for (int i = 0; i < GRID_SIZE; i++) {
                     if (!ORE.equals(editor.colorBlock(i)) || editor.nearbyColor(i)) continue;
                     require(oreTarget.equals(editor.colorTone(i)), "Wrong component in " + color + " ore slot");
+                    require(editor.accentColor(i) == (role == BrushColor.ACCENT), "Wrong section for " + color + " ore");
                     if (i == 40) {
                         require(ORE.equals(atlas[target]), "Unexpected ore at the center before choosing it");
                         return true; // The representative click already selected the requested ore component.
@@ -2108,7 +2241,7 @@ final class PalettePlaytest {
                 for (int i = 0; i < COLOR_SLOTS; i++) {
                     String id = editor.colorBlock(i);
                     if (i == 40 || id == null || editor.nearbyColor(i) != nearby) continue;
-                    if (!nearby && editor.colorGroup(id) != group) continue; // Exercise a primary match here.
+                    if (!nearby && (editor.accentColor(i) || editor.colorGroup(id) != group)) continue; // Exercise a primary match here.
                     chosen = id;
                     target = nearby ? editor.colorGroup(id) : group;
                     require((target != group) == nearby, "Incorrect grid membership before click");

@@ -23,6 +23,13 @@ public final class BrushClient {
     static final String COMPARE = "key.block_and_brush.compare";
     static final int DEFAULT_COMPARE = InputConstants.KEY_V;
 
+    private static BrushPreferences preferences;
+
+    static BrushPreferences preferences() {
+        if (preferences == null) preferences = new BrushPreferences(Minecraft.getInstance().gameDirectory.toPath());
+        return preferences;
+    }
+
     private static ClientLevel level;
     private static MalletWheelInput.Context owner;
     private static BrushPreview locked;
@@ -119,7 +126,7 @@ public final class BrushClient {
         if (reply == BrushRequests.Reply.ACCEPT && preview != null && preview.requestPalette()
                 && brush(context) && client.level != null && !requests.pending()
                 && WorkshopStates.validSwatch(preview.settings().mix().getFirst())) {
-            var faces = BrushColor.Pick.AUTO.matching(new SwatchFace(preview));
+            var faces = BrushColor.Pick.AUTO.matching(new SwatchFace(preview, preferences().transparent()));
             var proposal = preview.settings().automaticPalette(preview.creative(), Set.of(), faces);
             if (!proposal.equals(preview.settings())) {
                 BrushNetwork.send(preview.open() ? "suggest_open" : "suggest", preview.id(), proposal, beginRequest(client));

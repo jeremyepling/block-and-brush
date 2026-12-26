@@ -28,6 +28,8 @@ final class BrushColors {
     private final Pigments.Faces faces;
     private final String[] shades = new String[SHADES];
     private final Block[] grid = new Block[CAPACITY + NEARBY];
+    private final int[] accentSlot = new int[CAPACITY];
+    private int accentCount, extent;
     private String base;
     private BrushAtlas atlas;
     private int active = -1;
@@ -121,6 +123,16 @@ final class BrushColors {
         if (atlas != null) arrange(target);
     }
 
+    // Preserve the logical slots and center when the bottom rows are needed for accents.
+    boolean accent(int slot) { return slot < CAPACITY && accentSlot[slot] >= 0; }
+    int accentCount() { return accentCount; }
+    int mainRows() { return accentCount == 0 ? SIDE : extent * 2 + 1; }
+    int accentRows() { return Math.ceilDiv(accentCount, SIDE); }
+    int column(int slot) { return (accent(slot) ? accentSlot[slot] : slot) % SIDE; }
+    int row(int slot) {
+        return accent(slot) ? accentSlot[slot] / SIDE : slot / SIDE - (SIDE - mainRows()) / 2;
+    }
+
     private void arrange(Tone target) {
         Arrays.fill(grid, null);
         grid[CENTER] = new Block(base, target);
@@ -129,7 +141,20 @@ final class BrushColors {
         active = index;
         var nearest = atlas.members(index).stream().filter(b -> !b.id.equals(base))
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
-        for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i);
+        Arrays.fill(accentSlot, -1);
+        accentCount = extent = 0;
+        int main = 0;
+        for (Block block : nearest) {
+            if (colorFor(block.id, index) == BrushColor.ACCENT) {
+                int slot = SLOTS.get(SLOTS.size() - 1 - accentCount);
+                grid[slot] = block;
+                accentSlot[slot] = accentCount++;
+            } else {
+                int slot = SLOTS.get(main++);
+                grid[slot] = block;
+                extent = Math.max(extent, Math.abs(slot / SIDE - SIDE / 2));
+            }
+        }
 
         var nearby = new ArrayList<>(atlas.nearby(index, target, NEARBY));
         nearby.sort(Comparator.comparingDouble((Block b) -> b.tone.l()).reversed());

@@ -44,6 +44,8 @@ enum BrushColor {
                 return source.materials(creative, filter);
             }
 
+            @Override public boolean included(String id) { return source.included(id); }
+
             @Override public boolean supported(String item) { return source.supported(item); }
 
             @Override public List<String> variants(String item, String sample) {
