@@ -8,7 +8,7 @@ import net.j40climb.mallet.client.BrushColors.Block;
 /** The current hue's shade groups share one viewport. Scrolling never changes the chosen face. */
 final class BrushColumn {
     private static final int GAP = 6;
-    private static final int HEIGHT = BrushLayout.GRID_BOTTOM - BrushLayout.GRID_TOP;
+    final BrushLayout.GridScroll view = new BrushLayout.GridScroll();
 
     record Cluster(int group, Block[] cells, int origin, int top, int height) {
         String id(int slot) {
@@ -19,8 +19,6 @@ final class BrushColumn {
     }
 
     private final List<Cluster> clusters = new ArrayList<>();
-    private final int height;
-    private int scroll;
 
     BrushColumn(int selected, int rows, IntFunction<Block[]> arrange) {
         int top = 0;
@@ -38,7 +36,7 @@ final class BrushColumn {
             top += span + GAP;
             if (group < 0) break;
         }
-        height = Math.max(0, top - GAP);
+        view.reset(Math.max(0, top - GAP));
         reveal(selected);
     }
 
@@ -48,16 +46,12 @@ final class BrushColumn {
 
     List<Cluster> clusters() { return clusters; }
     boolean visible(Cluster cluster) {
-        return cluster.top() + cluster.height() > scroll && cluster.top() < scroll + HEIGHT;
+        return cluster.top() + cluster.height() > view.offset() && cluster.top() < view.offset() + view.height();
     }
 
-    int height() { return height; }
-    int scroll() { return scroll; }
-    int maximum() { return Math.max(0, height - HEIGHT); }
-    void reveal(int group) { scroll = Math.min(cluster(group).top(), maximum()); }
-    void scrollBy(int rows) { scroll = Math.clamp(scroll + rows * BrushLayout.TILE, 0, maximum()); }
+    void reveal(int group) { view.jump(cluster(group).top()); }
 
     int y(Cluster cluster, int slot) {
-        return BrushLayout.colorY(slot) + cluster.origin() + Math.max(0, HEIGHT - height) / 2 - scroll;
+        return BrushLayout.colorY(slot) + cluster.origin() + Math.max(0, view.height() - view.content()) / 2 - view.offset();
     }
 }

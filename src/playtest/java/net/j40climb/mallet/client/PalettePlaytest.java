@@ -449,6 +449,79 @@ final class PalettePlaytest {
         searchDiorite(-1, layouts);
         test.swatch("search for a replacement in the third swatch", 2);
         searchDiorite(2, layouts);
+        searchExtended(true);
+        searchExtended(false);
+    }
+
+    private void searchExtended(boolean magenta) {
+        String query = magenta ? "magenta wool" : "minecraft";
+        openColor("open the opaque browser for " + query);
+        test.click("focus block search for " + query, 40, 78);
+        test.client("enter " + query, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(!editor.transparentBlocks(), "Expected the default opaque browser");
+            typeSearch(editor, query);
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        String[] chosen = new String[1];
+        if (!magenta) {
+            test.frame("palette-search-extended", BrushPlaytest::subpage);
+            test.client("wheel over the new search rows above the footer", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                chosen[0] = editor.searchResult(9);
+                require(chosen[0] != null && editor.mouseScrolled(89 * editor.scale(),
+                        (editor.panelHeight() - 35) * editor.scale(), 0, -1), "Search did not accept the wheel");
+                return true;
+            });
+        }
+        test.client("click the " + (magenta ? "Magenta Wool" : "partly visible last row") + " result", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.preview().equals(preview), "Searching changed the palette");
+            if (magenta) {
+                chosen[0] = "minecraft:magenta_wool";
+                require(chosen[0].equals(editor.searchResult(0)), "Missing exact Magenta Wool match");
+                return clickColor(editor, 0);
+            }
+            require(chosen[0].equals(editor.searchResult(0)), "Search did not scroll by one row");
+            int bottom = editor.panelHeight() - 27;
+            int row = (bottom - 143) / 18;
+            for (int i = row * 9; i < row * 9 + 9; i++) {
+                String id = editor.searchResult(i);
+                if (id == null || editor.workingColors().contains(id) || isFalling(id)) continue;
+                int y = editor.colorY(i);
+                require(y >= 304 && y < bottom && y + 18 > bottom, "Expected a clipped result at the divider");
+                chosen[0] = id;
+                return PlaytestInput.click(editor, (editor.colorX(i) + 9) * editor.scale(),
+                        ((y + bottom) / 2) * editor.scale());
+            }
+            throw new AssertionError("Missing extended search results");
+        });
+        revision("apply the exact result from " + query, next -> {
+            colorRevision(next);
+            require(chosen[0].equals(next.settings().mix().getFirst()), "Wrong block selected from search");
+        });
+        var grid = new GridProof();
+        test.client("reveal the group selected by " + query, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.searchText().isEmpty() && chosen[0].equals(BrushPlaytest.selectedColor(editor)),
+                    "Search did not reveal the chosen block");
+            grid.read(editor, false);
+            if (magenta) {
+                logOpaqueGroups(editor);
+                var slots = new ArrayList<String>();
+                for (int i = 0; i < GRID_SIZE; i++) if (editor.colorBlock(i) != null)
+                    slots.add(i + "=" + editor.colorBlock(i) + "@" + editor.colorX(i) + "," + editor.colorY(i));
+                LogUtils.getLogger().info("Magenta slots {}", String.join(" ", slots));
+            }
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.frame(magenta ? "palette-search-magenta-wool" : "palette-search-extended-selected",
+                image -> BrushPlaytest.automaticEditor(image) && grid.highlight(image));
+        leaveColor("return from the " + query + " result");
+        test.previous("undo the " + query + " result");
+        revision("restore the opening palette after " + query, next -> samePreview(opening, next));
     }
 
     private void searchDiorite(int slot, List<List<String>> layouts) {
@@ -516,6 +589,22 @@ final class PalettePlaytest {
         leaveColor("return home after searching the " + name);
         test.previous("undo the searched " + name);
         revision("restore the initial magenta preview after search", next -> samePreview(opening, next));
+    }
+
+    private void logOpaqueGroups(BrushScreen editor) {
+        var faces = new SwatchFace(preview, false);
+        for (String block : List.of("sculk", "pink_wool", "magenta_wool", "copper_block", "red_wool", "nether_quartz_ore")) {
+            String id = "minecraft:" + block;
+            int group = editor.colorGroup(id);
+            require(group >= 0, "Missing opaque group for " + id);
+            var shown = editor.colorMembers(group).stream().filter(face -> editor.colorGroup(face) == group
+                    || editor.colorGroup(face, BrushColor.MAIN) == group).sorted().toList();
+            LogUtils.getLogger().info("Opaque color {} group {} tile {} visible {}", id, group,
+                    editor.atlasBlock(group), String.join(",", shown));
+        }
+        for (String id : List.of("minecraft:nether_quartz_ore", "minecraft:sculk"))
+            LogUtils.getLogger().info("Opaque sample {} main {} measurements {}", id,
+                    BrushColor.MAIN.tone(faces, id), faces.measured(id));
     }
 
     private void editControls() {
@@ -2273,7 +2362,7 @@ final class PalettePlaytest {
                 if (first < 0) continue;
                 if (origin < 0) origin = editor.colorY(first) - start / 9 * 18;
                 int y = origin + start / 9 * 18;
-                require(y >= 142 && y + 18 <= 304, "Selected group has a clipped row at " + y);
+                require(y >= 142 && y + 18 <= editor.panelHeight() - 27, "Selected group has a clipped row at " + y);
                 int span = last - first + 1; // Include any gap between tint families.
                 even |= span % 2 == 0;
                 for (int i = first; i <= last; i++) {
@@ -2541,7 +2630,7 @@ final class PalettePlaytest {
         private final class NeutralStack {
             final List<Cell> cells = new ArrayList<>();
             BrushPreview white;
-            int start, scroll, max, middle, selected, group;
+            int start, scroll, max, middle, selected, group, bottom;
             Cell picked;
 
             void read(BrushScreen editor) {
@@ -2569,7 +2658,8 @@ final class PalettePlaytest {
                     if (g == start) middle = top - 142 - 54;
                     top += 6;
                 }
-                max = top - 6 - 304;
+                bottom = editor.panelHeight() - 27;
+                max = top - 6 - bottom;
                 require(middle > 0 && middle < max, "Expected overlapping views of white and gray");
                 verify(editor);
             }
@@ -2597,7 +2687,7 @@ final class PalettePlaytest {
                     verifyTerrain(white);
                     return true;
                 }
-                require(editor.mouseScrolled(89 * editor.scale(), 220 * editor.scale(), 0, -1),
+                require(editor.mouseScrolled(89 * editor.scale(), (bottom - 8) * editor.scale(), 0, -1),
                         "The neutral stack ignored the wheel");
                 scroll = Math.min(scroll + 18, max);
                 return false;
@@ -2608,7 +2698,7 @@ final class PalettePlaytest {
                 var shown = new HashSet<Integer>();
                 for (var cell : cells) {
                     int y = cell.top - scroll;
-                    if (y < 142 || y + 18 > 304) continue;
+                    if (y < 142 || y + 18 > bottom) continue;
                     shown.add(cell.group);
                     boolean active = cell.group == group && cell.slot == selected;
                     if (active ? !BrushPlaytest.mint(image, cell.x, y + 9) : !BrushPlaytest.gray(image, cell.x, y + 9, 0x39))
@@ -2617,14 +2707,15 @@ final class PalettePlaytest {
                 return shown.size() >= 2;
             }
 
-            boolean choose(BrushScreen editor) {
+            boolean choose(BrushScreen editor, boolean extended) {
                 // A partially visible group catches an unwanted jump to its first row.
                 var clipped = new HashSet<Integer>();
                 for (var cell : cells) if (cell.top - scroll < 142) clipped.add(cell.group);
                 for (var cell : cells) {
                     int y = cell.top - scroll;
-                    if (!clipped.contains(cell.group) || cell.group == start || y < 142 || y + 18 > 304 || editor.colorGroup(cell.id) != cell.group
-                            || isFalling(cell.id)) continue;
+                    if (extended ? y < 304 : !clipped.contains(cell.group)) continue;
+                    if (cell.group == start || y < 142 || y + 18 > bottom
+                            || editor.colorGroup(cell.id) != cell.group || isFalling(cell.id)) continue;
                     picked = cell;
                     return PlaytestInput.click(editor, (cell.x + 9) * editor.scale(), (y + 9) * editor.scale());
                 }
@@ -2645,7 +2736,20 @@ final class PalettePlaytest {
             test.client("wheel to the last neutral row without editing", mc ->
                     stack.wheel((BrushScreen) screen(mc), stack.max));
             test.frame("palette-stack-bottom", stack::frame);
-            test.client("click a visible block in another neutral group", mc -> stack.choose((BrushScreen) screen(mc)));
+            chooseScrolled(stack, false);
+            test.client("return to the middle of the neutral stack", mc -> {
+                stack.scroll = 0;
+                stack.verify((BrushScreen) screen(mc));
+                return true;
+            });
+            test.client("wheel in the extended area to a newly exposed row", mc ->
+                    stack.wheel((BrushScreen) screen(mc), stack.middle));
+            chooseScrolled(stack, true);
+        }
+
+        void chooseScrolled(NeutralStack stack, boolean extended) {
+            test.client(extended ? "click the row below the old grid boundary" : "click a visible block in another neutral group",
+                    mc -> stack.choose((BrushScreen) screen(mc), extended));
             revision("the scrolled block regenerates the live Blend", next -> {
                 colorRevision(next);
                 require(stack.picked.id.equals(next.settings().mix().getFirst()), "Wrong base after scrolling");
@@ -2659,7 +2763,7 @@ final class PalettePlaytest {
                 PlaytestInput.move(mc, 300, 150);
                 return true;
             });
-            test.frame("palette-stack-selected", stack::frame);
+            test.frame(extended ? "palette-stack-extended" : "palette-stack-selected", stack::frame);
             leaveColor("keep the scrolled choice and return home");
             test.previous("undo the scrolled base choice");
             revision("restore the white preview exactly", next -> samePreview(stack.white, next));

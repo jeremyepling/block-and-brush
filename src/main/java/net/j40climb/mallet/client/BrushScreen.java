@@ -525,29 +525,37 @@ final class BrushScreen extends Screen {
         return searchText().isBlank() ? colors().current().x(slot) : BrushLayout.colorX(slot, this::searchResult);
     }
     int colorY(int slot) {
-        return searchText().isBlank() ? clusterY(activeColorGroup(), slot) : BrushLayout.colorY(slot);
+        return searchText().isBlank() ? clusterY(activeColorGroup(), slot) : matches.y(slot);
     }
 
-    int clusterScroll() { return colors().column().scroll(); }
-    int clusterMaxScroll() { return colors().column().maximum(); }
+    private int gridBottom() { return BrushLayout.divider(panelHeight()); }
+
+    private BrushColumn column() {
+        var column = colors().column();
+        column.view.resize(panelHeight());
+        return column;
+    }
+
+    int clusterScroll() { return column().view.offset(); }
+    int clusterMaxScroll() { return column().view.maximum(); }
     String clusterBlock(int group, int slot) { return colors().column().cluster(group).id(slot); }
     int clusterX(int group, int slot) { return colors().column().cluster(group).x(slot); }
     int clusterY(int group, int slot) {
-        var column = colors().column();
+        var column = column();
         return column.y(column.cluster(group), slot);
     }
 
     private void revealGroup(boolean jump) {
         int selected = colors().highlighted();
         if (selected < 0) return;
-        if (jump) colors().column().reveal(selected);
+        if (jump) column().reveal(selected);
         int row = selected / BrushAtlas.COLUMNS;
         atlasOffset = Math.clamp(atlasOffset, Math.max(0, row - ATLAS_ROWS + 1), row);
     }
 
     private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, int size, boolean base, Runnable action) {
         int top = Math.max(y, BrushLayout.GRID_TOP);
-        int bottom = Math.min(y + size, BrushLayout.GRID_BOTTOM);
+        int bottom = Math.min(y + size, gridBottom());
         if (bottom <= top) return;
         boolean hover = region(x, top, size, bottom - top, action);
         g.fill(x, y, x + size, y + size, base ? ACCENT : hover ? TEXT : FACE);
@@ -584,26 +592,26 @@ final class BrushScreen extends Screen {
             matches = new BrushSearch(colors.choices(), this::name);
             matches.filter(searchText());
         }
+        matches.view.resize(panelHeight());
         if (matches.rows() == 0) {
             center(g, label("no_results"), EDGE + WIDTH / 2, BrushLayout.GRID_TOP + 6, QUIET);
             return;
         }
         String target = colorTarget();
-        for (int i = 0; i < BrushColors.CAPACITY; i++) {
+        for (int i = 0; matches.y(i) < gridBottom(); i++) {
             String id = matches.result(i);
             if (id == null) break;
             colorTile(g, id, colorX(i), colorY(i), colorSize(), id.equals(target),
                     () -> startWith(id, colors.group(id), true));
         }
-        gridScrollBar(g, matches.row() * colorSize(), matches.rows() * colorSize());
     }
 
-    private void gridScrollBar(GuiGraphicsExtractor g, int scroll, int content) {
-        int height = BrushLayout.GRID_BOTTOM - BrushLayout.GRID_TOP;
+    private void gridScrollBar(GuiGraphicsExtractor g, BrushLayout.GridScroll view) {
+        int scroll = view.offset(), content = view.content(), height = view.height();
         if (content <= height) return;
         int top = BrushLayout.GRID_TOP + height * scroll / content;
         int bottom = BrushLayout.GRID_TOP + height * (scroll + height) / content;
-        g.fill(RIGHT - 1, BrushLayout.GRID_TOP, RIGHT + 1, BrushLayout.GRID_BOTTOM, LINE);
+        g.fill(RIGHT - 1, BrushLayout.GRID_TOP, RIGHT + 1, gridBottom(), LINE);
         g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
     }
 
@@ -636,12 +644,16 @@ final class BrushScreen extends Screen {
             g.fill(RIGHT + 1, BrushLayout.ATLAS_TOP, RIGHT + 3, BrushLayout.ATLAS_TOP + 48, LINE);
             g.fill(RIGHT + 1, top, RIGHT + 3, bottom, QUIET);
         }
-        if (!searchText().isBlank()) {
-            searchResults(g, colors);
-            return;
-        }
-        var column = colors.column();
-        g.enableScissor(EDGE, BrushLayout.GRID_TOP, RIGHT, BrushLayout.GRID_BOTTOM);
+        boolean searching = !searchText().isBlank();
+        g.enableScissor(EDGE, BrushLayout.GRID_TOP, RIGHT, gridBottom());
+        if (searching) searchResults(g, colors);
+        else hueGroups(g, colors, selected);
+        g.disableScissor();
+        gridScrollBar(g, searching ? matches.view : colors.column().view);
+    }
+
+    private void hueGroups(GuiGraphicsExtractor g, BrushColors colors, int selected) {
+        var column = column();
         for (var cluster : column.clusters()) {
             if (!column.visible(cluster)) continue;
             int group = cluster.group();
@@ -649,13 +661,11 @@ final class BrushScreen extends Screen {
                 String id = cluster.id(i);
                 if (id == null) continue;
                 int y = column.y(cluster, i);
-                if (y >= BrushLayout.GRID_BOTTOM || y + colorSize() <= BrushLayout.GRID_TOP) continue;
+                if (y >= gridBottom() || y + colorSize() <= BrushLayout.GRID_TOP) continue;
                 colorTile(g, id, cluster.x(i), y, colorSize(), group == selected && i == colors.selectedSlot(),
                         () -> startWith(id, group, false));
             }
         }
-        g.disableScissor();
-        gridScrollBar(g, column.scroll(), column.height());
     }
 
     private void resize(int delta) {
@@ -799,7 +809,29 @@ final class BrushScreen extends Screen {
         pattern.draw(g, RIGHT - 31, y + 5);
     }
 
-    private void footer(GuiGraphicsExtractor g) {
+    private void headerTitle(GuiGraphicsExtractor g, int titleWidth) {
+        String title = preview.label();
+        String header = font.width(title) > titleWidth && title.endsWith(" blocks")
+                ? title.substring(0, title.length() - " blocks".length()) : title;
+        if (font.width(header) > titleWidth && title.contains(" · "))
+            header = title.substring(title.lastIndexOf(" · ") + 3);
+        text(g, fit(header, titleWidth), EDGE, 8, TEXT);
+        if (region(EDGE, 4, titleWidth, 16, null)) tip = title;
+    }
+
+    private int materialsButton(GuiGraphicsExtractor g, boolean header) {
+        String title = label("materials") + "  >";
+        int width = Math.min(WIDTH / 2, font.width(title) + 8);
+        int x = header ? RIGHT - 20 - width : EDGE;
+        int y = header ? 4 : panelHeight() - BrushLayout.FOOTER;
+        if (button(g, x, y, width, header ? 16 : 17, title, false, () -> {
+            materialsOpen = true;
+            page = 0;
+        })) tip = label("materials_hint");
+        return width + 4;
+    }
+
+    private void footer(GuiGraphicsExtractor g, boolean editing, int titleWidth) {
         int y = panelHeight() - BrushLayout.FOOTER;
         boolean pending = awaiting > 0;
         int missing = BrushDraft.missing(preview);
@@ -810,20 +842,17 @@ final class BrushScreen extends Screen {
                 : tab.equals("home") && emptyInventory() ? label("palette_empty")
                 : tab.equals("home") && new HashSet<>(palette.colors).size() < palette.colors.size()
                 ? label("palette_limited") : "";
-        int space = WIDTH;
-        if (!preview.creative() && !materialsOpen) {
-            String title = label("materials") + "  >";
-            int buttonWidth = Math.min(WIDTH / 2, font.width(title) + 8);
-            if (action(g, EDGE, y, buttonWidth, title, () -> {
-                materialsOpen = true;
-                page = 0;
-            })) tip = label("materials_hint");
-            space -= buttonWidth + 4;
+        int space = editing ? titleWidth : WIDTH;
+        if (!editing && !preview.creative() && !materialsOpen) space -= materialsButton(g, false);
+        if (!message.isEmpty()) {
+            String status = fit(message, space);
+            text(g, status, editing ? EDGE : RIGHT - font.width(status), editing ? 8 : y + 4, pending ? QUIET : RED);
+            if (region(editing ? EDGE : RIGHT - space, editing ? 4 : y, space, 16, null)) tip = message;
+        } else if (editing) {
+            headerTitle(g, titleWidth);
         }
-        String status = fit(message, space);
-        text(g, status, RIGHT - font.width(status), y + 4, pending ? QUIET : RED);
-        if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
-        g.fill(EDGE, y + 21, RIGHT, y + 22, LINE);
+        int divider = BrushLayout.divider(panelHeight());
+        g.fill(EDGE, divider, RIGHT, divider + 1, LINE);
         int top = y + 27;
         int resetWidth = 65;
         if (button(g, EDGE, top, resetWidth, 17, label("reset"), false,
@@ -879,22 +908,18 @@ final class BrushScreen extends Screen {
         int titleWidth = WIDTH - 20 - (main ? buttonWidth + 4 : 0);
         if (main && button(g, RIGHT - 20 - buttonWidth, 4, buttonWidth, 16, palettes, false,
                 awaiting == 0 ? () -> open("mixes") : null)) tip = label("mixes_hint");
-        String title = preview.label();
-        String header = font.width(title) > titleWidth && title.endsWith(" blocks")
-                ? title.substring(0, title.length() - " blocks".length()) : title;
-        if (main && font.width(header) > titleWidth && title.contains(" · "))
-            header = title.substring(title.lastIndexOf(" · ") + 3);
-        text(g, fit(header, titleWidth), EDGE, 8, TEXT);
-        if (region(EDGE, 4, titleWidth, 16, null)) tip = title;
+        boolean editing = !materialsOpen && tab.equals("palette_edit");
+        if (editing && !preview.creative()) titleWidth -= materialsButton(g, true);
+        if (!editing) headerTitle(g, titleWidth);
         if (icon(g, RIGHT - BrushIcon.BUTTON, 4, BrushIcon.CLOSE, this::minimize)) tip = label("close");
         g.fill(EDGE, 21, RIGHT, 22, LINE);
         if (materialsOpen) costs(g, 0);
         else switch (tab) {
             case "home" -> home(g);
             case "mixes" -> savedPalettes(g);
-            case "palette_edit" -> { paletteEdit(g); costs(g, BrushLayout.GRID_BOTTOM); }
+            case "palette_edit" -> paletteEdit(g);
         }
-        footer(g);
+        footer(g, editing, titleWidth);
         if (tip != null) {
             String[] lines = tip.split("\n");
             int tx = RIGHT + EDGE + 6, ty = Math.clamp(mouseY, 4, panelHeight() - 5 - 11 * lines.length);
@@ -1002,9 +1027,9 @@ final class BrushScreen extends Screen {
         } else if (tab.equals("palette_edit")) {
             if (!sidebar || emptyInventory()) return true;
             double localY = y / scale();
-            if (localY >= BrushLayout.GRID_TOP && localY < BrushLayout.GRID_BOTTOM) {
-                if (searchText().isBlank()) colors().column().scrollBy(-delta);
-                else if (matches != null) matches.scroll(-delta);
+            if (localY >= BrushLayout.GRID_TOP && localY < gridBottom()) {
+                if (searchText().isBlank()) column().view.scrollBy(-delta);
+                else if (matches != null) matches.view.scrollBy(-delta);
             } else if (localY < BrushLayout.GRID_TOP) {
                 atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
             }

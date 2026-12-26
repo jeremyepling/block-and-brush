@@ -24,7 +24,31 @@ final class BrushLayout {
 
     static final int SEARCH_TOP = 70, SEARCH_HEIGHT = 16;
     static final int ATLAS_TOP = SEARCH_TOP + SEARCH_HEIGHT + 4, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
-    static final int GRID_BOTTOM = GRID_TOP + BrushColors.SIDE * TILE;
+    static int divider(int panelHeight) { return panelHeight - FOOTER + 21; }
+
+    /** Both search results and stacked hues use the space up to the footer line. */
+    static final class GridScroll {
+        private int height = divider(MIN_HEIGHT) - GRID_TOP;
+        private int offset;
+        private int content;
+
+        void resize(int panelHeight) {
+            height = divider(panelHeight) - GRID_TOP;
+            offset = Math.min(offset, maximum());
+        }
+
+        void reset(int pixels) {
+            content = pixels;
+            offset = 0;
+        }
+
+        int height() { return height; }
+        int content() { return content; }
+        int offset() { return offset; }
+        int maximum() { return Math.max(0, content - height); }
+        void jump(int y) { offset = Math.clamp(y, 0, maximum()); }
+        void scrollBy(int rows) { jump(offset + rows * TILE); }
+    }
 
     // Keep hue IDs stable. Only populated columns advance the screen boundary.
     static final class AtlasColumns {

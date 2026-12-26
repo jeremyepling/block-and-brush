@@ -336,28 +336,28 @@ class BrushColorsTest {
         var column = browser.column();
         int active = browser.highlighted();
         int selection = browser.selectedSlot();
-        assertTrue(column.maximum() > 0);
-        column.scrollBy(-100);
-        assertEquals(0, column.scroll());
+        assertTrue(column.view.maximum() > 0);
+        column.view.scrollBy(-100);
+        assertEquals(0, column.view.offset());
         var first = column.clusters().getFirst();
         assertEquals(0, first.top());
         assertTrue(column.visible(first));
-        column.scrollBy(100);
-        assertEquals(column.maximum(), column.scroll());
+        column.view.scrollBy(100);
+        assertEquals(column.view.maximum(), column.view.offset());
         assertEquals(active, browser.highlighted());
         assertEquals(selection, browser.selectedSlot());
         var last = column.clusters().getLast();
         assertTrue(column.visible(last));
-        assertEquals(column.height(), last.top() + last.height());
+        assertEquals(column.view.content(), last.top() + last.height());
         var chosen = browser.atlas(last.group());
-        int offset = column.scroll();
+        int offset = column.view.offset();
         browser.select(chosen.id());
         assertEquals(last.group(), browser.highlighted());
         assertSame(column, browser.column());
-        assertEquals(offset, browser.column().scroll());
+        assertEquals(offset, browser.column().view.offset());
         assertEquals(chosen.id(), browser.block(browser.selectedSlot()));
         column.reveal(first.group());
-        assertEquals(0, column.scroll());
+        assertEquals(0, column.view.offset());
     }
 
     @Test void stackTrimsPaddingAndCentersShortColumnsWithoutScrolling() {
@@ -367,13 +367,13 @@ class BrushColorsTest {
             return cells;
         });
         assertEquals(2, column.clusters().size());
-        assertEquals(0, column.maximum());
-        column.scrollBy(1);
-        assertEquals(0, column.scroll());
+        assertEquals(0, column.view.maximum());
+        column.view.scrollBy(1);
+        assertEquals(0, column.view.offset());
         int first = column.y(column.cluster(3), 40);
         int last = column.y(column.cluster(19), 40);
         assertEquals(6, last - first - BrushLayout.TILE);
-        assertEquals(first - BrushLayout.GRID_TOP, BrushLayout.GRID_BOTTOM - last - BrushLayout.TILE);
+        assertEquals((column.view.height() - column.view.content()) / 2, first - BrushLayout.GRID_TOP);
     }
 
     @Test void whiteAcceptsLowChromaLightFacesWithoutAbsorbingDioriteOrSaturatedColors() {
@@ -457,15 +457,18 @@ class BrushColorsTest {
         assertEquals(11, index.rows());
         var seen = new HashSet<String>();
         for (int row = 0; row < index.rows(); row++) {
-            for (int i = 0; i < BrushColors.CAPACITY; i++) {
+            for (int i = 0; index.y(i) < BrushLayout.divider(360); i++) {
                 if (index.result(i) != null) seen.add(index.result(i));
             }
-            index.scroll(1);
+            index.view.scrollBy(1);
         }
         assertEquals(96, seen.size());
-        assertEquals(2, index.row());
+        assertEquals(7, index.view.offset());
+        assertEquals(BrushLayout.divider(360), index.y(95) + BrushLayout.TILE);
+        index.view.resize(540);
+        assertEquals(0, index.view.offset());
         index.filter("PIERRE");
-        assertEquals(0, index.row());
+        assertEquals(0, index.view.offset());
         assertEquals(STONE, index.result(0));
         index.filter("minecraft:stone");
         assertEquals(STONE, index.result(0));

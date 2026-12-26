@@ -13,7 +13,7 @@ final class BrushSearch {
     private final List<Entry> index;
     private List<String> results = List.of();
     private String query = "";
-    private int row;
+    final BrushLayout.GridScroll view = new BrushLayout.GridScroll();
 
     BrushSearch(List<String> faces, Function<String, String> name) {
         index = faces.stream().map(id -> {
@@ -30,20 +30,20 @@ final class BrushSearch {
         String next = normalize(text);
         if (next.equals(query)) return;
         query = next;
-        row = 0;
         String[] words = next.split("\\s+");
         results = next.isBlank() ? List.of() : index.stream()
                 .filter(entry -> Arrays.stream(words).allMatch(entry.terms::contains))
                 .sorted(Comparator.comparingInt(e -> e.name.equals(next) ? 0 : e.name.startsWith(next) ? 1 : 2))
                 .map(Entry::id).toList();
+        view.reset(rows() * BrushLayout.TILE);
     }
 
     int rows() { return Math.ceilDiv(results.size(), BrushColors.SIDE); }
-    int row() { return row; }
-    void scroll(int delta) { row = Math.clamp(row + delta, 0, Math.max(0, rows() - BrushColors.SIDE)); }
+    int firstRow() { return view.offset() / BrushLayout.TILE; }
+    int y(int slot) { return BrushLayout.colorY(slot) - view.offset() % BrushLayout.TILE; }
 
     String result(int slot) {
-        int i = row * BrushColors.SIDE + slot;
+        int i = firstRow() * BrushColors.SIDE + slot;
         return i < results.size() ? results.get(i) : null;
     }
 }

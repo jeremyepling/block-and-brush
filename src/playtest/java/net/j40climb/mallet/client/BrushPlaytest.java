@@ -475,7 +475,7 @@ public final class BrushPlaytest {
         editPalette();
         frame("08-narrow-edit", image -> automaticEditor(image)
                 && mint(image, 79, 347) && gray(image, 72, 347, 0x20));
-        click("inspect Materials from Edit at narrow width", 35, -39);
+        click("inspect Materials from Edit at narrow width", 140, 12);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
         frame("12-narrow-edit-restored", image -> automaticEditor(image));
@@ -513,7 +513,7 @@ public final class BrushPlaytest {
             require(query.equals(editor.searchText()), "Narrow resize changed the query");
             return WHITE.equals(editor.searchResult(0));
         });
-        click("open Materials over the White Wool results", 35, -39);
+        click("open Materials over the White Wool results", 140, 12);
         frame("12a-search-materials", BrushPlaytest::materials);
         client("Escape dismisses Materials before clearing the underlying query", mc -> {
             var editor = editor(mc);

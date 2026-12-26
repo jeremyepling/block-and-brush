@@ -92,8 +92,19 @@ class BrushLayoutTest {
     @Test
     void matchGridFitsAboveTheFooter() {
         assertTrue(BrushLayout.colorY(0) >= BrushLayout.ATLAS_TOP + 48);
-        assertEquals(BrushLayout.GRID_BOTTOM, BrushLayout.colorY(80) + BrushLayout.TILE);
-        assertTrue(BrushLayout.GRID_BOTTOM < BrushLayout.MIN_HEIGHT - BrushLayout.FOOTER);
+        assertTrue(BrushLayout.colorY(80) + BrushLayout.TILE < BrushLayout.divider(BrushLayout.MIN_HEIGHT));
+    }
+
+    @Test
+    void tallerGridsClampTheLastRowToTheResetAndApplyDivider() {
+        var view = new BrushLayout.GridScroll();
+        view.reset(450);
+        view.scrollBy(100);
+        for (int panel : new int[] {360, 381, 540, 640}) {
+            view.resize(panel);
+            assertEquals(panel - 27, BrushLayout.GRID_TOP + view.height());
+            assertEquals(Math.max(0, 450 - view.height()), view.offset());
+        }
     }
 
     @Test
