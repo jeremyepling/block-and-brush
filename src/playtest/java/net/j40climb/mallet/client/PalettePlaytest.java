@@ -999,7 +999,7 @@ final class PalettePlaytest {
         test.frame("palette-home", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.buttonFace(image, 88, 6)
                 && blankSizeControls(image) && undoButton(image, true) && transparentToggle(image, false)
-                && footer(image) && painted(image, true) && readHomeStoneStrip(image));
+                && BrushPlaytest.idleApply(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
             editor.mouseScrolled(50 * editor.scale(), 101 * editor.scale(), 0, -1);
@@ -1047,14 +1047,6 @@ final class PalettePlaytest {
         return BrushPlaytest.gray(image, 98, 124, ink) && BrushPlaytest.gray(image, 100, 122, ink)
                 && BrushPlaytest.gray(image, 105, 127, ink) && BrushPlaytest.gray(image, 101, 129, ink)
                 && !BrushPlaytest.gray(image, 102, 126, ink);
-    }
-
-    private static boolean footer(NativeImage image) {
-        int height = (int) (image.getHeight() / 2 / BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2));
-        for (int x : List.of(10, 67, 72, 79, 168)) if (!BrushPlaytest.gray(image, x, height - 18, 0x20)) return false;
-        for (int y = height - 16; y < height - 8; y++) for (int x = 88; x < 160; x++)
-            if (BrushPlaytest.mint(image, x, y)) return true;
-        return false;
     }
 
     private void hoverShuffle() {
@@ -1619,7 +1611,7 @@ final class PalettePlaytest {
         });
     }
 
-    private static int lockPixel(NativeImage image, int x, int y) {
+    private static int sidebarPixel(NativeImage image, int x, int y) {
         double scale = 2 * BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2);
         return PlaytestFrame.pixel(image, (int) (x * scale), (int) (y * scale)) & 0xffffff;
     }
@@ -1635,22 +1627,22 @@ final class PalettePlaytest {
                 }
                 for (int y = top + 1; y < top + 19; y++) {
                     if (!BrushPlaytest.mint(image, 6, y) || !BrushPlaytest.mint(image, 171, y)
-                            || lockPixel(image, 7, y) != background || lockPixel(image, 170, y) != background) return false;
+                            || sidebarPixel(image, 7, y) != background || sidebarPixel(image, 170, y) != background) return false;
                 }
             }
             boolean pattern = false;
             for (int y = top + 2; y < top + 18; y++) {
-                for (int x = 100; x < 116; x++) pattern |= lockPixel(image, x, y) != background;
+                for (int x = 100; x < 116; x++) pattern |= sidebarPixel(image, x, y) != background;
                 for (int x : List.of(116, 117, 134, 135, 152, 153, 170))
-                    if (lockPixel(image, x, y) != background) return false;
+                    if (sidebarPixel(image, x, y) != background) return false;
             }
             if (!pattern) return false;
             for (int left : List.of(118, 136, 154)) {
-                int buttonFace = lockPixel(image, left, top + 2);
+                int buttonFace = sidebarPixel(image, left, top + 2);
                 if (buttonFace != background) return false;
                 boolean ink = false;
                 for (int y = top + 2; y < top + 18; y++)
-                    for (int x = left; x < left + 16; x++) ink |= lockPixel(image, x, y) != buttonFace;
+                    for (int x = left; x < left + 16; x++) ink |= sidebarPixel(image, x, y) != buttonFace;
                 if (ink != (row == hovered)) return false;
             }
         }
@@ -1695,7 +1687,7 @@ final class PalettePlaytest {
         test.frame("palette-locked-actions-starred", image -> {
             if (!BrushPlaytest.gray(image, 118, 164, 0x52)) return false;
             for (int y = 164; y < 180; y++) for (int x = 118; x < 134; x++)
-                if (lockPixel(image, x, y) == 0xffd36a) return true;
+                if (sidebarPixel(image, x, y) == 0xffd36a) return true;
             return false;
         });
         test.client("click the saved star again without changing the active comparison", mc -> {
@@ -2447,6 +2439,7 @@ final class PalettePlaytest {
         });
         test.frame("palette-oak-leaves-picker", image -> {
             if (!BrushPlaytest.home(image) || !BrushPlaytest.mint(image, 22, 95)) return false;
+            int panel = sidebarPixel(image, 8, 101);
             int opaque = 0, tinted = 0, transparent = 0, holes = 0;
             for (int i = 0; i < leaf.length; i++) {
                 int x = i % side, y = i / side;
@@ -2458,7 +2451,7 @@ final class PalettePlaytest {
                     if (green) tinted++;
                 } else {
                     transparent++;
-                    if (rgb == 0x393939) holes++;
+                    if (rgb == panel) holes++;
                 }
             }
             // An inset isometric item misses the edges and cannot reproduce the flat sprite's gaps.

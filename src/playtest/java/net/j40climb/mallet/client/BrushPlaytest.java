@@ -482,8 +482,7 @@ public final class BrushPlaytest {
         frame("07-narrow-paint", image -> image.getWidth() == 680 && image.getHeight() == 480
                 && home(image));
         editPalette();
-        frame("08-narrow-edit", image -> automaticEditor(image)
-                && mint(image, 79, 347) && gray(image, 72, 347, 0x20));
+        frame("08-narrow-edit", image -> automaticEditor(image) && idleApply(image));
         click("inspect Materials from Edit at narrow width", 140, 12);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
@@ -871,6 +870,16 @@ public final class BrushPlaytest {
 
     static boolean subpage(NativeImage image) {
         return panel(image) && buttonFace(image, 8, 27);
+    }
+
+    static boolean idleApply(NativeImage image) {
+        double scale = BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2);
+        int height = Math.max(360, (int) (image.getHeight() / 2 / scale));
+        for (int x : List.of(10, 67, 72, 79, 168))
+            if (!gray(image, x, height - 18, 0x20)) return false;
+        for (int y = height - 16; y < height - 8; y++) for (int x = 88; x < 160; x++)
+            if (mint(image, x, y)) return true;
+        return false;
     }
 
     static boolean automaticEditor(NativeImage image) {
