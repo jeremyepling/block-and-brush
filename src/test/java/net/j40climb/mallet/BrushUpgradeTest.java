@@ -5,6 +5,9 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushPreset;
+import net.j40climb.mallet.brush.BrushColor;
+import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Patterns;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Cell;
@@ -14,6 +17,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushUpgradeTest {
+    @Test void shelfRetainsAccentAndPinOnlyVariantsAcrossStorageAndDeletion() {
+        var data = new CompoundTag();
+        String ore = "minecraft:nether_gold_ore";
+        var settings = BrushSettings.defaults("texture",List.of("minecraft:stone",ore,ore),123);
+        var pick = new BrushColor.Pick(ore,BrushColor.ACCENT);
+        var a = new BrushPreset(settings,new BrushPreset.Controls(ore,pick,5,42,PaletteBuilder.Scheme.BLEND,2));
+        var b = new BrushPreset(settings,new BrushPreset.Controls(ore,pick,5,42,PaletteBuilder.Scheme.BLEND,4));
+        data.putString("block_and_brush:brush_mix_0",new Gson().toJson(settings));
+        assertTrue(BrushMemory.save(data,a));
+        assertTrue(BrushMemory.save(data,b));
+        assertFalse(BrushMemory.save(data,a));
+        var reopened = data.copy();
+        assertEquals(List.of(b,a,new BrushPreset(settings)), BrushMemory.entries(reopened));
+        assertTrue(BrushMemory.deleteMix(reopened,a));
+        assertFalse(BrushMemory.deleteMix(reopened,a));
+        assertEquals(List.of(b,new BrushPreset(settings)), BrushMemory.entries(reopened));
+        assertEquals(settings,BrushMemory.read(reopened,null));
+        assertThrows(IllegalArgumentException.class, () -> new BrushPreset(settings,
+                new BrushPreset.Controls(ore,pick,5,42,PaletteBuilder.Scheme.BLEND,8)));
+    }
+
     @Test void oldStripsAndPerModePresetsBecomeOneCollectionWithoutLosingOrder() {
         var data = new CompoundTag();
         var saved = BrushSettings.defaults("gradient",List.of("minecraft:stone"),72);

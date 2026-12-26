@@ -3,13 +3,14 @@ package net.j40climb.mallet.client;
 import java.util.List;
 import java.util.stream.IntStream;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushPreset;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPaletteListTest {
     private final BrushPaletteList list = new BrushPaletteList();
-    private final List<BrushSettings> entries = IntStream.range(0, 12)
-            .mapToObj(i -> BrushSettings.defaults("paint", List.of("minecraft:stone"), i)).toList();
+    private final List<BrushPreset> entries = IntStream.range(0, 12)
+            .mapToObj(i -> BrushSettings.defaults("paint", List.of("minecraft:stone"), i)).map(BrushPreset::new).toList();
 
     @Test
     void wheelMovesWindowAndNeverSelectsAnotherPalette() {
@@ -51,14 +52,17 @@ class BrushPaletteListTest {
     }
 
     @Test
-    void savesSelectNewestAndDuplicateCheckIgnoresSettings() {
+    void savesSelectNewestAndDuplicateCheckIncludesSettingsAndPins() {
         list.update(entries.subList(1, 12));
         list.select(4);
         list.scroll(-3);
         list.update(entries);
         assertSame(entries.getFirst(), list.visibleSelection());
         assertEquals(0, list.first());
-        assertTrue(list.containsColors(List.of("minecraft:stone")));
-        assertFalse(list.containsColors(List.of("minecraft:tuff")));
+        var entry = entries.getFirst();
+        var palette = BrushPalette.restore(entry, false);
+        assertTrue(list.contains(new BrushPreset(entry.settings(),palette.controls())));
+        palette.toggle(0);
+        assertFalse(list.contains(new BrushPreset(entry.settings(),palette.controls())));
     }
 }

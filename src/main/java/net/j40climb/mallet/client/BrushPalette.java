@@ -7,11 +7,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.j40climb.mallet.brush.BrushColor;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 
-/** Builder controls live only for this editor. Only a generated mix reaches the brush. */
+/** Mutable editor state shared by the working draft, history, and palette snapshots. */
 final class BrushPalette {
     String start;
     private BrushColor.Pick pick = BrushColor.Pick.AUTO;
@@ -152,6 +154,28 @@ final class BrushPalette {
         for (int i = 0; i < pins.size(); i++) if (pins.get(i) != null) locked.put(i, pins.get(i));
         start = colors.getFirst();
         pick = pick();
+    }
+
+    BrushPreset.Controls controls() {
+        int pins = 0;
+        for (int slot : locked.keySet()) pins |= 1 << slot;
+        return new BrushPreset.Controls(start, pick(), steps, seed, scheme, pins);
+    }
+
+    static BrushPalette restore(BrushPreset preset, boolean inventory) {
+        var result = new BrushPalette(new BrushDraft(preset.settings()));
+        result.inventory = inventory;
+        var controls = preset.controls();
+        if (controls == null) return result;
+        result.start = controls.start();
+        result.pick = controls.pick();
+        result.steps = controls.steps();
+        result.seed = controls.seed();
+        result.scheme = controls.scheme();
+        for (int i = 0; i < result.colors.size(); i++) {
+            if (controls.pinned(i)) result.toggle(i);
+        }
+        return result;
     }
 
     boolean sameControls(BrushPalette other) {

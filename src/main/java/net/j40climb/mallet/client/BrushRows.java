@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.client.BrushHistory.Snapshot;
 
@@ -25,6 +26,13 @@ final class BrushRows {
         palette.steps = Math.max(BrushSettings.DEFAULT_MIX_SIZE, palette.colors.size());
         palette.inventory = inventory;
         remember(draft, palette);
+        return palette;
+    }
+
+    BrushPalette load(BrushPreset preset, boolean inventory) {
+        var palette = BrushPalette.restore(preset, inventory);
+        selected = -1;
+        working = new Snapshot(preset.settings(), palette.copy());
         return palette;
     }
 

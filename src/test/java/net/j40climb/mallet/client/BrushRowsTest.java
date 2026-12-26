@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushSettings;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

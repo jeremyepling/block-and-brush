@@ -1,14 +1,14 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
-import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushPreset;
 
 /** Scrolling moves the window, never the selection or the live preview. */
 final class BrushPaletteList {
     static final int ROWS = 5;
     static final int TOP = 68, STRIDE = 30, HEIGHT = STRIDE * ROWS - 4;
     private final WheelSteps wheel = new WheelSteps();
-    private List<BrushSettings> entries = List.of();
+    private List<BrushPreset> entries = List.of();
     private int first, selected;
     boolean confirming;
 
@@ -18,7 +18,7 @@ final class BrushPaletteList {
         select(0);
     }
 
-    void update(List<BrushSettings> next) {
+    void update(List<BrushPreset> next) {
         if (entries.equals(next)) return;
         // New saves are prepended. After deletion keep the next row or the last remaining one.
         if (next.size() > entries.size()) open();
@@ -35,14 +35,20 @@ final class BrushPaletteList {
     int first() { return first; }
     int end() { return Math.min(entries.size(), first + ROWS); }
     int size() { return entries.size(); }
-    BrushSettings get(int index) { return entries.get(index); }
+    BrushPreset get(int index) { return entries.get(index); }
 
-    BrushSettings visibleSelection() {
+    BrushPreset visibleSelection() {
         return selected >= first && selected < end() ? entries.get(selected) : null;
     }
 
-    boolean containsColors(List<String> colors) {
-        return entries.stream().anyMatch(entry -> entry.paletteStrip().equals(colors));
+    boolean contains(BrushPreset current) {
+        for (var entry : entries) {
+            if (!entry.settings().equals(current.settings())) continue;
+            // Original palettes had no controls. Compare their reconstructed defaults.
+            var controls = entry.controls() == null ? BrushPalette.restore(entry, false).controls() : entry.controls();
+            if (controls.equals(current.controls())) return true;
+        }
+        return false;
     }
 
     private int maxOffset() { return Math.max(0, entries.size() - ROWS); }

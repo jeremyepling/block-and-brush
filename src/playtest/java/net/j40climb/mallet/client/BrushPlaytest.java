@@ -484,11 +484,11 @@ public final class BrushPlaytest {
         frame("07-narrow-paint", image -> image.getWidth() == 680 && image.getHeight() == 480
                 && home(image));
         editPalette();
-        frame("08-narrow-edit", image -> subpage(image) && mint(image, 7, 81));
+        frame("08-narrow-edit", image -> subpage(image) && mint(image, 7, 56));
         click("inspect Materials from Edit at narrow width", 35, -65);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
-        frame("12-narrow-edit-restored", image -> subpage(image) && mint(image, 7, 81));
+        frame("12-narrow-edit-restored", image -> subpage(image) && mint(image, 7, 56));
         back("return home at narrow width");
     }
 

@@ -38,20 +38,27 @@ public final class BrushPackets {
 
     /** id identifies the server revision (or hover). ticket correlates even a rejected first edit. */
     public record Request(String action, long id, BrushSettings settings, BlockPos target, Direction face,
-                          long ticket) {
+                          long ticket, BrushPreset.Controls controls) {
+        public Request(String action, long id, BrushSettings settings, BlockPos target, Direction face, long ticket) {
+            this(action,id,settings,target,face,ticket,null);
+        }
+
         public Request(String action, long id, BrushSettings settings, BlockPos target, Direction face) {
             this(action,id,settings,target,face,0);
         }
 
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v14"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v15"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
                     b.writeLong(r.id);
                     b.writeVarLong(r.ticket);
                     b.writeBoolean(r.settings != null);
-                    if (r.settings != null) put(b,r.settings);
+                    if (r.settings != null) {
+                        put(b,r.settings);
+                        putControls(b,r.controls);
+                    }
                     b.writeBoolean(r.target != null);
                     if (r.target != null) {
                         b.writeBlockPos(r.target);
@@ -62,10 +69,31 @@ public final class BrushPackets {
                     long id = b.readLong();
                     long ticket = b.readVarLong();
                     BrushSettings settings = b.readBoolean() ? get(b) : null;
+                    var controls = settings == null ? null : getControls(b);
                     boolean hit = b.readBoolean();
                     return new Request(action,id,settings,hit ? b.readBlockPos() : null,
-                            hit ? b.readEnum(Direction.class) : null,ticket);
+                            hit ? b.readEnum(Direction.class) : null,ticket,controls);
                 }));
+    }
+
+    private static void putControls(RegistryFriendlyByteBuf b, BrushPreset.Controls controls) {
+        b.writeBoolean(controls != null);
+        if (controls == null) return;
+        b.writeUtf(controls.start(),256);
+        b.writeUtf(controls.pick().face(),256);
+        b.writeEnum(controls.pick().role());
+        b.writeVarInt(controls.steps());
+        b.writeInt(controls.seed());
+        b.writeEnum(controls.scheme());
+        b.writeVarInt(controls.pins());
+    }
+
+    private static BrushPreset.Controls getControls(RegistryFriendlyByteBuf b) {
+        if (!b.readBoolean()) return null;
+        var start = b.readUtf(256);
+        var pick = new BrushColor.Pick(b.readUtf(256),b.readEnum(BrushColor.class));
+        return new BrushPreset.Controls(start,pick,b.readVarInt(),b.readInt(),
+                b.readEnum(PaletteBuilder.Scheme.class),b.readVarInt());
     }
 
     /** Library packets carry only names and a summary. The actual blocks never come from a client. */
@@ -109,7 +137,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v24"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v25"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);
@@ -136,6 +164,8 @@ public final class BrushPackets {
                     b.writeUtf(v.source(),256);
                     b.writeBoolean(v.supportsFalling());
                     b.writeBoolean(v.requestPalette());
+                    b.writeBoolean(v.loaded() != null);
+                    if (v.loaded() != null) putControls(b,v.loaded().controls());
                     // Index the existing outline. A full blocked selection costs at most 4 KiB.
                     var bits = new BitSet();
                     if (!v.blocked().isEmpty()) for (int i=0; i<r.outline.size(); i++) {
@@ -162,6 +192,7 @@ public final class BrushPackets {
                     String source = b.readUtf(256);
                     boolean supportsFalling = b.readBoolean();
                     boolean requestPalette = b.readBoolean();
+                    var loaded = b.readBoolean() ? new BrushPreset(settings,getControls(b)) : null;
                     var bits = BitSet.valueOf(b.readByteArray((outline.size()+7)/8));
                     if (bits.length() > outline.size()) throw new IllegalArgumentException("Invalid blocked selection");
                     var blocked = new HashSet<Point>();
@@ -170,7 +201,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,face,source,supportsFalling,requestPalette),aim,outline,"",ticket);
+                            creative,message,open,blocked,face,source,supportsFalling,requestPalette,loaded),aim,outline,"",ticket);
                 }));
     }
 

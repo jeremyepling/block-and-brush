@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.List;
 import java.util.Set;
+import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;

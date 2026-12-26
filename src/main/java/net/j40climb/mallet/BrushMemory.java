@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -32,6 +33,10 @@ public final class BrushMemory {
     }
 
     static boolean save(ItemStack brush, BrushSettings settings) {
+        return save(brush,new BrushPreset(settings));
+    }
+
+    static boolean save(ItemStack brush, BrushPreset settings) {
         var data = data(brush);
         if (!save(data,settings)) return false;
         write(brush,data);
@@ -39,6 +44,10 @@ public final class BrushMemory {
     }
 
     static boolean deleteMix(ItemStack brush, BrushSettings selected) {
+        return deleteMix(brush,new BrushPreset(selected));
+    }
+
+    static boolean deleteMix(ItemStack brush, BrushPreset selected) {
         var data = data(brush);
         if (!deleteMix(data,selected)) return false;
         write(brush,data);
@@ -93,41 +102,49 @@ public final class BrushMemory {
     }
 
     static List<BrushSettings> mixes(CompoundTag data) {
+        return entries(data).stream().map(BrushPreset::settings).toList();
+    }
+
+    public static List<BrushPreset> entries(ItemStack brush) {
+        return entries(data(brush));
+    }
+
+    static List<BrushPreset> entries(CompoundTag data) {
         var result = presets(data);
         for (String mode : LEGACY_MODES) {
             if (result.size() == MAX_MIXES) break;
             var saved = legacyLock(data,mode);
-            if (saved != null && !result.contains(saved)) result.add(saved);
+            if (saved != null && !result.contains(new BrushPreset(saved))) result.add(new BrushPreset(saved));
         }
         return List.copyOf(result);
     }
 
     // Read legacy formats without mutating the stack. The next edit or upgrade migrates them.
-    private static ArrayList<BrushSettings> presets(CompoundTag data) {
-        var result = new ArrayList<BrushSettings>();
+    private static ArrayList<BrushPreset> presets(CompoundTag data) {
+        var result = new ArrayList<BrushPreset>();
         if (data.contains(MIX + 0)) {
             for (int i = 0; i < MAX_MIXES; i++) {
-                var saved = decode(string(data,MIX + i));
+                var saved = preset(string(data,MIX + i));
                 if (saved != null && !result.contains(saved)) result.add(saved);
             }
         } else {
             var active = string(data,KEY);
             var single = decode(active);
-            if (single != null) result.add(single);
+            if (single != null) result.add(new BrushPreset(single));
             for (String mode : LEGACY_MODES) {
                 var saved = decode(string(data,KEY + "_" + mode));
-                if (saved == null || !BrushSettings.wheelMode(mode).equals(saved.wheelMode()) || result.contains(saved)) continue;
-                if (mode.equals(active)) result.addFirst(saved);
-                else result.add(saved);
+                if (saved == null || !BrushSettings.wheelMode(mode).equals(saved.wheelMode()) || result.contains(new BrushPreset(saved))) continue;
+                if (mode.equals(active)) result.addFirst(new BrushPreset(saved));
+                else result.add(new BrushPreset(saved));
             }
             var colors = legacyColors(data);
-            if (!colors.isEmpty() && result.stream().noneMatch(s -> s.paletteStrip().equals(colors)))
-                result.add(BrushSettings.defaults("texture",colors,0).withColors(colors));
+            if (!colors.isEmpty() && result.stream().noneMatch(s -> s.settings().paletteStrip().equals(colors)))
+                result.add(new BrushPreset(BrushSettings.defaults("texture",colors,0).withColors(colors)));
         }
         return result;
     }
 
-    private static void store(CompoundTag data, List<BrushSettings> mixes) {
+    private static void store(CompoundTag data, List<BrushPreset> mixes) {
         data.remove(KEY);
         data.remove(COLORS);
         for (String mode : LEGACY_MODES) data.remove(KEY + "_" + mode);
@@ -138,7 +155,11 @@ public final class BrushMemory {
     }
 
     static boolean save(CompoundTag data, BrushSettings settings) {
-        var entries = mixes(data);
+        return save(data,new BrushPreset(settings));
+    }
+
+    static boolean save(CompoundTag data, BrushPreset settings) {
+        var entries = entries(data);
         if (entries.contains(settings) || entries.size() >= MAX_MIXES) return false;
         var saved = presets(data);
         saved.addFirst(settings);
@@ -147,11 +168,15 @@ public final class BrushMemory {
     }
 
     static boolean deleteMix(CompoundTag data, BrushSettings selected) {
-        if (!mixes(data).contains(selected)) return false;
+        return deleteMix(data,new BrushPreset(selected));
+    }
+
+    static boolean deleteMix(CompoundTag data, BrushPreset selected) {
+        if (!entries(data).contains(selected)) return false;
         var saved = presets(data);
         if (saved.remove(selected)) store(data,saved);
         for (String mode : LEGACY_MODES) {
-            if (selected.equals(legacyLock(data,mode))) data.remove(LEGACY_LOCK + mode);
+            if (selected.controls() == null && selected.settings().equals(legacyLock(data,mode))) data.remove(LEGACY_LOCK + mode);
         }
         return true;
     }
@@ -160,15 +185,23 @@ public final class BrushMemory {
         // The wheel only needs the newest entry, including during repeated HUD queries.
         if (mode == null && data.contains(MIX + 0)) return decode(string(data,MIX + 0));
         for (var entry : presets(data)) {
-            if (mode == null || entry.wheelMode().equals(BrushSettings.wheelMode(mode))) return entry;
+            if (mode == null || entry.settings().wheelMode().equals(BrushSettings.wheelMode(mode))) return entry.settings();
         }
         return null;
     }
 
     static BrushSettings decode(String value) {
-        if (value.isEmpty() || value.length() > 2048 || !value.stripLeading().startsWith("{")) return null;
+        var entry = preset(value);
+        return entry == null ? null : entry.settings();
+    }
+
+    private static BrushPreset preset(String value) {
+        if (value.isEmpty() || value.length() > 4096 || !value.stripLeading().startsWith("{")) return null;
         try {
-            return JSON.fromJson(value,BrushSettings.class);
+            var object = com.google.gson.JsonParser.parseString(value).getAsJsonObject();
+            if (object.has("settings")) return JSON.fromJson(object,BrushPreset.class);
+            if (value.length() > 2048) return null;
+            return new BrushPreset(JSON.fromJson(object,BrushSettings.class));
         } catch (RuntimeException invalidPreset) {
             // Gson also wraps record constructor validation failures in RuntimeException.
             // Invalid custom data must not break crafting or travel to the upgraded brush.

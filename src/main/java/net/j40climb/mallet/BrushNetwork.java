@@ -88,6 +88,10 @@ public final class BrushNetwork {
         send(Request.TYPE,new Request(action,id,settings,null,null,ticket));
     }
 
+    public static void preset(String action, long id, BrushPreset preset, long ticket) {
+        send(Request.TYPE,new Request(action,id,preset.settings(),null,null,ticket,preset.controls()));
+    }
+
     public static void target(String action, long id, BlockPos pos, Direction face) {
         target(action,id,pos,face,0);
     }

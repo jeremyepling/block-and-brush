@@ -272,7 +272,7 @@ final class ReachPlaytest {
             require(((BrushScreen) screen(mc)).pinned(0), "Lost the red concrete pin");
             return true;
         });
-        test.click("click the targeted swatch again to unpin it", 18, 56);
+        test.click("click the targeted swatch again to unpin it", 18, 81);
         test.client("unpin without changing the target or color", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(!editor.pinned(0) && editor.editingSwatch() == 0
@@ -1015,10 +1015,10 @@ final class ReachPlaytest {
     }
 
     private static boolean matchesEditedFace(NativeImage image, int[] face) {
-        if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 9, 56)) return false;
+        if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, 9, 81)) return false;
         // The first unpinned editor swatch displays all 16×16 texels at GUI scale two.
         for (int i = 0; i < face.length; i++) {
-            int x = 2 * (10 + i % 16) + 1, y = 2 * (48 + i / 16) + 1;
+            int x = 2 * (10 + i % 16) + 1, y = 2 * (73 + i / 16) + 1;
             if ((PlaytestFrame.pixel(image, x, y) & 0xffffff) != (face[i] & 0xffffff)) return false;
         }
         return true;

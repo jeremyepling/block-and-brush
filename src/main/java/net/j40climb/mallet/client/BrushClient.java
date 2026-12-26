@@ -6,6 +6,7 @@ import net.j40climb.mallet.BrushPackets;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.WorkshopStates;
 import java.util.Set;
+import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -157,7 +158,9 @@ public final class BrushClient {
         locked = preview;
         revision.offer(preview.id());
         if (!comparing) BrushTerrain.show(level, locked);
+        // The sidebar may close between Load and the server acknowledgement.
         if (screen instanceof BrushScreen editor) editor.refresh(preview);
+        else if (preview.loaded() != null) paletteRows.load(preview.loaded(), !preview.creative());
         else if (preview.open() && (screen == null || screen instanceof MalletWheelScreen)) {
             MalletWheelInput.setScreen(client, new BrushScreen(preview, paletteRows));
         }

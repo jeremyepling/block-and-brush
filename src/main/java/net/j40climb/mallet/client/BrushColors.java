@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.*;
+import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.Pigments.Tone;
 
@@ -26,7 +27,6 @@ final class BrushColors {
 
     private final List<Block> blocks;
     private final Pigments.Faces faces;
-    private String darker, lighter;
     private final Block[] grid = new Block[CAPACITY + NEARBY];
     private final int[] accentSlot = new int[CAPACITY];
     private int accentCount, extent;
@@ -42,8 +42,6 @@ final class BrushColors {
         center(start);
     }
 
-    String darker() { return darker; }
-    String lighter() { return lighter; }
     // A saved rotation may share its sprite with another orientation. Rebuild once so
     // SwatchFace can prefer that exact ID, even when the material shape did not change.
     boolean canCenter(String id) {
@@ -104,19 +102,7 @@ final class BrushColors {
         base = id;
         color = match;
         Tone target = color.tone(faces, id);
-        darker = shade(target, -1);
-        lighter = shade(target, 1);
         if (atlas != null) arrange(target);
-    }
-
-    private String shade(Tone target, int direction) {
-        Tone aim = new Tone(0, target.l() + direction * .115, target.a(), target.b());
-        Block best = null;
-        for (Block candidate : blocks) {
-            if (candidate.id.equals(base) || direction * (candidate.tone.l() - target.l()) < .055) continue;
-            if (best == null || candidate.distance(aim) < best.distance(aim)) best = candidate;
-        }
-        return best == null ? null : best.id;
     }
 
     // Preserve the logical slots and center when the bottom rows are needed for accents.

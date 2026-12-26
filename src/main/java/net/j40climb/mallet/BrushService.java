@@ -355,29 +355,23 @@ final class BrushService {
                 session.requestPalette = false;
                 return preview(action.equals("suggest_open"));
             }
-            case "load", "load_colors", "delete_mix" -> {
+            case "load", "delete_mix" -> {
                 // An index can point to a different mix after another save. Match the exact entry.
                 var selected = request.settings();
                 if (request.id() != session.revision || selected == null) return preview(false);
+                var entry = new BrushPreset(selected,request.controls());
                 if (action.equals("delete_mix")) {
-                    if (BrushMemory.deleteMix(session.brush,selected)) {
+                    if (BrushMemory.deleteMix(session.brush,entry)) {
                         var recent = MIXES.get(session.brush);
                         if (recent != null) recent.remove(selected.wheelMode(),selected);
                         player.inventoryMenu.broadcastChanges();
                     }
                     return preview(false);
                 }
-                boolean colorsOnly = action.equals("load_colors");
-                if (!BrushMemory.mixes(session.brush).contains(selected)
-                        || WorkshopStates.unavailable(selected) != null) return preview(false);
-                if (colorsOnly) {
-                    var colors = selected.paletteStrip();
-                    if (!colors.equals(session.settings.paletteStrip()))
-                        replaceSidebarDraft(session.settings.withColors(colors));
-                } else {
-                    setDraft(new Draft(selected,false));
-                    ToolItem.rememberMode(player,selected.wheelMode());
-                }
+                if (!BrushMemory.entries(session.brush).contains(entry)
+                        || WorkshopStates.unavailable(entry) != null) return preview(false);
+                replaceSidebarDraft(selected);
+                return preview(false,entry);
             }
             case "sidebar", "restore_preview" -> {
                 // The editor sends an explicit snapshot. Only the wheel resolves a different mode's draft.
@@ -387,7 +381,12 @@ final class BrushService {
             }
             case "update", "keep", "remix" -> {
                 if (action.equals("keep") && request.id() != session.revision) return preview(false);
-                if (request.settings() != null) {
+                if (request.controls() != null) {
+                    // Editor data describes only the already accepted treatment on this revision.
+                    if (!action.equals("keep") || !session.settings.equals(request.settings())) return preview(false);
+                    var entry = new BrushPreset(session.settings,request.controls());
+                    if (WorkshopStates.unavailable(entry) != null) return preview(false);
+                } else if (request.settings() != null) {
                     var requested = request.settings();
                     var before = session.settings;
                     String mode = requested.wheelMode();
@@ -404,7 +403,7 @@ final class BrushService {
                 }
                 if (action.equals("keep")) {
                     setDraft(new Draft(session.settings,false));
-                    if (!BrushMemory.save(session.brush,session.settings)) return preview(false);
+                    if (!BrushMemory.save(session.brush,new BrushPreset(session.settings,request.controls()))) return preview(false);
                     player.inventoryMenu.broadcastChanges();
                     remember();
                     ToolItem.feedback(player, "Saved to this Paintbrush");
@@ -575,6 +574,10 @@ final class BrushService {
     }
 
     private BrushPreview preview(boolean open) {
+        return preview(open,null);
+    }
+
+    private BrushPreview preview(boolean open, BrushPreset loaded) {
         session.offers.clear();
         boolean supported = supportsFalling();
         if (!supported && session.automaticMix && session.settings.mix().stream().skip(1)
@@ -602,7 +605,7 @@ final class BrushService {
         session.latest = new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
-                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported,session.requestPalette);
+                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported,session.requestPalette,loaded);
         // Even an identical client mix needs only one request per automatic draft.
         session.requestPalette = false;
         return session.latest;

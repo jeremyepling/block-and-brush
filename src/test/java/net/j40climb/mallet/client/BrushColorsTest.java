@@ -227,10 +227,6 @@ class BrushColorsTest {
             for (int slot = 0; slot < 87; slot++)
                 if (browser.nearby(slot)) displayed.add(browser.atlas(browser.group(browser.block(slot))).distance(FACES.tone(base)));
             assertEquals(distances.stream().sorted().limit(6).toList(), displayed.stream().sorted().toList());
-            if (browser.darker() != null)
-                assertTrue(Pigments.lightness(base) - Pigments.lightness(browser.darker()) >= .055);
-            if (browser.lighter() != null)
-                assertTrue(Pigments.lightness(browser.lighter()) - Pigments.lightness(base) >= .055);
         }
     }
 
@@ -256,7 +252,7 @@ class BrushColorsTest {
         assertTrue(restricted.canCenter(rotated), "Do not rebuild on every frame for an out-of-stock base");
     }
 
-    @Test void inventoryRestrictsShadesAndMatchesWithoutDuplicatingScarceBlocks() {
+    @Test void inventoryRestrictsMatchesWithoutDuplicatingScarceBlocks() {
         var stock = Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool", "minecraft:oak_fence");
         var browser = new BrushColors(STONE, stock, false, FACES);
         var tiles = new HashSet<String>();
@@ -264,10 +260,6 @@ class BrushColorsTest {
             if (browser.atlas(i) != null) tiles.add(browser.atlas(i).id());
         }
         assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), tiles);
-        assertEquals("minecraft:black_wool", browser.darker());
-        assertEquals("minecraft:white_wool", browser.lighter());
-        browser.center("minecraft:white_wool");
-        assertNull(browser.lighter());
         browser.center(STONE);
         var visible = new ArrayList<String>();
         for (int i = 0; i < 87; i++) if (browser.block(i) != null) visible.add(browser.block(i));

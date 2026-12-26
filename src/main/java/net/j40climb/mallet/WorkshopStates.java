@@ -2,6 +2,7 @@ package net.j40climb.mallet;
 
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.edit.Plan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -190,6 +191,16 @@ public final class WorkshopStates {
     }
 
     /** A saved treatment can outlive the mod that supplied one of its blocks. */
+    public static String unavailable(BrushPreset preset) {
+        var controls = preset.controls();
+        if (controls != null) {
+            if (!validSwatch(controls.start())) return controls.start();
+            String face = controls.pick().face();
+            if (!face.isEmpty() && !validSwatch(face)) return face;
+        }
+        return unavailable(preset.settings());
+    }
+
     public static String unavailable(BrushSettings settings) {
         for (String id : settings.mix()) if (!validSwatch(id)) return id;
         return null;

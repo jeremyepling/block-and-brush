@@ -9,6 +9,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.edit.Plan.Point;

@@ -7,6 +7,8 @@ import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushMemory;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
+import net.j40climb.mallet.brush.BrushColor;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
@@ -50,7 +52,7 @@ final class BrushScreen extends Screen {
     private String tab, tip;
     private int mouseX, mouseY, page;
     private boolean comparing, dragging, materialsOpen;
-    private boolean loadingColors;
+    private boolean loadingPreset;
     private CustomData mixData;
     private final BrushPaletteList savedList = new BrushPaletteList();
     private int dragOffset = -1;
@@ -85,28 +87,24 @@ final class BrushScreen extends Screen {
         // Updates and replies are ordered. A -> B -> A must wait for the last A.
         if (awaiting > 0 && --awaiting > 0 && !next.open()) return;
         awaiting = 0;
-        boolean replace = loadingColors && !newSession
-                && !next.settings().paletteStrip().equals(palette.colors);
-        if (replace) history.remember(draft, palette);
+        // Only the server can confirm a load. Identical treatments may have different pins.
+        if (next.loaded() != null && !newSession) history.remember(draft, palette);
         draft = new BrushDraft(next.settings());
-        if (newSession || replace) {
+        if (next.loaded() != null) {
+            palette = rows.load(next.loaded(), !next.creative());
+            if (newSession) history.begin(draft, palette);
+            open("home");
+        } else if (newSession) {
             String source = Pigments.sampleItem(preview.source(), preview.creative());
-            String start = newSession && WorkshopStates.materials().contains(source) ? source : draft.mix.getFirst();
-            if (newSession) {
-                palette = rows.reopen(draft, start, !preview.creative());
-                history.begin(draft, palette);
-                if (rows.comparing()) lockOffset = rows.selected();
-            } else {
-                palette = new BrushPalette(draft, start);
-                palette.inventory = !preview.creative();
-                rows.remember(draft, palette);
-            }
+            String start = WorkshopStates.materials().contains(source) ? source : draft.mix.getFirst();
+            palette = rows.reopen(draft, start, !preview.creative());
+            history.begin(draft, palette);
+            if (rows.comparing()) lockOffset = rows.selected();
         } else {
             palette.sync(draft);
             if (targetSlot >= palette.colors.size()) targetSlot = -1;
         }
-        if (loadingColors) open("home");
-        loadingColors = false;
+        loadingPreset = false;
     }
 
     private void restore(BrushHistory.Snapshot snapshot) {
@@ -139,19 +137,17 @@ final class BrushScreen extends Screen {
         BrushNetwork.send(action, preview.id(), settings, BrushClient.editorRequest(minecraft));
     }
 
-    private void command(String action) {
-        command(action, null);
-    }
-
-    private void command(String action, BrushSettings selected) {
-        loadingColors = action.equals("load_colors");
+    private void preset(String action, BrushPreset entry) {
+        loadingPreset = action.equals("load");
         savedList.confirming = false;
         if (action.equals("keep")) savedList.open();
-        boolean refresh = !action.equals("apply");
-        if (refresh) awaiting++;
-        BrushNetwork.send(action, preview.id(), selected,
-                BrushClient.editorRequest(minecraft));
-        if (!refresh) onClose();
+        awaiting++;
+        BrushNetwork.preset(action, preview.id(), entry, BrushClient.editorRequest(minecraft));
+    }
+
+    private void apply() {
+        BrushNetwork.send("apply", preview.id(), null, BrushClient.editorRequest(minecraft));
+        onClose();
     }
 
     private void open(String name) {
@@ -246,39 +242,19 @@ final class BrushScreen extends Screen {
         }
     }
 
-    private int baseTop() { return tab.equals("base") ? 47 : 69; }
-
     private void baseBlock(GuiGraphicsExtractor g) {
-        var choices = emptyInventory() ? null : colors();
-        boolean enabled = choices != null && !choices.empty();
         String base = colorBase();
-        int top = baseTop();
-        if (tab.equals("base")) {
-            g.fill(EDGE, top, EDGE + 120, top + 24, FACE);
-            g.fill(EDGE, top, EDGE + 2, top + 24, ACCENT);
-            text(g, fit(name(base), 96), EDGE + 22, top + 8, TEXT);
-            if (region(EDGE, top, 120, 24, null)) tip = name(base);
-        } else {
-            if (button(g, EDGE, top, 120, 24, "", targetSlot < 0, () -> target(-1)))
-                tip = name(base) + "\n" + label(enabled ? "palette_color" : "no_choices");
-            text(g, label("base_block"), EDGE + 22, top + 3, QUIET);
-            text(g, fit(name(base), 96), EDGE + 22, top + 14, TEXT);
-        }
-        swatches.draw(g, base, EDGE + 3, top + 4, 16);
-        shadeButton(g, 130, BrushIcon.DARKER, "darker", enabled ? choices.darker() : null);
-        shadeButton(g, 152, BrushIcon.LIGHTER, "lighter", enabled ? choices.lighter() : null);
-    }
-
-    private void shadeButton(GuiGraphicsExtractor g, int x, BrushIcon icon, String title, String id) {
-        if (icon(g, x, baseTop(), 20, 24, icon, id == null ? null : () -> startWith(id)))
-            tip = label(title) + (id == null ? "" : " · " + name(id));
+        if (button(g, EDGE, 45, WIDTH, 22, "", targetSlot < 0, () -> target(-1)))
+            tip = name(base) + "\n" + label("palette_color");
+        swatches.draw(g, base, EDGE + 3, 48, 16);
+        text(g, fit(label("automatic_palette"), WIDTH - 28), EDGE + 24, 52, TEXT);
     }
 
     private void paletteHeader(GuiGraphicsExtractor g) {
         int top = BrushLayout.PALETTE_TOP;
         text(g, fit(label("palette"), 39), EDGE, top + 4, TEXT);
         String base = colorBase();
-        if (button(g, 46, top - 2, 20, 20, "", false, awaiting == 0 ? () -> openEditor("base", -1) : null))
+        if (button(g, 46, top - 2, 20, 20, "", false, awaiting == 0 ? () -> openEditor(-1) : null))
             tip = label("color_base", name(base)) + "\n" + label("palette_color");
         swatches.draw(g, base, 48, top, 16);
         boolean enabled = transparentBlocks();
@@ -295,7 +271,7 @@ final class BrushScreen extends Screen {
         g.fill(EDGE, top, RIGHT, top + 24, FACE);
         paletteStrip(g, palette.colors, top + 12, Strip.ACTIVE);
         // Register the whole strip after its individual slots so those take precedence.
-        if (region(EDGE, top, WIDTH, 24, awaiting == 0 ? () -> openEditor("palette_edit", -1) : null) && tip == null)
+        if (region(EDGE, top, WIDTH, 24, awaiting == 0 ? () -> openEditor(-1) : null) && tip == null)
             tip = label("edit_palette");
     }
 
@@ -374,7 +350,7 @@ final class BrushScreen extends Screen {
         pattern.draw(g, BrushLayout.PATTERN_LEFT, top + 2);
         if (icon(g, BrushLayout.EDIT_LEFT, top + 2, BrushIcon.PENCIL, awaiting > 0 ? null : () -> {
             if (!selected) showSnapshot(rows.compare(index));
-            openEditor("palette_edit", -1);
+            openEditor(-1);
         })) tip = label("edit_palette");
         if (over) tip = label(pattern.labelKey()) + " · " + label(selected ? "return_draft" : "try_palette");
         if (icon(g, RIGHT - 16, top + 2, BrushIcon.CLOSE, awaiting > 0 ? null : () -> rows.remove(index)))
@@ -397,7 +373,7 @@ final class BrushScreen extends Screen {
             }
             boolean editor = use == Strip.EDIT;
             Runnable click = switch (use) {
-                case ACTIVE -> awaiting == 0 ? () -> openEditor("palette_edit", i) : null;
+                case ACTIVE -> awaiting == 0 ? () -> openEditor(i) : null;
                 case EDIT -> i == targetSlot ? this::togglePin : () -> target(i);
                 case DISPLAY -> null;
             };
@@ -491,10 +467,6 @@ final class BrushScreen extends Screen {
         return browser;
     }
 
-    private void startWith(String id) {
-        startWith(id, -1);
-    }
-
     private void startWith(String id, int group) {
         var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
         if (targetSlot >= 0) {
@@ -524,7 +496,7 @@ final class BrushScreen extends Screen {
 
     boolean accentColor(int index) { return colors().accent(index); }
 
-    private int atlasTop() { return baseTop() + 32; }
+    private int atlasTop() { return 101; }
     private int gridTop() { return atlasTop() + 52; }
 
     private int gridBottom() {
@@ -626,19 +598,16 @@ final class BrushScreen extends Screen {
         generate(() -> palette.resize(delta));
     }
 
-    private void openEditor(String page, int slot) {
-        open(page);
+    private void openEditor(int slot) {
+        open("palette_edit");
         target(slot);
     }
 
     private void paletteEdit(GuiGraphicsExtractor g) {
-        boolean baseOnly = tab.equals("base");
-        heading(g, label(baseOnly ? "base_block" : "palette"));
-        if (!baseOnly) {
-            g.fill(EDGE, 45, RIGHT, 67, FACE);
-            paletteStrip(g, palette.colors, 56, Strip.EDIT);
-        }
+        heading(g, label("palette"));
         baseBlock(g);
+        g.fill(EDGE, 70, RIGHT, 92, FACE);
+        paletteStrip(g, palette.colors, 81, Strip.EDIT);
         colorPage(g);
     }
 
@@ -716,7 +685,7 @@ final class BrushScreen extends Screen {
         var data = brush.get(DataComponents.CUSTOM_DATA);
         if (data != mixData) {
             mixData = data;
-            savedList.update(BrushMemory.mixes(brush));
+            savedList.update(BrushMemory.entries(brush));
         }
         boolean ready = awaiting == 0;
         var saved = savedList.visibleSelection();
@@ -740,16 +709,17 @@ final class BrushScreen extends Screen {
         g.fill(EDGE, 218, RIGHT, 219, LINE);
         String missing = saved == null ? null : WorkshopStates.unavailable(saved);
         if (action(g, EDGE, 224, 81, label("load"), ready && saved != null && missing == null
-                ? () -> command("load_colors", saved) : null))
-            tip = missing != null ? label("missing_mix", missing) : label("load_colors_hint");
-        boolean same = savedList.containsColors(preview.settings().paletteStrip());
+                ? () -> preset("load", saved) : null))
+            tip = missing != null ? label("missing_mix", missing) : label("load_hint");
+        var current = new BrushPreset(preview.settings(), palette.controls());
+        boolean same = savedList.contains(current);
         boolean full = savedList.size() >= BrushMemory.MAX_MIXES;
-        if (action(g, EDGE + 85, 224, 81, label("keep"), ready && !same && !full ? () -> command("keep") : null))
+        if (action(g, EDGE + 85, 224, 81, label("keep"), ready && !same && !full ? () -> preset("keep", current) : null))
             tip = label(same ? "saved" : full ? "mixes_full_hint" : "save_hint");
         if (savedList.confirming && saved != null) {
             center(g, label("delete_question"), EDGE + WIDTH / 2, 247, TEXT);
             action(g, EDGE, 259, 81, label("no_delete"), () -> savedList.confirming = false);
-            action(g, EDGE + 85, 259, 81, label("delete"), ready ? () -> command("delete_mix", saved) : null);
+            action(g, EDGE + 85, 259, 81, label("delete"), ready ? () -> preset("delete_mix", saved) : null);
         } else if (action(g, EDGE, 259, WIDTH, label("delete_mix"), ready && saved != null
                 ? () -> savedList.confirming = true : null)) tip = label("delete_hint");
     }
@@ -757,7 +727,7 @@ final class BrushScreen extends Screen {
     private void savedRow(GuiGraphicsExtractor g, int index, boolean selected, boolean ready) {
         int y = BrushPaletteList.TOP + (index - savedList.first()) * BrushPaletteList.STRIDE;
         button(g, EDGE, y, WIDTH - 10, 26, "", selected, ready ? () -> savedList.select(index) : null);
-        paletteStrip(g, savedList.get(index).paletteStrip(), y + 13, Strip.DISPLAY);
+        paletteStrip(g, savedList.get(index).settings().paletteStrip(), y + 13, Strip.DISPLAY);
     }
 
     private void footer(GuiGraphicsExtractor g) {
@@ -790,7 +760,7 @@ final class BrushScreen extends Screen {
         if (button(g, EDGE, y + 32, WIDTH, 17, label("reset"), false,
                 !pending && reset ? () -> restore(history.reset(draft, palette)) : null))
             tip = label("reset_hint");
-        boolean hover = region(EDGE, y + 53, WIDTH, 17, ready ? () -> command("apply") : null);
+        boolean hover = region(EDGE, y + 53, WIDTH, 17, ready ? () -> apply() : null);
         g.fill(EDGE, y + 53, RIGHT, y + 70, !ready ? 0xff303030 : hover ? 0xffffffff : ACCENT);
         center(g, fit(label("apply", preview.blocks().size()), WIDTH - 4), EDGE + WIDTH / 2, y + 58, ready ? PANEL : QUIET);
         if (hover) tip = !ready && !message.isEmpty() ? message : label("apply_hint");
@@ -855,7 +825,7 @@ final class BrushScreen extends Screen {
         else switch (tab) {
             case "home" -> home(g);
             case "mixes" -> savedPalettes(g);
-            case "base", "palette_edit" -> { paletteEdit(g); costs(g, gridBottom() + 27); }
+            case "palette_edit" -> { paletteEdit(g); costs(g, gridBottom() + 27); }
         }
         footer(g);
         if (tip != null) {
@@ -879,7 +849,7 @@ final class BrushScreen extends Screen {
 
     // Replacements and mode changes must finish before the next editor command.
     private boolean switchingMode() {
-        return loadingColors || awaiting > 0 && !preview.settings().wheelMode().equals(BrushSettings.wheelMode(draft.mode));
+        return loadingPreset || awaiting > 0 && !preview.settings().wheelMode().equals(BrushSettings.wheelMode(draft.mode));
     }
 
     @Override
@@ -955,7 +925,7 @@ final class BrushScreen extends Screen {
         boolean sidebar = x / scale() < RIGHT + EDGE;
         if (materialsOpen) {
             if (sidebar) page -= delta;
-        } else if (tab.equals("base") || tab.equals("palette_edit")) {
+        } else if (tab.equals("palette_edit")) {
             if (sidebar && !emptyInventory())
                 atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {
