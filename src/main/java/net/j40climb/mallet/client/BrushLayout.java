@@ -20,30 +20,15 @@ final class BrushLayout {
 
     private BrushLayout() {}
 
-    /** The hue map ends at 149. Use the full width when the group has no accents. */
-    record Matches(int bottom, int count) {
-        static final int TOP = 153, ACCENT_TOP = TOP + 14;
-        static final int DIVIDER = WIDTH - EDGE - 39;
-        static final int ACCENT_CENTER = WIDTH - EDGE - 19;
+    static final int ATLAS_TOP = 76, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
+    static final int GRID_BOTTOM = GRID_TOP + BrushColors.SIDE * TILE;
 
-        static Matches forPanel(int height, int count) {
-            return new Matches(Math.min(TOP + 162, height - FOOTER - 4), count);
-        }
+    static int colorX(int slot) {
+        return WIDTH / 2 + (slot % BrushColors.SIDE - BrushColors.SIDE / 2) * TILE - TILE / 2;
+    }
 
-        private int width() { return count == 0 ? WIDTH - 2 * EDGE : DIVIDER - EDGE - 1; }
-        int size() { return Math.min(width(), bottom - TOP) / BrushColors.SIDE; }
-        int capacity() { return (bottom - ACCENT_TOP) / size(); }
-        int maxOffset() { return Math.max(0, count - capacity()); }
-
-        int x(int slot, boolean accent) {
-            if (accent) return ACCENT_CENTER - size() / 2;
-            return EDGE + width() / 2 + (slot % BrushColors.SIDE - BrushColors.SIDE / 2) * size() - size() / 2;
-        }
-
-        int y(int slot, int accentIndex, int offset) {
-            if (accentIndex >= 0) return ACCENT_TOP + (accentIndex - offset) * size();
-            return TOP + (bottom - TOP - BrushColors.SIDE * size()) / 2 + slot / BrushColors.SIDE * size();
-        }
+    static int colorY(int slot) {
+        return GRID_TOP + slot / BrushColors.SIDE * TILE;
     }
 
     static int swatchStride(int count, int available) {

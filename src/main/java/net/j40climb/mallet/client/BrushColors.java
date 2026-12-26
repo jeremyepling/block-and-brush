@@ -28,8 +28,6 @@ final class BrushColors {
     private final List<Block> blocks;
     private final Pigments.Faces faces;
     private final Block[] grid = new Block[CAPACITY];
-    private final int[] accentSlot = new int[CAPACITY];
-    private int accentCount;
     private String base;
     private BrushAtlas atlas;
     private int active = -1;
@@ -96,6 +94,8 @@ final class BrushColors {
     void center(String id) { center(id, primary(id)); }
 
     void center(String id, BrushColor match) {
+        // Old palettes keep their accent for generation. Browse their primary group.
+        if (match == BrushColor.ACCENT) match = primary(id);
         if (id.equals(base) && match == color) return;
         base = id;
         color = match;
@@ -103,31 +103,15 @@ final class BrushColors {
         if (atlas != null) arrange(target);
     }
 
-    // Main matches expand from CENTER. Accent-only matches use spare logical slots
-    // in reverse order so all members stay addressable, even in a full group.
-    boolean accent(int slot) { return accentSlot[slot] >= 0; }
-    int accentCount() { return accentCount; }
-    int accentIndex(int slot) { return accentSlot[slot]; }
-
     private void arrange(Tone target) {
         Arrays.fill(grid, null);
         grid[CENTER] = new Block(base, target);
-        int index = group(base, color);
-        if (index < 0) index = atlas.group(base);
-        active = index;
-        var nearest = atlas.members(index).stream().filter(b -> !b.id.equals(base))
+        active = group(base, color);
+        if (active < 0) active = atlas.group(base);
+        // Keep the full atlas for saved color roles. Only offer primary and dominant matches.
+        var nearest = atlas.members(active).stream()
+                .filter(b -> !b.id.equals(base) && colorFor(b.id, active) != BrushColor.ACCENT)
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
-        Arrays.fill(accentSlot, -1);
-        accentCount = 0;
-        int main = 0;
-        for (Block block : nearest) {
-            if (colorFor(block.id, index) == BrushColor.ACCENT) {
-                int slot = SLOTS.get(SLOTS.size() - 1 - accentCount);
-                grid[slot] = block;
-                accentSlot[slot] = accentCount++;
-            } else {
-                grid[SLOTS.get(main++)] = block;
-            }
-        }
+        for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i);
     }
 }

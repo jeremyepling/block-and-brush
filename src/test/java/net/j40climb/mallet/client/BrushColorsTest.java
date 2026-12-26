@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.*;
+import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.Pigments;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -235,6 +236,27 @@ class BrushColorsTest {
         for (int i = 0; i < BrushColors.CAPACITY; i++) if (browser.block(i) != null) visible.add(browser.block(i));
         assertEquals(List.of(STONE), visible);
         assertTrue(stock.containsAll(visible));
+    }
+
+    @Test void accentRemainsInTheAtlasButIsNeverOfferedAsAMatch() {
+        String red = "minecraft:red_wool", yellow = "minecraft:yellow_wool";
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, net.j40climb.mallet.brush.BrushSettings.Shape filter) {
+                return List.of(STONE, red, yellow);
+            }
+            @Override public List<Pigments.Tone> components(String id) {
+                return id.equals(STONE) ? List.of(tone(red), tone(yellow)) : List.of();
+            }
+        };
+        var browser = new BrushColors(yellow, Set.of(), true, faces);
+        assertEquals(browser.group(yellow), browser.group(STONE, BrushColor.ACCENT));
+        assertTrue(browser.members(browser.group(yellow)).contains(STONE));
+        for (int i = 0; i < BrushColors.CAPACITY; i++) assertNotEquals(STONE, browser.block(i));
+        browser.center(red);
+        assertTrue(java.util.stream.IntStream.range(0, BrushColors.CAPACITY).anyMatch(i -> STONE.equals(browser.block(i))));
+        browser.center(STONE, BrushColor.ACCENT);
+        assertEquals(browser.group(STONE), browser.highlighted());
+        assertEquals(faces.tone(STONE), browser.tone(BrushColors.CENTER));
     }
 
     @Test void extraColorsKeepTheOriginalGroupsAndNeverCrowdOutPrimaryFaces() {

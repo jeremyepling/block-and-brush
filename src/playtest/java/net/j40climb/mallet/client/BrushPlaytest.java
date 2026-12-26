@@ -473,12 +473,12 @@ public final class BrushPlaytest {
         frame("07-narrow-paint", image -> image.getWidth() == 680 && image.getHeight() == 480
                 && home(image));
         editPalette();
-        frame("08-narrow-edit", image -> subpage(image) && mint(image, 7, 56)
+        frame("08-narrow-edit", image -> automaticEditor(image)
                 && mint(image, 79, 347) && gray(image, 72, 347, 0x20));
         click("inspect Materials from Edit at narrow width", 35, -39);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
-        frame("12-narrow-edit-restored", image -> subpage(image) && mint(image, 7, 56));
+        frame("12-narrow-edit-restored", image -> automaticEditor(image));
         back("return home at narrow width");
     }
 
@@ -565,14 +565,14 @@ public final class BrushPlaytest {
             if (group == screen.activeColorGroup()) return true;
             int row = group / 16 - screen.atlasOffset();
             if (row < 0 || row >= 8) {
-                require(screen.mouseScrolled(80 * screen.scale(), 119 * screen.scale(), 0, row < 0 ? 1 : -1),
+                require(screen.mouseScrolled(80 * screen.scale(), 94 * screen.scale(), 0, row < 0 ? 1 : -1),
                         "Could not scroll to " + id);
                 return false;
             }
             int height = Math.min(12, 48 / Math.clamp(screen.atlasRows(), 1, 8));
             representative[0] = screen.atlasBlock(group);
             return PlaytestInput.click(screen, (14 + group % 16 * 10) * screen.scale(),
-                    (101 + row * height + height / 2) * screen.scale());
+                    (76 + row * height + height / 2) * screen.scale());
         });
         client("choose the exact face " + id, mc -> {
             var screen = editor(mc);
@@ -775,6 +775,14 @@ public final class BrushPlaytest {
 
     static boolean subpage(NativeImage image) {
         return panel(image) && buttonFace(image, 8, 27);
+    }
+
+    static boolean automaticEditor(NativeImage image) {
+        if (!subpage(image) || !gray(image, 7, 56, 0x20) || !gray(image, 27, 56, 0x20)) return false;
+        int ink = 0;
+        for (int y = 52; y < 60; y++) for (int x = 30; x < 100; x++)
+            if (gray(image, x, y, 0xf5)) ink++;
+        return ink > 20;
     }
 
     private static boolean materials(NativeImage image) {

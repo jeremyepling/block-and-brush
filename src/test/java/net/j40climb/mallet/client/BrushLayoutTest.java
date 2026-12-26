@@ -54,25 +54,13 @@ class BrushLayoutTest {
     }
 
     @Test
-    void accentsStayInOneScrollableColumnAndDoNotCoverTheGridOrFooter() {
-        for (int height : new int[] {360, 372, 540}) {
-            var plain = BrushLayout.Matches.forPanel(height, 0);
-            assertEquals(BrushLayout.WIDTH / 2, plain.x(BrushColors.CENTER, false) + plain.size() / 2);
-            for (int count : new int[] {1, 9, 10, 11, 80}) {
-                var grid = BrushLayout.Matches.forPanel(height, count);
-                int left = grid.x(0, true);
-                assertTrue(grid.x(8, false) + grid.size() <= BrushLayout.Matches.DIVIDER);
-                assertTrue(BrushLayout.Matches.DIVIDER < left);
-                assertTrue(left + grid.size() <= BrushLayout.WIDTH - BrushLayout.EDGE);
-                assertTrue(grid.bottom() <= height - BrushLayout.FOOTER);
-                for (int i = 0; i < count; i++) {
-                    int offset = Math.min(i, grid.maxOffset());
-                    int y = grid.y(i, i, offset);
-                    assertEquals(left, grid.x(i, true));
-                    assertTrue(y >= BrushLayout.Matches.ACCENT_TOP && y + grid.size() <= grid.bottom());
-                }
-            }
-        }
+    void matchGridCentersTheChosenBlockAndFitsAboveTheFooter() {
+        assertEquals(BrushLayout.WIDTH / 2, BrushLayout.colorX(BrushColors.CENTER) + BrushLayout.TILE / 2);
+        assertTrue(BrushLayout.colorX(0) >= BrushLayout.EDGE);
+        assertTrue(BrushLayout.colorX(8) + BrushLayout.TILE <= BrushLayout.WIDTH - BrushLayout.EDGE);
+        assertTrue(BrushLayout.colorY(0) >= BrushLayout.ATLAS_TOP + 48);
+        assertEquals(BrushLayout.GRID_BOTTOM, BrushLayout.colorY(80) + BrushLayout.TILE);
+        assertTrue(BrushLayout.GRID_BOTTOM < BrushLayout.MIN_HEIGHT - BrushLayout.FOOTER);
     }
 
     @Test

@@ -147,7 +147,7 @@ The brush uses the exact block you choose. Painting stairs with stone replaces t
 
 ### Try a palette on the wall
 
-Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The row of swatches below **Palette** is your working palette. Use **−** and **+** at the right end of the icon row below it to change its size. Click the thumbnail beside **Palette** or a swatch to open the same editor. The thumbnail beside **Automatic palette** centers the browser on the base block. Choose a different base to regenerate the unpinned colors. Click a swatch to target that slot instead. A mint outline marks the selected swatch.
+Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The row of swatches below **Palette** is your working palette. Use **−** and **+** at the right end of the icon row below it to change its size. Click the thumbnail beside **Palette** to open **Edit block** with the base block and **Automatic palette** above the picker. Choose a different base to regenerate unpinned colors. To edit a single slot, click a swatch on the main sidebar. **Edit block** then shows the full palette, with a mint outline around the selected swatch. Click another swatch to switch slots.
 
 Use the crossed arrows (**Shuffle palette**) to change the blocks around your base while keeping the placement seed. The die (**Shuffle noise**) redistributes those blocks on the wall. For Solid, shuffling picks a different nearby block and the die disappears. A limited inventory or several pinned swatches can reduce the choices. Shadow and Runoff favor darker gradients. Ground also offers mossy tones.
 
@@ -159,7 +159,7 @@ Click the checkerboard beside the base block to turn on **Transparent blocks**. 
 
 The left column runs from white to black. The others group similar hues, with lighter shades at the top. A distinctive shade can have a group of its own. Scroll to see more shades when a column extends beyond the map.
 
-Click a shade to see matching faces around the center of the 9×9 grid. The **Accent** column on the right shows faces that match the current group through a secondary color. Scroll over the column to see more matches. A stripe shows the matching shade. Try Nether Gold Ore in the red and gold groups to start two different palettes from the same block. Clicking a block centers it and updates the wall preview immediately. The arrow at the top of the browser returns to the working palette and keeps your last choice.
+Click a shade to see matching faces around the center of the 9×9 grid. Only the current group’s primary and dominant matches appear. A secondary color alone won’t put a block in that group. Clicking a block centers it and updates the wall preview immediately. The arrow at the top of the browser returns to the working palette and keeps your last choice.
 
 For a stone wall, select **Gradient** and use **+** to set the size to seven. Click the first swatch in the working palette. Choose Calcite, then select the last swatch and choose Tuff. Return to the sidebar and click the crossed arrows to fill in the shades between those pins. Changing a swatch alone leaves the other six alone.
 

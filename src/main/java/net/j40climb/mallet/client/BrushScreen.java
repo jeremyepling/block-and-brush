@@ -39,7 +39,7 @@ final class BrushScreen extends Screen {
     private SwatchFace swatches;
     private BrushColors browser;
     private static final int ATLAS_ROWS = 8;
-    private int atlasOffset, accentOffset, lockOffset;
+    private int atlasOffset, lockOffset;
     private boolean stockOnly;
     private final Set<KeyMapping> heldMovement = new HashSet<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -244,7 +244,7 @@ final class BrushScreen extends Screen {
 
     private void baseBlock(GuiGraphicsExtractor g) {
         String base = colorBase();
-        if (button(g, EDGE, 45, WIDTH, 22, "", targetSlot < 0, () -> target(-1)))
+        if (region(EDGE, 45, 22, 22, () -> target(-1)))
             tip = name(base) + "\n" + label("palette_color");
         swatches.draw(g, base, EDGE + 3, 48, 16);
         text(g, fit(label("automatic_palette"), WIDTH - 28), EDGE + 24, 52, TEXT);
@@ -379,8 +379,8 @@ final class BrushScreen extends Screen {
                 case SAVED -> null;
             };
             boolean over = region(x, y, size, size, click);
-            if (editor && (i == targetSlot || over) || use == Strip.ACTIVE && over) {
-                int tint = editor && i == targetSlot ? ACCENT : TEXT;
+            if (editor && i == targetSlot || use == Strip.ACTIVE && over) {
+                int tint = editor ? ACCENT : TEXT;
                 g.fill(x, y - 1, x + size, y, tint);
                 g.fill(x, y + size, x + size, y + size + 1, tint);
                 g.fill(x - 1, y - 1, x, y + size + 1, tint);
@@ -462,7 +462,7 @@ final class BrushScreen extends Screen {
         if (browser == null || stockOnly != palette.inventory || !browser.canCenter(base)) {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
-            atlasOffset = accentOffset = 0;
+            atlasOffset = 0;
         }
         browser.center(base, targetSlot < 0 ? palette.pick().forFace(base) : targetRole);
         return browser;
@@ -493,25 +493,12 @@ final class BrushScreen extends Screen {
     int colorGroup(String id, BrushColor role) { return colors().group(id, role); }
     Pigments.Tone colorTone(int index) { return colors().tone(index); }
     Pigments.Tone atlasTone(int index) { return colors().atlas(index).tone(); }
-    boolean accentColor(int index) { return colors().accent(index); }
 
-    private int atlasTop() { return 101; }
-
-    private BrushLayout.Matches matches() {
-        return BrushLayout.Matches.forPanel(panelHeight(), colors().accentCount());
-    }
-
-    int colorSize() { return matches().size(); }
-    int colorX(int slot) { return matches().x(slot, colors().accent(slot)); }
-    int colorY(int slot) { return matches().y(slot, colors().accentIndex(slot), accentOffset); }
-
-    boolean accentVisible(int slot) {
-        int index = colors().accentIndex(slot);
-        return index >= accentOffset && index < accentOffset + matches().capacity();
-    }
+    int colorSize() { return BrushLayout.TILE; }
+    int colorX(int slot) { return BrushLayout.colorX(slot); }
+    int colorY(int slot) { return BrushLayout.colorY(slot); }
 
     private void revealGroup() {
-        accentOffset = 0;
         int selected = colors().highlighted();
         if (selected < 0) return;
         int row = selected / BrushAtlas.COLUMNS;
@@ -529,7 +516,7 @@ final class BrushScreen extends Screen {
 
     private void colorPage(GuiGraphicsExtractor g) {
         if (emptyInventory() || colors().empty()) {
-            center(g, label("no_choices"), EDGE + WIDTH / 2, atlasTop(), QUIET);
+            center(g, label("no_choices"), EDGE + WIDTH / 2, BrushLayout.ATLAS_TOP, QUIET);
             return;
         }
         var colors = colors();
@@ -540,7 +527,7 @@ final class BrushScreen extends Screen {
             var block = colors.atlas(i);
             if (block == null) continue;
             int x = EDGE + 3 + i % BrushAtlas.COLUMNS * 10;
-            int y = atlasTop() + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
+            int y = BrushLayout.ATLAS_TOP + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
             boolean over = region(x, y, 10, height, () -> startWith(block.id(), colors.group(block.id())));
             if (over) tip = name(block.id());
             if (over || i == selected) g.fill(x, y, x + 10, y + height, over ? TEXT : ACCENT);
@@ -549,33 +536,15 @@ final class BrushScreen extends Screen {
             g.fill(x + inset, y + inset, x + 10 - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
         if (colors.rows() > ATLAS_ROWS) {
-            int top = atlasTop() + 48 * atlasOffset / colors.rows();
-            int bottom = atlasTop() + 48 * last / colors.rows();
-            g.fill(RIGHT - 1, atlasTop(), RIGHT + 1, atlasTop() + 48, LINE);
+            int top = BrushLayout.ATLAS_TOP + 48 * atlasOffset / colors.rows();
+            int bottom = BrushLayout.ATLAS_TOP + 48 * last / colors.rows();
+            g.fill(RIGHT - 1, BrushLayout.ATLAS_TOP, RIGHT + 1, BrushLayout.ATLAS_TOP + 48, LINE);
             g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
         }
-        var grid = matches();
-        accentOffset = Math.min(accentOffset, grid.maxOffset());
-        if (grid.count() > 0) {
-            int divider = BrushLayout.Matches.DIVIDER;
-            g.fill(divider, BrushLayout.Matches.TOP, divider + 1, grid.bottom(), LINE);
-            center(g, label("accent"), BrushLayout.Matches.ACCENT_CENTER, BrushLayout.Matches.TOP + 2, QUIET);
-            if (grid.maxOffset() > 0) {
-                int top = BrushLayout.Matches.ACCENT_TOP;
-                int heightPx = grid.bottom() - top;
-                g.fill(RIGHT - 2, top, RIGHT, grid.bottom(), LINE);
-                g.fill(RIGHT - 2, top + heightPx * accentOffset / grid.count(), RIGHT,
-                        top + heightPx * (accentOffset + grid.capacity()) / grid.count(), QUIET);
-            }
-        }
-        int size = grid.size();
         for (int i = 0; i < BrushColors.CAPACITY; i++) {
             String id = colors.block(i);
-            if (id == null || colors.accent(i) && !accentVisible(i)) continue;
-            int x = grid.x(i, colors.accent(i)), y = grid.y(i, colors.accentIndex(i), accentOffset);
-            colorTile(g, id, x, y, size, i == BrushColors.CENTER, () -> startWith(id, selected));
-            if (colors.accent(i))
-                g.fill(x + 1, y + size - 3, x + size - 1, y + size - 1, 0xff000000 | colors.tone(i).rgb());
+            if (id != null) colorTile(g, id, colorX(i), colorY(i), colorSize(),
+                    i == BrushColors.CENTER, () -> startWith(id, selected));
         }
     }
 
@@ -590,10 +559,9 @@ final class BrushScreen extends Screen {
     }
 
     private void paletteEdit(GuiGraphicsExtractor g) {
-        heading(g, label("palette"));
-        baseBlock(g);
-        g.fill(EDGE, 70, RIGHT, 92, FACE);
-        paletteStrip(g, palette.colors, 81, Strip.EDIT, null);
+        heading(g, label("edit_block"));
+        if (targetSlot < 0) baseBlock(g);
+        else paletteStrip(g, palette.colors, 56, Strip.EDIT, null);
         colorPage(g);
     }
 
@@ -814,7 +782,7 @@ final class BrushScreen extends Screen {
         else switch (tab) {
             case "home" -> home(g);
             case "mixes" -> savedPalettes(g);
-            case "palette_edit" -> { paletteEdit(g); costs(g, matches().bottom()); }
+            case "palette_edit" -> { paletteEdit(g); costs(g, BrushLayout.GRID_BOTTOM); }
         }
         footer(g);
         if (tip != null) {
@@ -911,13 +879,8 @@ final class BrushScreen extends Screen {
         if (materialsOpen) {
             if (sidebar) page -= delta;
         } else if (tab.equals("palette_edit")) {
-            if (sidebar && !emptyInventory()) {
-                var grid = matches();
-                if (grid.count() > 0 && x / scale() >= BrushLayout.Matches.DIVIDER
-                        && y / scale() >= BrushLayout.Matches.TOP && y / scale() < grid.bottom())
-                    accentOffset = Math.clamp(accentOffset - delta, 0, grid.maxOffset());
-                else atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
-            }
+            if (sidebar && !emptyInventory())
+                atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {
             lockOffset = Math.clamp(lockOffset - delta, 0, Math.max(0, rows.size() - lockCapacity()));
         }

@@ -325,7 +325,7 @@ final class PalettePlaytest {
     }
 
     private void selectSwatch(int slot) {
-        test.click("target swatch " + slot + " in the inline color editor", 18 + slot * 17, 81);
+        test.click("target swatch " + slot + " in the inline color editor", 18 + slot * 17, 56);
         test.client("targeting a swatch only recenters the browser", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.editingSwatch() == slot && editor.workingColors().get(slot).equals(editor.colorBlock(40))
@@ -348,7 +348,7 @@ final class PalettePlaytest {
                     if (id == null || editor.workingColors().contains(id) || isFalling(id)) continue;
                     chosen[0] = id;
                     return PlaytestInput.click(editor, (14 + column * 10) * editor.scale(),
-                            (101 + row * height + height / 2) * editor.scale());
+                            (76 + row * height + height / 2) * editor.scale());
                 }
             }
             throw new AssertionError("No distinct representative for slot " + slot);
@@ -371,7 +371,15 @@ final class PalettePlaytest {
     }
 
     private void editControls() {
-        openColor("the new inline editor starts on Base");
+        test.client("both editor views use the Edit block heading", mc -> {
+            require(Component.translatable("brush.block_and_brush.edit_block").getString().equals("Edit block"),
+                    "Wrong Edit block title");
+            return true;
+        });
+        openColor("the blank end of the strip opens Automatic palette");
+        test.frame("palette-automatic-editor", PalettePlaytest::editPage);
+        leaveColor("return to the working strip before choosing an individual swatch");
+        test.swatch("open the strip editor on the second swatch", 1);
         selectSwatch(2);
         replaceFromMap(2);
         var first = new BrushPreview[1];
@@ -383,10 +391,11 @@ final class PalettePlaytest {
             return true;
         });
         test.frame("palette-edit-swatch", image -> BrushPlaytest.subpage(image)
-                && BrushPlaytest.buttonFace(image, 7, 56) && BrushPlaytest.mint(image, 43, 81)
-                && BrushPlaytest.mint(image, 56, 75));
+                && BrushPlaytest.gray(image, 7, 56, 0x20) && BrushPlaytest.mint(image, 43, 56)
+                && BrushPlaytest.mint(image, 56, 50));
         replaceFromMap(2);
-        test.click("return the inline browser target to Base", 16, 56);
+        leaveColor("keep the second replacement and return home");
+        test.click("open Automatic palette with the home Base thumbnail", 56, 77);
         test.client("retargeting Base keeps the pinned palette and restores the base center", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.editingSwatch() == -1 && editor.pinned(2) && editor.colorBase().equals(editor.colorBlock(40))
@@ -522,7 +531,7 @@ final class PalettePlaytest {
                         continue;
                     chosen[0] = id;
                     return PlaytestInput.click(editor, (14 + col * 10) * editor.scale(),
-                            (101 + row * height + height / 2) * editor.scale());
+                            (76 + row * height + height / 2) * editor.scale());
                 }
             }
             throw new AssertionError("No distinct Base representative");
@@ -619,8 +628,9 @@ final class PalettePlaytest {
             return true;
         });
         hoverShuffle();
-        test.editPalette();
-        test.frame("palette-edit-stone", image -> editPage(image) && stoneStrip(image, 81) && painted(image, true));
+        test.swatch("inspect the stone strip in Edit block", 3);
+        test.frame("palette-edit-stone", image -> BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 60, 56)
+                && stoneStrip(image, 56) && painted(image, true));
         test.back("return home from the inline color editor");
         test.client("the pinned last material prevents shrinking the Gradient", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -631,9 +641,9 @@ final class PalettePlaytest {
         });
         unchangedPreview();
         test.frame("palette-resize-restored", image -> BrushPlaytest.home(image) && painted(image, true));
-        test.swatch("inspect the middle swatch", 3);
+        test.swatch("inspect the first pinned swatch", 0);
         test.frame("palette-picker", image -> BrushPlaytest.subpage(image)
-                && BrushPlaytest.mint(image, 60, 81) && painted(image, true));
+                && BrushPlaytest.mint(image, 9, 56) && BrushPlaytest.mint(image, 22, 50) && painted(image, true));
         test.back("return without replacing the swatch");
     }
 
@@ -650,7 +660,7 @@ final class PalettePlaytest {
     }
 
     private static boolean editPage(NativeImage image) {
-        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 7, 56);
+        return BrushPlaytest.automaticEditor(image);
     }
 
     private static boolean undoButton(NativeImage image, boolean enabled) {
@@ -1187,15 +1197,18 @@ final class PalettePlaytest {
         revision("the pencil restores the exact lock including its noise", next -> samePreview(locks.get(index), next));
         test.client("the editor shows the pinned strip of the requested lock", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(editor.workingColors().equals(editor.lockedColors(index)) && editor.pinned(1),
+            require(editor.editingSwatch() == -1 && editor.workingColors().equals(editor.lockedColors(index)) && editor.pinned(1),
                     "The pencil opened a different strip or lost the pin");
             checkLocks(editor, locks);
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
-        test.frame("palette-locked-editor", image -> editPage(image) && BrushPlaytest.mint(image, 39, 75));
+        test.frame("palette-locked-editor", PalettePlaytest::editPage);
+        leaveColor("return from Automatic palette to the selected lock");
         var copy = new BrushPreview[1];
-        selectSwatch(2);
+        test.swatch("open the third slot on the restored comparison", 2);
+        test.frame("palette-locked-swatch", image -> BrushPlaytest.subpage(image)
+                && BrushPlaytest.mint(image, 39, 50) && BrushPlaytest.mint(image, 43, 56));
         replaceFromMap(2);
         test.back("return home after editing the locked palette");
         test.client("the locked pencil edited a copy and kept the original locks", mc -> {
@@ -1240,7 +1253,7 @@ final class PalettePlaytest {
         });
         test.swatch("inspect the black concrete pin", 1);
         for (boolean pinned : List.of(false, true)) {
-            test.click(pinned ? "pin the interior swatch" : "unpin the interior swatch", 35, 81);
+            test.click(pinned ? "pin the interior swatch" : "unpin the interior swatch", 35, 56);
             test.client("pin controls change only the regeneration rule", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(editor.pinned(1) == pinned && editor.preview().equals(preview)
@@ -1386,7 +1399,7 @@ final class PalettePlaytest {
         });
         saveSnapshot(snapshots, "b");
         test.swatch("target the second pin before saving C", 1);
-        test.click("unpin only the second slot", 35, 81);
+        test.click("unpin only the second slot", 35, 56);
         test.client("C has the same settings as B with one fewer pin", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.pinned(0) && !editor.pinned(1) && editor.preview().equals(preview), "Unpin edited B");
@@ -2017,9 +2030,9 @@ final class PalettePlaytest {
         });
         unchangedPreview();
         checkCenter("clicking empty tiles");
-        map.chooseOre("red", BrushColor.MAIN, 0x6d2d29);
-        map.chooseOre("yellow", BrushColor.ACCENT, 0xfbdb66);
-        map.reopenYellow();
+        map.checkYellowGroup();
+        map.chooseRedOre();
+        map.reopenRed();
         for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
         map.chooseGrid();
         test.client("remember the recentered member before changing hue", mc -> {
@@ -2043,11 +2056,6 @@ final class PalettePlaytest {
     }
 
     private static boolean clickColor(BrushScreen editor, int i) {
-        if (editor.accentColor(i) && !editor.accentVisible(i)) {
-            require(editor.mouseScrolled(152 * editor.scale(), 210 * editor.scale(), 0, -1),
-                    "Could not reveal accent slot " + i);
-            return false;
-        }
         int half = editor.colorSize() / 2;
         return PlaytestInput.click(editor, (editor.colorX(i) + half) * editor.scale(),
                 (editor.colorY(i) + half) * editor.scale());
@@ -2075,7 +2083,6 @@ final class PalettePlaytest {
 
     private final class ColorMap {
         static final String ORE = "minecraft:nether_gold_ore";
-        final Set<Set<String>> oreMatches = new HashSet<>();
         Pigments.Tone oreTarget;
         final Map<Integer, Set<String>> members = new HashMap<>();
         String[] atlas;
@@ -2170,12 +2177,12 @@ final class PalettePlaytest {
 
         int tileY(int row) {
             int height = Math.min(12, 48 / Math.clamp(atlas.length / 16, 1, ATLAS_ROWS));
-            return 101 + height / 2 + row * height;
+            return 76 + height / 2 + row * height;
         }
 
         void capture(String name) {
             checkCenter(name);
-            test.client("verify the primary grid and the single accent column on " + name, mc -> {
+            test.client("verify the centered grid of primary and dominant matches on " + name, mc -> {
                 var editor = (BrushScreen) screen(mc);
                 sameAtlas(editor, atlas);
                 int group = editor.activeColorGroup();
@@ -2185,7 +2192,8 @@ final class PalettePlaytest {
                 offset = editor.atlasOffset();
                 require(group / 16 >= offset && group / 16 < offset + ATLAS_ROWS, "Selected group scrolled out of view");
                 var center = new HashSet<String>();
-                var accentRows = new java.util.TreeSet<Integer>();
+                var expected = new HashSet<>(members.get(group));
+                expected.removeIf(id -> editor.colorGroup(id) != group && editor.colorGroup(id, BrushColor.MAIN) != group);
                 var base = editor.colorTone(40);
                 if (ORE.equals(editor.colorBase()))
                     require(oreTarget.equals(base), "Wrong ore component at center: " + base);
@@ -2193,7 +2201,8 @@ final class PalettePlaytest {
                 int size = editor.colorSize();
                 centerX = editor.colorX(40);
                 centerY = editor.colorY(40) + size / 2;
-                int primaryRight = 0, accentX = Integer.MAX_VALUE, accents = 0;
+                require(size == 18 && centerX + size / 2 == 89 && editor.colorY(0) == 128,
+                        "Expected a centered full-width grid on " + name);
                 int farthest = 0, nearestBlank = Integer.MAX_VALUE;
                 for (int i = 0; i < GRID_SIZE; i++) {
                     String id = editor.colorBlock(i);
@@ -2206,20 +2215,10 @@ final class PalettePlaytest {
                         var tone = editor.colorTone(i);
                         var parts = faces.components(id);
                         require(faces.tone(id).equals(tone) || parts.contains(tone), "Grid uses an unrelated color for " + id);
-                        boolean accent = i != 40 && parts.size() == 2 && parts.getLast().equals(tone)
-                                && editor.colorGroup(id, BrushColor.ACCENT) == group;
-                        require(editor.accentColor(i) == accent, "Wrong section for " + id + " at " + i);
-                        if (accent) {
-                            accents++;
-                            if (!editor.accentVisible(i)) continue;
-                            int x = editor.colorX(i), y = editor.colorY(i);
-                            if (accentRows.isEmpty()) accentX = x;
-                            require(x == accentX && x + size <= 172 && accentRows.add(y)
-                                    && y >= 167 && y + size <= editor.panelHeight() - 52,
-                                    "Overlapping or misplaced accent " + id + " at " + x + "," + y);
-                            continue;
-                        }
-                        primaryRight = Math.max(primaryRight, editor.colorX(i) + size);
+                        require(editor.colorX(i) == centerX + dx * size && editor.colorY(i) == editor.colorY(40) + dy * size,
+                                "Misplaced color tile " + id + " in slot " + i);
+                        if (editor.colorGroup(id) != group)
+                            require(!parts.isEmpty() && parts.getFirst().equals(tone), "Visible secondary-only match " + id);
                         if (i == 40) continue;
                         double dl = tone.l() - base.l(), da = tone.a() - base.a(), db = tone.b() - base.b();
                         rings.computeIfAbsent(radius, k -> new java.util.DoubleSummaryStatistics())
@@ -2232,13 +2231,10 @@ final class PalettePlaytest {
                     require(previous <= ring.getMin(), "Closer match placed outside a less similar member");
                     previous = ring.getMax();
                 }
-                require(accents == 0 || size == 14 && !accentRows.isEmpty() && primaryRight <= accentX
-                        && accentRows.last() - accentRows.first() == (accentRows.size() - 1) * size,
-                        "Expected one contiguous Accent column to the right of the main grid on " + name);
-                require(center.equals(members.get(group)) && farthest <= nearestBlank,
-                        "Incomplete or spread-out group " + group + ": " + center + ", expected " + members.get(group));
-                LogUtils.getLogger().info("Color {} base {} group {} members {} accents {} offset {}/{}",
-                        name, editor.colorBase(), group, center.size(), accents, offset, editor.atlasRows());
+                require(center.equals(expected) && farthest <= nearestBlank,
+                        "Incomplete or spread-out group " + group + ": " + center + ", expected " + expected);
+                LogUtils.getLogger().info("Color {} base {} group {} visible {} total {} offset {}/{}",
+                        name, editor.colorBase(), group, center.size(), members.get(group).size(), offset, editor.atlasRows());
                 PlaytestInput.move(mc, 300, 150);
                 return true;
             });
@@ -2266,7 +2262,7 @@ final class PalettePlaytest {
 
         void scroll(BrushScreen editor, boolean down) {
             int before = editor.atlasOffset();
-            require(editor.mouseScrolled(80 * editor.scale(), 119 * editor.scale(), 0, down ? -1 : 1)
+            require(editor.mouseScrolled(80 * editor.scale(), 94 * editor.scale(), 0, down ? -1 : 1)
                     && (down ? editor.atlasOffset() > before : editor.atlasOffset() < before), "Atlas did not scroll");
         }
 
@@ -2305,23 +2301,41 @@ final class PalettePlaytest {
             clickRepresentative(name);
         }
 
-        void chooseOre(String color, BrushColor role, int rgb) {
-            test.client("find the " + color + " group for Nether Gold Ore", mc -> {
-                target = roleGroup((BrushScreen) screen(mc), ORE, role);
+        void checkYellowGroup() {
+            test.client("find the stored yellow component of Nether Gold Ore", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                target = roleGroup(editor, ORE, BrushColor.ACCENT);
                 chosen = atlas[target];
                 var parts = faces.components(ORE);
-                require(parts.size() == 2, "Expected two ore components: " + parts);
-                oreTarget = role == BrushColor.MAIN ? parts.getFirst() : parts.getLast();
-                require(oreTarget.rgb() == rgb, "Unexpected " + color + " ore tone " + oreTarget);
+                require(parts.size() == 2 && parts.getLast().rgb() == 0xfbdb66 && editor.colorGroup(ORE) != target
+                        && editor.colorGroup(ORE, BrushColor.MAIN) != target, "Lost the secondary gold component");
                 return true;
             });
-            clickRepresentative("ore-" + color + "-group");
-            test.client("click Nether Gold Ore within the " + color + " group", mc -> {
+            clickRepresentative("ore-yellow-group");
+            test.client("the gold association survives without offering ore in the yellow grid", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                require(editor.activeColorGroup() == target && editor.colorMembers(target).contains(ORE),
+                        "Missing underlying gold association");
+                for (int i = 0; i < GRID_SIZE; i++)
+                    require(!ORE.equals(editor.colorBlock(i)), "Secondary ore visible at slot " + i);
+                return true;
+            });
+        }
+
+        void chooseRedOre() {
+            test.client("find the dominant red group for Nether Gold Ore", mc -> {
+                target = roleGroup((BrushScreen) screen(mc), ORE, BrushColor.MAIN);
+                chosen = atlas[target];
+                oreTarget = faces.components(ORE).getFirst();
+                require(oreTarget.rgb() == 0x6d2d29, "Unexpected red ore tone " + oreTarget);
+                return true;
+            });
+            clickRepresentative("ore-red-group");
+            test.client("click Nether Gold Ore within the red group", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 for (int i = 0; i < GRID_SIZE; i++) {
                     if (!ORE.equals(editor.colorBlock(i))) continue;
-                    require(oreTarget.equals(editor.colorTone(i)), "Wrong component in " + color + " ore slot");
-                    require(editor.accentColor(i) == (role == BrushColor.ACCENT), "Wrong section for " + color + " ore");
+                    require(oreTarget.equals(editor.colorTone(i)), "Wrong component in red ore slot");
                     if (i == 40) {
                         require(ORE.equals(atlas[target]), "Unexpected ore at the center before choosing it");
                         return true; // The representative click already selected the requested ore component.
@@ -2330,21 +2344,20 @@ final class PalettePlaytest {
                     beforeSelection = editor.atlasOffset();
                     return clickColor(editor, i);
                 }
-                throw new AssertionError("Missing Nether Gold Ore in the " + color + " grid");
+                throw new AssertionError("Missing Nether Gold Ore in the red grid");
             });
-            verifyChoice(color + "-nether-gold-ore", true);
-            test.client("verify the " + color + " ore Blend and its rendered matches", mc -> {
+            verifyChoice("red-nether-gold-ore", true);
+            test.client("verify the red ore Blend and its rendered matches", mc -> {
                 var mix = preview.settings().mix();
-                LogUtils.getLogger().info("Nether Gold Ore {} target #{} Blend {}", color, Integer.toHexString(rgb), mix);
+                LogUtils.getLogger().info("Nether Gold Ore red target #{} Blend {}", Integer.toHexString(oreTarget.rgb()), mix);
                 var matches = new HashSet<>(mix);
                 matches.remove(ORE);
                 require(preview.settings().pattern().equals("blend") && mix.getFirst().equals(ORE)
-                        && !matches.isEmpty() && oreMatches.add(Set.copyOf(matches)),
-                        "Missing or repeated non-ore matches from " + color + ": " + mix);
+                        && !matches.isEmpty(), "Missing non-ore matches from red: " + mix);
                 var states = choiceStates(preview, List.copyOf(matches));
                 require(preview.blocks().values().stream().map(WorkshopStates::decode).anyMatch(states::contains),
-                        "No non-ore match rendered for " + color);
-                checkOreMatches(color, matches);
+                        "No non-ore match rendered for red");
+                checkOreMatches("red", matches);
                 return true;
             });
         }
@@ -2361,24 +2374,24 @@ final class PalettePlaytest {
             }
         }
 
-        void shuffleYellow() {
-            test.click("shuffle the yellow ore working palette", SHUFFLE_X, SHUFFLE_Y);
-            revision("the new palette follows the ore accent with the same noise", next -> {
+        void shuffleRed() {
+            test.click("shuffle the red ore working palette", SHUFFLE_X, SHUFFLE_Y);
+            revision("the new palette follows the ore dominant color with the same noise", next -> {
                 var mix = next.settings().mix();
                 var matches = new HashSet<>(mix);
                 matches.remove(ORE);
                 require(!mix.equals(preview.settings().mix()) && !matches.isEmpty() && mix.getFirst().equals(ORE)
                         && next.settings().equals(preview.settings().withMix(mix)), "Wrong shuffled ore " + mix);
-                checkOreMatches("reopened yellow", matches);
+                checkOreMatches("reopened red", matches);
                 verifyTerrain(next);
             });
         }
 
-        void reopenYellow() {
+        void reopenRed() {
             var first = new BrushScreen[1];
-            leaveColor("leave the yellow ore group without locking its palette");
-            test.frame("palette-yellow-ore-home", BrushPlaytest::home);
-            test.client("the yellow ore strip has no matching lock", mc -> {
+            leaveColor("leave the red ore group without locking its palette");
+            test.frame("palette-red-ore-home", BrushPlaytest::home);
+            test.client("the red ore strip has no matching lock", mc -> {
                 var editor = first[0] = (BrushScreen) screen(mc);
                 require(editor.lockedCount() == 0, "Unexpected lock");
                 samePreview(preview, editor.preview());
@@ -2386,8 +2399,8 @@ final class PalettePlaytest {
             });
             test.minimize();
             test.openEditor();
-            test.frame("palette-yellow-ore-reopened", BrushPlaytest::home);
-            test.client("J restores the same unlocked yellow ore preview", mc -> {
+            test.frame("palette-red-ore-reopened", BrushPlaytest::home);
+            test.client("J restores the same unlocked red ore preview", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(editor != first[0] && editor.selectedLock() == -1, "Expected a new sidebar");
                 samePreview(preview, editor.preview());
@@ -2396,7 +2409,7 @@ final class PalettePlaytest {
             });
             var locks = new ArrayList<BrushPreview>();
             lockCurrent(locks);
-            shuffleYellow();
+            shuffleRed();
             test.editPalette();
             chooseDifferentBase();
             revision("use a different face so the working color cannot mask a lost lock role", next -> {
@@ -2404,18 +2417,18 @@ final class PalettePlaytest {
                 verifyTerrain(next);
             });
             test.back("return to the lock list from the new base");
-            test.click("recall the locked yellow component before browsing", 45, 172);
-            revision("recall the original gold matches", next -> samePreview(locks.getFirst(), next));
-            openColor("read the stored accent without choosing a tile");
-            test.client("the lock restored the yellow group as well as its blocks", mc -> {
+            test.click("recall the locked red component before browsing", 45, 172);
+            revision("recall the original red matches", next -> samePreview(locks.getFirst(), next));
+            openColor("read the stored dominant color without choosing a tile");
+            test.client("the lock restored the red group as well as its blocks", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(editor.selectedLock() == 0 && editor.activeColorGroup() == target
-                        && oreTarget.equals(editor.colorTone(40)), "Lost the locked ore accent");
+                        && oreTarget.equals(editor.colorTone(40)), "Lost the locked ore dominant color");
                 return true;
             });
-            leaveColor("leave the recalled accent untouched");
-            shuffleYellow();
-            test.client("shuffling the recalled accent preserved the lock", mc -> {
+            leaveColor("leave the recalled dominant color untouched");
+            shuffleRed();
+            test.client("shuffling the recalled dominant color preserved the lock", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 checkLocks(editor, locks);
                 require(editor.selectedLock() == -1, "Shuffling overwrote the locked ore");
@@ -2423,9 +2436,9 @@ final class PalettePlaytest {
             });
             openColor("return to Color without selecting a new tile");
             unchangedPreview();
-            test.client("the yellow ore group is still active after reopening", mc ->
+            test.client("the red ore group is still active after reopening", mc ->
                     ((BrushScreen) screen(mc)).activeColorGroup() == target);
-            capture("yellow-ore-reopened");
+            capture("red-ore-reopened");
         }
 
         void clickRepresentative(String name) {
@@ -2449,7 +2462,7 @@ final class PalettePlaytest {
                 neutral = preview;
                 for (int i = 0; i < GRID_SIZE; i++) {
                     String id = editor.colorBlock(i);
-                    if (i == 40 || id == null || editor.accentColor(i) || editor.colorGroup(id) != target) continue;
+                    if (i == 40 || id == null || editor.colorGroup(id) != target) continue;
                     chosen = id;
                     beforeSelection = editor.atlasOffset();
                     return clickColor(editor, i);
