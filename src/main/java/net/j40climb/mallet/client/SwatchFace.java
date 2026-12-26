@@ -202,7 +202,14 @@ final class SwatchFace implements Pigments.Faces {
 
     void draw(GuiGraphicsExtractor g, String id, int x, int y, int size) {
         if (Pigments.paletteShape(id) != BrushSettings.Shape.FULL || !WorkshopStates.validSwatch(id)) {
-            g.item(item(id), x + size / 2 - 8, y + size / 2 - 8);
+            if (size < 16) {
+                // Item models have a fixed 16px footprint. Fit them to narrow palette slots.
+                WheelButton.push(g, x, y, size / 16f);
+                g.item(item(id), 0, 0);
+                WheelButton.pop(g);
+            } else {
+                g.item(item(id), x + size / 2 - 8, y + size / 2 - 8);
+            }
             return;
         }
         Face face = face(id);
