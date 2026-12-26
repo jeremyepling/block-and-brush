@@ -777,7 +777,15 @@ public final class BrushPlaytest {
     }
 
     private static boolean materials(NativeImage image) {
-        return subpage(image) && gray(image, 8, 70, 0x20);
+        if (!subpage(image)) return false;
+        // Check both column labels without depending on one glyph pixel at narrow GUI scales.
+        for (int left : List.of(6, 143)) {
+            int ink = 0;
+            for (int y = 68; y < 76; y++) for (int x = left; x < left + 29; x++)
+                if (gray(image, x, y, 0xbc)) ink++;
+            if (ink < 12) return false;
+        }
+        return true;
     }
 
     static boolean buttonFace(NativeImage image, int x, int y) {
