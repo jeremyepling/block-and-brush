@@ -159,7 +159,7 @@ Click the checkerboard beside the base block to turn on **Transparent blocks**. 
 
 The left column runs from white to black. The others group similar hues, with lighter shades at the top. A distinctive shade can have a group of its own. Scroll to see more shades when a column extends beyond the map.
 
-Click a shade to see matching faces around the center of the 9×9 grid. Only the current group’s primary and dominant matches appear. A secondary color alone won’t put a block in that group. Clicking a block centers it and updates the wall preview immediately. The arrow at the top of the browser returns to the working palette and keeps your last choice.
+Click a shade to see matching faces around the center of the 9×9 grid. Only the current group’s primary and dominant matches appear. A secondary color alone won’t put a block in that group. Clicking a block moves the outline and updates the wall preview immediately. The blocks stay in place, even when you switch colors and come back. The arrow at the top of the browser returns to the working palette and keeps your last choice.
 
 For a stone wall, select **Gradient** and use **+** to set the size to seven. Click the first swatch in the working palette. Choose Calcite, then select the last swatch and choose Tuff. Return to the sidebar and click the crossed arrows to fill in the shades between those pins. Changing a swatch alone leaves the other six alone.
 

@@ -5,7 +5,7 @@ import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.Pigments.Tone;
 
-/** One visible block face per choice. The map stays fixed as the neighborhood recenters. */
+/** One visible block face per choice. Each group has a fixed layout independent of the selection. */
 final class BrushColors {
     static final int SIDE = 9, CENTER = SIDE * SIDE / 2;
 
@@ -30,19 +30,19 @@ final class BrushColors {
     private final Block[] grid = new Block[CAPACITY];
     private String base;
     private BrushAtlas atlas;
-    private int active = -1;
+    private int active = -1, selectedSlot = -1;
     private BrushColor color;
 
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
         blocks = Pigments.suggestions(start, stock, Pigments.paletteShape(start), creative, Pigments.Group.ALL, faces)
                 .stream().map(id -> new Block(id, primary(id).tone(faces, id))).toList();
-        center(start);
+        select(start);
     }
 
     // A saved rotation may share its sprite with another orientation. Rebuild once so
     // SwatchFace can prefer that exact ID, even when the material shape did not change.
-    boolean canCenter(String id) {
+    boolean canSelect(String id) {
         return base.equals(id) || blocks.stream().anyMatch(b -> b.id.equals(id));
     }
     boolean empty() { return blocks.isEmpty(); }
@@ -54,7 +54,7 @@ final class BrushColors {
     private BrushAtlas atlas() {
         if (atlas == null) {
             atlas = new BrushAtlas(blocks, faces::components);
-            arrange(color.tone(faces, base));
+            updateSelection();
         }
         return atlas;
     }
@@ -65,6 +65,11 @@ final class BrushColors {
     int highlighted() {
         atlas();
         return active;
+    }
+
+    int selectedSlot() {
+        atlas();
+        return selectedSlot;
     }
 
     List<String> members(int index) {
@@ -91,27 +96,50 @@ final class BrushColors {
         return group(id, BrushColor.MAIN) == index ? BrushColor.MAIN : BrushColor.ACCENT;
     }
 
-    void center(String id) { center(id, primary(id)); }
+    void select(String id) { select(id, primary(id)); }
 
-    void center(String id, BrushColor match) {
+    void select(String id, BrushColor match) {
         // Old palettes keep their accent for generation. Browse their primary group.
         if (match == BrushColor.ACCENT) match = primary(id);
         if (id.equals(base) && match == color) return;
         base = id;
         color = match;
-        Tone target = color.tone(faces, id);
-        if (atlas != null) arrange(target);
+        if (atlas != null) updateSelection();
     }
 
-    private void arrange(Tone target) {
+    private void updateSelection() {
+        int group = group(base, color);
+        if (group < 0) group = atlas.group(base);
+        if (group < 0) {
+            // Keep a saved, out-of-stock target visible until an available group is chosen.
+            active = -1;
+            Arrays.fill(grid, null);
+            grid[CENTER] = new Block(base, color.tone(faces, base));
+            selectedSlot = CENTER;
+            return;
+        }
+        if (group != active) {
+            active = group;
+            arrangeGroup();
+        }
+        selectedSlot = -1;
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] != null && grid[i].id.equals(base)) {
+                selectedSlot = i;
+                break;
+            }
+        }
+    }
+
+    private void arrangeGroup() {
         Arrays.fill(grid, null);
-        grid[CENTER] = new Block(base, target);
-        active = group(base, color);
-        if (active < 0) active = atlas.group(base);
-        // Keep the full atlas for saved color roles. Only offer primary and dominant matches.
+        Block tile = atlas.tile(active);
+        grid[CENTER] = tile;
+        // Anchor the grid to the group's representative, including when returning to this group.
         var nearest = atlas.members(active).stream()
-                .filter(b -> !b.id.equals(base) && colorFor(b.id, active) != BrushColor.ACCENT)
-                .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
+                .filter(b -> !b.id.equals(tile.id) && colorFor(b.id, active) != BrushColor.ACCENT)
+                .sorted(Comparator.comparingDouble((Block b) -> b.distance(tile.tone)).thenComparing(Block::id))
+                .toList();
         for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i);
     }
 }

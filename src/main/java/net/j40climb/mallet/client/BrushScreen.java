@@ -455,16 +455,17 @@ final class BrushScreen extends Screen {
         return targetSlot < 0 ? colorBase() : palette.colors.get(targetSlot);
     }
 
+    int selectedColorSlot() { return colors().selectedSlot(); }
     String colorBlock(int index) { return colors().block(index); }
 
     private BrushColors colors() {
         String base = colorTarget();
-        if (browser == null || stockOnly != palette.inventory || !browser.canCenter(base)) {
+        if (browser == null || stockOnly != palette.inventory || !browser.canSelect(base)) {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
             atlasOffset = 0;
         }
-        browser.center(base, targetSlot < 0 ? palette.pick().forFace(base) : targetRole);
+        browser.select(base, targetSlot < 0 ? palette.pick().forFace(base) : targetRole);
         return browser;
     }
 
@@ -544,7 +545,7 @@ final class BrushScreen extends Screen {
         for (int i = 0; i < BrushColors.CAPACITY; i++) {
             String id = colors.block(i);
             if (id != null) colorTile(g, id, colorX(i), colorY(i), colorSize(),
-                    i == BrushColors.CENTER, () -> startWith(id, selected));
+                    i == colors.selectedSlot(), () -> startWith(id, selected));
         }
     }
 

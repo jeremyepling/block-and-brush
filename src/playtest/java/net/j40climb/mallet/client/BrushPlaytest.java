@@ -549,10 +549,16 @@ public final class BrushPlaytest {
         });
         client("target only working swatch " + slot, mc -> {
             var screen = editor(mc);
-            require(screen.editingSwatch() == slot && screen.workingColors().get(slot).equals(screen.colorBlock(40)),
-                    "The inline browser did not center slot " + slot);
+            require(screen.editingSwatch() == slot && screen.workingColors().get(slot).equals(selectedColor(screen)),
+                    "The inline browser did not select slot " + slot);
             return true;
         });
+    }
+
+    static String selectedColor(BrushScreen editor) {
+        int slot = editor.selectedColorSlot();
+        require(slot >= 0 && slot < 81, "Missing selected tile in group " + editor.activeColorGroup());
+        return editor.colorBlock(slot);
     }
 
     void chooseSwatch(String id) {
@@ -592,7 +598,7 @@ public final class BrushPlaytest {
         client("confirm the pinned face " + id, mc -> {
             var screen = editor(mc);
             int slot = screen.editingSwatch();
-            return screen.pinned(slot) && id.equals(screen.colorBlock(40))
+            return screen.pinned(slot) && id.equals(selectedColor(screen))
                     && id.equals(screen.preview().settings().paletteStrip().get(slot));
         });
         back("keep " + id + " and return home");

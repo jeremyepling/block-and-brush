@@ -116,7 +116,7 @@ class BrushColorsTest {
                 BrushAtlas.column(new Pigments.Tone(0, .5, .1, .001)));
     }
 
-    @Test void mapIsStableAsTheBlockGridRecentersAndHighlightsTheClosestTile() {
+    @Test void mapIsStableAsEachGroupIsSelected() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
         var snapshot = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) snapshot.add(browser.atlas(i));
@@ -135,7 +135,7 @@ class BrushColorsTest {
             assertEquals(i % BrushAtlas.COLUMNS, BrushAtlas.column(block.tone()));
             if (i >= BrushAtlas.COLUMNS)
                 assertTrue(snapshot.get(i - BrushAtlas.COLUMNS).tone().l() >= block.tone().l());
-            browser.center(block.id());
+            browser.select(block.id());
             assertEquals(i, browser.highlighted());
             assertEquals(block.id(), browser.block(BrushColors.CENTER));
             assertSame(block, browser.atlas(i));
@@ -171,14 +171,14 @@ class BrushColorsTest {
         }
     }
 
-    @Test void recenterShowsTheCompleteActiveGroupAndNoOtherGroup() {
+    @Test void selectingAnyFaceKeepsEverySlotInTheActiveGroupFixed() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
         var all = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, Pigments.Group.ALL, FACES);
         var seen = new HashSet<String>();
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
             var tile = browser.atlas(i);
             if (tile == null) continue;
-            browser.center(tile.id());
+            browser.select(tile.id());
             var matches = new HashSet<String>();
             for (int slot = 0; slot < BrushColors.CAPACITY; slot++) {
                 String id = browser.block(slot);
@@ -188,14 +188,14 @@ class BrushColorsTest {
                 assertEquals(i, browser.group(id));
             }
             assertEquals(Set.copyOf(browser.members(i)), matches);
-            for (String id : matches) {
-                browser.center(id);
+            var layout = new String[BrushColors.CAPACITY];
+            Arrays.setAll(layout, browser::block);
+            for (int slot = 0; slot < layout.length; slot++) {
+                if (layout[slot] == null) continue;
+                browser.select(layout[slot]);
                 assertEquals(i, browser.highlighted());
-                assertEquals(id, browser.block(40));
-                var recentered = new HashSet<String>();
-                for (int slot = 0; slot < BrushColors.CAPACITY; slot++)
-                    if (browser.block(slot) != null) recentered.add(browser.block(slot));
-                assertEquals(matches, recentered);
+                assertEquals(slot, browser.selectedSlot());
+                for (int j = 0; j < layout.length; j++) assertEquals(layout[j], browser.block(j));
             }
         }
         assertEquals(Set.copyOf(all), seen);
@@ -212,15 +212,16 @@ class BrushColorsTest {
             }
         };
         var browser = new BrushColors(STONE, Set.of(), true, faces);
-        assertTrue(browser.canCenter(pillar));
-        assertFalse(browser.canCenter(rotated));
+        assertTrue(browser.canSelect(pillar));
+        assertFalse(browser.canSelect(rotated));
         var restored = new BrushColors(rotated, Set.of(), true, faces);
-        assertTrue(restored.canCenter(rotated));
+        assertTrue(restored.canSelect(rotated));
         assertTrue(restored.highlighted() >= 0);
-        assertEquals(rotated, restored.block(BrushColors.CENTER));
-        assertFalse(restored.canCenter(pillar));
+        assertEquals(rotated, restored.block(restored.selectedSlot()));
+        assertFalse(restored.canSelect(pillar));
         var restricted = new BrushColors(rotated, Set.of(STONE), false, faces);
-        assertTrue(restricted.canCenter(rotated), "Do not rebuild on every frame for an out-of-stock base");
+        assertEquals(rotated, restricted.block(restricted.selectedSlot()));
+        assertTrue(restricted.canSelect(rotated), "Do not rebuild on every frame for an out-of-stock base");
     }
 
     @Test void inventoryRestrictsMatchesWithoutDuplicatingScarceBlocks() {
@@ -231,7 +232,7 @@ class BrushColorsTest {
             if (browser.atlas(i) != null) tiles.add(browser.atlas(i).id());
         }
         assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), tiles);
-        browser.center(STONE);
+        browser.select(STONE);
         var visible = new ArrayList<String>();
         for (int i = 0; i < BrushColors.CAPACITY; i++) if (browser.block(i) != null) visible.add(browser.block(i));
         assertEquals(List.of(STONE), visible);
@@ -252,11 +253,19 @@ class BrushColorsTest {
         assertEquals(browser.group(yellow), browser.group(STONE, BrushColor.ACCENT));
         assertTrue(browser.members(browser.group(yellow)).contains(STONE));
         for (int i = 0; i < BrushColors.CAPACITY; i++) assertNotEquals(STONE, browser.block(i));
-        browser.center(red);
+        browser.select(red);
         assertTrue(java.util.stream.IntStream.range(0, BrushColors.CAPACITY).anyMatch(i -> STONE.equals(browser.block(i))));
-        browser.center(STONE, BrushColor.ACCENT);
+        var redLayout = new String[BrushColors.CAPACITY];
+        Arrays.setAll(redLayout, browser::block);
+        browser.select(STONE, BrushColor.MAIN);
+        assertEquals(browser.group(red), browser.highlighted());
+        assertEquals(STONE, redLayout[browser.selectedSlot()]);
+        browser.select(yellow);
+        browser.select(STONE, BrushColor.MAIN);
+        for (int j = 0; j < redLayout.length; j++) assertEquals(redLayout[j], browser.block(j));
+        browser.select(STONE, BrushColor.ACCENT);
         assertEquals(browser.group(STONE), browser.highlighted());
-        assertEquals(faces.tone(STONE), browser.tone(BrushColors.CENTER));
+        assertEquals(faces.tone(STONE), browser.tone(browser.selectedSlot()));
     }
 
     @Test void extraColorsKeepTheOriginalGroupsAndNeverCrowdOutPrimaryFaces() {

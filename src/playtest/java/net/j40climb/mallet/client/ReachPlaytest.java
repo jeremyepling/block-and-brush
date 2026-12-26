@@ -276,7 +276,7 @@ final class ReachPlaytest {
         test.client("unpin without changing the target or color", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(!editor.pinned(0) && editor.editingSwatch() == 0
-                    && "minecraft:red_concrete".equals(editor.colorBlock(BrushColors.CENTER)),
+                    && "minecraft:red_concrete".equals(BrushPlaytest.selectedColor(editor)),
                     "Unpin changed the selected material or left it pinned");
             PlaytestInput.move(mc, 300, 150);
             return true;
