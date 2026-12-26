@@ -9,6 +9,7 @@ import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.client.mixin.WeightedVariantsAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -20,7 +21,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 //? if >=26.1 {
 import java.util.ArrayList;
-import net.j40climb.mallet.client.mixin.WeightedVariantsAccessor;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 //? if <26.4 {
@@ -42,7 +42,13 @@ final class SwatchFace implements Pigments.Faces {
     private final Object models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
     private final Map<BlockStateModel, Map<Face, Double>> sprites = new IdentityHashMap<>();
     //?} else {
-    /*private final Map<BakedModel, Map<Face, Double>> sprites = new IdentityHashMap<>();
+    /*private final BakedModel reloadMarker = stoneModel();
+    private final Map<BlockState, Map<Face, Double>> sprites = new IdentityHashMap<>();
+
+    private static BakedModel stoneModel() {
+        return Minecraft.getInstance().getBlockRenderer().getBlockModel(
+                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+    }
     *///?}
 
     private final String source;
@@ -53,7 +59,7 @@ final class SwatchFace implements Pigments.Faces {
         //? if >=26.1 {
         return models == Minecraft.getInstance().getModelManager().getBlockStateModelSet();
         //?} else {
-        /*return true;
+        /*return reloadMarker == stoneModel();
         *///?}
     }
 
@@ -97,8 +103,11 @@ final class SwatchFace implements Pigments.Faces {
             return result;
         });
         //?} else {
-        /*var model = minecraft.getBlockRenderer().getBlockModel(state);
-        return sprites.computeIfAbsent(model, key -> Map.of(sprite(key, state, side), 1.0));
+        /*return sprites.computeIfAbsent(state, key -> {
+            var result = new LinkedHashMap<Face, Double>();
+            collect(minecraft.getBlockRenderer().getBlockModel(key), key, side, 1, result);
+            return result;
+        });
         *///?}
     }
 
@@ -257,7 +266,20 @@ final class SwatchFace implements Pigments.Faces {
         // Rotations sharing a sprite contribute to its probability only once.
         result.merge(sprite(model, side), weight, Double::sum);
     }
-    //?}
+    //?} else {
+    /*private void collect(BakedModel model, BlockState state, Direction side, double weight, Map<Face, Double> result) {
+        if (model instanceof WeightedVariantsAccessor weighted) {
+            var entries = weighted.workshop$variants();
+            int total = entries.stream().mapToInt(entry -> entry.weight().asInt()).sum();
+            if (total > 0) {
+                for (var entry : entries) if (entry.weight().asInt() > 0)
+                    collect(entry.data(), state, side, weight * entry.weight().asInt() / total, result);
+                return;
+            }
+        }
+        result.merge(sprite(model, state, side), weight, Double::sum);
+    }
+    *///?}
 
     //? if >=26.1 {
     private Face sprite(BlockStateModel model, Direction face) {

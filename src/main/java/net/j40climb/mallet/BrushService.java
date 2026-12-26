@@ -524,7 +524,11 @@ final class BrushService {
     // Collision alone would close a window made from glass, panes or scaffolding.
     private boolean opaque(Point p) {
         var at = pos(p);
+        //? if >=26.1 {
         return loaded(at) && level.getBlockState(at).isSolidRender();
+        //?} else {
+        /*return loaded(at) && level.getBlockState(at).isSolidRender(level, at);
+        *///?}
     }
 
     private Draft editDraft(BrushSettings next, boolean remix) {

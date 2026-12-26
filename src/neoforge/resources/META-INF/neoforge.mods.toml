@@ -9,6 +9,9 @@ authors="j40climb"
 description="An artisan’s toolkit for Minecraft"
 
 [[mixins]]
+config="block_and_brush.legacy.mixins.json"
+
+[[mixins]]
 config="block_and_brush.client.mixins.json"
 
 [[dependencies.block_and_brush]]

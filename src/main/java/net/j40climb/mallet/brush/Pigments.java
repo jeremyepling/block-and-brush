@@ -432,25 +432,11 @@ public final class Pigments {
         return mix(sample, available, creative, Tuning.DEFAULT, false);
     }
 
-    public enum Group { SIMILAR, SHADES, VALUE, ALL }
-
     static final double VALUE_TOLERANCE = .05;
 
     private record Choice(String id, Tone tone, double delta, double tint) {
-        boolean similar() {
-            // Include the exact boundary even when subtracting two rounded lightness values.
-            return Math.abs(delta) <= .08 + 1e-12 && tint <= .13;
-        }
-
         boolean sameValue() {
             return Math.abs(delta) <= VALUE_TOLERANCE;
-        }
-
-        boolean sameHue(Tone source) {
-            // Compare directions in the a,b plane across the hue wrap. Grays have no reliable hue.
-            double anchor = Math.hypot(source.a, source.b), chroma = Math.hypot(tone.a, tone.b);
-            if (anchor < .025) return chroma < .04;
-            return chroma >= .025 && tone.a * source.a + tone.b * source.b >= anchor * chroma * Math.cos(Math.toRadians(36));
         }
 
         double score(double target, double colorShift) {
@@ -501,26 +487,15 @@ public final class Pigments {
         return choices;
     }
 
-    /** These are overlapping views of the same catalog. Empty stock means unrestricted. */
-    public static List<String> suggestions(String sample, Set<String> available, Shape filter,
-                                           boolean creative, Group group) {
-        return suggestions(swatch(sample), available, filter, creative, group, CATALOG_FACES);
+    /** The hue browser starts with every eligible face, lightest first. */
+    public static List<String> suggestions(String sample, Set<String> available, Shape filter, boolean creative) {
+        return suggestions(swatch(sample), available, filter, creative, CATALOG_FACES);
     }
 
     public static List<String> suggestions(String sample, Set<String> available, Shape filter,
-                                           boolean creative, Group group, Faces faces) {
-        Shape targetShape = group != Group.ALL && filter == Shape.ALL ? paletteShape(sample) : filter;
-        var candidates = choices(sample, available, targetShape, creative, faces).stream();
-        Tone source = faces.tone(sample);
-        var sorted = switch (group) {
-            case SIMILAR -> candidates.filter(Choice::similar).sorted(Comparator.comparingDouble(c ->
-                    c.id.equals(sample) ? -1 : ColorMatch.squared(source, c.tone)));
-            case SHADES -> candidates.filter(c -> c.sameHue(source)).sorted(Comparator.comparingDouble(Choice::delta));
-            case VALUE -> candidates.filter(Choice::sameValue).sorted(Comparator.comparingDouble(c ->
-                    Math.atan2(c.tone.b, c.tone.a)));
-            case ALL -> candidates.sorted(Comparator.comparingDouble(Choice::delta).reversed());
-        };
-        return sorted.map(Choice::id).toList();
+                                           boolean creative, Faces faces) {
+        return candidates(sample, available, filter, creative, faces, false).stream()
+                .sorted(Comparator.comparingDouble((String id) -> faces.tone(id).l).reversed()).toList();
     }
 
     /** Retain slot zero for editing and resampling. Only the displayed gradient follows lightness. */

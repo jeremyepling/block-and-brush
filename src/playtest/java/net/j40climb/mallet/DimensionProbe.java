@@ -11,6 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -34,6 +37,7 @@ public final class DimensionProbe {
         private final Engine engine = new Engine(this);
         private final IllegalStateException failure = new IllegalStateException("Injected undo save failure");
         private ServerPlayer rejectSave;
+        private AbstractContainerMenu viewer;
         private long lastTick = -1;
         private int step;
 
@@ -99,6 +103,7 @@ public final class DimensionProbe {
                 case 2 -> {
                     contents(player, true);
                     noSpill(player, false);
+                    openBarrel(player);
                     rejectSave = player;
                     try {
                         engine.replay(player.getUUID(), true, world, stock, false);
@@ -108,12 +113,31 @@ public final class DimensionProbe {
                     }
                     contents(player, true);
                     noSpill(player, false);
+                    checkViewer(player);
                 }
                 case 3 -> {
                     contents(player, true);
                     noSpill(player, false);
+                    checkViewer(player);
+                    // Transfer through the original menu, before any reopen could repair a stale holder.
+                    var slot = viewer.getSlot(0);
+                    viewer.setCarried(slot.remove(first.getCount()));
+                    if (!ItemStack.matches(first, viewer.getCarried()) || !slot.getItem().isEmpty()
+                            || !((Container) level.getBlockEntity(barrel)).getItem(0).isEmpty())
+                        throw new AssertionError("Rollback left the viewer detached from the live barrel");
+                    slot.set(viewer.getCarried());
+                    viewer.setCarried(ItemStack.EMPTY);
+                    contents(player, true);
+                    player.closeContainer();
+                    if (level.getBlockState(barrel).getValue(BlockStateProperties.OPEN))
+                        throw new AssertionError("Restored barrel stayed open after its viewer closed");
+                    openBarrel(player);
                     engine.replay(player.getUUID(), true, world, stock, false);
                     removed(player);
+                    if (viewer.stillValid(player) || !viewer.getSlot(0).getItem().isEmpty()
+                            || !viewer.getSlot(26).getItem().isEmpty())
+                        throw new AssertionError("Successful Undo retained a usable barrel or duplicate stacks");
+                    player.closeContainer();
                     spill(player);
                 }
                 case 4 -> {
@@ -143,10 +167,80 @@ public final class DimensionProbe {
                 case 7 -> {
                     removed(player);
                     noSpill(player, true);
+                    // Ordinary vanilla removal must still drop contents outside the editing transaction.
+                    level.setBlock(barrel, Blocks.BARREL.defaultBlockState(), Block.UPDATE_ALL);
+                    contents(player, false).setItem(0, named("Vanilla", 5));
+                    level.setBlock(barrel, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    vanillaDrop(player);
+                }
+                case 8 -> {
+                    removed(player);
+                    vanillaDrop(player).discard();
+                    noSpill(player, true);
+                    // Reuse the two cleared cells. Only the tool places the lamp and the pumpkin head.
+                    level.setBlock(barrel.west(), Blocks.REDSTONE_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                    level.setBlock(guard.below(2), Blocks.SNOW_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                    level.setBlock(guard.below(), Blocks.SNOW_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                    checkShells(level, false);
+                    var plan = new Plan("texture", List.of(
+                            place(barrel, WorkshopStates.material(Blocks.REDSTONE_LAMP)),
+                            place(guard, WorkshopStates.material(Blocks.CARVED_PUMPKIN))));
+                    engine.apply(player.getUUID(), true, world, stock, plan);
+                    checkShells(level, true);
+                }
+                case 9 -> {
+                    checkShells(level, true);
+                    engine.replay(player.getUUID(), true, world, stock, false);
+                    checkShells(level, false);
+                    engine.replay(player.getUUID(), true, world, stock, true);
+                    checkShells(level, true);
+                }
+                case 10 -> {
+                    checkShells(level, true);
+                    engine.replay(player.getUUID(), true, world, stock, false);
+                    checkShells(level, false);
+                    for (var pos : List.of(barrel.west(), guard.below(), guard.below(2)))
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     return true;
                 }
             }
             return false;
+        }
+
+        private void checkShells(ServerLevel level, boolean placed) {
+            var lamp = level.getBlockState(barrel);
+            var head = level.getBlockState(guard);
+            if (!level.hasNeighborSignal(barrel)
+                    || (placed ? !lamp.is(Blocks.REDSTONE_LAMP) || !lamp.getValue(BlockStateProperties.LIT) : !lamp.isAir()))
+                throw new AssertionError("Powered lamp did not follow the edit at step " + step + ": " + lamp);
+            if ((placed ? !head.is(Blocks.CARVED_PUMPKIN) : !head.isAir())
+                    || !level.getBlockState(guard.below()).is(Blocks.SNOW_BLOCK)
+                    || !level.getBlockState(guard.below(2)).is(Blocks.SNOW_BLOCK)
+                    || !level.getEntities((net.minecraft.world.entity.Entity) null, new AABB(guard).inflate(4),
+                            e -> e.getType() == EntityType.SNOW_GOLEM).isEmpty())
+                throw new AssertionError("Tool assembled or damaged the snow golem body at step " + step);
+        }
+
+        private void openBarrel(ServerPlayer player) {
+            var level = player.level();
+            player.openMenu(level.getBlockState(barrel).getMenuProvider(level, barrel));
+            viewer = player.containerMenu;
+            checkViewer(player);
+        }
+
+        private void checkViewer(ServerPlayer player) {
+            if (viewer == player.inventoryMenu || viewer != player.containerMenu || !viewer.stillValid(player)
+                    || !player.level().getBlockState(barrel).getValue(BlockStateProperties.OPEN)
+                    || !viewer.getCarried().isEmpty() || !ItemStack.matches(first, viewer.getSlot(0).getItem())
+                    || !ItemStack.matches(second, viewer.getSlot(26).getItem()))
+                throw new AssertionError("Barrel viewer lost its live slots during step " + step);
+        }
+
+        private ItemEntity vanillaDrop(ServerPlayer player) {
+            var drops = drops(player);
+            if (drops.size() != 1 || !ItemStack.matches(named("Vanilla", 5), drops.getFirst().getItem()))
+                throw new AssertionError("Vanilla removal must spill one named stack, found " + drops);
+            return drops.getFirst();
         }
 
         private Container contents(ServerPlayer player, boolean filled) {
@@ -268,6 +362,12 @@ public final class DimensionProbe {
         // The legacy wall comparison still exercises its editor through normal inputs.
         ToolItem.rememberMode(player, Tool.MALLET, "edit");
         return true;
+    }
+
+    public static void checkSelection(ServerPlayer player, java.util.Set<BlockPos> expected) {
+        var selected = BrushService.outline(player);
+        if (selected.size() != expected.size() || !expected.containsAll(selected))
+            throw new AssertionError("Unexpected floor selection " + selected);
     }
 
     public static void brushLocked(ServerPlayer player, BlockPos target) {

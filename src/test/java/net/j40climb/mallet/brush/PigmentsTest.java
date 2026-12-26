@@ -3,7 +3,6 @@ package net.j40climb.mallet.brush;
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings.Shape;
 import net.j40climb.mallet.brush.BrushSettings.Tuning;
-import net.j40climb.mallet.brush.Pigments.Group;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,7 +26,7 @@ class PigmentsTest {
             @Override public Pigments.Tone tone(String choice) { return Pigments.Tone.of(0x757575); }
         };
         assertEquals(List.of("mod:tile"),Pigments.suggestions("minecraft:stone",Set.of(),Shape.ALL,
-                false,Group.ALL,faces));
+                false,faces));
     }
 
     @Test void eachVisibleFaceIsRankedByItsOwnColorAndUsesTheSameInventoryItem() {
@@ -41,30 +40,25 @@ class PigmentsTest {
             }
         };
         var inventory = Set.of(pillar);
-        assertEquals(List.of(end), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.SIMILAR, faces));
-        assertEquals(List.of(end), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.SHADES, faces));
-        assertEquals(List.of(end), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.VALUE, faces));
-        assertEquals(List.of(edge, end, pillar), Pigments.suggestions(end, inventory, Shape.ALL, true, Group.ALL, faces));
+
+        assertEquals(List.of(edge, end, pillar), Pigments.suggestions(end, inventory, Shape.ALL, true, faces));
         assertEquals(List.of("minecraft:stone"),
-                Pigments.suggestions(end, Set.of("minecraft:stone"), Shape.ALL, true, Group.ALL, faces));
+                Pigments.suggestions(end, Set.of("minecraft:stone"), Shape.ALL, true, faces));
     }
 
     @Test void smithingTablesAreEligibleForAutomaticMixes() {
         String table = "minecraft:smithing_table";
         assertTrue(Pigments.paintable(table, false));
         assertFalse(Pigments.supports(table, true));
-        assertEquals(List.of(table), Pigments.suggestions("minecraft:stone", Set.of(table), Shape.ALL, false, Group.ALL));
+        assertEquals(List.of(table), Pigments.suggestions("minecraft:stone", Set.of(table), Shape.ALL, false));
         assertEquals(List.of("minecraft:stone", table), Pigments.mix("minecraft:stone", Set.of(table)));
     }
 
     @Test void everyCreativeSampleHasFiveDistinctAutomaticColors() {
         for (String sample : Pigments.catalog(true)) {
-            for (Group group : Group.values()) {
-                var choices = Pigments.suggestions(sample, Set.of(), Shape.ALL, true, group);
-                assertEquals(choices.size(), new HashSet<>(choices).size(), group + " " + sample);
-                assertTrue(choices.contains(sample), group + " " + sample);
-                if (group == Group.SIMILAR) assertEquals(sample, choices.getFirst());
-            }
+            var choices = Pigments.suggestions(sample, Set.of(), Shape.ALL, true);
+            assertEquals(choices.size(), new HashSet<>(choices).size(), sample);
+            assertTrue(choices.contains(sample), sample);
             var mix = Pigments.mix(sample, Set.of(), true);
             assertEquals(sample, mix.getFirst());
             assertEquals(5, mix.size(), sample);
@@ -73,54 +67,27 @@ class PigmentsTest {
         }
     }
 
-    @Test void pickerClassifiesValueAndColorDifferencesAcrossMaterialsButRespectsStockAndShape() {
+    @Test void pickerRespectsStockAndShape() {
         String red = "minecraft:red_wool", oak = "minecraft:oak_planks", blue = "minecraft:blue_wool";
         String clay = "minecraft:red_terracotta", concrete = "minecraft:red_concrete";
         var stock = Set.of(red, oak, blue, clay, concrete, "minecraft:oak_stairs", "minecraft:diamond_block");
-        var similar = Pigments.suggestions(red, stock, Shape.ALL, false, Group.SIMILAR);
-        assertEquals(Set.of(clay, concrete, red), Set.copyOf(similar));
-        assertEquals(red, similar.getFirst());
-        var all = Pigments.suggestions(red, stock, Shape.ALL, true, Group.ALL);
+        var all = Pigments.suggestions(red, stock, Shape.ALL, true);
         assertEquals(stock, Set.copyOf(all));
-        assertEquals(all, Pigments.suggestions(red, stock, Shape.ALL, false, Group.ALL));
+        assertEquals(all, Pigments.suggestions(red, stock, Shape.ALL, false));
         assertEquals(List.of("minecraft:oak_stairs"),
-                Pigments.suggestions(oak, stock, Shape.STAIRS, true, Group.SIMILAR));
+                Pigments.suggestions(oak, stock, Shape.STAIRS, true));
         assertEquals(Pigments.mix("minecraft:oak_log", Set.of(), true),
                 Pigments.mix("minecraft:oak_log[axis=z]", Set.of(), true));
     }
 
-    @Test void similarUsesEightLightnessPointsOnBothSidesOfTheSample() {
-        var values = Map.of("stone", .5, "granite", .58, "andesite", .42, "dirt", .419, "sandstone", .581);
-        var faces = new Pigments.Faces() {
-            @Override public Pigments.Tone tone(String id) {
-                return new Pigments.Tone(0, values.get(id.substring("minecraft:".length())), 0, 0);
-            }
-        };
-        var stock = new HashSet<String>();
-        values.keySet().forEach(id -> stock.add("minecraft:" + id));
-        var visible = Pigments.suggestions("minecraft:stone", stock, Shape.ALL, true, Group.SIMILAR, faces);
-        assertEquals(Set.of("minecraft:stone", "minecraft:granite", "minecraft:andesite"), Set.copyOf(visible));
-    }
-
-    @Test void redConcreteShadesCrossTheHueBoundaryAndValueReachesOtherColors() {
+    @Test void browserOrdersAllFacesFromLightToDark() {
         String red = "minecraft:red_concrete";
-        var shades = Pigments.suggestions(red, Set.of(), Shape.ALL, true, Group.SHADES);
-        assertTrue(shades.containsAll(List.of("minecraft:red_nether_bricks", red, "minecraft:pink_wool",
-                "minecraft:red_sandstone")), shades.toString());
-        assertFalse(shades.contains("minecraft:stone"));
-        assertEquals(shades.stream().sorted(Comparator.comparingDouble(Pigments::lightness)).toList(), shades);
-        var neutral = Pigments.suggestions("minecraft:stone", Set.of(), Shape.ALL, true, Group.SHADES);
-        assertTrue(neutral.containsAll(List.of("minecraft:white_wool", "minecraft:black_wool")));
-        assertFalse(neutral.contains(red));
-        var value = Pigments.suggestions(red, Set.of(), Shape.ALL, true, Group.VALUE);
-        assertTrue(value.stream().allMatch(id -> Math.abs(Pigments.lightness(red) - Pigments.lightness(id)) <= .05));
-        assertTrue(value.stream().anyMatch(id -> !shades.contains(id) && Pigments.distance(id, red) > .13));
-        var all = Pigments.suggestions(red, Set.of(), Shape.ALL, true, Group.ALL);
+        var all = Pigments.suggestions(red, Set.of(), Shape.ALL, true);
         assertEquals(Pigments.catalog(true, Shape.ALL).stream()
                 .sorted(Comparator.comparingDouble(Pigments::lightness).reversed()).toList(), all);
     }
 
-    @Test void similarRanksByVisibleColorRegardlessOfBlockName() {
+    @Test void browserRanksByVisibleColorRegardlessOfBlockName() {
         var stock = Set.of("minecraft:cobblestone", "minecraft:andesite");
         var faces = new Pigments.Faces() {
             @Override public Pigments.Tone tone(String id) {
@@ -132,8 +99,8 @@ class PigmentsTest {
                 return new Pigments.Tone(0, light, 0, 0);
             }
         };
-        assertEquals(List.of("minecraft:cobblestone", "minecraft:andesite"),
-                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, Group.SIMILAR, faces));
+        assertEquals(List.of("minecraft:andesite", "minecraft:cobblestone"),
+                Pigments.suggestions("minecraft:stone", stock, Shape.FULL, false, faces));
     }
 
     @Test void curatedColorReferencesKeepTheirExistingSwatchOrder() {
@@ -170,7 +137,7 @@ class PigmentsTest {
         String leaves = "minecraft:oak_leaves", stone = "minecraft:stone";
         var stock = Set.of(leaves, stone, "minecraft:oak_slab");
         for (var anchor : List.of(leaves, stone)) {
-            assertEquals(Set.of(leaves, stone), Set.copyOf(Pigments.suggestions(anchor, stock, Shape.FULL, true, Group.ALL)));
+            assertEquals(Set.of(leaves, stone), Set.copyOf(Pigments.suggestions(anchor, stock, Shape.FULL, true)));
             assertEquals(Set.of(leaves, stone), Set.copyOf(Pigments.mix(anchor, stock)));
         }
     }

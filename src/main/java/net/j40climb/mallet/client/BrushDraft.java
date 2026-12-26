@@ -1,7 +1,6 @@
 package net.j40climb.mallet.client;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
@@ -43,18 +42,6 @@ final class BrushDraft {
         mix.addAll(treatment.mix());
         reversed = treatment.tuning().reversed();
         ordered = true;
-    }
-
-    void choose(int index, String material) {
-        int existing = mix.indexOf(material);
-        if (index == mix.size()) {
-            if (existing < 0 && index < BrushSettings.MAX_MIX) mix.add(material);
-        } else if (existing >= 0) Collections.swap(mix, index, existing);
-        else mix.set(index, material);
-    }
-
-    void remove(int index) {
-        if (mix.size() > 1) mix.remove(index);
     }
 
     static int missing(BrushPreview preview, String id) {

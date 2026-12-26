@@ -24,7 +24,7 @@ final class BrushColors {
 
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
-        blocks = Pigments.suggestions(start, stock, Pigments.paletteShape(start), creative, Pigments.Group.ALL, faces)
+        blocks = Pigments.suggestions(start, stock, Pigments.paletteShape(start), creative, faces)
                 .stream().map(id -> new Block(id, primary(id).tone(faces, id))).toList();
         select(start);
     }

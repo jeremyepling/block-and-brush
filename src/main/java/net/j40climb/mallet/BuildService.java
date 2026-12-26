@@ -264,6 +264,9 @@ public final class BuildService {
             var live = level.getBlockState(p);
             if (WorkshopStates.shell(state) && state.getBlock() == live.getBlock())
                 state = WorkshopStates.orientShell(live, state);
+            // Power belongs to the destination, including when history restores a lamp.
+            if (state.is(Blocks.REDSTONE_LAMP))
+                state = state.setValue(RedstoneLampBlock.LIT, level.hasNeighborSignal(p));
             int flags = Block.UPDATE_ALL;
             // A tool edit must not fire a dispenser, absorb water, assemble a golem or
             // prime TNT as a side effect of a speculative write. Stage inventory separately.
@@ -272,7 +275,7 @@ public final class BuildService {
             }
             // The journal writes connected shapes itself, including neighboring wall heights.
             if (BlockConnections.touchesConnector(level,p,state)) flags |= Block.UPDATE_KNOWN_SHAPE;
-            if (!level.setBlock(p,state,flags))
+            if (!BlockContents.write(level, p, live, state, flags))
                 throw new IllegalStateException("Rejected at " + point);
         }
     }

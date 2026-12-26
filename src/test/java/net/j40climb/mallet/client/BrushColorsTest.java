@@ -110,7 +110,7 @@ class BrushColorsTest {
         for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) snapshot.add(browser.atlas(i));
         var populated = snapshot.stream().filter(Objects::nonNull).toList();
         assertFalse(populated.isEmpty());
-        var items = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, Pigments.Group.ALL, FACES);
+        var items = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, FACES);
         var groups = new HashMap<Integer, Set<String>>();
         for (var id : items) groups.computeIfAbsent(browser.group(id), k -> new HashSet<>()).add(Pigments.swatch(id));
         assertEquals(populated.size(), groups.size());
@@ -164,7 +164,7 @@ class BrushColorsTest {
 
     @Test void selectingAnyFaceKeepsEverySlotInTheActiveGroupFixed() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
-        var all = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, Pigments.Group.ALL, FACES);
+        var all = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, FACES);
         var seen = new HashSet<String>();
         for (int i = 0; i < BrushAtlas.COLUMNS; i++) {
             var tile = browser.atlas(i);

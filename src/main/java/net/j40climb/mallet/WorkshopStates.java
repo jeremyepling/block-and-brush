@@ -33,9 +33,6 @@ public final class WorkshopStates {
             "sculk_catalyst", "creaking_heart", "potent_sulfur");
 
     private static boolean shell(Block block, BlockState state, String id) {
-        //? if <26.1 {
-        /*if (state.hasBlockEntity()) return false;
-        *///?}
         if (!id.startsWith("minecraft:")) return false;
         if (state.hasBlockEntity()) return ENTITIES.contains(id.substring("minecraft:".length()));
         return block == Blocks.HONEY_BLOCK || block instanceof SpongeBlock || block instanceof WetSpongeBlock

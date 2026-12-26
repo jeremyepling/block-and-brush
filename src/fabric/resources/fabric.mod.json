@@ -10,7 +10,7 @@
   "contact": {"sources": "https://github.com/jeremyepling/block-and-brush", "issues": "https://github.com/jeremyepling/block-and-brush/issues"},
   "license": "MIT",
   "environment": "*",
-  "mixins": ["block_and_brush.client.mixins.json"],
+  "mixins": ["block_and_brush.legacy.mixins.json", "block_and_brush.client.mixins.json"],
   "entrypoints": {
     "client": ["net.j40climb.mallet.client.FabricClient"],
     "main": [

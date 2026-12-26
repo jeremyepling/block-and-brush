@@ -30,7 +30,7 @@ class BrushPaletteTest {
             var palette = new BrushPalette(draft);
             palette.pattern(draft, pattern);
             palette.generate(draft, Set.of(), true, faces);
-            palette.replace(draft, 1, LIGHT);
+            palette.paintSlot(draft, 1, LIGHT, BrushColor.MAIN);
             var before = draft.settings();
             var copy = palette.copy();
             assertTrue(palette.shuffle(draft, Set.of(), true, faces));
@@ -173,17 +173,11 @@ class BrushPaletteTest {
     }
 
     @Test
-    void manualPicksPinTheExactVariantAndMoveWithTheirSwatches() {
+    void manualPicksPinTheExactVariantAcrossResizing() {
         String axis = "minecraft:basalt[axis=z]";
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK, "minecraft:stone"), 40));
         var palette = new BrushPalette(draft);
-        palette.replace(draft, 1, axis);
-        assertEquals(axis, palette.locked.get(1));
-        palette.move(draft, 1, 2);
-        assertEquals(List.of(LIGHT, "minecraft:stone", axis), draft.mix);
-        assertEquals(axis, palette.locked.get(2));
-        palette.remove(draft, 1);
-        assertEquals(List.of(LIGHT, axis), draft.mix);
+        palette.paintSlot(draft, 1, axis, BrushColor.MAIN);
         assertEquals(axis, palette.locked.get(1));
         palette.resize(3);
         palette.seed++;
@@ -196,19 +190,18 @@ class BrushPaletteTest {
     }
 
     @Test
-    void repeatedColorsKeepSeparatePinsWhenOtherSlotsMove() {
+    void repeatedColorsKeepSeparatePinsWhenAnotherSlotChanges() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK, DARK, DARK), 5));
         var palette = new BrushPalette(draft);
         palette.toggle(1);
         palette.toggle(3);
-        palette.move(draft, 0, 3);
-        assertEquals(Set.of(0, 2), palette.locked.keySet());
-        palette.replace(draft, 1, LIGHT);
-        assertEquals(Set.of(0, 1, 2), palette.locked.keySet());
-        palette.remove(draft, 0);
-        assertEquals(Set.of(0, 1), palette.locked.keySet());
-        assertEquals(LIGHT, palette.locked.get(0));
-        assertEquals(DARK, palette.locked.get(1));
+        palette.paintSlot(draft, 2, LIGHT, BrushColor.MAIN);
+        assertEquals(List.of(LIGHT, DARK, LIGHT, DARK), draft.mix);
+        assertEquals(Set.of(1, 2, 3), palette.locked.keySet());
+        palette.toggle(1);
+        assertEquals(Set.of(2, 3), palette.locked.keySet());
+        assertEquals(LIGHT, palette.locked.get(2));
+        assertEquals(DARK, palette.locked.get(3));
     }
 
     @Test
@@ -306,11 +299,12 @@ class BrushPaletteTest {
         assertEquals(BrushColor.ACCENT, reopened.pick().forFace(ore));
         assertEquals(ore, reopened.anchor(true));
         var swapped = new BrushDraft(draft.settings());
-        reopened.replace(swapped, 1, ore);
-        reopened.replace(swapped, 0, other);
+        reopened.paintSlot(swapped, 1, ore, BrushColor.MAIN);
         assertEquals(gold, reopened.pick().matching(faces).tone(ore));
+        reopened.paintSlot(swapped, 0, other, BrushColor.MAIN);
+        assertEquals(red, reopened.pick().matching(faces).tone(ore));
         assertEquals(red, reopened.pick().matching(faces).tone(other));
-        reopened.replace(swapped, 1, LIGHT);
+        reopened.paintSlot(swapped, 1, LIGHT, BrushColor.MAIN);
         assertEquals(red, reopened.pick().matching(faces).tone(ore));
         palette.startWith(ore, BrushColor.ACCENT);
         palette.locked.put(0, other);
@@ -319,7 +313,7 @@ class BrushPaletteTest {
         var fresh = new BrushPalette(draft);
         assertEquals(BrushColor.MAIN, fresh.pick().forFace(ore));
         fresh.startWith(ore, BrushColor.ACCENT);
-        fresh.replace(draft, 1, ore);
+        fresh.paintSlot(draft, 1, ore, BrushColor.MAIN);
         assertEquals(ore, fresh.anchor(false));
         assertEquals(gold, fresh.pick().matching(faces).tone(ore));
         rows.remember(draft, fresh);

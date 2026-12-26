@@ -109,8 +109,9 @@ final class PalettePlaytest {
         windowRunoff();
         floatingGround();
         test.select(0);
+        floorClearance();
         var barrel = new DimensionProbe.BarrelHistory(new BlockPos(11, 155, -2));
-        test.server("barrel custody through refused, rolled back and successful undo, redo and second undo", barrel::advance);
+        test.server("open barrel rollback, exact tool and vanilla spills, powered lamp and inert golem replay", barrel::advance);
         stockedPalette();
         test.client("reload resources and verify fresh block sprite metadata", atlas::reload);
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
@@ -2025,6 +2026,20 @@ final class PalettePlaytest {
             DimensionProbe.staleSuggestion(p, old, preview);
             return true;
         });
+        // No edit, selection refresh or retry between the stale request and this Apply.
+        test.apply("accept the explicit Pink Wool offer on the first click after a late suggestion");
+        test.server("the accepted revision painted precisely its preview", p -> {
+            for (var pos : wall()) {
+                var id = preview.blocks().get(point(pos));
+                if (p.level().getBlockState(pos) != (id == null ? wool : WorkshopStates.decode(id))) return false;
+            }
+            DimensionProbe.brushCleared(p);
+            return true;
+        });
+        undoStroke();
+        test.server("Undo restores every unsupported pink cell", p -> floatingPink(p.level(), wool));
+        test.client("receive the restored Pink Wool before reopening", mc -> floatingPink(mc.level, wool));
+        test.openEditor();
         test.click("restore the default Transparent blocks preference", 80, 77);
         test.client("the next selection will start with transparent blocks disabled", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -2034,7 +2049,7 @@ final class PalettePlaytest {
             actionableWithoutFalling(next);
             return true;
         });
-        test.cancelPreview("leave the floating Pink Wool wall without applying");
+        test.cancelPreview("leave the restored floating Pink Wool wall");
         test.server("the Pink Wool wall still has no support or edits", p -> {
             require(floatingPink(p.level(), wool), "The unsupported Pink Wool setup changed");
             DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
@@ -2111,14 +2126,14 @@ final class PalettePlaytest {
         for (boolean creative : List.of(true, false)) {
             String slab = "minecraft:stone_slab", oak = "minecraft:oak_slab", petrified = "minecraft:petrified_oak_slab";
             for (var stock : List.of(Set.<String>of(), Set.of(oak, petrified))) {
-                var picker = Pigments.suggestions(slab, stock, BrushSettings.Shape.SLAB, creative, Pigments.Group.ALL, faces);
+                var picker = Pigments.suggestions(slab, stock, BrushSettings.Shape.SLAB, creative, faces);
                 var neighbors = PaletteBuilder.neighbors(slab, stock, creative, faces);
                 for (var list : List.of(picker, neighbors))
                     require(list.contains(oak) && list.stream().map(Pigments::swatch).noneMatch(petrified::equals),
                             "Expected oak slab without petrified oak for creative=" + creative + ", stock=" + stock);
             }
             for (var stock : List.of(Set.<String>of(), Set.copyOf(stocked))) {
-                var choices = Pigments.suggestions(anchor, stock, BrushSettings.Shape.FULL, creative, Pigments.Group.ALL, faces);
+                var choices = Pigments.suggestions(anchor, stock, BrushSettings.Shape.FULL, creative, faces);
                 var automatic = PaletteBuilder.neighbors(anchor, stock, creative, faces);
                 for (var list : List.of(choices, automatic)) {
                     var expected = new HashSet<>(creative ? stocked : ordinary);
@@ -2549,7 +2564,7 @@ final class PalettePlaytest {
             var primary = new HashMap<Integer, Set<String>>();
             boolean colorVaries = false, lightnessVaries = false;
             String base = editor.colorBase();
-            for (String id : Pigments.suggestions(base, Set.of(), Pigments.shape(base), true, Pigments.Group.ALL, faces)) {
+            for (String id : Pigments.suggestions(base, Set.of(), Pigments.shape(base), true, faces)) {
                 int group = editor.colorGroup(id);
                 require(group >= 0 && group < atlas.length && atlas[group] != null, "No group for " + id);
                 primary.computeIfAbsent(group, k -> new HashSet<>()).add(id);
@@ -3366,6 +3381,81 @@ final class PalettePlaytest {
                     || brightness(PlaytestFrame.pixel(image, px, above)) <= 300) return false;
         }
         return true;
+    }
+
+    private void undoStroke() {
+        test.client("Undo the accepted stroke after its preview closes", mc -> {
+            if (screen(mc) != null || BrushClient.selection() != null || BrushTerrain.current() != null) return false;
+            mc.getConnection().sendCommand("mallet undo");
+            return true;
+        });
+    }
+
+    private void floorClearance() {
+        var center = new BlockPos(7, 154, -1);
+        var corner = center.south().east().above();
+        var floor = new HashSet<BlockPos>();
+        for (var pos : BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 0, 1)))
+            floor.add(pos.immutable());
+        test.server("prepare an isolated supported three-by-three floor", p -> {
+            for (var pos : floor) {
+                require(p.level().getBlockState(pos.above()).isAir(), "Unexpected obstruction at " + pos);
+                p.level().setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                p.level().setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            DimensionProbe.freshBlendBrush(p);
+            return PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 155, -4.5, 25);
+        });
+        test.client("aim at the exposed top of the middle stone", mc -> {
+            PlaytestFrame.hideGui(mc, false);
+            var hit = ToolTarget.pick(mc.player);
+            return hit != null && hit.getBlockPos().equals(center) && hit.getDirection() == Direction.UP;
+        });
+        test.openEditor();
+        test.client("read the first floor preview", mc -> {
+            preview = ((BrushScreen) screen(mc)).preview();
+            return true;
+        });
+        for (int step = 0; step < 3; step++) {
+            boolean clear = step != 1;
+            if (step > 0) {
+                test.server(clear ? "clear only the corner" : "cover only the far corner after selecting", p ->
+                        p.level().setBlock(corner, (clear ? Blocks.AIR : Blocks.STONE).defaultBlockState(), Block.UPDATE_CLIENTS));
+                pattern(clear ? "blend" : "patches");
+            }
+            test.server("keep the same nine floor cells while checking overhead clearance", p -> {
+                DimensionProbe.checkSelection(p, floor);
+                return true;
+            });
+            test.swatch("inspect manual floor choices", 0);
+            test.client("Dirt Path remains manual and automatic eligibility follows clearance " + clear, mc -> {
+                var editor = (BrushScreen) screen(mc);
+                var faces = new SwatchFace(preview, editor.transparentBlocks());
+                var choices = PaletteBuilder.neighbors("minecraft:stone", Set.of(), true, faces);
+                require(preview.face() == Direction.UP && preview.support().supportsFalling()
+                        && preview.support().clearAbove() == clear && faces.supported(DIRT_PATH) == clear
+                        && choices.contains(DIRT_PATH) == clear && choices.contains("minecraft:gravel")
+                        && editor.colorGroup(DIRT_PATH) >= 0, "Wrong floor eligibility " + preview.support());
+                return true;
+            });
+            test.back("leave manual choices untouched");
+        }
+        pattern("flat");
+        test.swatch("paint the cleared floor with Dirt Path", 0);
+        test.chooseSwatch(DIRT_PATH);
+        revision("all nine cells preview Dirt Path", next -> {
+            require(next.blocks().size() == floor.size() && next.message().isBlank() && next.blocked().isEmpty()
+                    && floor.stream().allMatch(pos -> DIRT_PATH.equals(next.blocks().get(point(pos)))),
+                    "Unexpected floor plan " + next);
+            verifyTerrain(next);
+        });
+        test.apply("apply the clear floor");
+        test.server("every floor cell became Dirt Path", p ->
+                floor.stream().allMatch(pos -> p.level().getBlockState(pos).is(Blocks.DIRT_PATH)));
+        undoStroke();
+        test.server("Undo restores stone and leaves all backing intact", p ->
+                floor.stream().allMatch(pos -> p.level().getBlockState(pos).is(Blocks.STONE)
+                        && p.level().getBlockState(pos.below()).is(Blocks.STONE) && p.level().getBlockState(pos.above()).isAir()));
     }
 
     private void stockedPalette() {

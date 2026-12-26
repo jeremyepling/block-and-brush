@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import net.j40climb.mallet.brush.BrushColor;
 import java.util.Map;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
@@ -20,7 +21,7 @@ class BrushDraftTest {
             draft.reversed = reverse;
             var palette = new BrushPalette(draft);
             assertEquals(List.of(WOOL, RED, "minecraft:black_wool"), palette.colors);
-            palette.replace(draft, 0, "minecraft:yellow_wool");
+            palette.paintSlot(draft, 0, "minecraft:yellow_wool", BrushColor.MAIN);
             assertEquals(List.of("minecraft:yellow_wool", RED, "minecraft:black_wool"), draft.settings().mix());
             assertEquals(!reverse, draft.reversed);
             draft.reversed = !draft.reversed;
@@ -45,32 +46,23 @@ class BrushDraftTest {
     }
 
     @Test
-    void swapAddReplaceAndRemoveDoNotChangeThePreviousRevision() {
+    void editingARepeatedColorChangesOnlyTheTargetAndPreservesThePreviousRevision() {
         var draft = new BrushDraft(START);
-        assertEquals(START, draft.settings());
-        draft.choose(0, RED);
-        var swapped = draft.settings();
-        assertEquals(List.of(RED, WOOL), swapped.mix());
+        var palette = new BrushPalette(draft);
+        palette.paintSlot(draft, 0, RED, BrushColor.MAIN);
+        var repeated = draft.settings();
+        palette.paintSlot(draft, 1, "minecraft:stone", BrushColor.MAIN);
         assertEquals(List.of(WOOL, RED), START.mix());
-        draft.choose(2, WOOL);
-        assertEquals(swapped, draft.settings());
-        draft.choose(2, "minecraft:stone");
-        draft.choose(1, "minecraft:andesite");
-        assertEquals(List.of(RED, "minecraft:andesite", "minecraft:stone"), draft.settings().mix());
-        draft.remove(2);
-        draft.remove(1);
-        draft.remove(0);
-        assertEquals(List.of(RED), draft.settings().mix());
-        assertEquals(List.of(RED, WOOL), swapped.mix());
+        assertEquals(List.of(RED, RED), repeated.mix());
+        assertEquals(List.of(RED, "minecraft:stone"), draft.settings().mix());
     }
 
     @Test
     void paletteEditsStopAtTheMaximumMixSize() {
-        var draft = new BrushDraft(START);
-        for (var id : List.of("stone", "andesite", "granite", "diorite", "calcite", "tuff", "birch_wood", "dirt"))
-            draft.choose(draft.mix.size(), "minecraft:" + id);
-        assertEquals(BrushSettings.MAX_MIX, draft.settings().mix().size());
-        assertFalse(draft.mix.contains("minecraft:dirt"));
+        var palette = new BrushPalette(new BrushDraft(START));
+        palette.resize(Integer.MAX_VALUE);
+        assertEquals(BrushSettings.MAX_MIX, palette.steps);
+        assertFalse(palette.canResize(1));
     }
 
     @Test

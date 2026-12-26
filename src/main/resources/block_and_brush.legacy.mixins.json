@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "net.j40climb.mallet.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["LegacyShellMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

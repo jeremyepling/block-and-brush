@@ -1,7 +1,6 @@
 package net.j40climb.mallet.client;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Comparator;
 import java.util.List;
@@ -108,52 +107,6 @@ final class BrushPalette {
             pick = new BrushColor.Pick(id, color);
         }
         choose(draft, seed, next);
-    }
-
-    void replace(BrushDraft draft, int index, String id) {
-        if (index == colors.size() && (colors.contains(id) || index == BrushSettings.MAX_MIX)) return;
-        var pins = pinSlots();
-        int existing = colors.indexOf(id);
-        if (index == colors.size()) pins.add(null);
-        else if (existing >= 0) Collections.swap(pins, existing, index);
-        pins.set(index, id);
-        draft.colors(colors);
-        draft.choose(index, id);
-        finishEdit(draft, pins);
-    }
-
-    void move(BrushDraft draft, int from, int to) {
-        if (from == to) return;
-        var pins = pinSlots();
-        pins.add(to, pins.remove(from));
-        draft.colors(colors);
-        draft.mix.add(to, draft.mix.remove(from));
-        finishEdit(draft, pins);
-    }
-
-    void remove(BrushDraft draft, int index) {
-        if (colors.size() == 1) return;
-        var pins = pinSlots();
-        pins.remove(index);
-        draft.colors(colors);
-        draft.remove(index);
-        finishEdit(draft, pins);
-    }
-
-    // Sparse inventories can repeat a material. A pin belongs to one particular occurrence.
-    private List<String> pinSlots() {
-        var pins = new ArrayList<String>(Collections.nCopies(colors.size(), null));
-        locked.forEach(pins::set);
-        return pins;
-    }
-
-    private void finishEdit(BrushDraft draft, List<String> pins) {
-        colors = List.copyOf(draft.mix);
-        steps = Math.max(2, colors.size());
-        locked.clear();
-        for (int i = 0; i < pins.size(); i++) if (pins.get(i) != null) locked.put(i, pins.get(i));
-        start = colors.getFirst();
-        pick = pick();
     }
 
     BrushPreset.Controls controls() {
