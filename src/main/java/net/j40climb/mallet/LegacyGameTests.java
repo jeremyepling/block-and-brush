@@ -13,7 +13,8 @@ public final class LegacyGameTests {
     @GameTestGenerator
     public List<TestFunction> functions() {
         var filter = System.getProperty("block_and_brush.gameTestFilter", "block_and_brush:*");
-        var cases = Stream.of(test("survival_chisel", ChiselTests::run),
+        var cases = Stream.of(test("survival_barrel_viewers", BarrelViewerTests::run),
+                         test("survival_chisel", ChiselTests::run),
                          test("survival_material_freedom", MaterialFreedomTests::run));
         cases = Stream.concat(cases, StorageCases.tests().entrySet().stream()
                 .map(entry -> test(entry.getKey(), entry.getValue())));

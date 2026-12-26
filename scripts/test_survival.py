@@ -13,7 +13,8 @@ class SurvivalTest(unittest.TestCase):
         for target in targets:
             names = survival.select(target)
             extended = target.endswith("-neoforge") and not target.startswith("1.21.1-")
-            self.assertEqual(len(set(names)), 14 if extended else 2)
+            self.assertEqual(len(set(names)), 15 if extended else 3)
+            self.assertIn("block_and_brush:survival_barrel_viewers", names)
             self.assertEqual(len(names), len(set(names)))
             self.assertEqual("block_and_brush:survival_mallet_edit" in names, extended)
 
@@ -37,9 +38,9 @@ class SurvivalTest(unittest.TestCase):
             report.write_text("<testsuite>" + "".join(rows) + "</testsuite>")
             survival.verify(report, cases)
             log = Path(tmp) / "latest.log"
-            log.write_text(cases[0] + " All 2 required tests passed")
+            log.write_text(cases[0] + f" All {len(cases)} required tests passed")
             with self.assertRaises(ValueError):
                 survival.verify(log, cases)
             log.write_text("".join(f"Running test batch '{name}:0' (1 tests)\n" for name in cases)
-                           + "All 2 required tests passed")
+                           + f"All {len(cases)} required tests passed")
             survival.verify(log, cases)

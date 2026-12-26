@@ -1,10 +1,12 @@
 {
   "cases": {
     "common": [
+      "block_and_brush:survival_barrel_viewers",
       "block_and_brush:survival_chisel",
       "block_and_brush:survival_material_freedom"
     ],
     "extended": [
+      "block_and_brush:survival_barrel_viewers",
       "block_and_brush:survival_brush_refund",
       "block_and_brush:survival_brush_samples",
       "block_and_brush:survival_brush_studio",
