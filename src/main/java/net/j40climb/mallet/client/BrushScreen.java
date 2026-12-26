@@ -297,27 +297,41 @@ final class BrushScreen extends Screen {
         }
     }
 
+    private int baseTop() { return tab.equals("base") ? 47 : 69; }
+
     private void baseBlock(GuiGraphicsExtractor g) {
         var choices = emptyInventory() ? null : colors();
         boolean enabled = choices != null && !choices.empty();
         String base = colorBase();
-        if (button(g, EDGE, 69, 120, 24, "", targetSlot < 0, () -> target(-1)))
-            tip = name(base) + "\n" + label(enabled ? "palette_color" : "no_choices");
-        swatches.draw(g, base, EDGE + 3, 73, 16);
-        text(g, label("base_block"), EDGE + 22, 72, QUIET);
-        text(g, fit(name(base), 96), EDGE + 22, 83, TEXT);
+        int top = baseTop();
+        if (tab.equals("base")) {
+            g.fill(EDGE, top, EDGE + 120, top + 24, FACE);
+            g.fill(EDGE, top, EDGE + 2, top + 24, ACCENT);
+            text(g, fit(name(base), 96), EDGE + 22, top + 8, TEXT);
+            if (region(EDGE, top, 120, 24, null)) tip = name(base);
+        } else {
+            if (button(g, EDGE, top, 120, 24, "", targetSlot < 0, () -> target(-1)))
+                tip = name(base) + "\n" + label(enabled ? "palette_color" : "no_choices");
+            text(g, label("base_block"), EDGE + 22, top + 3, QUIET);
+            text(g, fit(name(base), 96), EDGE + 22, top + 14, TEXT);
+        }
+        swatches.draw(g, base, EDGE + 3, top + 4, 16);
         shadeButton(g, 130, BrushIcon.DARKER, "darker", enabled ? choices.darker() : null);
         shadeButton(g, 152, BrushIcon.LIGHTER, "lighter", enabled ? choices.lighter() : null);
     }
 
     private void shadeButton(GuiGraphicsExtractor g, int x, BrushIcon icon, String title, String id) {
-        if (icon(g, x, 69, 20, 24, icon, id == null ? null : () -> startWith(id)))
+        if (icon(g, x, baseTop(), 20, 24, icon, id == null ? null : () -> startWith(id)))
             tip = label(title) + (id == null ? "" : " · " + name(id));
     }
 
     private void paletteHeader(GuiGraphicsExtractor g) {
         int top = BrushLayout.PALETTE_TOP;
-        text(g, label("palette"), EDGE, top + 4, TEXT);
+        text(g, fit(label("palette"), 39), EDGE, top + 4, TEXT);
+        String base = colorBase();
+        if (button(g, 46, top - 2, 20, 20, "", false, awaiting == 0 ? () -> openEditor(true) : null))
+            tip = label("color_base", name(base)) + "\n" + label("palette_color");
+        swatches.draw(g, base, 48, top, 16);
         stepControls(g, 70, 106, top, Integer.toString(palette.steps));
         boolean enabled = transparentBlocks();
         int x = RIGHT - BrushIcon.BUTTON;
@@ -345,8 +359,7 @@ final class BrushScreen extends Screen {
     private void editButton(GuiGraphicsExtractor g, int top, int index) {
         if (icon(g, BrushLayout.EDIT_LEFT, top, BrushIcon.PENCIL, awaiting > 0 ? null : () -> {
             if (index >= 0 && rows.selected() != index) showSnapshot(rows.compare(index));
-            open("palette_edit");
-            target(-1);
+            openEditor(false);
         })) tip = label("edit_palette");
     }
 
@@ -551,16 +564,17 @@ final class BrushScreen extends Screen {
 
     boolean accentColor(int index) { return colors().accent(index); }
 
-    private static final int ATLAS_TOP = 101, GRID_TOP = ATLAS_TOP + 52;
+    private int atlasTop() { return baseTop() + 32; }
+    private int gridTop() { return atlasTop() + 52; }
 
     private int gridBottom() {
-        return Math.min(GRID_TOP + 163, panelHeight() - BrushLayout.FOOTER - 31);
+        return Math.min(gridTop() + 163, panelHeight() - BrushLayout.FOOTER - 31);
     }
 
     int colorSize() {
         var colors = colors();
         int gap = colors.accentCount() == 0 ? 0 : 15;
-        return Math.min(18, (gridBottom() - GRID_TOP - gap) / (colors.mainRows() + colors.accentRows()));
+        return Math.min(18, (gridBottom() - gridTop() - gap) / (colors.mainRows() + colors.accentRows()));
     }
 
     private int accentTop() { return gridBottom() - colors().accentRows() * colorSize(); }
@@ -575,7 +589,7 @@ final class BrushScreen extends Screen {
     int colorY(int slot) {
         if (slot >= BrushColors.CAPACITY) return gridBottom() + 7;
         var colors = colors();
-        int top = colors.accent(slot) ? accentTop() : GRID_TOP + (accentTop() - GRID_TOP
+        int top = colors.accent(slot) ? accentTop() : gridTop() + (accentTop() - gridTop()
                 - (colors.accentCount() == 0 ? 0 : 15) - colors.mainRows() * colorSize()) / 2;
         return top + colors.row(slot) * colorSize();
     }
@@ -598,7 +612,7 @@ final class BrushScreen extends Screen {
 
     private void colorPage(GuiGraphicsExtractor g) {
         if (emptyInventory() || colors().empty()) {
-            center(g, label("no_choices"), EDGE + WIDTH / 2, ATLAS_TOP, QUIET);
+            center(g, label("no_choices"), EDGE + WIDTH / 2, atlasTop(), QUIET);
             return;
         }
         var colors = colors();
@@ -609,7 +623,7 @@ final class BrushScreen extends Screen {
             var block = colors.atlas(i);
             if (block == null) continue;
             int x = EDGE + 3 + i % BrushAtlas.COLUMNS * 10;
-            int y = ATLAS_TOP + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
+            int y = atlasTop() + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
             boolean over = region(x, y, 10, height, () -> startWith(block.id(), colors.group(block.id())));
             if (over) tip = name(block.id());
             if (over || i == selected) g.fill(x, y, x + 10, y + height, over ? TEXT : ACCENT);
@@ -618,9 +632,9 @@ final class BrushScreen extends Screen {
             g.fill(x + inset, y + inset, x + 10 - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
         if (colors.rows() > ATLAS_ROWS) {
-            int top = ATLAS_TOP + 48 * atlasOffset / colors.rows();
-            int bottom = ATLAS_TOP + 48 * last / colors.rows();
-            g.fill(RIGHT - 1, ATLAS_TOP, RIGHT + 1, ATLAS_TOP + 48, LINE);
+            int top = atlasTop() + 48 * atlasOffset / colors.rows();
+            int bottom = atlasTop() + 48 * last / colors.rows();
+            g.fill(RIGHT - 1, atlasTop(), RIGHT + 1, atlasTop() + 48, LINE);
             g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
         }
         if (colors.accentCount() > 0) text(g, label("accent"), EDGE + 3, accentTop() - 11, QUIET);
@@ -662,10 +676,18 @@ final class BrushScreen extends Screen {
         generate(() -> palette.resize(delta));
     }
 
+    private void openEditor(boolean baseOnly) {
+        open(baseOnly ? "base" : "palette_edit");
+        target(-1);
+    }
+
     private void paletteEdit(GuiGraphicsExtractor g) {
-        heading(g, label("palette"));
-        g.fill(EDGE, 45, RIGHT, 67, FACE);
-        paletteStrip(g, palette.colors, 56, Strip.EDIT);
+        boolean baseOnly = tab.equals("base");
+        heading(g, label(baseOnly ? "base_block" : "palette"));
+        if (!baseOnly) {
+            g.fill(EDGE, 45, RIGHT, 67, FACE);
+            paletteStrip(g, palette.colors, 56, Strip.EDIT);
+        }
         baseBlock(g);
         colorPage(g);
     }
@@ -1016,7 +1038,7 @@ final class BrushScreen extends Screen {
         else switch (tab) {
             case "home" -> home(g);
             case "mixes" -> savedPalettes(g);
-            case "palette_edit" -> { paletteEdit(g); costs(g, gridBottom() + 27); }
+            case "base", "palette_edit" -> { paletteEdit(g); costs(g, gridBottom() + 27); }
             case "picker" -> picker(g);
         }
         footer(g);
@@ -1119,7 +1141,7 @@ final class BrushScreen extends Screen {
         boolean sidebar = x / scale() < RIGHT + EDGE;
         if (materialsOpen || tab.equals("picker")) {
             if (sidebar) page -= delta;
-        } else if (tab.equals("palette_edit")) {
+        } else if (tab.equals("base") || tab.equals("palette_edit")) {
             if (sidebar && !emptyInventory())
                 atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {

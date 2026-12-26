@@ -147,7 +147,7 @@ The brush uses the exact block you choose. Painting stairs with stone replaces t
 
 ### Try a palette on the wall
 
-Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The highlighted strip is your working palette. Click its pencil to open the color map. **Base block** sets the starting color for the whole palette. Click a swatch above it to edit only that slot. A mint outline marks the selected swatch. Click **Base block** to return to editing the palette as a whole. The moon and sun buttons move one step darker or lighter.
+Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The highlighted strip is your working palette. Click the block beside **Palette** to change the base color for the whole palette. The pencil opens the full editor. Click a swatch above it to edit only that slot. A mint outline marks the selected swatch. Click **Base block** to return to editing the palette as a whole. The moon and sun buttons move one step darker or lighter.
 
 Use the crossed arrows (**Shuffle palette**) to change the blocks around your base while keeping the placement seed. The die (**Shuffle noise**) redistributes those blocks on the wall. For Solid, shuffling picks a different nearby block and the die disappears. A limited inventory or several pinned swatches can reduce the choices. Shadow and Runoff favor darker gradients. Ground also offers mossy tones.
 

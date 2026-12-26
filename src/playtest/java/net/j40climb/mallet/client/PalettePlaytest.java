@@ -229,7 +229,7 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> BrushPlaytest.home(image) && distinctIcons(image)
-                    && BrushPlaytest.gray(image, 60, 70, 0x20) && BrushPlaytest.buttonFace(image, 72, 77)
+                    && BrushPlaytest.gray(image, 42, 70, 0x20) && BrushPlaytest.buttonFace(image, 72, 77)
                     && BrushPlaytest.gray(image, 33, 122, 0xf5) && BrushPlaytest.gray(image, 82, 122, 0xf5)
                     && BrushPlaytest.gray(image, 84, 126, 0xf5) && BrushPlaytest.gray(image, 85, 125, 0x39)
                     && undoButton(image, false));
@@ -524,7 +524,7 @@ final class PalettePlaytest {
         test.editPalette();
         var shades = new ArrayDeque<BrushPreview>();
         for (boolean darker : List.of(true, false)) {
-            test.click(darker ? "darken Calcite" : "lighten the darker base", darker ? 132 : 154, 81);
+            test.click(darker ? "darken Calcite" : "lighten the darker base", darker ? 132 : 154, darker ? 81 : 59);
             revision("change the Gradient base without moving its slots", next -> {
                 shades.push(preview);
                 var faces = new SwatchFace(next);
@@ -534,10 +534,22 @@ final class PalettePlaytest {
                         "Wrong shade or lost gradient end: " + next.settings().mix());
                 verifySlots(shades.getLast(), next);
             });
-            test.frame(darker ? "palette-shade-edit" : "palette-lighter-edit", PalettePlaytest::editPage);
+            test.client("the editor follows the changed Gradient base", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                require(editor.editingSwatch() == -1 && preview.settings().mix().getFirst().equals(editor.colorBase())
+                        && editor.colorBase().equals(editor.colorBlock(40)), "Shade did not recenter the current base");
+                return true;
+            });
+            test.frame(darker ? "palette-shade-edit" : "palette-lighter-edit",
+                    image -> darker ? editPage(image) : baseShortcut(image));
             test.back("return home to inspect the new base");
             test.frame(darker ? "palette-shade-home" : "palette-lighter-home", BrushPlaytest::home);
-            if (darker) test.editPalette();
+            unchangedPreview();
+            if (darker) {
+                test.click("open only the current Base from the home thumbnail", 56, 77);
+                unchangedPreview();
+                test.frame("palette-base-shortcut", PalettePlaytest::baseShortcut);
+            }
         }
         for (int i = 0; i < 2; i++) {
             test.previous("undo a base shade change");
@@ -611,6 +623,10 @@ final class PalettePlaytest {
                 stoneFaces[slot][i] = PlaytestFrame.pixel(image, 2 * (left + i % 16) + 1, 2 * (93 + i / 16) + 1);
         }
         return stoneStrip(image, 101);
+    }
+
+    private static boolean baseShortcut(NativeImage image) {
+        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 7, 59);
     }
 
     private static boolean editPage(NativeImage image) {
