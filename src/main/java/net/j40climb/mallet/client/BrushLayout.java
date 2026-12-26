@@ -12,7 +12,7 @@ final class BrushLayout {
 
     static final int PICKER_CONTROLS = 20;
     static final int PATTERN_TOP = 41;
-    static final int SUGGESTIONS_TOP = 90, ROW_STEP = 20;
+    static final int LOCKS_TOP = 214, ROW_STEP = 22;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}

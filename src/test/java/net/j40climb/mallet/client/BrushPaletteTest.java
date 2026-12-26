@@ -11,266 +11,67 @@ import static org.junit.jupiter.api.Assertions.*;
 class BrushPaletteTest {
     private static final String LIGHT = "minecraft:calcite", DARK = "minecraft:tuff";
 
-    @Test void switchingBetweenLockedRowsRestoresTheirBaseAndKeepsOnlyMatchingPins() {
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(DARK, LIGHT), 123));
+    @Test void everyPatternPreservesTheWorkingColorsAndLayoutSeedUntilShuffled() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(DARK, LIGHT), 101));
         var palette = new BrushPalette(draft);
-        var shortRow = new BrushPalette.Suggestion(1, List.of(LIGHT, DARK), DARK, null);
-        var longRow = new BrushPalette.Suggestion(2, List.of(LIGHT, "minecraft:stone", DARK), LIGHT, DARK);
-        palette.rows.toggle(0, shortRow);
-        palette.rows.toggle(1, longRow);
-        palette.choices = palette.rows.arrange(shortRow, 0, List.of());
-        palette.select(draft, 1);
-        assertEquals(3, palette.steps);
-        for (int i = 0; i < 3; i++) palette.toggle(i);
-        palette.choices = palette.rows.arrange(longRow, 1, List.of());
-        palette.select(draft, 0);
-        palette.sync(draft);
-        assertEquals(java.util.Map.of(0, LIGHT), palette.locked);
-        assertEquals(DARK, palette.start);
-        assertNull(palette.end);
-        palette.replace(draft, 1, "minecraft:diorite");
-        assertEquals(List.of(LIGHT, "minecraft:diorite"), draft.mix);
-        assertTrue(palette.rows.reserved(shortRow.colors()));
-    }
-
-    @Test void reopeningALockedGradientKeepsItsDarkGeneratorBase() {
-        var draft = new BrushDraft(BrushSettings.defaults("gradient", List.of(DARK), 8)
-                .withColors(List.of(LIGHT, DARK)));
-        var lock = new BrushPalette.Suggestion(17, List.of(LIGHT, DARK), DARK, null);
-        var rows = new BrushRows();
-        rows.toggle(3, lock);
-        var reopened = new BrushPalette(draft);
-        reopened.attachRows(rows, draft, true);
-        var faces = new Pigments.Faces() {};
-        reopened.rows(BrushPattern.GRADIENT, Set.of(), true, faces, false);
-        assertEquals(3, reopened.selected);
-        assertEquals(DARK, reopened.anchor(true));
-        assertEquals(lock, reopened.choices.rows().get(3));
-        reopened.select(draft, 0);
-        reopened.select(draft, 3);
-        assertEquals(DARK, reopened.anchor(true));
-        assertEquals(17, reopened.seed);
-        reopened.resize(1);
-        reopened.generate(draft, Set.of(), true, faces);
-        assertTrue(reopened.colors.contains(DARK));
-        assertTrue(rows.reserved(lock.colors()));
-    }
-
-    @Test void fullLocksOnlyAllowHistoryThatFitsAnExistingRow() {
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT), 91));
-        var palette = new BrushPalette(draft);
-        var history = new BrushHistory();
-        history.begin(draft, palette);
-        palette.replace(draft, 0, DARK);
-        history.remember(draft, palette);
-        for (int i = 0; i < BrushChoices.COUNT; i++)
-            palette.rows.toggle(i, new BrushPalette.Suggestion(i, List.of(i == 0 ? DARK : "block" + i)));
-        assertFalse(history.canRestore(palette.rows, true));
-        assertTrue(history.canRestore(palette.rows, false));
-        palette.rows.toggle(0, palette.current());
-        assertTrue(history.canRestore(palette.rows, true));
-    }
-
-    @Test
-    void choicesAreDistinctAndPickingOneKeepsThePlacementAndHistory() {
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone"), 671));
-        var palette = new BrushPalette(draft);
-        var faces = new Pigments.Faces() {};
-        var history = new BrushHistory();
-        for (var scheme : PaletteBuilder.Scheme.values()) {
-            palette.scheme = scheme;
-            palette.choices = null;
-            var before = draft.settings();
-            palette.rows(BrushPattern.BLEND, Set.of(), true, faces, false);
-            var rows = palette.choices.rows();
-            assertEquals(7, rows.stream().map(BrushPalette.Suggestion::colors).distinct().count());
-            assertEquals(before.mix(), rows.get(palette.selected).colors());
-            history.remember(draft, palette);
-            int index = (palette.selected + 3) % rows.size();
-            palette.select(draft, index);
-            assertEquals(before.withColors(rows.get(index).colors()), draft.settings());
-            assertEquals(rows, palette.choices.rows());
-            var chosen = draft.settings();
-            palette.rows(BrushPattern.BLEND, Set.of(), true, faces, true);
-            assertEquals(chosen, draft.settings());
-            assertEquals(index, palette.selected);
-            for (int i = 0; i < 7; i++) {
-                var after = palette.choices.rows().get(i).colors();
-                if (i == index) assertEquals(chosen.mix(), after);
-                else assertFalse(rows.stream().anyMatch(old -> old.colors().equals(after)));
-            }
-            assertEquals(rows, history.previous().palette().choices.rows());
-        }
-    }
-
-    @Test void everyIconKeepsTheExactSelectedRowAndOffersSixOtherChoices() {
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK, "minecraft:stone"), 42));
-        var palette = new BrushPalette(draft);
-        var faces = new Pigments.Faces() {};
-        palette.selected = 5;
-        var original = palette.colors;
-        for (var goal : BrushPattern.STRIP) {
-            palette.pattern(draft, goal);
-            palette.rows(goal, Set.of(), true, faces, false);
-            assertEquals(7, palette.choices.rows().size(), goal.name());
-            assertEquals(5, palette.selected);
-            assertEquals(original, palette.choices.rows().get(5).colors());
-            assertEquals(original, draft.settings().paletteStrip());
-            assertEquals(goal, BrushPattern.of(draft));
-            assertEquals(42, draft.seed);
-            if (!goal.mode.equals("weather")) continue;
-            int greens = 0;
-            for (var row : palette.choices.rows()) {
-                if (row.colors().equals(original)) continue;
-                var colors = row.colors();
-                var end = faces.tone(colors.getLast());
-                double hue = Math.toDegrees(Math.atan2(end.b(), end.a()));
-                if (hue >= 105 && hue <= 165 && Math.hypot(end.a(), end.b()) >= .035) greens++;
-                for (int i = 1; i < colors.size(); i++)
-                    assertTrue(Pigments.lightness(colors.get(i-1)) >= Pigments.lightness(colors.get(i)));
-                assertTrue(Pigments.lightness(colors.getFirst()) > Pigments.lightness(colors.getLast()));
-            }
-            if (goal == BrushPattern.GROUND) assertTrue(greens > 0 && greens < 6, "mossy rows: " + greens);
-        }
-    }
-
-    @Test void pinkBlendKeepsTheOpeningAndShuffledRowsInTheSameColorFamily() {
-        String pink = "minecraft:pink_wool";
-        var faces = new Pigments.Faces() {};
-        var base = faces.tone(pink);
-        java.util.function.Predicate<String> pinkShade = id -> {
-            var tone = faces.tone(id);
-            double chroma = Math.hypot(tone.a(), tone.b());
-            return Math.abs(tone.l() - base.l()) <= .125 && chroma >= .025
-                    && tone.a() * base.a() + tone.b() * base.b()
-                    >= chroma * Math.hypot(base.a(), base.b()) * Math.cos(Math.toRadians(28));
-        };
-        var settings = BrushSettings.defaults("texture", List.of(pink), 42);
-        var draft = new BrushDraft(settings.automaticPalette(true));
-        assertEquals(5, Set.copyOf(draft.mix).size());
-        assertTrue(draft.mix.stream().allMatch(pinkShade), draft.mix.toString());
-        assertEquals(draft.mix, settings.resample(true).mix());
-        var palette = new BrushPalette(draft);
-        for (boolean shuffle : List.of(false, true)) {
-            palette.rows(BrushPattern.BLEND, Set.of(), true, faces, shuffle);
-            var rows = palette.choices.rows();
-            assertEquals(7, rows.stream().map(BrushPalette.Suggestion::colors).distinct().count());
-            assertEquals(draft.mix, rows.get(palette.selected).colors());
-            for (var row : rows) {
-                assertEquals(pink, row.colors().getFirst());
-                assertTrue(row.colors().size() >= 2 && row.colors().stream().allMatch(pinkShade), row.toString());
-                assertEquals(row.colors().size(), Set.copyOf(row.colors()).size());
-            }
-            if (!shuffle) {
-                assertEquals(7, rows.stream().map(row -> Set.copyOf(row.colors())).distinct().count());
-                palette.select(draft, 4);
-            }
-        }
-    }
-
-    @Test void shuffleCannotRecycleAnUnsupportedOrMissingManualChoice() {
-        String gravel = "minecraft:gravel", stone = "minecraft:stone";
-        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(gravel), 42));
-        var palette = new BrushPalette(draft);
-        var faces = new Pigments.Faces() {
-            @Override public boolean supported(String id) { return !id.equals(gravel); }
-        };
-        palette.inventory = true;
-        palette.rows(BrushPattern.SOLID, Set.of(gravel, stone, LIGHT), false, faces, false);
-        int index = palette.choices.rows().stream().map(BrushPalette.Suggestion::colors).toList().indexOf(List.of(stone));
-        palette.select(draft, index);
-        palette.rows(BrushPattern.SOLID, Set.of(gravel, stone), false, faces, true);
-        assertEquals(index, palette.selected);
-        assertEquals(List.of(stone), palette.choices.rows().stream()
-                .flatMap(row -> row.colors().stream()).toList());
-    }
-
-    @Test void sparseBlendKeepsTheManualSelectionAndPinButNeverFillsFromUnmatchedStock() {
-        String pink = "minecraft:pink_wool", concrete = "minecraft:pink_concrete";
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(pink, DARK, LIGHT), 42));
-        var palette = new BrushPalette(draft);
-        palette.inventory = true;
-        palette.toggle(1);
-        var faces = new Pigments.Faces() {};
-        palette.rows(BrushPattern.BLEND, Set.of(concrete, LIGHT, "minecraft:purple_wool"), false, faces, false);
-        assertEquals(List.of(draft.mix, List.of(pink, DARK, concrete)), palette.choices.rows().stream()
-                .map(BrushPalette.Suggestion::colors).toList());
-        palette.rows(BrushPattern.BLEND, Set.of(LIGHT, "minecraft:purple_wool"), false, faces, true);
-        assertEquals(1, palette.choices.rows().size());
-        assertEquals(draft.mix, palette.choices.rows().getFirst().colors());
-    }
-
-    @Test void sparseBlendBandOffersSevenRealPalettesEvenOnMagenta() {
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:magenta_concrete"), 42)
-                .automaticPalette(true));
-        var palette = new BrushPalette(draft);
-        var faces = new Pigments.Faces() {};
-        assertEquals(5, Set.copyOf(draft.mix).size());
-        for (var pattern : List.of(BrushPattern.BLEND, BrushPattern.PATCHES, BrushPattern.RANDOM)) {
+        for (var pattern : BrushPattern.STRIP) {
             palette.pattern(draft, pattern);
-            palette.rows(pattern, Set.of(), true, faces, false);
-            var before = palette.choices.rows();
-            assertEquals(7, before.stream().map(row -> Set.copyOf(row.colors())).distinct().count());
-            palette.select(draft, 4);
-            palette.rows(pattern, Set.of(), true, faces, true);
-            for (int i = 0; i < 7; i++) {
-                var colors = palette.choices.rows().get(i).colors();
-                assertEquals("minecraft:magenta_concrete", colors.getFirst());
-                assertTrue(colors.size() >= 2 && colors.size() <= 5);
-                assertEquals(colors.size(), Set.copyOf(colors).size());
-                if (i == 4) assertEquals(before.get(i).colors(), colors);
-                assertEquals(i == 4, before.stream().anyMatch(r -> r.colors().equals(colors)));
-            }
+            assertEquals(List.of(DARK, LIGHT), draft.mix);
+            assertEquals(pattern, BrushPattern.of(draft));
+            assertEquals(101, draft.seed);
         }
     }
 
-    @Test void smallTwoColorSelectionsAlsoOfferSevenPalettes() {
-        for (var goal : BrushPattern.STRIP) {
-            var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone", DARK), 8));
+    @Test void shufflePreservesTheBaseManualPinsAndNoiseAndBackReplaysDeterministically() {
+        var faces = new Pigments.Faces() {};
+        for (var pattern : List.of(BrushPattern.BLEND, BrushPattern.GRADIENT, BrushPattern.GROUND)) {
+            var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone"), 222));
             var palette = new BrushPalette(draft);
-            palette.pattern(draft, goal);
-            var faces = new Pigments.Faces() {};
-            palette.rows(goal, Set.of(), true, faces, false);
-            var rows = palette.choices.rows();
-            assertEquals(7, rows.size(), goal.name());
-            palette.rows(goal, Set.of(), true, faces, true);
-            for (var row : palette.choices.rows().subList(1, 7))
-                assertTrue(rows.stream().noneMatch(old -> old.colors().equals(row.colors())), goal.name());
+            palette.pattern(draft, pattern);
+            palette.generate(draft, Set.of(), true, faces);
+            palette.replace(draft, 1, LIGHT);
+            var before = draft.settings();
+            var copy = palette.copy();
+            assertTrue(palette.shuffle(draft, Set.of(), true, faces));
+            assertNotEquals(before.mix(), draft.mix);
+            assertEquals(222, draft.seed);
+            assertEquals(before.mix().getFirst(), draft.mix.getFirst());
+            assertEquals(LIGHT, draft.mix.get(1));
+            assertEquals(LIGHT, palette.locked.get(1));
+            assertEquals(pattern, BrushPattern.of(draft));
+            var replay = new BrushDraft(before);
+            assertTrue(copy.shuffle(replay, Set.of(), true, faces));
+            assertEquals(draft.settings(), replay.settings());
         }
     }
 
-    @Test void sparseInventoryCannotInventGreenMaterials() {
-        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(LIGHT), 9));
+    @Test void noShuffleCanInventCompanionsOrBypassStockAndSupport() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone", LIGHT), 11));
         var palette = new BrushPalette(draft);
+        var before = draft.settings();
         palette.inventory = true;
-        var faces = new Pigments.Faces() {};
-        palette.rows(BrushPattern.of(draft), Set.of(), false, faces, false);
-        assertEquals(1, palette.choices.rows().size());
-        palette.pattern(draft, BrushPattern.GROUND);
-        var stock = Set.of(LIGHT, DARK);
-        palette.rows(BrushPattern.GROUND, stock, false, faces, false);
-        for (var option : palette.choices.rows()) assertTrue(stock.containsAll(option.colors()));
+        var faces = new Pigments.Faces() {
+            @Override public boolean supported(String item) { return !item.equals("minecraft:gravel"); }
+        };
+        for (var stock : List.of(Set.<String>of(), Set.of("minecraft:gravel"), Set.of("minecraft:lime_wool"))) {
+            assertFalse(palette.shuffle(draft, stock, false, faces));
+            assertEquals(before, draft.settings());
+        }
     }
 
-    private static List<BrushPalette.Suggestion> suggestions(BrushPalette palette, boolean creative, Pigments.Faces faces) {
-        var rows = BrushChoices.build(palette, BrushPattern.GRADIENT, Set.of(), creative, faces, null).rows();
-        return rows.subList(1, rows.size());
-    }
-
-    @Test
-    void automaticGradientFromDarkColorRunsLightToDarkButPinnedStopsStayPut() {
-        var palette = new BrushPalette("minecraft:black_concrete");
+    @Test void automaticGradientFromDarkColorRunsLightToDarkButPinnedStopsStayPut() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(DARK), 101));
+        var palette = new BrushPalette(draft);
+        palette.pattern(draft, BrushPattern.GRADIENT);
         var faces = new Pigments.Faces() {};
-        for (var option : suggestions(palette, true, faces)) {
-            var colors = option.colors();
-            assertTrue(colors.contains(palette.start));
-            for (int i = 1; i < colors.size(); i++)
-                assertTrue(Pigments.lightness(colors.get(i - 1)) >= Pigments.lightness(colors.get(i)));
+        for (int trial = 0; trial < 5; trial++) {
+            palette.shuffle(draft, Set.of(), true, faces);
+            for (int i = 1; i < draft.mix.size(); i++)
+                assertTrue(Pigments.lightness(draft.mix.get(i - 1)) >= Pigments.lightness(draft.mix.get(i)));
         }
         palette.locked.put(2, LIGHT);
-        for (var option : suggestions(palette, true, faces)) assertEquals(LIGHT, option.colors().get(2));
-        palette.inventory = true;
-        assertTrue(suggestions(palette, false, faces).isEmpty());
+        palette.shuffle(draft, Set.of(), true, faces);
+        assertEquals(LIGHT, draft.mix.get(2));
     }
 
     @Test
@@ -307,9 +108,8 @@ class BrushPaletteTest {
         palette.generate(draft, Set.of(), true, faces);
         assertEquals(pin, palette.anchor(false));
         assertEquals(pin, draft.mix.getLast());
-        var options = suggestions(palette, true, faces);
-        assertFalse(options.isEmpty());
-        for (var option : options) assertEquals(pin, option.colors().getLast());
+        palette.shuffle(draft, Set.of(), true, faces);
+        assertEquals(pin, draft.mix.getLast());
         palette.toggle(palette.steps - 1);
         palette.generate(draft, Set.of(), true, faces);
         assertEquals(DARK, draft.mix.getLast());
@@ -479,21 +279,6 @@ class BrushPaletteTest {
         assertFalse(history.hasPrevious());
     }
 
-    @Test void losingSupportInvalidatesOnlyTheCachedAlternativesInHistory() {
-        var history = new BrushHistory();
-        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:pink_wool"), 10));
-        var palette = new BrushPalette(draft);
-        palette.rows(BrushPattern.BLEND, Set.of(), true, new Pigments.Faces() {}, false);
-        assertNotNull(palette.choices);
-        history.begin(draft, palette);
-        history.remember(draft, palette);
-        history.invalidateSuggestions();
-        var previous = history.previous().palette();
-        assertNull(previous.choices);
-        assertEquals(palette.colors, previous.colors);
-        assertNull(history.reset(draft, palette).palette().choices);
-    }
-
     @Test void onlyTheChosenAnchorCanMatchAnAccentAndItSurvivesHistoryAndReopening() {
         String ore = "minecraft:nether_gold_ore", other = "minecraft:deepslate_gold_ore";
         var red = Pigments.Tone.of(0x6d2d29);
@@ -515,12 +300,12 @@ class BrushPaletteTest {
         palette.startWith(ore, BrushColor.ACCENT);
         var history = new BrushHistory();
         history.remember(draft, palette);
-        palette.rows.rememberSize(palette);
+        var rows = new BrushRows();
+        rows.remember(draft, palette);
         palette.anchor(true, LIGHT);
         assertEquals(BrushColor.MAIN, palette.pick().forFace(ore));
         assertEquals(BrushColor.ACCENT, history.previous().palette().pick().forFace(ore));
-        var reopened = new BrushPalette(draft);
-        reopened.attachRows(palette.rows, draft, true);
+        var reopened = rows.reopen(draft, LIGHT, false);
         assertEquals(BrushColor.ACCENT, reopened.pick().forFace(ore));
         assertEquals(ore, reopened.anchor(true));
         reopened.editEndpoints(other, ore);
@@ -530,28 +315,24 @@ class BrushPaletteTest {
         assertEquals(red, reopened.pick().matching(faces).tone(ore));
         palette.startWith(ore, BrushColor.ACCENT);
         palette.locked.put(0, other);
-        assertEquals(BrushColor.Pick.AUTO, palette.current().pick());
+        assertEquals(BrushColor.Pick.AUTO, palette.pick());
         assertEquals(red, palette.pick().matching(faces).tone(other));
         var fresh = new BrushPalette(draft);
-        fresh.attachRows(new BrushRows(), draft, true);
         assertEquals(BrushColor.MAIN, fresh.pick().forFace(ore));
         fresh.startWith(ore, BrushColor.ACCENT);
         fresh.replace(draft, 1, ore);
         assertEquals(ore, fresh.anchor(false));
         assertEquals(gold, fresh.pick().matching(faces).tone(ore));
-        fresh.rows.rememberSize(fresh);
-        var restored = new BrushPalette(draft);
-        restored.attachRows(fresh.rows, draft, true);
+        rows.remember(draft, fresh);
+        var restored = rows.reopen(draft, LIGHT, false);
         assertEquals(ore, restored.anchor(false));
         assertEquals(ore, restored.locked.get(1));
         assertEquals(fresh.scheme, restored.scheme);
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
-        var shortRow = restored.current();
-        restored.rows.toggle(2, shortRow);
+        rows.lock(draft, restored);
         restored.resize(2);
         assertEquals(4, restored.steps);
-        restored.choices = restored.rows.arrange(shortRow, 2, List.of());
-        restored.select(draft, 2);
+        restored = rows.compare(0).palette();
         assertEquals(2, restored.steps);
         assertEquals(ore, restored.anchor(false));
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
@@ -565,28 +346,6 @@ class BrushPaletteTest {
         assertTrue(reopened.transparent());
         reopened.toggleTransparent();
         assertFalse(new BrushPreferences(dir).transparent());
-    }
-
-    @Test void lockedRestrictedRowsStayExplicitAndCannotBecomeAlternatives() {
-        for (String id : List.of("minecraft:reinforced_deepslate", "minecraft:glass")) {
-            var faces = new Pigments.Faces() {
-                @Override public boolean included(String face) { return !face.equals("minecraft:glass"); }
-                @Override public Pigments.Tone tone(String face) { return Pigments.Tone.of(Pigments.rgb(face)); }
-            };
-            var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(id), 1));
-            var palette = new BrushPalette(draft);
-            palette.rows.toggle(0, palette.current());
-            palette.rows(BrushPattern.SOLID, Set.of(), false, faces, false);
-            assertEquals(List.of(id), palette.choices.rows().getFirst().colors());
-            palette.select(draft, 1);
-            palette.invalidateIfFiltered(0, false, faces);
-            assertNotNull(palette.choices);
-            palette.rows.toggle(0, palette.choices.rows().getFirst());
-            palette.invalidateIfFiltered(0, false, faces);
-            assertNull(palette.choices);
-            palette.rows(BrushPattern.SOLID, Set.of(), false, faces, false);
-            assertTrue(palette.choices.rows().stream().noneMatch(row -> row.colors().contains(id)));
-        }
     }
 
     @Test void transparentOnlyStockKeepsThePreviewAndSolidCanOfferItsOnlyReplacement() {
@@ -607,9 +366,34 @@ class BrushPaletteTest {
         assertFalse(palette.copy().prepareMatches(Set.of(glass), false, faces));
         var solid = new BrushPalette(new BrushDraft(BrushSettings.defaults("paint", List.of(glass), 1)));
         solid.inventory = true;
-        solid.rows.toggle(0, solid.current());
-        solid.rows(BrushPattern.SOLID, Set.of(LIGHT), false, faces, false);
-        assertEquals(List.of(glass), solid.choices.rows().get(0).colors());
-        assertEquals(List.of(LIGHT), solid.choices.rows().get(1).colors());
+        assertTrue(solid.prepareMatches(Set.of(LIGHT), false, faces));
+        assertEquals(LIGHT, solid.anchor(true));
+    }
+
+    @Test void solidShuffleChangesTheVisibleFaceUnlessPinned() {
+        var faces = new Pigments.Faces() {};
+        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(LIGHT), 15));
+        var palette = new BrushPalette(draft);
+        assertTrue(palette.shuffle(draft, Set.of(DARK), true, faces));
+        assertEquals(List.of(DARK), draft.mix);
+        assertEquals(DARK, palette.anchor(true));
+        assertEquals(15, draft.seed);
+        palette.toggle(0);
+        assertFalse(palette.shuffle(draft, Set.of(LIGHT), true, faces));
+        assertEquals(List.of(DARK), draft.mix);
+    }
+
+    @Test void anExplicitPinSurvivesFilteringAndShuffling() {
+        var glass = "minecraft:pink_stained_glass";
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of("minecraft:stone", glass, LIGHT), 11));
+        var palette = new BrushPalette(draft);
+        palette.toggle(1);
+        var faces = new Pigments.Faces() {
+            @Override public boolean included(String id) { return !id.equals(glass); }
+        };
+        assertTrue(palette.prepareMatches(Set.of(), false, faces));
+        assertTrue(palette.shuffle(draft, Set.of(), false, faces));
+        assertEquals(glass, draft.mix.get(1));
+        assertEquals(glass, palette.locked.get(1));
     }
 }

@@ -10,6 +10,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 final class BrushDraft {
     String mode, pattern;
     final List<String> mix;
+    final int intensity;
     int size, reach;
     long seed;
     int weight, range, variation;
@@ -19,6 +20,7 @@ final class BrushDraft {
         mode = value.mode();
         pattern = value.pattern();
         mix = new ArrayList<>(value.mix());
+        intensity = value.intensity();
         size = value.size();
         reach = value.reach();
         seed = value.seed();
@@ -31,7 +33,7 @@ final class BrushDraft {
     }
 
     BrushSettings settings() {
-        return new BrushSettings(mode, pattern, mix, false, 100, size, reach, seed,
+        return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed,
                 new BrushSettings.Tuning(weight, range, variation, reversed, ordered));
     }
 

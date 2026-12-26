@@ -45,14 +45,14 @@ class BrushLayoutTest {
     }
 
     @Test
-    void paletteRowsLeaveRoomForLockAndEdit() {
+    void paletteRowsLeaveRoomForPatternAndRemove() {
         for (int count = 1; count <= BrushSettings.MAX_MIX; count++) {
             int stride = BrushLayout.swatchStride(count);
             assertTrue(stride >= 14);
             int end = BrushLayout.EDGE + 4 + (count - 1) * stride + Math.min(16, stride);
             assertTrue(end <= BrushLayout.WIDTH - BrushLayout.EDGE - 2 * BrushIcon.BUTTON);
         }
-        assertTrue(BrushLayout.SUGGESTIONS_TOP + BrushChoices.COUNT * BrushLayout.ROW_STEP <= 233);
+        assertTrue(BrushLayout.LOCKS_TOP + 3 * BrushLayout.ROW_STEP <= BrushLayout.MIN_HEIGHT - BrushLayout.FOOTER);
         assertEquals(8, BrushPattern.STRIP.size());
     }
 

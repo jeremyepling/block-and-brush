@@ -15,7 +15,6 @@ import net.j40climb.mallet.brush.Pigments;
 final class BrushPalette {
     String start, end;
     private BrushColor.Pick pick = BrushColor.Pick.AUTO;
-    BrushRows rows = new BrushRows();
     int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1;
     PaletteBuilder.Style style = PaletteBuilder.Style.TONAL;
     PaletteBuilder.Curve curve = PaletteBuilder.Curve.SMOOTH;
@@ -23,9 +22,6 @@ final class BrushPalette {
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
     boolean inventory;
-    BrushChoices choices;
-    int selected;
-    int generation;
 
     BrushPalette(String start) {
         this.start = start;
@@ -44,7 +40,6 @@ final class BrushPalette {
 
     BrushPalette copy() {
         var result = new BrushPalette(start);
-        result.rows = rows;
         result.end = end;
         result.pick = pick;
         result.steps = steps;
@@ -57,9 +52,6 @@ final class BrushPalette {
         result.locked.putAll(locked);
         result.colors = colors;
         result.inventory = inventory;
-        result.choices = choices;
-        result.selected = selected;
-        result.generation = generation;
         return result;
     }
 
@@ -67,7 +59,6 @@ final class BrushPalette {
     void sync(BrushDraft draft) {
         var displayed = draft.settings().paletteStrip();
         if (displayed.equals(colors)) return;
-        choices = null;
         adopt(displayed);
         if (colors.size() > 1) steps = colors.size();
     }
@@ -118,7 +109,6 @@ final class BrushPalette {
     }
 
     void toggle(int index) {
-        choices = null;
         if (locked.remove(index) == null) locked.put(index, colors.get(index));
     }
 
@@ -160,7 +150,6 @@ final class BrushPalette {
     }
 
     private void finishEdit(BrushDraft draft, List<String> pins) {
-        choices = null;
         colors = List.copyOf(draft.mix);
         steps = Math.max(2, colors.size());
         locked.clear();
@@ -168,19 +157,11 @@ final class BrushPalette {
         editEndpoints(colors.getFirst(), end != null && colors.size() > 1 ? colors.getLast() : null);
     }
 
-    // A free gradient may show its base at the dark end. Remember it when the row is locked.
-    record Suggestion(int seed, List<String> colors, String base, String end, BrushColor.Pick pick) {
-        Suggestion(int seed, List<String> colors, String base, String end) {
-            this(seed, colors, base, end, BrushColor.Pick.AUTO);
-        }
-
-        Suggestion(int seed, List<String> colors) {
-            this(seed, colors, colors.isEmpty() ? null : colors.getFirst(), null);
-        }
-    }
-
-    Suggestion current() {
-        return new Suggestion(seed, colors, anchor(true), end, pick());
+    boolean sameControls(BrushPalette other) {
+        return start.equals(other.start) && java.util.Objects.equals(end, other.end) && pick().equals(other.pick())
+                && locked.equals(other.locked) && steps == other.steps && seed == other.seed
+                && scheme == other.scheme && style == other.style && curve == other.curve
+                && range == other.range && shift == other.shift;
     }
 
     void pattern(BrushDraft draft, BrushPattern goal) {
@@ -190,15 +171,13 @@ final class BrushPalette {
         // Solid is the Paint mode. Its stored pattern field still needs a valid texture ID.
         draft.pattern = goal == BrushPattern.SOLID ? "patches" : goal.pattern;
         scheme = end == null ? goal.scheme() : PaletteBuilder.Scheme.GRADIENT;
-        generation++;
-        choices = null;
     }
 
     // A locked row or a loaded palette can be outside the current filters. Derive
     // alternatives from the closest eligible face without changing the original row.
     boolean prepareMatches(Set<String> available, boolean creative, Pigments.Faces faces) {
         var match = pick().matching(faces);
-        locked.values().removeIf(id -> !eligible(id, creative, faces));
+        if (locked.containsKey(0)) return true;
         if (end != null && !eligible(end, creative, faces)) end = null;
         if (eligible(start, creative, faces)) {
             // Inventory-only can become empty after filtering, even though the raw
@@ -216,57 +195,56 @@ final class BrushPalette {
         return Pigments.suggestible(id, creative) && faces.included(id);
     }
 
-    void invalidateIfFiltered(int row, boolean creative, Pigments.Faces faces) {
-        if (choices != null && row >= 0 && row != selected && !rows.locked(row)
-                && choices.rows().get(row).colors().stream().anyMatch(id -> !eligible(id, creative, faces)))
-            choices = null;
-    }
-
-    void rows(BrushPattern pattern, Set<String> available, boolean creative, Pigments.Faces faces, boolean shuffle) {
-        if (choices != null && !shuffle) return;
-        if (shuffle) generation++;
-        choices = BrushChoices.build(this, pattern, available, creative, faces, shuffle ? choices : null);
-        selected = rows.active(selected, colors);
-    }
-
-    boolean canShuffleRows() {
-        for (int i = 0; i < choices.rows().size(); i++)
-            if (i != selected && !rows.locked(i) && !choices.rows().get(i).colors().isEmpty()) return true;
-        return false;
-    }
-
-    void select(BrushDraft draft, int index) {
-        selected = index;
-        var choice = choices.rows().get(index);
-        choose(draft, choice);
-        restoreGenerator(choice, draft);
-    }
-
-    void attachRows(BrushRows selection, BrushDraft draft, boolean opening) {
-        rows = selection;
-        if (opening) steps = rows.openingSize(colors);
-        var previous = rows.matching(colors);
-        if (previous == null && opening) previous = rows.lastChoice(colors);
-        if (previous != null) restoreGenerator(previous, draft);
-    }
-
-    private void restoreGenerator(Suggestion choice, BrushDraft draft) {
-        steps = Math.max(steps, colors.size());
-        seed = choice.seed();
-        start = choice.base();
-        pick = choice.pick();
-        end = choice.end();
-        // A selected face parked at the last slot of a free palette is a pin.
-        // Turning it into an explicit endpoint would silently switch Blend to Gradient.
-        if (end == null && !pick.face().equals(start) && pick.face().equals(colors.getLast())) {
-            // A locked strip can be shorter than the current palette size.
-            steps = colors.size();
-            locked.put(steps - 1, pick.face());
+    // Change only the material generator. Keep the placement seed and explicit pins.
+    boolean shuffle(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces source) {
+        if (inventory && available.isEmpty()) return false;
+        var faces = pick().matching(source);
+        var goal = BrushPattern.of(draft);
+        if (goal == BrushPattern.SOLID) {
+            if (locked.containsKey(0)) return false;
+            String base = colors.getFirst();
+            var neighbors = PaletteBuilder.neighbors(base, available, creative, faces).stream()
+                    .filter(id -> !colors.contains(id)).toList();
+            var pool = PaletteBuilder.neighborhood(base, neighbors, faces, 6);
+            if (pool.isEmpty()) return false;
+            String next = pool.get(Math.floorMod(seed, pool.size()));
+            startWith(next, BrushColor.MAIN);
+            var strip = new ArrayList<>(colors);
+            strip.set(0, next);
+            choose(draft, seed + 1, strip);
+            return true;
         }
-        scheme = end == null ? BrushPattern.of(draft).scheme() : PaletteBuilder.Scheme.GRADIENT;
+        if (!BrushLayout.canShuffleColors(this)) return false;
+        boolean blend = scheme == PaletteBuilder.Scheme.BLEND;
+        var matches = blend ? PaletteBuilder.blend(anchor(true), locked, available, creative, faces, style) : null;
+        var current = Set.copyOf(colors);
+        List<String> reordered = null;
+        int fallbackSeed = 0;
+        for (int i = 1; i <= 16; i++) {
+            int attempt = seed + i;
+            String target = anchor(false);
+            if (!blend && target == null && goal.mode.equals("weather")) {
+                boolean moss = goal == BrushPattern.GROUND && (attempt & 1) == 1;
+                target = PaletteBuilder.weatherEnd(anchor(true), available, creative, faces, moss, attempt);
+                if (moss && target == null) continue;
+            }
+            var next = blend ? matches.roll(steps, attempt) : roll(attempt, available, creative, faces, target);
+            if (next.size() < 2 || next.equals(colors)) continue;
+            if (!Set.copyOf(next).equals(current)) {
+                choose(draft, attempt, next);
+                return true;
+            }
+            if (reordered == null) {
+                reordered = next;
+                fallbackSeed = attempt;
+            }
+        }
+        if (reordered == null) return false;
+        choose(draft, fallbackSeed, reordered);
+        return true;
     }
 
-    Suggestion roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {
+    private List<String> roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {
         var next = PaletteBuilder.generate(anchor(true), target, steps, nextSeed, locked,
                 available, creative, range, shift, faces, scheme, style, curve);
         // Free ramps read light to dark. A manually chosen end or pin defines its own order.
@@ -274,17 +252,16 @@ final class BrushPalette {
             next = next.stream().sorted(Comparator.comparingDouble(
                     (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
         }
-        return new Suggestion(nextSeed, next, anchor(true), end, pick());
+        return next;
     }
 
-    void choose(BrushDraft draft, Suggestion suggestion) {
-        seed = suggestion.seed();
-        adopt(suggestion.colors());
+    void choose(BrushDraft draft, int nextSeed, List<String> next) {
+        seed = nextSeed;
+        adopt(next);
         draft.colors(colors);
     }
 
     void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
-        choices = null;
-        choose(draft, roll(seed, available, creative, pick().matching(faces), anchor(false)));
+        choose(draft, seed, roll(seed, available, creative, pick().matching(faces), anchor(false)));
     }
 }

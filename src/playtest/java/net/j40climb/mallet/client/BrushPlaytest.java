@@ -54,7 +54,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int PREVIOUS_X = 144, SHUFFLE_X = 164, SHUFFLE_ROWS_Y = 77;
+    static final int SHUFFLE_X = 46, NOISE_X = 130, SHUFFLE_Y = 158;
     static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
@@ -582,13 +582,7 @@ public final class BrushPlaytest {
         server("confirm slot " + slot, p -> PlaytestInput.slot(p) == slot);
     }
 
-    void swatch(String name, int slot) {
-        client(name, mc -> {
-            var editor = editor(mc);
-            return PlaytestInput.click(editor, (17 + 17 * slot) * editor.scale(),
-                    (99 + 20 * editor.selectedRow()) * editor.scale());
-        });
-    }
+    void swatch(String name, int slot) { click(name, 17 + 17 * slot, 133); }
 
     static final List<String> PATTERNS = List.of("blend", "patches", "vertical", "shadow", "ground", "runoff", "flat", "random");
 
@@ -598,15 +592,10 @@ public final class BrushPlaytest {
         click("choose " + name, 16 + 21 * index, 51);
     }
 
-    void editPalette() {
-        client("open Edit with the selected row's pencil", mc -> {
-            var editor = editor(mc);
-            return PlaytestInput.click(editor, 164 * editor.scale(), (99 + 20 * editor.selectedRow()) * editor.scale());
-        });
-    }
+    void editPalette() { click("open Edit from the Palette heading", 34, 109); }
 
     void back(String name) { click(name, 14, 33); }
-    void previous(String name) { click(name, PREVIOUS_X, SHUFFLE_ROWS_Y); }
+    void previous(String name) { click(name, 164, 109); }
     void apply(String name) { click(name, 89, -14); }
 
     void noAdjustments(String name, int cells) {
@@ -755,10 +744,8 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        if (!panel(image) || !(buttonFace(image, 72, 77) || gray(image, 72, 77, 0x30))) return false;
-        for (int row = 0; row < 7; row++)
-            if (mint(image, 7, 99 + row * 20)) return true;
-        return false;
+        return panel(image) && mint(image, 7, 133) && (buttonFace(image, 72, 109) || gray(image, 72, 109, 0x30))
+                && (buttonFace(image, 158, 109) || gray(image, 158, 109, 0x30));
     }
 
     static boolean subpage(NativeImage image) {

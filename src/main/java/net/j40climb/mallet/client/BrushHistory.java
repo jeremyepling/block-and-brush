@@ -11,30 +11,30 @@ final class BrushHistory {
     private Snapshot opening;
     private boolean justReset;
 
-    record Snapshot(BrushSettings settings, BrushPalette palette) {}
+    record Snapshot(BrushSettings settings, BrushPalette palette) {
+        Snapshot(BrushDraft draft, BrushPalette palette) {
+            this(draft.settings(), palette.copy());
+        }
+
+        Snapshot copy() { return new Snapshot(settings, palette.copy()); }
+    }
 
     void begin(BrushDraft draft, BrushPalette palette) {
         previews.clear();
         justReset = false;
-        opening = new Snapshot(draft.settings(), palette.copy());
+        opening = new Snapshot(draft, palette);
     }
 
     Snapshot reset(BrushDraft draft, BrushPalette palette) {
         remember(draft, palette);
         justReset = true;
-        return new Snapshot(opening.settings(), opening.palette().copy());
+        return opening.copy();
     }
 
     void remember(BrushDraft draft, BrushPalette palette) {
         justReset = false;
         if (previews.size() == LIMIT) previews.removeFirst();
-        previews.addLast(new Snapshot(draft.settings(), palette.copy()));
-    }
-
-    // Previous keeps the explicit preview, but its alternatives must fit the current wall and stock.
-    void invalidateSuggestions() {
-        if (opening != null) opening.palette().choices = null;
-        for (var snapshot : previews) snapshot.palette().choices = null;
+        previews.addLast(new Snapshot(draft, palette));
     }
 
     boolean hasPrevious() {
@@ -43,12 +43,6 @@ final class BrushHistory {
 
     boolean canReset() {
         return hasPrevious() && !justReset;
-    }
-
-    boolean canRestore(BrushRows rows, boolean reset) {
-        if (reset ? !canReset() : !hasPrevious()) return false;
-        var target = reset ? opening : previews.getLast();
-        return !rows.full() || rows.reserved(target.palette.colors);
     }
 
     Snapshot previous() {

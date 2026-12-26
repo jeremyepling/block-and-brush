@@ -6,7 +6,7 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 
 /** One visible block face per choice. The map stays fixed as the neighborhood recenters. */
 final class BrushColors {
-    static final int SIDE = 9, CENTER = SIDE * SIDE / 2, SHADES = 7;
+    static final int SIDE = 9, CENTER = SIDE * SIDE / 2;
 
     static final int CAPACITY = SIDE * SIDE, NEARBY = 6;
     private static final List<Integer> SLOTS = java.util.stream.IntStream.range(0, CAPACITY)
@@ -26,7 +26,7 @@ final class BrushColors {
 
     private final List<Block> blocks;
     private final Pigments.Faces faces;
-    private final String[] shades = new String[SHADES];
+    private String darker, lighter;
     private final Block[] grid = new Block[CAPACITY + NEARBY];
     private final int[] accentSlot = new int[CAPACITY];
     private int accentCount, extent;
@@ -42,7 +42,8 @@ final class BrushColors {
         center(start);
     }
 
-    String shade(int index) { return shades[index]; }
+    String darker() { return darker; }
+    String lighter() { return lighter; }
     // A saved rotation may share its sprite with another orientation. Rebuild once so
     // SwatchFace can prefer that exact ID, even when the material shape did not change.
     boolean canCenter(String id) {
@@ -55,7 +56,7 @@ final class BrushColors {
     }
     boolean nearby(int index) { return index >= CAPACITY && block(index) != null; }
 
-    // The home page needs only the shade strip. Build the map once when the browser opens.
+    // The home page needs only two adjacent shades. Build the map once when the browser opens.
     private BrushAtlas atlas() {
         if (atlas == null) {
             atlas = new BrushAtlas(blocks, faces::components);
@@ -103,24 +104,19 @@ final class BrushColors {
         base = id;
         color = match;
         Tone target = color.tone(faces, id);
-        Arrays.fill(shades, null);
-        shades[SHADES / 2] = id;
-        for (int sign : new int[]{-1, 1}) {
-            double last = target.l();
-            for (int i = 1; i <= SHADES / 2; i++) {
-                // Use visibly separated steps. Leave the extremes empty at black or white.
-                Tone aim = new Tone(0, target.l() + sign * i * .115, target.a(), target.b());
-                Block best = null;
-                for (Block candidate : blocks) {
-                    if (sign * (candidate.tone.l() - last) < .055) continue;
-                    if (best == null || candidate.distance(aim) < best.distance(aim)) best = candidate;
-                }
-                if (best == null) break;
-                shades[SHADES / 2 + sign * i] = best.id;
-                last = best.tone.l();
-            }
-        }
+        darker = shade(target, -1);
+        lighter = shade(target, 1);
         if (atlas != null) arrange(target);
+    }
+
+    private String shade(Tone target, int direction) {
+        Tone aim = new Tone(0, target.l() + direction * .115, target.a(), target.b());
+        Block best = null;
+        for (Block candidate : blocks) {
+            if (candidate.id.equals(base) || direction * (candidate.tone.l() - target.l()) < .055) continue;
+            if (best == null || candidate.distance(aim) < best.distance(aim)) best = candidate;
+        }
+        return best == null ? null : best.id;
     }
 
     // Preserve the logical slots and center when the bottom rows are needed for accents.
