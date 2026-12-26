@@ -39,8 +39,8 @@ class BrushDraftTest {
             var first = BrushSettings.defaults("gradient", List.of(pair.getFirst()), 24);
             var draft = new BrushDraft(first);
             var trial = new BrushDraft(draft.settings());
-            trial.choose(1, pair.getLast());
-            assertEquals(first.withMix(pair), trial.settings());
+            trial.colors(pair);
+            assertEquals(first.withColors(pair), trial.settings());
             assertEquals(first, draft.settings());
         }
     }

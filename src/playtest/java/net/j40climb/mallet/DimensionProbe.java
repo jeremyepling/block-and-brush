@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -217,7 +217,7 @@ public final class DimensionProbe {
                     || !level.getBlockState(guard.below()).is(Blocks.SNOW_BLOCK)
                     || !level.getBlockState(guard.below(2)).is(Blocks.SNOW_BLOCK)
                     || !level.getEntities((net.minecraft.world.entity.Entity) null, new AABB(guard).inflate(4),
-                            e -> e.getType() == EntityType.SNOW_GOLEM).isEmpty())
+                            e -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString().equals("minecraft:snow_golem")).isEmpty())
                 throw new AssertionError("Tool assembled or damaged the snow golem body at step " + step);
         }
 
