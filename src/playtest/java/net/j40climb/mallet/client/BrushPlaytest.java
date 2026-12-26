@@ -54,7 +54,8 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 18, NOISE_X = 46, SHUFFLE_Y = 126;
+    static final int SHUFFLE_X = cellCenter(0), NOISE_X = cellCenter(1), LOCK_X = cellCenter(2), SHUFFLE_Y = 126;
+    static final int BASE_X = 57, TRANSPARENT_X = 75, HEADER_Y = 77;
     private static BrushPlaytest active;
 
     private record Step(String name, Function<Minecraft, CompletableFuture<Boolean>> action) {}
@@ -329,7 +330,7 @@ public final class BrushPlaytest {
         client("a right click cannot remove the only swatch", mc -> {
             var screen = editor(mc);
             require(screen.workingColors().equals(List.of(RED)) && !PlaytestInput.click(screen,
-                    homeSwatchX(0) * screen.scale(), 101 * screen.scale(), InputConstants.MOUSE_BUTTON_RIGHT),
+                    cellCenter(0) * screen.scale(), 101 * screen.scale(), InputConstants.MOUSE_BUTTON_RIGHT),
                     "The only swatch could be removed");
             require(screen.preview().equals(lockedPaint), "Removing the only swatch edited the draft");
             return true;
@@ -601,7 +602,7 @@ public final class BrushPlaytest {
     }
 
     void swatch(String name, int slot) {
-        click(name, homeSwatchX(slot), 101);
+        click(name, cellCenter(slot), 101);
         client("target only working swatch " + slot, mc -> {
             var screen = editor(mc);
             require(screen.editingSwatch() == slot && screen.workingColors().get(slot).equals(selectedColor(screen)),
@@ -610,10 +611,10 @@ public final class BrushPlaytest {
         });
     }
 
-    static int homeSwatchX(int slot) { return 18 + 17 * slot; }
+    static int cellCenter(int slot) { return BrushLayout.EDGE + BrushLayout.TILE * slot + BrushLayout.TILE / 2; }
 
     void emptySwatch(String name, int slot) {
-        click(name, homeSwatchX(slot), 101);
+        click(name, cellCenter(slot), 101);
         client("target the end of the strip without adding a color yet", mc -> {
             var screen = editor(mc);
             return screen.editingSwatch() == screen.workingColors().size();
@@ -623,7 +624,7 @@ public final class BrushPlaytest {
     void removeSwatch(String name, int slot) {
         client(name, mc -> {
             var screen = editor(mc);
-            return PlaytestInput.click(screen, homeSwatchX(slot) * screen.scale(), 101 * screen.scale(),
+            return PlaytestInput.click(screen, cellCenter(slot) * screen.scale(), 101 * screen.scale(),
                     InputConstants.MOUSE_BUTTON_RIGHT);
         });
     }
@@ -698,13 +699,19 @@ public final class BrushPlaytest {
     void pattern(String name) {
         int index = PATTERNS.indexOf(name);
         require(index >= 0, "Unknown pattern icon " + name);
-        click("choose " + name, 16 + 21 * index, 51);
+        click("choose " + name, cellCenter(index), 51);
     }
 
-    void editPalette() { click("open Edit from the blank end of the working strip", 165, 101); }
+    void editPalette() { click("open Edit from the Base thumbnail", BASE_X, HEADER_Y); }
 
-    void back(String name) { click(name, 14, 33); }
-    void previous(String name) { click(name, 102, 126); }
+    void back(String name) { click(name, cellCenter(0), 33); }
+    void previous(String name) {
+        client(name, mc -> {
+            var screen = editor(mc);
+            boolean solid = screen.preview().settings().mode().equals("paint");
+            return PlaytestInput.click(screen, cellCenter(solid ? 2 : 3) * screen.scale(), SHUFFLE_Y * screen.scale());
+        });
+    }
     void apply(String name) { click(name, 123, -13); }
 
     void noAdjustments(String name, int cells) {
@@ -862,10 +869,10 @@ public final class BrushPlaytest {
             for (int x = 6; x < 172; x++)
                 if (!gray(image, x, 89, 0x20) || !gray(image, x, 112, 0x20)) return false;
             for (int y = 90; y < 112; y++)
-                if (!gray(image, 6, y, 0x20) || !gray(image, 171, y, 0x20)) return false;
+                if (!gray(image, 5, y, 0x20) || !gray(image, 168, y, 0x20)) return false;
         }
-        return panel(image) && gray(image, 7, 101, 0x20) && gray(image, 123, 126, 0x20)
-                && buttonFace(image, 93, 126);
+        return panel(image) && gray(image, 5, 101, 0x20) && gray(image, 123, 126, 0x20)
+                && buttonFace(image, 61, 126);
     }
 
     static boolean subpage(NativeImage image) {
@@ -883,8 +890,8 @@ public final class BrushPlaytest {
     }
 
     static boolean automaticEditor(NativeImage image) {
-        if (!subpage(image) || !gray(image, 5, 56, 0x20) || !gray(image, 22, 56, 0x20)
-                || gray(image, 6, 56, 0x20) || gray(image, 21, 56, 0x20)) return false;
+        if (!subpage(image) || !gray(image, 6, 56, 0x20) || !gray(image, 23, 56, 0x20)
+                || gray(image, 7, 56, 0x20) || gray(image, 22, 56, 0x20)) return false;
         int ink = 0;
         for (int y = 52; y < 60; y++) for (int x = 30; x < 100; x++)
             if (gray(image, x, y, 0xf5)) ink++;

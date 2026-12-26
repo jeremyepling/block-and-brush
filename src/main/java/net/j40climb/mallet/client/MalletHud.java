@@ -485,7 +485,7 @@ final class MalletHud {
         var settings = preview.settings();
         var palette = wheel.equals("texture") ? settings.paletteStrip() : List.of(settings.mix().getFirst());
         if (swatches == null || !swatches.matches(preview)) swatches = new SwatchFace(preview);
-        int labelX = swatches.drawStrip(g, palette, LEFT, y + 10, null) + 4;
+        int labelX = swatches.drawHudStrip(g, palette, LEFT, y + 10) + 4;
         if (wheel.equals("texture")) {
             String key = settings.pattern().equals("vertical") ? BrushPattern.GRADIENT.labelKey() : settings.pattern();
             String pattern = Component.translatable("brush.block_and_brush." + key).getString();

@@ -9,29 +9,34 @@ import java.util.function.IntPredicate;
 final class BrushLayout {
     static final int EDGE = 6, WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 48, PAGER = FOOTER + 20;
 
-    static final int PATTERN_TOP = 41;
-    static final int PALETTE_TOP = PATTERN_TOP + 28;
-    static final int WORKING_TOP = PALETTE_TOP + 20;
-    static final int ACTIONS_TOP = WORKING_TOP + 28;
-    static final int LOCKS_TOP = ACTIONS_TOP + 45;
-    // Keep the swatches and pattern stationary when the row actions appear.
-    static final int ROW_HEIGHT = 20, ROW_INSET = (ROW_HEIGHT - BrushIcon.BUTTON) / 2;
-    static final int ROW_STEP = ROW_HEIGHT + 2;
-    private static final int ROW_STRIDE = BrushIcon.BUTTON + ROW_INSET;
-    static final int REMOVE_LEFT = WIDTH - EDGE - ROW_STRIDE;
-    static final int EDIT_LEFT = REMOVE_LEFT - ROW_STRIDE;
-    static final int STAR_LEFT = EDIT_LEFT - ROW_STRIDE;
-    static final int PATTERN_LEFT = STAR_LEFT - ROW_STRIDE;
-    static final int STRIP_LEFT = EDGE + 4;
-    static final int SLOT_STEP = 17, GRID_WIDTH = SLOT_STEP * BrushSettings.MAX_MIX;
-    static final int SAVED_PATTERN_LEFT = WIDTH - EDGE - 31;
-    static final int STRIP_WIDTH = SAVED_PATTERN_LEFT - STRIP_LEFT - 5;
-    static final int LOCKED_STRIP_WIDTH = PATTERN_LEFT - STRIP_LEFT;
+    static final int TILE = 18, SPRITE = TILE - 2, GRID_WIDTH = TILE * BrushSettings.MAX_MIX;
+    static final int LOCK_LEFT = EDGE - 1, LOCK_RIGHT = EDGE + GRID_WIDTH + 1;
+    static final int PATTERN_TOP = 42, PALETTE_TOP = 68;
+    static final int WORKING_TOP = 92, ACTIONS_TOP = 117;
+    static final int LOCKS_TOP = 162, ROW_HEIGHT = TILE + 2, ROW_STEP = ROW_HEIGHT + 2;
+
+    /** One logical click target. The one-pixel inset belongs to the tile even without a frame. */
+    record Square(int x, int y) {
+        int iconX() { return x + 1; }
+        int iconY() { return y + 1; }
+        int centerX() { return x + TILE / 2; }
+        int centerY() { return y + TILE / 2; }
+        boolean contains(int mx, int my) { return mx >= x && mx < x + TILE && my >= y && my < y + TILE; }
+        Square next() { return new Square(x + TILE, y); }
+    }
+
+    static Square cell(int index, int top) {
+        return new Square(EDGE + index * TILE, top);
+    }
+
+    static int firstAction(int count) {
+        return Math.min(count + 1, BrushSettings.MAX_MIX - 3);
+    }
 
     private BrushLayout() {}
 
     static final int SEARCH_TOP = 70, SEARCH_HEIGHT = 16;
-    static final int ATLAS_TOP = SEARCH_TOP + SEARCH_HEIGHT + 4, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
+    static final int ATLAS_TOP = SEARCH_TOP + SEARCH_HEIGHT + 4, GRID_TOP = ATLAS_TOP + 52;
     static int gridTop(int atlasRows) {
         return Math.min(GRID_TOP, ATLAS_TOP + 12 * atlasRows + 4);
     }
@@ -88,16 +93,12 @@ final class BrushLayout {
         }
     }
 
-    // Center the occupied span, including the short final row of search results.
+    // Only the hue cluster centers the occupied span of each row.
     static int colorX(int slot, IntFunction<String> blocks) {
         int first = slot - slot % BrushColors.SIDE, last = first + BrushColors.SIDE - 1;
         while (first < last && blocks.apply(first) == null) first++;
         while (last > first && blocks.apply(last) == null) last--;
         return (WIDTH - (last - first + 1) * TILE) / 2 + (slot - first) * TILE;
-    }
-
-    static int swatchStride(int count, int available) {
-        return Math.min(SLOT_STEP, available / count);
     }
 
     static boolean acceptsClick(int button) {

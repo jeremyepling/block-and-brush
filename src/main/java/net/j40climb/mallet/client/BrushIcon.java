@@ -113,7 +113,6 @@ enum BrushIcon {
             "...##...",
             "...#....");
 
-    static final int BUTTON = 16;
     private final String[] rows;
 
     BrushIcon(String... rows) {

@@ -28,23 +28,32 @@ class BrushLayoutTest {
     }
 
     @Test
-    void paletteRowsLeaveRoomForTheirControls() {
-        for (int count = 1; count <= BrushSettings.MAX_MIX; count++) {
-            assertEquals(17, BrushLayout.swatchStride(count, BrushLayout.GRID_WIDTH));
-            assertTrue(BrushLayout.STRIP_LEFT + count * BrushLayout.SLOT_STEP <= BrushLayout.WIDTH - BrushLayout.EDGE);
-            int stride = BrushLayout.swatchStride(count, BrushLayout.STRIP_WIDTH);
-            assertTrue(stride >= 14);
-            assertTrue(BrushLayout.STRIP_LEFT + count * stride < BrushLayout.SAVED_PATTERN_LEFT);
-            int locked = BrushLayout.swatchStride(count, BrushLayout.LOCKED_STRIP_WIDTH);
-            assertTrue(locked >= 10);
-            assertTrue(BrushLayout.STRIP_LEFT + count * locked <= BrushLayout.PATTERN_LEFT);
+    void allSidebarRowsUseTheSameSquareIncludingHoverActions() {
+        assertEquals(18, BrushLayout.TILE);
+        assertEquals(16, BrushLayout.SPRITE);
+        for (int top : List.of(BrushLayout.PATTERN_TOP, BrushLayout.WORKING_TOP, BrushLayout.ACTIONS_TOP,
+                BrushLayout.LOCKS_TOP + 1, 47)) {
+            var tile = BrushLayout.cell(0, top);
+            assertEquals(BrushLayout.EDGE, tile.x());
+            for (int i = 0; i < BrushSettings.MAX_MIX; i++) {
+                assertEquals(BrushLayout.cell(i, top), tile);
+                assertEquals(tile.x() + 9, tile.centerX());
+                assertEquals(top + 9, tile.centerY());
+                assertTrue(tile.contains(tile.x(), top));
+                assertTrue(tile.contains(tile.x() + 17, top + 17));
+                assertFalse(tile.contains(tile.next().x(), top));
+                assertFalse(tile.contains(tile.x(), top + 18));
+                tile = tile.next();
+            }
+            assertEquals(BrushLayout.LOCK_RIGHT - 1, tile.x());
         }
-        assertTrue(BrushLayout.PATTERN_LEFT + BrushIcon.BUTTON < BrushLayout.STAR_LEFT);
-        assertTrue(BrushLayout.STAR_LEFT + BrushIcon.BUTTON < BrushLayout.EDIT_LEFT);
-        assertTrue(BrushLayout.EDIT_LEFT + BrushIcon.BUTTON < BrushLayout.REMOVE_LEFT);
-        assertEquals(BrushLayout.ROW_INSET, BrushLayout.WIDTH - BrushLayout.EDGE
-                - BrushLayout.REMOVE_LEFT - BrushIcon.BUTTON);
-        assertTrue(BrushLayout.ROW_INSET > 1);
+        for (int count = 1; count <= BrushSettings.MAX_MIX; count++) {
+            int slot = BrushLayout.firstAction(count);
+            assertEquals(count < 6 ? count + 1 : 6, slot);
+            var star = BrushLayout.cell(slot, BrushLayout.LOCKS_TOP + 1);
+            assertTrue(star.next().next().next().x() < BrushLayout.LOCK_RIGHT);
+            assertEquals(BrushLayout.LOCKS_TOP + BrushLayout.ROW_HEIGHT - 1, star.y() + BrushLayout.TILE);
+        }
     }
 
     @Test

@@ -190,25 +190,30 @@ final class SwatchFace implements Pigments.Faces {
 
     @FunctionalInterface
     interface Overlay {
-        void draw(int index, String id, int x, int y, int size, boolean available);
+        void draw(int index, String id, BrushLayout.Square cell, boolean available);
     }
 
-    /** Same left-to-right order, spacing and textures in every palette view. Returns the right edge. */
-    int drawStrip(GuiGraphicsExtractor g, List<String> colors, int left, int centerY, Overlay overlay) {
-        return drawStrip(g, colors, left, centerY, BrushLayout.STRIP_WIDTH, overlay);
-    }
-
-    int drawStrip(GuiGraphicsExtractor g, List<String> colors, int left, int centerY, int width, Overlay overlay) {
-        int stride = BrushLayout.swatchStride(colors.size(), width);
-        int size = Math.min(16, stride), y = centerY - size / 2;
-        int x = left;
-        for (int i = 0; i < colors.size(); i++, x += stride) {
+    /** All sidebar strips share the same grid, including inactive and saved treatments. */
+    void drawStrip(GuiGraphicsExtractor g, List<String> colors, int centerY, Overlay overlay) {
+        int top = centerY - BrushLayout.TILE / 2;
+        for (int i = 0; i < colors.size(); i++) {
+            var cell = BrushLayout.cell(i, top);
             String id = colors.get(i);
             boolean available = WorkshopStates.validSwatch(id);
-            if (available) draw(g, id, x, y, size);
-            if (overlay != null) overlay.draw(i, id, x, y, size, available);
+            if (available) draw(g, id, cell.iconX(), cell.iconY(), BrushLayout.SPRITE);
+            if (overlay != null) overlay.draw(i, id, cell, available);
         }
-        return x;
+    }
+
+    // The noninteractive HUD has a separate width budget beside its label.
+    int drawHudStrip(GuiGraphicsExtractor g, List<String> colors, int left, int centerY) {
+        int stride = Math.min(17, 126 / colors.size());
+        int size = Math.min(16, stride);
+        for (String id : colors) {
+            if (WorkshopStates.validSwatch(id)) draw(g, id, left, centerY - size / 2, size);
+            left += stride;
+        }
+        return left;
     }
 
     void draw(GuiGraphicsExtractor g, String id, int x, int y, int size) {
