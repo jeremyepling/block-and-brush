@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
     @Test
-    void sidebarAcceptsOnlyMinecraftLeftClick() {
+    void ordinaryButtonsAcceptOnlyMinecraftLeftClick() {
         assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT));
         assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT));
         assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_MIDDLE));
@@ -30,6 +30,8 @@ class BrushLayoutTest {
     @Test
     void paletteRowsLeaveRoomForTheirControls() {
         for (int count = 1; count <= BrushSettings.MAX_MIX; count++) {
+            assertEquals(17, BrushLayout.swatchStride(count, BrushLayout.GRID_WIDTH));
+            assertTrue(BrushLayout.STRIP_LEFT + count * BrushLayout.SLOT_STEP <= BrushLayout.WIDTH - BrushLayout.EDGE);
             int stride = BrushLayout.swatchStride(count, BrushLayout.STRIP_WIDTH);
             assertTrue(stride >= 14);
             assertTrue(BrushLayout.STRIP_LEFT + count * stride < BrushLayout.SAVED_PATTERN_LEFT);
@@ -141,7 +143,7 @@ class BrushLayoutTest {
         palette.toggle(1);
         assertTrue(BrushLayout.canShuffleColors(palette));
         palette.toggle(2);
-        palette.resize(-1);
+        palette.removeSlot(new BrushDraft(BrushSettings.defaults("gradient", palette.colors, 1)), 2);
         palette.toggle(1);
         assertFalse(BrushLayout.canShuffleColors(palette));
     }

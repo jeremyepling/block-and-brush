@@ -72,7 +72,7 @@ In the brown column, vivid oranges tend toward the right and muted woods toward 
 
 ### Editor behavior
 
-A working swatch opens the inline browser at that slot. Clicking a color submits a new draft preview. Hover shows a local tooltip. Clicking the selected swatch again toggles a local pin without requesting a new world plan.
+The working strip and single-swatch editor share nine fixed slots. A filled swatch opens the inline browser at that slot. Any empty slot targets the end of the list. Choosing a color appends and pins it, while backing out leaves the draft unchanged. Right-clicking a filled swatch removes it and shifts subsequent blocks and pins left by one position. A palette retains at least one block. These edits preserve the pattern and noise. Clicking the selected swatch again toggles a local pin without requesting a new world plan.
 
 `BrushColumn` keeps the arrangement fixed while the player browses the same hue. The first row sits just below the shade tiles. Scrolling only changes the viewport. Clicking a face keeps the offset and moves the highlight. Choosing the base regenerates the automatic palette. Choosing a slot replaces and pins that slot. The first and last pins can anchor a gradient.
 

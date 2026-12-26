@@ -87,13 +87,17 @@ final class PlaytestInput {
     }
 
     static boolean click(Screen screen, double x, double y) {
+        return click(screen, x, y, InputConstants.MOUSE_BUTTON_LEFT);
+    }
+
+    static boolean click(Screen screen, double x, double y, int button) {
         //? if >=26.1 {
-        var click = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+        var click = new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
         if (!screen.mouseClicked(click, false)) return false;
         screen.mouseReleased(click);
         //?} else {
-        /*if (!screen.mouseClicked(x, y, InputConstants.MOUSE_BUTTON_LEFT)) return false;
-        screen.mouseReleased(x, y, InputConstants.MOUSE_BUTTON_LEFT);
+        /*if (!screen.mouseClicked(x, y, button)) return false;
+        screen.mouseReleased(x, y, button);
         *///?}
         return true;
     }

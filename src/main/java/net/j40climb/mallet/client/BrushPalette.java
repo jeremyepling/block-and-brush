@@ -79,15 +79,6 @@ final class BrushPalette {
         pick = new BrushColor.Pick(id, color);
     }
 
-    boolean canResize(int delta) {
-        int next = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
-        return steps != next && locked.keySet().stream().noneMatch(i -> i >= next);
-    }
-
-    void resize(int delta) {
-        if (canResize(delta)) steps = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
-    }
-
     void toggle(int index) {
         if (locked.remove(index) == null) locked.put(index, colors.get(index));
     }
@@ -100,12 +91,34 @@ final class BrushPalette {
     // leave every other slot and its pin in place, even when colors repeat.
     void paintSlot(BrushDraft draft, int index, String id, BrushColor color) {
         var next = new ArrayList<>(colors);
-        next.set(index, id);
+        if (index == colors.size()) {
+            if (index >= BrushSettings.MAX_MIX) return;
+            next.add(id);
+            steps = next.size();
+        } else next.set(index, id);
         locked.put(index, id);
         if (index == 0) {
             start = id;
             pick = new BrushColor.Pick(id, color);
         }
+        choose(draft, seed, next);
+    }
+
+    void removeSlot(BrushDraft draft, int index) {
+        if (colors.size() <= 1) return;
+        var next = new ArrayList<>(colors);
+        String removed = next.remove(index);
+        // Shift by position, even when adjacent swatches use the same block.
+        locked.remove(index);
+        for (int i = index + 1; i < colors.size(); i++) {
+            String pin = locked.remove(i);
+            if (pin != null) locked.put(i - 1, pin);
+        }
+        if (removed.equals(start) && !next.contains(start)) {
+            start = next.getFirst();
+            pick = BrushColor.Pick.AUTO;
+        }
+        steps = Math.max(2, next.size());
         choose(draft, seed, next);
     }
 

@@ -59,10 +59,13 @@ class BrushDraftTest {
 
     @Test
     void paletteEditsStopAtTheMaximumMixSize() {
-        var palette = new BrushPalette(new BrushDraft(START));
-        palette.resize(Integer.MAX_VALUE);
+        var draft = new BrushDraft(START);
+        var palette = new BrushPalette(draft);
+        for (int i = palette.colors.size(); i <= BrushSettings.MAX_MIX; i++)
+            palette.paintSlot(draft, i, RED, BrushColor.MAIN);
         assertEquals(BrushSettings.MAX_MIX, palette.steps);
-        assertFalse(palette.canResize(1));
+        assertEquals(BrushSettings.MAX_MIX, palette.colors.size());
+        assertFalse(palette.locked.containsKey(BrushSettings.MAX_MIX));
     }
 
     @Test

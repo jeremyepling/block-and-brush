@@ -235,13 +235,12 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> BrushPlaytest.home(image) && distinctIcons(image)
-                    && BrushPlaytest.gray(image, 42, 70, 0x20) && BrushPlaytest.buttonFace(image, 123, 126)
-                    && BrushPlaytest.gray(image, 132, 126, 0xf5) && BrushPlaytest.gray(image, 132, 123, 0x39)
-                    && BrushPlaytest.gray(image, 160, 126, 0xf5) && BrushPlaytest.gray(image, 160, 123, 0xf5)
+                    && BrushPlaytest.gray(image, 42, 70, 0x20) && blankSizeControls(image) && idleEmptySwatches(image)
                     && BrushPlaytest.gray(image, 20, 122, 0xf5) && BrushPlaytest.gray(image, 43, 122, 0xf5)
-                    && BrushPlaytest.gray(image, 45, 126, 0xf5) && BrushPlaytest.gray(image, 46, 125, 0x39)
-                    && BrushPlaytest.gray(image, 72, 122, 0xf5) && BrushPlaytest.gray(image, 76, 125, 0x39)
+                    && BrushPlaytest.gray(image, 45, 126, 0xf5) && BrushPlaytest.gray(image, 46, 125, 0x20)
+                    && BrushPlaytest.gray(image, 72, 122, 0xf5) && BrushPlaytest.gray(image, 76, 125, 0x20)
                     && undoButton(image, false));
+            previewSlotHover();
             test.client("the opening Blend shows one editable palette and no locks", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(!PlaytestInput.click(editor, 34 * editor.scale(), 77 * editor.scale()),
@@ -257,30 +256,43 @@ final class PalettePlaytest {
         }
         pattern("vertical");
         // A fresh brush starts at five. Later strokes reuse the last seven-swatch treatment.
-        if (first) for (int size : new int[]{6, 7}) {
-            test.click("increase to " + size + " swatches", 160, 126);
-            revision("receive " + size + " swatches", next -> require(next.settings().mix().size() == size,
-                    "Wrong palette length: " + next.settings().mix()));
+        if (first) {
+            test.emptySwatch("click an empty slot beyond the end of the working strip", 8);
+            test.frame("palette-empty-swatch-editor", image -> BrushPlaytest.subpage(image)
+                    && BrushPlaytest.mint(image, 90, 56) && BrushPlaytest.gray(image, 99, 56, 0x39));
+            test.back("cancel the empty swatch without adding a color");
+            unchangedPreview();
+            appendMaterial(5, "minecraft:andesite");
+            test.swatch("target the sixth color before unpinning it for Gradient", 5);
+            test.click("unpin the sixth color", 99, 56);
+            test.back("return after unpinning the sixth color");
+            appendMaterial(6, to);
         }
         pinMaterial(0, from);
-        pinMaterial(6, to);
-        // Regenerate the unpinned interior deterministically without a palette shuffle.
-        test.click("grow the Gradient beyond both pinned slots", 160, 126);
-        revision("the two pinned positions survive growth", next -> {
-            var strip = next.settings().paletteStrip();
-            require(strip.size() == 8 && strip.getFirst().equals(from) && strip.get(6).equals(to),
-                    "Growth moved a pinned endpoint: " + strip);
+        if (!first) pinMaterial(6, to);
+        appendMaterial(7, "minecraft:black_concrete");
+        test.removeSwatch("remove the newly pinned eighth swatch", 7);
+        revision("removing the eighth swatch preserves the previous seven colors", next -> {
+            var strip = preview.settings().paletteStrip().subList(0, 7);
+            require(next.settings().equals(preview.settings().withColors(strip)), "Removal moved an earlier swatch");
             verifyTerrain(next);
         });
-        test.click("return to seven stops between the pins", 132, 126);
+        test.client("both endpoints remain pinned after removing a different pin", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.pinned(0) && editor.pinned(6) && !editor.pinned(5), "Removal lost or moved a pin");
+            return true;
+        });
+        test.click("regenerate the unpinned interior between the two endpoints", SHUFFLE_X, SHUFFLE_Y);
         revision("receive seven live Gradient stops for " + name, next -> {
             var settings = next.settings();
-            var live = PaletteBuilder.generate(from, to, 7, 0, Map.of(), Set.of(), true,
-                    1, 1, gradientFaces(next), PaletteBuilder.Scheme.GRADIENT);
-            require(settings.tuning().ordered() && settings.mix().equals(live) && new HashSet<>(live).size() == 7
+            var live = settings.mix();
+            var faces = gradientFaces(next);
+            boolean generated = java.util.stream.IntStream.rangeClosed(1, 16).anyMatch(seed -> live.equals(
+                    PaletteBuilder.generate(from, to, 7, seed, Map.of(0, from, 6, to), Set.of(), true,
+                            1, 1, faces, PaletteBuilder.Scheme.GRADIENT)));
+            require(settings.tuning().ordered() && generated && new HashSet<>(live).size() == 7
                     && live.getFirst().equals(from) && live.getLast().equals(to)
-                    && settings.pattern().equals(preview.settings().pattern()),
-                    "Wrong live Gradient settings: " + settings + ", expected " + live);
+                    && settings.equals(preview.settings().withColors(live)), "Wrong live Gradient settings: " + settings);
             expected.addAll(live);
         });
         if (first) {
@@ -302,6 +314,43 @@ final class PalettePlaytest {
             checkHistory();
         }
         apply(name, expected, true);
+    }
+
+    private static boolean blankSizeControls(NativeImage image) {
+        for (int y = 117; y < 135; y++) for (int x = 120; x < 172; x++)
+            if (!BrushPlaytest.gray(image, x, y, 0x20)) return false;
+        return true;
+    }
+
+    private static boolean idleEmptySwatches(NativeImage image) {
+        for (int slot = 5; slot < 9; slot++) {
+            int center = BrushPlaytest.homeSwatchX(slot);
+            if (!BrushPlaytest.gray(image, center, 101, 0x39) || !BrushPlaytest.gray(image, center + 8, 101, 0x20))
+                return false;
+        }
+        return true;
+    }
+
+    private void previewSlotHover() {
+        hoverPalettePoint("hover only Shuffle", SHUFFLE_X, SHUFFLE_Y);
+        test.frame("palette-opening-shuffle-hover", image -> BrushPlaytest.home(image)
+                && BrushPlaytest.gray(image, 7, 126, 0x52) && BrushPlaytest.gray(image, 35, 126, 0x20)
+                && tooltip(image, SHUFFLE_Y));
+        hoverPalettePoint("hover an occupied swatch that can be removed", BrushPlaytest.homeSwatchX(2), 101);
+        test.frame("palette-working-swatch-remove-hover", image -> BrushPlaytest.home(image)
+                && BrushPlaytest.gray(image, 43, 101, 0xf5) && tooltip(image, 123));
+        hoverPalettePoint("hover the ninth empty swatch", BrushPlaytest.homeSwatchX(8), 101);
+        test.frame("palette-empty-swatch-hover", image -> BrushPlaytest.home(image)
+                && BrushPlaytest.gray(image, BrushPlaytest.homeSwatchX(8), 101, 0x52) && tooltip(image, 101));
+        hoverPalettePoint("move away from the palette controls", 300, 150);
+    }
+
+    private void hoverPalettePoint(String action, int x, int y) {
+        test.client(action, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            PlaytestInput.move(mc, x * editor.scale(), y * editor.scale());
+            return true;
+        });
     }
 
     // Sample the full sprite without its colored selection border. Only Solid is uniformly gray.
@@ -949,7 +998,7 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.gray(image, 123, 126, 0x30) && undoButton(image, true) && transparentToggle(image, false)
+                && blankSizeControls(image) && undoButton(image, true) && transparentToggle(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -961,11 +1010,9 @@ final class PalettePlaytest {
         test.frame("palette-edit-stone", image -> BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 56, 56)
                 && stoneStrip(image, 56) && painted(image, true));
         test.back("return home from the inline color editor");
-        test.client("the pinned last material prevents shrinking the Gradient", mc -> {
+        test.client("the last Gradient swatch is still pinned", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(editor.pinned(0) && editor.pinned(6)
-                    && !PlaytestInput.click(editor, 132 * editor.scale(), 126 * editor.scale()),
-                    "A resize discarded the last pin");
+            require(editor.pinned(0) && editor.pinned(6), "The Gradient lost an endpoint pin");
             return true;
         });
         unchangedPreview();
@@ -993,7 +1040,7 @@ final class PalettePlaytest {
     }
 
     private static boolean undoButton(NativeImage image, boolean enabled) {
-        if (!(enabled ? BrushPlaytest.buttonFace(image, 93, 126) : BrushPlaytest.gray(image, 93, 126, 0x30)))
+        if (!BrushPlaytest.buttonFace(image, 93, 126))
             return false;
         int ink = enabled ? 0xf5 : 0x88;
         // Left-pointing head, curved return and open center distinguish Undo from a plain Back arrow.
@@ -1004,9 +1051,10 @@ final class PalettePlaytest {
 
     private static boolean footer(NativeImage image) {
         int height = (int) (image.getHeight() / 2 / BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2));
-        return BrushPlaytest.buttonFace(image, 10, height - 18) && BrushPlaytest.buttonFace(image, 67, height - 18)
-                && BrushPlaytest.gray(image, 72, height - 18, 0x20)
-                && BrushPlaytest.mint(image, 79, height - 18) && BrushPlaytest.mint(image, 168, height - 18);
+        for (int x : List.of(10, 67, 72, 79, 168)) if (!BrushPlaytest.gray(image, x, height - 18, 0x20)) return false;
+        for (int y = height - 16; y < height - 8; y++) for (int x = 88; x < 160; x++)
+            if (BrushPlaytest.mint(image, x, y)) return true;
+        return false;
     }
 
     private void hoverShuffle() {
@@ -1080,7 +1128,16 @@ final class PalettePlaytest {
     }
 
     private static boolean selectedRow(NativeImage image, int row) {
-        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 7, 81 + row * 30);
+        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 6, 81 + row * 30)
+                && !BrushPlaytest.mint(image, 7, 81 + row * 30);
+    }
+
+    private static boolean savedActionInk(NativeImage image, int left, int top, int width, boolean enabled) {
+        int shade = enabled ? 0xf5 : 0x99;
+        int pixels = 0;
+        for (int y = top + 4; y < top + 12; y++) for (int x = left; x < left + width; x++)
+            if (BrushPlaytest.gray(image, x, y, shade)) pixels++;
+        return pixels > 5;
     }
 
     private void unchangedPreview() {
@@ -1093,7 +1150,7 @@ final class PalettePlaytest {
 
     private void menuFrame(String name, int selected) {
         test.frame(name, image -> selectedRow(image, selected)
-                && BrushPlaytest.gray(image, 7, 81 + (1 - selected) * 30, 0x39)
+                && BrushPlaytest.buttonFace(image, 7, 81 + (1 - selected) * 30)
                 && BrushPlaytest.buttonFace(image, 10, 233)
                 && (!preview.settings().gradient() || painted(image, true)));
         unchangedPreview();
@@ -1280,7 +1337,7 @@ final class PalettePlaytest {
         });
         openPalettes();
         test.frame("palette-missing-swatch", image -> selectedRow(image, 0)
-                && BrushPlaytest.gray(image, 10, 233, 0x30) && BrushPlaytest.buttonFace(image, 10, 267));
+                && savedActionInk(image, 6, 224, 81, false) && savedActionInk(image, 6, 259, 166, true));
         selectRow("select Patches below the other palettes", 2);
         test.frame("palette-available-patches", image -> selectedRow(image, 2)
                 && BrushPlaytest.buttonFace(image, 10, 233));
@@ -1323,7 +1380,7 @@ final class PalettePlaytest {
         if (!BrushPlaytest.subpage(image)) return false;
         for (int i = 0; i < 5; i++) {
             int y = 81 + 30 * i;
-            if (i == selected ? !BrushPlaytest.mint(image, 7, y) : !BrushPlaytest.gray(image, 7, y, 0x39))
+            if (i == selected ? !BrushPlaytest.mint(image, 6, y) : !BrushPlaytest.buttonFace(image, 7, y))
                 return false;
         }
         return painted(image, true);
@@ -1357,7 +1414,7 @@ final class PalettePlaytest {
         clickTrack(210);
         test.frame("palette-track-bottom", image -> fiveRows(image, -1)
                 && BrushPlaytest.gray(image, 168, 70, 0x47) && BrushPlaytest.gray(image, 168, 211, 0xbc)
-                && BrushPlaytest.gray(image, 10, 233, 0x30) && BrushPlaytest.gray(image, 10, 267, 0x30));
+                && savedActionInk(image, 6, 224, 81, false) && savedActionInk(image, 6, 259, 166, false));
         clickTrack(70);
         test.frame("palette-track-top", image -> fiveRows(image, 1)
                 && BrushPlaytest.gray(image, 168, 70, 0xbc) && BrushPlaytest.gray(image, 168, 211, 0x47)
@@ -1397,12 +1454,12 @@ final class PalettePlaytest {
         test.waitForActionBar();
         openPalettes();
         test.frame("palette-list", image -> fiveRows(image, 0) && BrushPlaytest.gray(image, 168, 70, 0xbc)
-                && BrushPlaytest.gray(image, 168, 211, 0x47) && BrushPlaytest.gray(image, 93, 233, 0x30));
+                && BrushPlaytest.gray(image, 168, 211, 0x47) && savedActionInk(image, 91, 224, 81, false));
         checkScrollbar();
         scrollDown();
         scrollDown();
         test.frame("palette-list-offscreen", image -> fiveRows(image, -1)
-                && BrushPlaytest.gray(image, 10, 233, 0x30) && BrushPlaytest.gray(image, 10, 267, 0x30));
+                && savedActionInk(image, 6, 224, 81, false) && savedActionInk(image, 6, 259, 166, false));
         // The sixth entry starts offscreen. It moves from visible row four to three as we scroll.
         selectRow("select the blue palette", 3);
         test.frame("palette-list-selected", image -> fiveRows(image, 3) && BrushPlaytest.buttonFace(image, 10, 233));
@@ -1571,7 +1628,7 @@ final class PalettePlaytest {
         if (!BrushPlaytest.home(image)) return false;
         for (int row = 0; row < 3; row++) {
             int top = 162 + 22 * row;
-            int background = row == 1 ? 0x304b46 : row == hovered ? 0x525252 : 0x393939;
+            int background = row == 1 ? 0x304b46 : row == hovered ? 0x525252 : 0x202020;
             if (row == 1) {
                 for (int x = 6; x <= 171; x++) {
                     if (!BrushPlaytest.mint(image, x, top) || !BrushPlaytest.mint(image, x, top + 19)) return false;
@@ -1590,7 +1647,7 @@ final class PalettePlaytest {
             if (!pattern) return false;
             for (int left : List.of(118, 136, 154)) {
                 int buttonFace = lockPixel(image, left, top + 2);
-                if (row == hovered ? buttonFace != 0x393939 : buttonFace != background) return false;
+                if (buttonFace != background) return false;
                 boolean ink = false;
                 for (int y = top + 2; y < top + 18; y++)
                     for (int x = left; x < left + 16; x++) ink |= lockPixel(image, x, y) != buttonFace;
@@ -1636,7 +1693,7 @@ final class PalettePlaytest {
         test.client("receive the first lock's preset on the brush", mc ->
                 BrushMemory.entries(mc.player.getMainHandItem()).equals(List.of(expected[0])));
         test.frame("palette-locked-actions-starred", image -> {
-            if (!BrushPlaytest.gray(image, 118, 164, 0x30)) return false;
+            if (!BrushPlaytest.gray(image, 118, 164, 0x52)) return false;
             for (int y = 164; y < 180; y++) for (int x = 118; x < 134; x++)
                 if (lockPixel(image, x, y) == 0xffd36a) return true;
             return false;
@@ -1733,14 +1790,14 @@ final class PalettePlaytest {
             return true;
         });
         reopenComparison(locks, -1);
-        test.frame("palette-locked", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x39)
-                && BrushPlaytest.gray(image, 7, 194, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
+        test.frame("palette-locked", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x20)
+                && BrushPlaytest.gray(image, 7, 194, 0x20) && BrushPlaytest.gray(image, 7, 216, 0x20));
         compare(locks, 0);
         test.frame("palette-locked-first", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 6, 172)
-                && BrushPlaytest.gray(image, 7, 194, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
+                && BrushPlaytest.gray(image, 7, 194, 0x20) && BrushPlaytest.gray(image, 7, 216, 0x20));
         compare(locks, 1);
         test.frame("palette-locked-selected", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 6, 194)
-                && BrushPlaytest.gray(image, 7, 172, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
+                && BrushPlaytest.gray(image, 7, 172, 0x20) && BrushPlaytest.gray(image, 7, 216, 0x20));
         reopenComparison(locks, 1);
         var sidebar = new BrushScreen[1];
         starLockedPalette(locks, firstControls, sidebar);
@@ -1802,7 +1859,7 @@ final class PalettePlaytest {
         test.server("record " + name + " separately on the brush", p -> checkMemory(p, shelf.toArray(BrushPreview[]::new)));
         test.client("receive " + name + " in saved order", mc ->
                 BrushMemory.mixes(mc.player.getMainHandItem()).equals(shelf.stream().map(BrushPreview::settings).toList()));
-        test.frame("palette-snapshot-" + name, image -> selectedRow(image, 0) && BrushPlaytest.gray(image, 93, 233, 0x30));
+        test.frame("palette-snapshot-" + name, image -> selectedRow(image, 0) && savedActionInk(image, 91, 224, 81, false));
         test.back("return home after saving " + name);
     }
 
@@ -1939,6 +1996,11 @@ final class PalettePlaytest {
     }
 
     private void shorterLockedRow() {
+        test.server("equip a fresh brush before the shorter locked-row case", p -> {
+            DimensionProbe.freshBlendBrush(p);
+            return checkMemory(p);
+        });
+        test.client("receive the brush with no saved palettes", mc -> BrushMemory.entries(mc.player.getMainHandItem()).isEmpty());
         fiveColorGradient();
         var sidebar = new BrushScreen[1];
         var five = new ArrayList<String>();
@@ -1951,20 +2013,15 @@ final class PalettePlaytest {
                     && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
             return true;
         });
-        test.click("grow the working strip to six", 160, 126);
-        revision("the editable row has six swatches before pinning", next -> {
-            var mix = next.settings().mix();
-            require(mix.size() == 6 && !mix.contains(pin), "Expected a new sixth color " + mix);
+        openColor("open the automatic palette before adding a swatch from Edit");
+        test.click("click the sixth empty swatch in Edit", 99, 56);
+        test.client("target an append in Edit and keep all five colors untouched", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            return editor.editingSwatch() == 5 && editor.workingColors().equals(five) && editor.preview().equals(preview);
         });
-        test.swatch("edit the sixth swatch", 5);
-        test.chooseSwatch(pin);
-        revision("replace and pin the sixth swatch", next -> {
-            var expected = new ArrayList<>(preview.settings().mix());
-            expected.set(5, pin);
-            require(next.settings().mix().equals(expected), "Did not replace the sixth swatch");
-        });
+        confirmAppend(5, pin);
         // A new editor or history restore here would discard the stale sixth pin.
-        test.frame("palette-sixth-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x39)
+        test.frame("palette-sixth-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x20)
                 && BrushPlaytest.mint(image, 107, 95));
         test.client("the same editor still has six swatches and a pinned sixth", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1973,11 +2030,24 @@ final class PalettePlaytest {
                     && editor.lockedCount() == 1 && editor.lockedColors(0).equals(five), "Lost the six-color draft or lock");
             return true;
         });
-        test.client("minus cannot discard the pinned sixth swatch", mc -> {
+        test.swatch("open Edit with the third of six swatches targeted", 2);
+        test.client("right-click the third swatch in Edit", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(!PlaytestInput.click(editor, 132 * editor.scale(), 126 * editor.scale()), "Resize discarded the pin");
+            return PlaytestInput.click(editor, 48 * editor.scale(), 56 * editor.scale(), InputConstants.MOUSE_BUTTON_RIGHT);
+        });
+        revision("slide every later swatch left in its original order", next -> {
+            var colors = new ArrayList<>(preview.settings().paletteStrip());
+            colors.remove(2);
+            require(next.settings().equals(preview.settings().withColors(colors)), "Middle removal moved another color");
+            verifyTerrain(next);
+        });
+        test.client("the sixth pin moves to fifth without changing the lock", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.pinned(4) && !editor.pinned(5) && editor.workingColors().get(4).equals(pin)
+                    && editor.lockedCount() == 1 && editor.lockedColors(0).equals(five), "Middle removal detached the pin or changed the lock");
             return true;
         });
+        test.back("return home before recalling the five-swatch lock");
         test.click("return to the locked five-swatch row", 45, 172);
         revision("the five-color strip is active again", next -> {
             require(next.settings().paletteStrip().equals(five), "Wrong shorter palette");
@@ -2415,8 +2485,7 @@ final class PalettePlaytest {
     }
 
     private static boolean transparentToggle(NativeImage image, boolean enabled) {
-        if (BrushPlaytest.mint(image, 72, 77) != enabled || BrushPlaytest.mint(image, 73, 77) != enabled)
-            return false;
+        if (BrushPlaytest.mint(image, 73, 77)) return false;
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
             boolean ink = enabled ? BrushPlaytest.mint(image, 76 + x, 73 + y)
                     : BrushPlaytest.gray(image, 76 + x, 73 + y, 0xf5);
@@ -3971,6 +4040,23 @@ final class PalettePlaytest {
             verifyTerrain(next);
         });
         test.client("the replacement pinned slot " + slot, mc -> ((BrushScreen) screen(mc)).pinned(slot));
+    }
+
+    private void appendMaterial(int slot, String id) {
+        test.emptySwatch("open the empty swatch for " + id, slot);
+        confirmAppend(slot, id);
+    }
+
+    private void confirmAppend(int slot, String id) {
+        test.chooseSwatch(id);
+        revision("append and pin " + id + " without changing earlier swatches", next -> {
+            var colors = new ArrayList<>(preview.settings().paletteStrip());
+            require(colors.size() == slot, "Unexpected append position " + slot);
+            colors.add(id);
+            require(next.settings().equals(preview.settings().withColors(colors)), "Unexpected appended swatch " + next.settings());
+            verifyTerrain(next);
+        });
+        test.client("the new swatch at " + slot + " is pinned", mc -> ((BrushScreen) screen(mc)).pinned(slot));
     }
 
     private static Point point(BlockPos pos) {

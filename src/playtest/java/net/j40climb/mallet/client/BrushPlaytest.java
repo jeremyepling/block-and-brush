@@ -393,14 +393,15 @@ public final class BrushPlaytest {
             return true;
         });
         for (int size : List.of(4, 3, 2)) {
-            click("reduce the palette size to " + size, 132, 126);
+            removeSwatch("remove the last unpinned color", size);
             client("retain the red and white pins at size " + size, mc -> {
                 var screen = editor(mc);
                 if (screen.preview().id() == lockedPaint.id()) return false;
                 lockedPaint = screen.preview();
                 require(screen.paletteSize() == size && lockedPaint.settings().paletteStrip().equals(screen.workingColors())
                         && screen.pinned(0) && screen.pinned(1)
-                        && screen.workingColors().equals(List.of(RED, WHITE)), "Sparse Blend lost the pinned endpoints");
+                        && screen.workingColors().size() == size
+                        && screen.workingColors().subList(0, 2).equals(List.of(RED, WHITE)), "Sparse Blend lost the pinned endpoints");
                 return true;
             });
         }
@@ -593,17 +594,30 @@ public final class BrushPlaytest {
     }
 
     void swatch(String name, int slot) {
-        client(name, mc -> {
-            var screen = editor(mc);
-            int stride = BrushLayout.swatchStride(screen.workingColors().size(), BrushLayout.STRIP_WIDTH);
-            int x = BrushLayout.STRIP_LEFT + slot * stride + stride / 2;
-            return PlaytestInput.click(screen, x * screen.scale(), 101 * screen.scale());
-        });
+        click(name, homeSwatchX(slot), 101);
         client("target only working swatch " + slot, mc -> {
             var screen = editor(mc);
             require(screen.editingSwatch() == slot && screen.workingColors().get(slot).equals(selectedColor(screen)),
                     "The inline browser did not select slot " + slot);
             return true;
+        });
+    }
+
+    static int homeSwatchX(int slot) { return 18 + 17 * slot; }
+
+    void emptySwatch(String name, int slot) {
+        click(name, homeSwatchX(slot), 101);
+        client("target the end of the strip without adding a color yet", mc -> {
+            var screen = editor(mc);
+            return screen.editingSwatch() == screen.workingColors().size();
+        });
+    }
+
+    void removeSwatch(String name, int slot) {
+        client(name, mc -> {
+            var screen = editor(mc);
+            return PlaytestInput.click(screen, homeSwatchX(slot) * screen.scale(), 101 * screen.scale(),
+                    InputConstants.MOUSE_BUTTON_RIGHT);
         });
     }
 
@@ -650,7 +664,8 @@ public final class BrushPlaytest {
             var screen = editor(mc);
             int slot = screen.editingSwatch();
             if (representative[0] != null) {
-                if (!representative[0].equals(screen.preview().settings().paletteStrip().get(slot))) return false;
+                var colors = screen.preview().settings().paletteStrip();
+                if (slot >= colors.size() || !representative[0].equals(colors.get(slot))) return false;
                 require(screen.activeColorGroup() == screen.colorGroup(id), "Wrong hue group for " + id);
                 if (id.equals(representative[0])) return true;
             }
@@ -665,8 +680,8 @@ public final class BrushPlaytest {
         client("confirm the pinned face " + id, mc -> {
             var screen = editor(mc);
             int slot = screen.editingSwatch();
-            return screen.pinned(slot) && id.equals(selectedColor(screen))
-                    && id.equals(screen.preview().settings().paletteStrip().get(slot));
+            var colors = screen.preview().settings().paletteStrip();
+            return slot < colors.size() && screen.pinned(slot) && id.equals(selectedColor(screen)) && id.equals(colors.get(slot));
         });
         back("keep " + id + " and return home");
     }
@@ -831,19 +846,19 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        // The former step counter and size buttons must leave the right side of the header blank.
+        // The plain heading and working strip have no backing outside the swatches.
         for (int y = 69; y < 85; y++) for (int x = 120; x < 172; x++)
             if (!gray(image, x, y, 0x20)) return false;
         // At full scale check every edge of the working strip for a selection frame.
         // In the narrow layout fractional scaling can round an edge into the adjacent pixel.
         if (image.getWidth() == 1280 && image.getHeight() == 720) {
             for (int x = 6; x < 172; x++)
-                if (!gray(image, x, 89, 0x39) || !gray(image, x, 112, 0x39)) return false;
+                if (!gray(image, x, 89, 0x20) || !gray(image, x, 112, 0x20)) return false;
             for (int y = 90; y < 112; y++)
-                if (!gray(image, 6, y, 0x39) || !gray(image, 171, y, 0x39)) return false;
+                if (!gray(image, 6, y, 0x20) || !gray(image, 171, y, 0x20)) return false;
         }
-        return panel(image) && gray(image, 7, 101, 0x39) && (buttonFace(image, 123, 126) || gray(image, 123, 126, 0x30))
-                && (buttonFace(image, 93, 126) || gray(image, 93, 126, 0x30));
+        return panel(image) && gray(image, 7, 101, 0x20) && gray(image, 123, 126, 0x20)
+                && buttonFace(image, 93, 126);
     }
 
     static boolean subpage(NativeImage image) {
@@ -872,7 +887,7 @@ public final class BrushPlaytest {
     }
 
     static boolean buttonFace(NativeImage image, int x, int y) {
-        return gray(image, x, y, 0x39) || gray(image, x, y, 0x52);
+        return gray(image, x, y, 0x20) || gray(image, x, y, 0x52);
     }
 
     static boolean gray(NativeImage image, int x, int y, int shade) {

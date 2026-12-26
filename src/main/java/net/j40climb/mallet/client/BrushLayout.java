@@ -23,6 +23,7 @@ final class BrushLayout {
     static final int STAR_LEFT = EDIT_LEFT - ROW_STRIDE;
     static final int PATTERN_LEFT = STAR_LEFT - ROW_STRIDE;
     static final int STRIP_LEFT = EDGE + 4;
+    static final int SLOT_STEP = 17, GRID_WIDTH = SLOT_STEP * BrushSettings.MAX_MIX;
     static final int SAVED_PATTERN_LEFT = WIDTH - EDGE - 31;
     static final int STRIP_WIDTH = SAVED_PATTERN_LEFT - STRIP_LEFT - 5;
     static final int LOCKED_STRIP_WIDTH = PATTERN_LEFT - STRIP_LEFT;
@@ -96,7 +97,7 @@ final class BrushLayout {
     }
 
     static int swatchStride(int count, int available) {
-        return Math.min(17, available / count);
+        return Math.min(SLOT_STEP, available / count);
     }
 
     static boolean acceptsClick(int button) {

@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushSettings;
@@ -112,42 +113,43 @@ class BrushPaletteTest {
         assertEquals(pin, draft.mix.getLast());
         palette.toggle(palette.steps - 1);
         assertNull(palette.anchor(false));
-        assertTrue(palette.canResize(-1));
     }
 
     @Test
-    void changingAnAnchorReplacesItsPinButShrinkingCannotDiscardPins() {
-        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 321));
-        var palette = new BrushPalette(DARK);
-        palette.resize(2);
-        palette.locked.put(6, LIGHT);
-        palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
-        assertTrue(draft.reversed);
-        var before = draft.settings();
-        for (int index : List.of(0, 2, 5)) palette.toggle(index);
-        palette.startWith("minecraft:stone", BrushColor.MAIN);
-        assertFalse(palette.canResize(-1));
-        palette.resize(-1);
-        assertEquals(7, palette.steps);
-        assertEquals(Set.of(2, 5, 6), palette.locked.keySet());
-        palette.toggle(6);
-        assertTrue(palette.canResize(-1));
-        assertFalse(palette.canResize(-2));
-        palette.toggle(5);
-        assertTrue(palette.canResize(-1));
-        palette.resize(-1);
-        assertEquals(Set.of(2), palette.locked.keySet());
-        assertEquals(before, draft.settings());
-        palette.seed++;
-        palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
-        assertEquals(6, draft.mix.size());
-        assertEquals(before.mix().get(2), draft.mix.get(2));
-        palette.toggle(2);
-        assertTrue(palette.locked.isEmpty());
-        palette.resize(-20);
+    void removingAnInteriorSlotMovesLaterPinsWithTheirBlocks() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK, LIGHT, DARK), 321));
+        var palette = new BrushPalette(draft);
+        palette.toggle(0);
+        palette.toggle(1);
+        palette.toggle(3);
+        palette.removeSlot(draft, 1);
+        assertEquals(List.of(LIGHT, LIGHT, DARK), draft.settings().paletteStrip());
+        assertEquals(Map.of(0, LIGHT, 2, DARK), palette.locked);
+        assertEquals(3, palette.steps);
+        assertEquals(321, draft.seed);
+        palette.paintSlot(draft, 3, "minecraft:stone", BrushColor.MAIN);
+        assertEquals(List.of(LIGHT, LIGHT, DARK, "minecraft:stone"), palette.colors);
+        assertEquals(Map.of(0, LIGHT, 2, DARK, 3, "minecraft:stone"), palette.locked);
+        assertEquals(4, palette.steps);
+        palette.startWith("minecraft:andesite", BrushColor.MAIN);
+        assertEquals(Set.of(2, 3), palette.locked.keySet());
+    }
+
+    @Test
+    void removingTheBaseRetainsTheLastSwatchAndItsPin() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK), 321));
+        var palette = new BrushPalette(draft);
+        palette.toggle(1);
+        palette.removeSlot(draft, 0);
+        assertEquals(DARK, palette.start);
+        assertEquals(DARK, palette.base(draft));
+        assertEquals(Map.of(0, DARK), palette.locked);
+        assertTrue(palette.controls().pinned(0));
+        palette.removeSlot(draft, 0);
+        assertEquals(List.of(DARK), draft.settings().mix());
+        palette.paintSlot(draft, 1, LIGHT, BrushColor.MAIN);
+        assertEquals(List.of(DARK, LIGHT), palette.colors);
         assertEquals(2, palette.steps);
-        palette.resize(20);
-        assertEquals(9, palette.steps);
     }
 
     @Test
@@ -179,7 +181,7 @@ class BrushPaletteTest {
         var palette = new BrushPalette(draft);
         palette.paintSlot(draft, 1, axis, BrushColor.MAIN);
         assertEquals(axis, palette.locked.get(1));
-        palette.resize(3);
+        palette.steps = 6;
         palette.seed++;
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
         assertEquals(axis, draft.mix.get(1));
@@ -237,7 +239,7 @@ class BrushPaletteTest {
         var initial = draft.settings();
         var palette = new BrushPalette(draft);
         history.remember(draft, palette);
-        palette.resize(5);
+        palette.steps = 7;
         palette.locked.put(6, DARK);
         palette.scheme = PaletteBuilder.Scheme.GRADIENT;
         palette.seed = 7;
@@ -323,7 +325,8 @@ class BrushPaletteTest {
         assertEquals(fresh.scheme, restored.scheme);
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
         rows.lock(draft, restored);
-        restored.resize(2);
+        restored.paintSlot(draft, 2, DARK, BrushColor.MAIN);
+        restored.paintSlot(draft, 3, LIGHT, BrushColor.MAIN);
         assertEquals(4, restored.steps);
         restored = rows.compare(0).palette();
         assertEquals(2, restored.steps);
