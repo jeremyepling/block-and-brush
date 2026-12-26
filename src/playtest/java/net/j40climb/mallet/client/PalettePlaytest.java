@@ -51,6 +51,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /** Build blank and windowed canvases, then drive the real picker, pattern strip and Apply. */
 final class PalettePlaytest {
     private static final BlockPos CENTER = new BlockPos(7, 156, 14);
+    private static final String DIRT_PATH = "minecraft:dirt_path";
     private static final int HALF_WIDTH = 15, HALF_HEIGHT = 8, CELLS = 31 * 17;
     private static final BlockState BACKDROP = WorkshopStates.decode("minecraft:black_concrete");
     private static final BlockState BLANK = WorkshopStates.decode("minecraft:magenta_concrete");
@@ -2098,7 +2099,7 @@ final class PalettePlaytest {
     }
 
     private static void checkModeSuggestions(String anchor, SwatchFace faces) {
-        var creativeOnly = Set.of("minecraft:reinforced_deepslate", "minecraft:budding_amethyst", "minecraft:dirt_path",
+        var creativeOnly = Set.of("minecraft:reinforced_deepslate", "minecraft:budding_amethyst", DIRT_PATH,
                 "minecraft:infested_stone", "minecraft:infested_cobblestone", "minecraft:infested_stone_bricks",
                 "minecraft:infested_cracked_stone_bricks", "minecraft:infested_mossy_stone_bricks",
                 "minecraft:infested_chiseled_stone_bricks", "minecraft:infested_deepslate");
@@ -2115,11 +2116,12 @@ final class PalettePlaytest {
                     require(list.contains(oak) && list.stream().map(Pigments::swatch).noneMatch(petrified::equals),
                             "Expected oak slab without petrified oak for creative=" + creative + ", stock=" + stock);
             }
-            var expected = creative ? stocked : ordinary;
             for (var stock : List.of(Set.<String>of(), Set.copyOf(stocked))) {
                 var choices = Pigments.suggestions(anchor, stock, BrushSettings.Shape.FULL, creative, Pigments.Group.ALL, faces);
                 var automatic = PaletteBuilder.neighbors(anchor, stock, creative, faces);
                 for (var list : List.of(choices, automatic)) {
+                    var expected = new HashSet<>(creative ? stocked : ordinary);
+                    if (list == automatic) expected.remove(DIRT_PATH);
                     var items = new HashSet<String>();
                     for (var id : list) items.add(Pigments.swatch(id));
                     if (stock.isEmpty()) items.retainAll(stocked);
@@ -2135,7 +2137,7 @@ final class PalettePlaytest {
         test.swatch("inspect the Pink Wool anchor", 0);
         test.client("compare all full-block faces with automatic choices " + (supported ? "over support" : "over air"), mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(preview.creative() && preview.supportsFalling() == supported, "Wrong Pink Wool wall support");
+            require(preview.creative() && preview.support().supportsFalling() == supported, "Wrong Pink Wool wall support");
             var faces = new SwatchFace(preview);
             if (supported) checkFaceMeasurements(mc, faces);
             String anchor = preview.settings().paletteStrip().getFirst();
@@ -2149,6 +2151,9 @@ final class PalettePlaytest {
             var visible = new HashSet<String>();
             for (int i = 0; i < editor.atlasRows() * COLUMNS; i++) visible.addAll(editor.colorMembers(i));
             require(visible.equals(picker), "Inline browser does not match the supported full-block faces");
+            require(!preview.support().clearAbove() && !faces.supported(DIRT_PATH)
+                    && editor.colorGroup(DIRT_PATH) >= 0 && visible.contains(DIRT_PATH),
+                    "Dirt Path must remain a manual choice on a wall without overhead clearance");
             for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood", "oak_leaves",
                     "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
                     "crafting_table", "smithing_table", "white_glazed_terracotta", "barrel", "furnace",
@@ -2165,6 +2170,7 @@ final class PalettePlaytest {
             } else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
             var expected = new HashSet<>(picker);
             require(expected.remove(anchor), "Picker omitted the anchor " + anchor);
+            require(expected.remove(DIRT_PATH), "Dirt Path missing from manual choices");
             if (!supported) expected.removeIf(PalettePlaytest::isFalling);
             var actual = PaletteBuilder.neighbors(anchor, Set.of(), true, faces);
             String side = "minecraft:quartz_pillar", end = "minecraft:quartz_pillar[axis=z]";
@@ -3158,6 +3164,8 @@ final class PalettePlaytest {
         var mix = next.settings().mix();
         require(next.message().isBlank() && next.blocked().isEmpty(),
                 "Cannot apply " + mix + ": " + next.message());
+        require(mix.getFirst().equals(DIRT_PATH) || !mix.contains(DIRT_PATH),
+                "Automatic Blend inserted Dirt Path without overhead clearance: " + mix);
         require(!mix.getFirst().equals(preview.settings().mix().getFirst())
                 && next.settings().equals(preview.settings().withMix(mix))
                 && !next.blocks().equals(preview.blocks()) && !next.blocks().isEmpty(),

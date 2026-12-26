@@ -565,12 +565,21 @@ final class BrushService {
 
     // Automatic rows may place any color at the bottom of a stroke. Check the whole
     // footprint afresh. Explicit palettes still use the exact post-edit checks.
-    private boolean supportsFalling() {
+    private BrushPreview.Support paletteSupport() {
+        boolean floor = true, clear = true;
         for (Point cell : session.selection.cells().keySet()) {
-            var below = pos(cell).below();
-            if (!loaded(below) || FallingBlock.isFree(level.getBlockState(below))) return false;
+            var here = pos(cell);
+            if (floor) {
+                var below = here.below();
+                floor = loaded(below) && !FallingBlock.isFree(level.getBlockState(below));
+            }
+            if (clear) {
+                var above = here.above();
+                clear = loaded(above) && level.getBlockState(above).isAir();
+            }
+            if (!floor && !clear) break;
         }
-        return true;
+        return new BrushPreview.Support(floor, clear);
     }
 
     private BrushPreview preview(boolean open) {
@@ -579,11 +588,11 @@ final class BrushService {
 
     private BrushPreview preview(boolean open, BrushPreset loaded) {
         session.offers.clear();
-        boolean supported = supportsFalling();
-        if (!supported && session.automaticMix && session.settings.mix().stream().skip(1)
-                .anyMatch(id -> WorkshopStates.block(Pigments.swatch(id)) instanceof FallingBlock)) {
+        var support = paletteSupport();
+        if (session.automaticMix && session.settings.mix().stream().skip(1)
+                .anyMatch(id -> !support.allows(WorkshopStates.block(Pigments.swatch(id))))) {
             var stable = new HashSet<>(Pigments.catalog(player.isCreative(), BrushSettings.Shape.ALL));
-            stable.removeIf(id -> WorkshopStates.block(id) instanceof FallingBlock);
+            stable.removeIf(id -> !support.allows(WorkshopStates.block(id)));
             setDraft(new Draft(session.settings.automaticPalette(player.isCreative(), stable), true));
         }
         Plan plan = null;
@@ -605,7 +614,7 @@ final class BrushService {
         session.latest = new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
-                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),supported,session.requestPalette,loaded);
+                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),support,session.requestPalette,loaded);
         // Even an identical client mix needs only one request per automatic draft.
         session.requestPalette = false;
         return session.latest;

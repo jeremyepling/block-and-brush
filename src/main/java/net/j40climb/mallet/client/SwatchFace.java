@@ -36,7 +36,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 final class SwatchFace implements Pigments.Faces {
     private record Face(TextureAtlasSprite sprite, int tintIndex) {}
     private final Direction target;
-    private final boolean supportsFalling;
+    private final BrushPreview.Support support;
     private final boolean transparentBlocks;
     //? if >=26.1 {
     private final Object models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
@@ -64,12 +64,12 @@ final class SwatchFace implements Pigments.Faces {
     SwatchFace(BrushPreview preview, boolean transparentBlocks) {
         this.transparentBlocks = transparentBlocks;
         target = preview.face();
-        supportsFalling = preview.supportsFalling();
+        support = preview.support();
         source = preview.source();
     }
 
     boolean matches(BrushPreview preview) {
-        return current() && supportsFalling == preview.supportsFalling() && target == preview.face() && source.equals(preview.source());
+        return current() && support.equals(preview.support()) && target == preview.face() && source.equals(preview.source());
     }
 
     private BlockState state(String id) {
@@ -111,7 +111,7 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     @Override public boolean supported(String item) {
-        return supportsFalling || !(state(item).getBlock() instanceof net.minecraft.world.level.block.FallingBlock);
+        return support.allows(state(item).getBlock());
     }
 
     @Override public List<String> variants(String item, String sample) {

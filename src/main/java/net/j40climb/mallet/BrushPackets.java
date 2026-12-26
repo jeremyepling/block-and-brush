@@ -162,7 +162,8 @@ public final class BrushPackets {
                     b.writeBoolean(v.open());
                     b.writeEnum(v.face());
                     b.writeUtf(v.source(),256);
-                    b.writeBoolean(v.supportsFalling());
+                    b.writeBoolean(v.support().supportsFalling());
+                    b.writeBoolean(v.support().clearAbove());
                     b.writeBoolean(v.requestPalette());
                     b.writeBoolean(v.loaded() != null);
                     if (v.loaded() != null) putControls(b,v.loaded().controls());
@@ -190,7 +191,7 @@ public final class BrushPackets {
                     boolean open = b.readBoolean();
                     Direction face = b.readEnum(Direction.class);
                     String source = b.readUtf(256);
-                    boolean supportsFalling = b.readBoolean();
+                    var support = new BrushPreview.Support(b.readBoolean(),b.readBoolean());
                     boolean requestPalette = b.readBoolean();
                     var loaded = b.readBoolean() ? new BrushPreset(settings,getControls(b)) : null;
                     var bits = BitSet.valueOf(b.readByteArray((outline.size()+7)/8));
@@ -201,7 +202,7 @@ public final class BrushPackets {
                         blocked.add(new Point(p.getX(),p.getY(),p.getZ()));
                     }
                     return new Result(new BrushPreview(id,label,settings,blocks,costs,stock,
-                            creative,message,open,blocked,face,source,supportsFalling,requestPalette,loaded),aim,outline,"",ticket);
+                            creative,message,open,blocked,face,source,support,requestPalette,loaded),aim,outline,"",ticket);
                 }));
     }
 
