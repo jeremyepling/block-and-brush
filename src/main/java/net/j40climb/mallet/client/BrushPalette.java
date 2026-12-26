@@ -200,7 +200,12 @@ final class BrushPalette {
         var match = pick().matching(faces);
         locked.values().removeIf(id -> !eligible(id, creative, faces));
         if (end != null && !eligible(end, creative, faces)) end = null;
-        if (eligible(start, creative, faces)) return true;
+        if (eligible(start, creative, faces)) {
+            // Inventory-only can become empty after filtering, even though the raw
+            // stock map still has items. Do not collapse a preview to a repeated base.
+            return !inventory || available.contains(Pigments.swatch(start)) && faces.supported(Pigments.swatch(start))
+                    || !PaletteBuilder.neighbors(start, available, creative, match).isEmpty();
+        }
         var options = PaletteBuilder.neighbors(start, available, creative, match);
         if (options.isEmpty()) return false;
         startWith(options.getFirst(), BrushColor.MAIN);

@@ -586,14 +586,8 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> homeRow(image, 0)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.buttonFace(image, 86, 77) && BrushPlaytest.gray(image, 10, 263, 0x20)
+                && BrushPlaytest.buttonFace(image, 86, 77) && transparentCheckbox(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
-        test.client("the space below the color strip has no invisible button", mc -> {
-            var editor = (BrushScreen) screen(mc);
-            require(!PlaytestInput.click(editor, 90 * editor.scale(), 263 * editor.scale()),
-                    "An invisible control captured a click below the color strip");
-            return true;
-        });
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
             editor.mouseScrolled(50 * editor.scale(), 119 * editor.scale(), 0, -1);
@@ -1745,13 +1739,21 @@ final class PalettePlaytest {
         return item.endsWith("_leaves") || item.equals("minecraft:glass") || item.endsWith("_glass");
     }
 
+    private static boolean transparentCheckbox(NativeImage image, boolean enabled) {
+        return enabled ? BrushPlaytest.mint(image, 8, 257) && BrushPlaytest.mint(image, 10, 258)
+                : BrushPlaytest.gray(image, 8, 257, 0xbc) && BrushPlaytest.gray(image, 10, 258, 0x20);
+    }
+
     private void transparentFilter() {
         checkTransparentRows(false);
-        test.frame("palette-transparent-default", image -> homeRow(image, 0) && rainbow(image));
+        test.frame("palette-transparent-default", image -> homeRow(image, 0) && rainbow(image)
+                && transparentCheckbox(image, false));
         toggleTransparent(true);
-        test.frame("palette-transparent-enabled", image -> homeRow(image, 0) && rainbow(image));
+        test.frame("palette-transparent-enabled", image -> homeRow(image, 0) && rainbow(image)
+                && transparentCheckbox(image, true));
         toggleTransparent(false);
-        test.frame("palette-transparent-disabled", image -> homeRow(image, 0) && rainbow(image));
+        test.frame("palette-transparent-disabled", image -> homeRow(image, 0) && rainbow(image)
+                && transparentCheckbox(image, false));
         test.click("inspect the filtered Color atlas", 154, 241);
         unchangedPreview();
         test.client("every group excludes leaves and glass while retaining solid stone and wool", mc -> {

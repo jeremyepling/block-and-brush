@@ -588,4 +588,21 @@ class BrushPaletteTest {
             assertTrue(palette.choices.rows().stream().noneMatch(row -> row.colors().contains(id)));
         }
     }
+
+    @Test void transparentOnlyStockKeepsThePreviewAndSolidCanOfferItsOnlyReplacement() {
+        var glass = "minecraft:pink_stained_glass";
+        var faces = new Pigments.Faces() {
+            @Override public boolean included(String id) { return !id.equals(glass); }
+            @Override public Pigments.Tone tone(String id) { return Pigments.Tone.of(Pigments.rgb(id)); }
+        };
+        var palette = new BrushPalette(new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, glass), 1)));
+        palette.inventory = true;
+        assertFalse(palette.copy().prepareMatches(Set.of(glass), false, faces));
+        var solid = new BrushPalette(new BrushDraft(BrushSettings.defaults("paint", List.of(glass), 1)));
+        solid.inventory = true;
+        solid.rows.toggle(0, solid.current());
+        solid.rows(BrushPattern.SOLID, Set.of(LIGHT), false, faces, false);
+        assertEquals(List.of(glass), solid.choices.rows().get(0).colors());
+        assertEquals(List.of(LIGHT), solid.choices.rows().get(1).colors());
+    }
 }

@@ -52,7 +52,10 @@ record BrushChoices(List<Suggestion> rows) {
             boolean freeRamp = palette.scheme == PaletteBuilder.Scheme.GRADIENT
                     && palette.end == null && palette.locked.isEmpty();
             if (solid || freeRamp) {
-                var neighbors = PaletteBuilder.neighbors(palette.anchor(true), available, creative, faces);
+                // Solid has no fixed first stop. Include the closest replacement
+                // when the selected face itself was excluded by the filter.
+                String anchor = solid ? source.anchor(true) : palette.anchor(true);
+                var neighbors = PaletteBuilder.neighbors(anchor, available, creative, faces);
                 if (freeRamp && !solid) {
                     // A short ramp can have very few interiors to vary. Try different endpoints.
                     var ends = new ArrayList<>(neighbors);
@@ -70,7 +73,7 @@ record BrushChoices(List<Suggestion> rows) {
                         if (choices.size() == COUNT - 1) break;
                     }
                 } else {
-                    var pool = new ArrayList<>(PaletteBuilder.neighborhood(palette.anchor(true), neighbors, faces, COUNT - 1));
+                    var pool = new ArrayList<>(PaletteBuilder.neighborhood(anchor, neighbors, faces, COUNT - 1));
                     Collections.shuffle(pool, new Random(first));
                     for (String id : pool) {
                         if (seen.add(List.of(id))) choices.add(new Suggestion(first++, List.of(id)));
