@@ -300,17 +300,17 @@ final class BrushScreen extends Screen {
         var choices = emptyInventory() ? null : colors();
         boolean enabled = choices != null && !choices.empty();
         String base = colorBase();
-        if (button(g, EDGE, 69, 92, 24, "", false, enabled ? this::browse : null))
+        if (button(g, EDGE, 69, 112, 24, "", false, enabled ? this::browse : null))
             tip = name(base) + "\n" + label(enabled ? "palette_color" : "no_choices");
         swatches.draw(g, base, EDGE + 3, 72, 18);
         text(g, label("base_block"), EDGE + 25, 72, QUIET);
-        text(g, fit(name(base), 64), EDGE + 25, 83, TEXT);
-        shadeButton(g, 102, BrushIcon.DARKER, "darker", enabled ? choices.darker() : null);
-        shadeButton(g, 139, BrushIcon.LIGHTER, "lighter", enabled ? choices.lighter() : null);
+        text(g, fit(name(base), 85), EDGE + 25, 83, TEXT);
+        shadeButton(g, 122, BrushIcon.DARKER, "darker", enabled ? choices.darker() : null);
+        shadeButton(g, 148, BrushIcon.LIGHTER, "lighter", enabled ? choices.lighter() : null);
     }
 
     private void shadeButton(GuiGraphicsExtractor g, int x, BrushIcon icon, String title, String id) {
-        if (icon(g, x, 69, 33, 24, icon, id == null ? null : () -> startWith(id)))
+        if (icon(g, x, 69, 24, 24, icon, id == null ? null : () -> startWith(id)))
             tip = label(title) + (id == null ? "" : " · " + name(id));
     }
 
@@ -473,7 +473,7 @@ final class BrushScreen extends Screen {
         history.remember(draft, palette);
         palette = next;
         if (BrushPattern.of(draft) == BrushPattern.SOLID)
-            palette.choose(draft, palette.seed, List.of(palette.anchor(true)));
+            palette.solid(draft, palette.anchor(true), palette.seed);
         else palette.generate(draft, available(), preview.creative(), swatches);
         update();
     }

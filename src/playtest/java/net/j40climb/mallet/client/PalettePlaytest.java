@@ -455,7 +455,7 @@ final class PalettePlaytest {
         unpainted("Changing patterns and Previous");
         var shades = new ArrayDeque<BrushPreview>();
         for (boolean darker : List.of(true, false)) {
-            test.click(darker ? "darken Calcite" : "lighten the darker base", darker ? 118 : 154, 81);
+            test.click(darker ? "darken Calcite" : "lighten the darker base", darker ? 132 : 154, 81);
             revision("change the base without moving any patch", next -> {
                 shades.push(preview);
                 var faces = new SwatchFace(next);
@@ -1132,7 +1132,7 @@ final class PalettePlaytest {
         shufflePalette();
         lockCurrent(locks);
         var draft = new BrushPreview[1];
-        test.click("darken the working base under the three locks", 118, 81);
+        test.click("darken the working base under the three locks", 132, 81);
         revision("a fourth draft changes the base while preserving the second pin", next -> {
             var faces = new SwatchFace(next);
             require(faces.tone(next.settings().mix().getFirst()).l() < faces.tone(preview.settings().mix().getFirst()).l()
@@ -1145,6 +1145,8 @@ final class PalettePlaytest {
         test.frame("palette-locked", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 224, 0x39)
                 && BrushPlaytest.gray(image, 7, 246, 0x39) && BrushPlaytest.gray(image, 7, 268, 0x39));
         compare(locks, 0);
+        test.frame("palette-locked-first", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 224)
+                && BrushPlaytest.gray(image, 7, 246, 0x39) && BrushPlaytest.gray(image, 7, 268, 0x39));
         compare(locks, 1);
         test.frame("palette-locked-selected", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 246)
                 && BrushPlaytest.gray(image, 7, 224, 0x39) && BrushPlaytest.gray(image, 7, 268, 0x39));
@@ -2110,7 +2112,7 @@ final class PalettePlaytest {
             var locks = new ArrayList<BrushPreview>();
             lockCurrent(locks);
             shuffleYellow();
-            test.click("leave the gold accent for a darker base before recalling it", 118, 81);
+            test.click("leave the gold accent for a darker base before recalling it", 132, 81);
             revision("use a different face so the working color cannot mask a lost lock role", next -> {
                 require(!ORE.equals(next.settings().mix().getFirst()), "Darker left the ore selected");
                 verifyTerrain(next);

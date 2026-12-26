@@ -364,6 +364,8 @@ class BrushPaletteTest {
         assertTrue(palette.copy().prepareMatches(Set.of(glass), false, faces));
         faces.transparent = false;
         assertFalse(palette.copy().prepareMatches(Set.of(glass), false, faces));
+        palette.toggle(0);
+        assertFalse(palette.copy().prepareMatches(Set.of(glass), false, faces));
         var solid = new BrushPalette(new BrushDraft(BrushSettings.defaults("paint", List.of(glass), 1)));
         solid.inventory = true;
         assertTrue(solid.prepareMatches(Set.of(LIGHT), false, faces));
@@ -395,5 +397,15 @@ class BrushPaletteTest {
         assertTrue(palette.shuffle(draft, Set.of(), false, faces));
         assertEquals(glass, draft.mix.get(1));
         assertEquals(glass, palette.locked.get(1));
+    }
+
+    @Test void changingSolidBasePreservesInactivePinnedColors() {
+        var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(LIGHT, DARK), 15));
+        var palette = new BrushPalette(draft);
+        palette.toggle(1);
+        palette.solid(draft, "minecraft:stone", 17);
+        assertEquals(List.of("minecraft:stone", DARK), draft.mix);
+        assertEquals(DARK, palette.locked.get(1));
+        assertEquals(15, draft.seed);
     }
 }

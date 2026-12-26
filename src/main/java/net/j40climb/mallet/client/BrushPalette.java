@@ -177,13 +177,15 @@ final class BrushPalette {
     // alternatives from the closest eligible face without changing the original row.
     boolean prepareMatches(Set<String> available, boolean creative, Pigments.Faces faces) {
         var match = pick().matching(faces);
-        if (locked.containsKey(0)) return true;
+        if (inventory && available.isEmpty()) return false;
         if (end != null && !eligible(end, creative, faces)) end = null;
-        if (eligible(start, creative, faces)) {
+        String base = anchor(true);
+        boolean included = eligible(base, creative, faces);
+        if (locked.containsKey(0) || included) {
             // Inventory-only can become empty after filtering, even though the raw
             // stock map still has items. Do not collapse a preview to a repeated base.
-            return !inventory || available.contains(Pigments.swatch(start)) && faces.supported(Pigments.swatch(start))
-                    || !PaletteBuilder.neighbors(start, available, creative, match).isEmpty();
+            return !inventory || included && available.contains(Pigments.swatch(base)) && faces.supported(Pigments.swatch(base))
+                    || !PaletteBuilder.neighbors(base, available, creative, match).isEmpty();
         }
         var options = PaletteBuilder.neighbors(start, available, creative, match);
         if (options.isEmpty()) return false;
@@ -208,10 +210,7 @@ final class BrushPalette {
             var pool = PaletteBuilder.neighborhood(base, neighbors, faces, 6);
             if (pool.isEmpty()) return false;
             String next = pool.get(Math.floorMod(seed, pool.size()));
-            startWith(next, BrushColor.MAIN);
-            var strip = new ArrayList<>(colors);
-            strip.set(0, next);
-            choose(draft, seed + 1, strip);
+            solid(draft, next, seed + 1);
             return true;
         }
         if (!BrushLayout.canShuffleColors(this)) return false;
@@ -242,6 +241,15 @@ final class BrushPalette {
         if (reordered == null) return false;
         choose(draft, fallbackSeed, reordered);
         return true;
+    }
+
+    // Solid paints only the first slot. The other swatches and pins are still
+    // needed when switching back to a multi-color pattern.
+    void solid(BrushDraft draft, String first, int nextSeed) {
+        if (!first.equals(anchor(true))) startWith(first, BrushColor.MAIN);
+        var strip = new ArrayList<>(colors);
+        strip.set(0, first);
+        choose(draft, nextSeed, strip);
     }
 
     private List<String> roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {
