@@ -229,11 +229,13 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> BrushPlaytest.home(image) && distinctIcons(image)
-                    && BrushPlaytest.gray(image, 60, 102, 0x20) && BrushPlaytest.buttonFace(image, 72, 109)
-                    && historyArrow(image, false));
+                    && BrushPlaytest.gray(image, 60, 70, 0x20) && BrushPlaytest.buttonFace(image, 72, 77)
+                    && BrushPlaytest.gray(image, 33, 122, 0xf5) && BrushPlaytest.gray(image, 82, 122, 0xf5)
+                    && BrushPlaytest.gray(image, 84, 126, 0xf5) && BrushPlaytest.gray(image, 85, 125, 0x39)
+                    && undoButton(image, false));
             test.client("the opening Blend shows one editable palette and no locks", mc -> {
                 var editor = (BrushScreen) screen(mc);
-                require(!PlaytestInput.click(editor, 34 * editor.scale(), 109 * editor.scale()),
+                require(!PlaytestInput.click(editor, 34 * editor.scale(), 77 * editor.scale()),
                         "The plain Palette heading still opens Edit");
                 require(editor.selectedLock() == -1 && editor.lockedCount() == 0
                         && editor.workingColors().equals(opening.settings().paletteStrip())
@@ -243,17 +245,24 @@ final class PalettePlaytest {
             patternStrip();
             editControls();
         }
-        test.editPalette();
-        endpoint(from, 109);
-        revision("generate from " + start, next -> require(next.settings().mix().contains(from)
-                && next.settings().pattern().equals(preview.settings().pattern()), "Start changed the pattern or anchor"));
-        // A fresh large selection suggests five colors. Subsequent strokes keep the last applied seven.
+        pattern("vertical");
+        // A fresh brush starts at five. Later strokes reuse the last seven-swatch treatment.
         if (first) for (int size : new int[]{6, 7}) {
-            test.click("increase to " + size + " swatches", 164, 82);
+            test.click("increase to " + size + " swatches", 114, 77);
             revision("receive " + size + " swatches", next -> require(next.settings().mix().size() == size,
                     "Wrong palette length: " + next.settings().mix()));
         }
-        endpoint(to, 137);
+        pinMaterial(0, from);
+        pinMaterial(6, to);
+        // Regenerate the unpinned interior deterministically without a palette shuffle.
+        test.click("grow the Gradient beyond both pinned slots", 114, 77);
+        revision("the two pinned positions survive growth", next -> {
+            var strip = next.settings().paletteStrip();
+            require(strip.size() == 8 && strip.getFirst().equals(from) && strip.get(6).equals(to),
+                    "Growth moved a pinned endpoint: " + strip);
+            verifyTerrain(next);
+        });
+        test.click("return to seven stops between the pins", 78, 77);
         revision("receive seven live Gradient stops for " + name, next -> {
             var settings = next.settings();
             var live = PaletteBuilder.generate(from, to, 7, 0, Map.of(), Set.of(), true,
@@ -264,7 +273,6 @@ final class PalettePlaytest {
                     "Wrong live Gradient settings: " + settings + ", expected " + live);
             expected.addAll(live);
         });
-        test.back("return home from palette editing");
         if (first) {
             pattern("patches");
             openPalettes();
@@ -311,25 +319,81 @@ final class PalettePlaytest {
         return true;
     }
 
+    private void selectSwatch(int slot) {
+        test.click("target swatch " + slot + " in the inline color editor", 18 + slot * 17, 56);
+        test.client("targeting a swatch only recenters the browser", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.editingSwatch() == slot && editor.workingColors().get(slot).equals(editor.colorBlock(40))
+                    && preview.equals(editor.preview()), "Wrong editor target " + slot);
+            verifyTerrain(preview);
+            return true;
+        });
+    }
+
+    private void replaceFromMap(int slot) {
+        var chosen = new String[1];
+        test.client("choose a different visible tile without changing the target", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.editingSwatch() == slot, "The previous choice lost the targeted swatch");
+            int offset = editor.atlasOffset();
+            int height = Math.min(12, 48 / Math.clamp(editor.atlasRows(), 1, ATLAS_ROWS));
+            for (int row = 0; row < Math.min(ATLAS_ROWS, editor.atlasRows() - offset); row++) {
+                for (int column = 0; column < 16; column++) {
+                    String id = editor.atlasBlock((row + offset) * 16 + column);
+                    if (id == null || editor.workingColors().contains(id) || isFalling(id)) continue;
+                    chosen[0] = id;
+                    return PlaytestInput.click(editor, (14 + column * 10) * editor.scale(),
+                            (101 + row * height + height / 2) * editor.scale());
+                }
+            }
+            throw new AssertionError("No distinct representative for slot " + slot);
+        });
+        revision("change only swatch " + slot + " without rerolling any other slot", next -> {
+            var expected = new ArrayList<>(preview.settings().paletteStrip());
+            expected.set(slot, chosen[0]);
+            require(next.settings().equals(preview.settings().withColors(expected))
+                    && !next.blocks().equals(preview.blocks()), "Unexpected slot edit " + next.settings());
+            verifyTerrain(next);
+        });
+        test.client("the chosen face stays centered and is pinned in the selected slot", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.editingSwatch() == slot && editor.pinned(slot)
+                    && chosen[0].equals(editor.colorBlock(40)) && editor.workingColors().equals(preview.settings().paletteStrip()),
+                    "Lost the pin or inline browser target");
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+    }
+
     private void editControls() {
-        for (boolean lightness : List.of(true, false)) {
-            String control = lightness ? "Lightness" : "Color shift";
-            test.editPalette();
-            test.frame("palette-edit-" + (lightness ? "lightness" : "shift"), PalettePlaytest::editPage);
-            test.click("increase " + control + " on the opening Blend", 164, lightness ? 175 : 199);
-            revision(control + " generates the requested five-step gradient", next -> {
-                var faces = gradientFaces(opening);
-                var strip = opening.settings().paletteStrip();
-                var expected = PaletteBuilder.generate(strip.getFirst(), strip.getLast(), 5,
-                        0, Map.of(), Set.of(), true, lightness ? 2 : 1, lightness ? 1 : 2, faces, PaletteBuilder.Scheme.GRADIENT);
-                require(next.settings().equals(opening.settings().withColors(expected)),
-                        "Wrong edit for " + control + ": " + next.settings());
-                verifyTerrain(next);
-            });
-            test.back("return home after editing " + control);
-            test.previous("undo " + control);
-            revision("restore the opening Blend after " + control, next -> samePreview(opening, next));
-        }
+        openColor("the new inline editor starts on Base");
+        selectSwatch(2);
+        replaceFromMap(2);
+        var first = new BrushPreview[1];
+        test.client("the selected pin is the only new pin", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            first[0] = preview;
+            for (int i = 0; i < editor.workingColors().size(); i++)
+                require(editor.pinned(i) == (i == 2), "Wrong pin at " + i);
+            return true;
+        });
+        test.frame("palette-edit-swatch", image -> BrushPlaytest.subpage(image)
+                && BrushPlaytest.buttonFace(image, 8, 70) && BrushPlaytest.mint(image, 43, 56)
+                && BrushPlaytest.mint(image, 56, 50));
+        replaceFromMap(2);
+        test.click("return the inline browser target to Base", 42, 81);
+        test.client("retargeting Base keeps the pinned palette and restores the base center", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.editingSwatch() == -1 && editor.pinned(2) && editor.colorBase().equals(editor.colorBlock(40))
+                    && editor.preview().equals(preview), "Base selection changed the pinned preview");
+            return true;
+        });
+        leaveColor("finish editing the pinned swatch");
+        test.previous("undo only the second replacement");
+        revision("recover the first pinned replacement", next -> samePreview(first[0], next));
+        test.previous("undo the first replacement");
+        revision("recover the exact opening Blend", next -> samePreview(opening, next));
+        test.client("undo removed the temporary pin", mc -> !((BrushScreen) screen(mc)).pinned(2));
     }
 
     private void patternStrip() {
@@ -372,7 +436,7 @@ final class PalettePlaytest {
 
     private void shuffleSolid() {
         var before = new BrushPreview[1];
-        test.frame("palette-solid-home", image -> BrushPlaytest.home(image) && BrushPlaytest.buttonFace(image, 89, 151));
+        test.frame("palette-solid-home", image -> BrushPlaytest.home(image) && BrushPlaytest.buttonFace(image, 58, 119));
         test.client("the first Solid swatch can be shuffled", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(!editor.pinned(0) && editor.workingColors().getFirst().equals(preview.settings().mix().getFirst()),
@@ -381,7 +445,7 @@ final class PalettePlaytest {
             return true;
         });
         // The right half normally shuffles noise. Solid must use the entire button for colors.
-        test.click("shuffle Solid from the right half of the full-width button", NOISE_X, SHUFFLE_Y);
+        test.click("shuffle Solid from the right half of the combined shuffle button", NOISE_X, SHUFFLE_Y);
         revision("Solid shuffles to one nearby block over the entire wall", next -> {
             String base = preview.settings().mix().getFirst();
             var faces = BrushColor.MAIN.forPalette(new SwatchFace(preview, false), base);
@@ -456,24 +520,31 @@ final class PalettePlaytest {
         test.previous("Previous after changing the Patches pattern");
         revision("restore the Patches layout, settings and all preview cells", next -> samePreview(patches, next));
         unpainted("Changing patterns and Previous");
+        pattern("vertical");
+        test.editPalette();
         var shades = new ArrayDeque<BrushPreview>();
         for (boolean darker : List.of(true, false)) {
             test.click(darker ? "darken Calcite" : "lighten the darker base", darker ? 132 : 154, 81);
-            revision("change the base without moving any patch", next -> {
+            revision("change the Gradient base without moving its slots", next -> {
                 shades.push(preview);
                 var faces = new SwatchFace(next);
                 var anchor = next.settings().mix().getFirst();
                 double delta = faces.tone(anchor).l() - faces.tone(preview.settings().mix().getFirst()).l();
                 require((darker ? delta < 0 : delta > 0) && next.settings().mix().getLast().equals(stone.getLast()),
                         "Wrong shade or lost gradient end: " + next.settings().mix());
-                verifySlots(patches, next);
+                verifySlots(shades.getLast(), next);
             });
+            test.frame(darker ? "palette-shade-edit" : "palette-lighter-edit", PalettePlaytest::editPage);
+            test.back("return home to inspect the new base");
             test.frame(darker ? "palette-shade-home" : "palette-lighter-home", BrushPlaytest::home);
+            if (darker) test.editPalette();
         }
         for (int i = 0; i < 2; i++) {
             test.previous("undo a base shade change");
-            revision("restore all Patches before the shade change", next -> samePreview(shades.pop(), next));
+            revision("restore the exact Gradient before the shade change", next -> samePreview(shades.pop(), next));
         }
+        test.previous("return to Patches after the shade changes");
+        revision("restore the previous Patches and pins", next -> samePreview(patches, next));
         test.server("changing the base left the brush and world unchanged", p -> checkMemory(p, patches));
     }
 
@@ -484,6 +555,8 @@ final class PalettePlaytest {
         for (int slot = 0; slot < stoneFaces.length; slot++) {
             int left = 10 + 17 * slot;
             for (int i = 0; i < 256; i++) {
+                // Home and Edit may draw the endpoint pin over the top-right seven texels.
+                if ((slot == 0 || slot == 6) && i % 16 >= 9 && i / 16 < 7) continue;
                 int x = 2 * (left + i % 16) + 1;
                 int y = 2 * (centerY - 8 + i / 16) + 1;
                 if ((PlaytestFrame.pixel(image, x, y) & 0xffffff) != (stoneFaces[slot][i] & 0xffffff)) return false;
@@ -502,18 +575,25 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.buttonFace(image, 72, 109) && historyArrow(image, true) && transparentCheckbox(image, false)
+                && BrushPlaytest.buttonFace(image, 72, 77) && undoButton(image, true) && transparentToggle(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
-            editor.mouseScrolled(50 * editor.scale(), 133 * editor.scale(), 0, -1);
+            editor.mouseScrolled(50 * editor.scale(), 101 * editor.scale(), 0, -1);
             return true;
         });
         hoverShuffle();
         test.editPalette();
-        test.frame("palette-edit-stone", image -> BrushPlaytest.subpage(image) && stoneStrip(image, 56)
-                && BrushPlaytest.buttonFace(image, 158, 82) && painted(image, true));
-        resizeBeforeClick("increase Steps", 164, 82);
+        test.frame("palette-edit-stone", image -> editPage(image) && stoneStrip(image, 56) && painted(image, true));
+        test.back("return home from the inline color editor");
+        test.client("the pinned last material prevents shrinking the Gradient", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.pinned(0) && editor.pinned(6)
+                    && !PlaytestInput.click(editor, 78 * editor.scale(), 77 * editor.scale()),
+                    "A resize discarded the last pin");
+            return true;
+        });
+        unchangedPreview();
         test.frame("palette-resize-restored", image -> BrushPlaytest.home(image) && painted(image, true));
         test.swatch("inspect the middle swatch", 3);
         test.frame("palette-picker", image -> BrushPlaytest.subpage(image)
@@ -528,47 +608,23 @@ final class PalettePlaytest {
         for (int slot = 1; slot < stoneFaces.length - 1; slot++) {
             int left = 10 + 17 * slot;
             for (int i = 0; i < stoneFaces[slot].length; i++)
-                stoneFaces[slot][i] = PlaytestFrame.pixel(image, 2 * (left + i % 16) + 1, 2 * (125 + i / 16) + 1);
+                stoneFaces[slot][i] = PlaytestFrame.pixel(image, 2 * (left + i % 16) + 1, 2 * (93 + i / 16) + 1);
         }
-        return stoneStrip(image, 133);
-    }
-
-    private void resizeBeforeClick(String target, int x, int y) {
-        test.client("scroll and immediately click " + target, mc -> {
-            var editor = (BrushScreen) screen(mc);
-            original = editor.preview();
-            require(original.equals(preview) && original.settings().mix().equals(stone), "Expected seven colors");
-            double px = x * editor.scale(), py = y * editor.scale();
-            // No retry or intervening render. The old seven-color hit regions must already be gone.
-            require(editor.mouseScrolled(px, py, 0, -1), "Ignored palette resize");
-            require(!PlaytestInput.click(editor, px, py), "Accepted stale click on " + target);
-            return true;
-        });
-        revision("only the six-color resize reached the server", next -> {
-            var six = PaletteBuilder.generate(stone.getFirst(), stone.getLast(), 6, 0, Map.of(), Set.of(), true,
-                    1, 1, gradientFaces(next), PaletteBuilder.Scheme.GRADIENT);
-            require(next.id() == original.id() + 1 && next.settings().equals(original.settings().withMix(six))
-                    && next.blocks().size() == CELLS, "Unexpected result after resize over " + target);
-            verifyTerrain(next);
-        });
-        test.back("leave Edit before undoing the resize");
-        test.previous("undo the resize over " + target);
-        revision("one Previous restores all seven colors and cells", next -> {
-            require(next.id() == original.id() + 2, "Extra preview from stale click on " + target);
-            samePreview(original, next);
-        });
+        return stoneStrip(image, 101);
     }
 
     private static boolean editPage(NativeImage image) {
-        return BrushPlaytest.subpage(image) && BrushPlaytest.buttonFace(image, 158, 82)
-                && BrushPlaytest.buttonFace(image, 158, 175) && BrushPlaytest.buttonFace(image, 158, 199);
+        return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 7, 81);
     }
 
-    private static boolean historyArrow(NativeImage image, boolean enabled) {
-        int ink = enabled ? 0xf5 : 0x88;
-        return (enabled ? BrushPlaytest.buttonFace(image, 158, 109) : BrushPlaytest.gray(image, 158, 109, 0x30))
-                && BrushPlaytest.gray(image, 163, 105, ink) && BrushPlaytest.gray(image, 160, 109, ink)
-                && BrushPlaytest.gray(image, 167, 109, ink);
+    private static boolean undoButton(NativeImage image, boolean enabled) {
+        if (!(enabled ? BrushPlaytest.buttonFace(image, 118, 126) : BrushPlaytest.gray(image, 118, 126, 0x30)))
+            return false;
+        int ink = enabled ? 0xf5 : 0x99;
+        int pixels = 0;
+        for (int y = 122; y < 130; y++) for (int x = 129; x < 157; x++)
+            if (BrushPlaytest.gray(image, x, y, ink)) pixels++;
+        return pixels > 12;
     }
 
     private static boolean footer(NativeImage image) {
@@ -1022,7 +1078,7 @@ final class PalettePlaytest {
     private static final String PIN = "minecraft:black_concrete";
 
     private void lockCurrent(List<BrushPreview> locks) {
-        test.click("lock the current working preview", 164, 133);
+        test.click("lock the current working preview", 164, 101);
         test.client("append an independent preview without changing the active draft", mc -> {
             var editor = (BrushScreen) screen(mc);
             locks.add(preview);
@@ -1040,7 +1096,7 @@ final class PalettePlaytest {
     }
 
     private void compare(List<BrushPreview> locks, int index) {
-        test.click("compare locked preview " + index, 45, 224 + index * 22);
+        test.click("compare locked preview " + index, 45, 172 + index * 22);
         revision("recall the exact settings and rendered blocks of lock " + index, next -> samePreview(locks.get(index), next));
         test.client("comparison includes the stored interior pin", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1090,7 +1146,7 @@ final class PalettePlaytest {
                     "The draft already matches the pencil target");
             return true;
         });
-        test.click("open the second locked palette directly with its pencil", 145, 224 + 22 * index);
+        test.click("open the second locked palette directly with its pencil", 145, 172 + 22 * index);
         revision("the pencil restores the exact lock including its noise", next -> samePreview(locks.get(index), next));
         test.client("the editor shows the pinned strip of the requested lock", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1100,29 +1156,22 @@ final class PalettePlaytest {
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
-        test.frame("palette-locked-editor", PalettePlaytest::editPage);
+        test.frame("palette-locked-editor", image -> editPage(image) && BrushPlaytest.mint(image, 39, 50));
         var copy = new BrushPreview[1];
-        test.click("grow the palette opened by the locked pencil", 164, 82);
-        revision("the edited palette keeps its seed, endpoints and pinned swatch", next -> {
-            var original = locks.get(index).settings();
-            var strip = next.settings().paletteStrip();
-            require(strip.size() == 6 && strip.getFirst().equals(original.mix().getFirst())
-                    && strip.getLast().equals(original.mix().getLast()) && PIN.equals(strip.get(1))
-                    && next.settings().equals(original.withColors(strip)), "Wrong strip after editing a lock: " + strip);
-            copy[0] = next;
-            verifyTerrain(next);
-        });
+        selectSwatch(2);
+        replaceFromMap(2);
         test.back("return home after editing the locked palette");
         test.client("the locked pencil edited a copy and kept the original locks", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.selectedLock() == -1 && editor.workingColors().equals(preview.settings().paletteStrip())
-                    && editor.pinned(1), "The pencil did not leave an editable copy");
+                    && editor.pinned(1) && editor.pinned(2), "The pencil did not leave an editable copy");
+            copy[0] = preview;
             checkLocks(editor, locks);
             return true;
         });
         compare(locks, index);
         test.previous("return to the edited copy after verifying the original lock");
-        revision("restore the six-swatch copy", next -> samePreview(copy[0], next));
+        revision("restore the edited two-pin copy", next -> samePreview(copy[0], next));
     }
 
     private void rowLocks() {
@@ -1162,7 +1211,7 @@ final class PalettePlaytest {
                 return true;
             });
         }
-        test.frame("palette-working-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 39, 127));
+        test.frame("palette-working-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 39, 95));
         lockCurrent(locks);
         test.click("shuffle only the noise", NOISE_X, SHUFFLE_Y);
         revision("noise changes only the seed and actual placement", next -> {
@@ -1177,6 +1226,7 @@ final class PalettePlaytest {
         shufflePalette();
         lockCurrent(locks);
         var draft = new BrushPreview[1];
+        test.editPalette();
         test.click("darken the working base under the three locks", 132, 81);
         revision("a fourth draft changes the base while preserving the second pin", next -> {
             var faces = new SwatchFace(next);
@@ -1186,21 +1236,22 @@ final class PalettePlaytest {
             draft[0] = next;
             verifyTerrain(next);
         });
+        test.back("keep the darker base and return to the locked palettes");
         reopenComparison(locks, -1);
-        test.frame("palette-locked", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 224, 0x39)
-                && BrushPlaytest.gray(image, 7, 246, 0x39) && BrushPlaytest.gray(image, 7, 268, 0x39));
+        test.frame("palette-locked", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x39)
+                && BrushPlaytest.gray(image, 7, 194, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
         compare(locks, 0);
-        test.frame("palette-locked-first", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 224)
-                && BrushPlaytest.gray(image, 7, 246, 0x39) && BrushPlaytest.gray(image, 7, 268, 0x39));
+        test.frame("palette-locked-first", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 172)
+                && BrushPlaytest.gray(image, 7, 194, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
         compare(locks, 1);
-        test.frame("palette-locked-selected", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 246)
-                && BrushPlaytest.gray(image, 7, 224, 0x39) && BrushPlaytest.gray(image, 7, 268, 0x39));
+        test.frame("palette-locked-selected", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 194)
+                && BrushPlaytest.gray(image, 7, 172, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
         reopenComparison(locks, 1);
-        test.click("deselect the reopened comparison", 45, 246);
+        test.click("deselect the reopened comparison", 45, 194);
         revision("the independent fourth draft survived J", next -> samePreview(draft[0], next));
         compare(locks, 2);
-        test.previous("stop comparing via Back");
-        revision("Back also restores the exact fourth draft", next -> samePreview(draft[0], next));
+        test.previous("stop comparing via Undo");
+        revision("Undo also restores the exact fourth draft", next -> samePreview(draft[0], next));
         editLockedPalette(locks, 1);
         compare(locks, 0);
         shufflePalette();
@@ -1212,7 +1263,7 @@ final class PalettePlaytest {
             return true;
         });
         compare(locks, 0);
-        test.click("remove the second lock", 164, 246);
+        test.click("remove the second lock", 164, 194);
         test.client("removal keeps the other previews in order and the current comparison active", mc -> {
             locks.remove(1);
             var editor = (BrushScreen) screen(mc);
@@ -1248,7 +1299,7 @@ final class PalettePlaytest {
         var sidebar = new BrushScreen[1];
         var five = new ArrayList<String>();
         String pin = "minecraft:black_concrete", replacement = "minecraft:lime_wool";
-        test.click("lock the five-swatch Gradient", 164, 133);
+        test.click("lock the five-swatch Gradient", 164, 101);
         test.client("snapshot the locked first strip", mc -> {
             var editor = sidebar[0] = (BrushScreen) screen(mc);
             five.addAll(editor.lockedColors(0));
@@ -1256,7 +1307,7 @@ final class PalettePlaytest {
                     && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
             return true;
         });
-        test.click("grow the working strip to six", 114, 109);
+        test.click("grow the working strip to six", 114, 77);
         revision("the editable row has six swatches before pinning", next -> {
             var mix = next.settings().mix();
             require(mix.size() == 6 && !mix.contains(pin), "Expected a new sixth color " + mix);
@@ -1269,8 +1320,8 @@ final class PalettePlaytest {
             require(next.settings().mix().equals(expected), "Did not replace the sixth swatch");
         });
         // A new editor or history restore here would discard the stale sixth pin.
-        test.frame("palette-sixth-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 224, 0x39)
-                && BrushPlaytest.mint(image, 107, 127));
+        test.frame("palette-sixth-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x39)
+                && BrushPlaytest.mint(image, 107, 95));
         test.client("the same editor still has six swatches and a pinned sixth", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor == sidebar[0] && editor.preview().equals(preview) && editor.selectedLock() == -1 && editor.pinned(5)
@@ -1280,10 +1331,10 @@ final class PalettePlaytest {
         });
         test.client("minus cannot discard the pinned sixth swatch", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(!PlaytestInput.click(editor, 78 * editor.scale(), 109 * editor.scale()), "Resize discarded the pin");
+            require(!PlaytestInput.click(editor, 78 * editor.scale(), 77 * editor.scale()), "Resize discarded the pin");
             return true;
         });
-        test.click("return to the locked five-swatch row", 45, 224);
+        test.click("return to the locked five-swatch row", 45, 172);
         revision("the five-color strip is active again", next -> {
             require(next.settings().paletteStrip().equals(five), "Wrong shorter palette");
             verifyTerrain(next);
@@ -1385,15 +1436,14 @@ final class PalettePlaytest {
             return ++ticks[0] >= 45;
         });
         clearFeedback();
-        test.frame("palette-pink-wool-blend", image -> BrushPlaytest.home(image));
+        test.frame("palette-pink-wool-blend", BrushPlaytest::home);
         test.client("the working Blend stays in the Pink Wool family", mc -> {
             var editor = (BrushScreen) screen(mc);
             var selected = preview.settings().paletteStrip();
             require(preview.settings().pattern().equals("blend")
                     && editor.scheme() == PaletteBuilder.Scheme.BLEND && pink.equals(editor.colorBase())
                     && pink.equals(preview.source()) && editor.selectedLock() == -1 && editor.workingColors().equals(selected)
-                    && editor.paletteSize() == 5 && selected.size() == 5
-                    && editor.paletteStyle() == PaletteBuilder.Style.TONAL,
+                    && editor.paletteSize() == 5 && selected.size() == 5,
                     "Wrong fresh Pink Wool selection " + selected);
             checkPink(preview);
             var states = choiceStates(preview, selected);
@@ -1486,7 +1536,7 @@ final class PalettePlaytest {
             DimensionProbe.staleSuggestion(p, old, preview);
             return true;
         });
-        test.click("restore the default Transparent blocks preference", 14, 178);
+        test.click("restore the default Transparent blocks preference", 164, 77);
         test.client("the next selection will start with transparent blocks disabled", mc -> {
             var editor = (BrushScreen) screen(mc);
             if (editor.transparentBlocks() || BrushClient.preferences().transparent()) return false;
@@ -1698,22 +1748,43 @@ final class PalettePlaytest {
         return item.endsWith("_leaves") || item.equals("minecraft:glass") || item.endsWith("_glass");
     }
 
-    private static boolean transparentCheckbox(NativeImage image, boolean enabled) {
-        return enabled ? BrushPlaytest.mint(image, 8, 173) && BrushPlaytest.mint(image, 10, 174)
-                : BrushPlaytest.gray(image, 8, 173, 0xbc) && BrushPlaytest.gray(image, 10, 174, 0x20);
+    private static boolean transparentToggle(NativeImage image, boolean enabled) {
+        if (BrushPlaytest.mint(image, 156, 77) != enabled || BrushPlaytest.mint(image, 157, 77) != enabled)
+            return false;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+            boolean ink = enabled ? BrushPlaytest.mint(image, 160 + x, 73 + y)
+                    : BrushPlaytest.gray(image, 160 + x, 73 + y, 0xf5);
+            if (ink != ((x / 2 + y / 2) % 2 == 0)) return false;
+        }
+        return true;
+    }
+
+    private void openColor(String action) {
+        test.editPalette();
+        test.client(action, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.editingSwatch() == -1 && editor.colorBase().equals(editor.colorBlock(40)),
+                    "Palette Edit did not open on Base");
+            return true;
+        });
+    }
+
+    private void leaveColor(String action) {
+        test.back(action);
+        unchangedPreview();
     }
 
     private void transparentFilter() {
         checkTransparentRows(false);
         test.frame("palette-transparent-default", image -> BrushPlaytest.home(image)
-                && transparentCheckbox(image, false));
+                && transparentToggle(image, false));
         toggleTransparent(true);
         test.frame("palette-transparent-enabled", image -> BrushPlaytest.home(image)
-                && transparentCheckbox(image, true));
+                && transparentToggle(image, true));
         toggleTransparent(false);
         test.frame("palette-transparent-disabled", image -> BrushPlaytest.home(image)
-                && transparentCheckbox(image, false));
-        test.click("inspect the filtered Color atlas", 42, 81);
+                && transparentToggle(image, false));
+        openColor("inspect the filtered Color atlas");
         unchangedPreview();
         test.client("every group excludes leaves and glass while retaining solid stone and wool", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1728,13 +1799,13 @@ final class PalettePlaytest {
                     "Unexpected filtered atlas: " + visible.stream().filter(PalettePlaytest::transparent).toList());
             return true;
         });
-        test.back("return to the filtered Pink Wool rows");
+        leaveColor("return to the filtered Pink Wool rows");
         unchangedPreview();
         toggleTransparent(true);
     }
 
     private void toggleTransparent(boolean enabled) {
-        test.click("set Transparent blocks to " + enabled, 14, 178);
+        test.click("set Transparent blocks to " + enabled, 164, 77);
         revision("regenerate the unlocked Pink Wool preview with transparency " + enabled, next -> {
             var mix = next.settings().mix();
             require(!mix.equals(preview.settings().mix()) && next.settings().equals(preview.settings().withMix(mix))
@@ -1763,7 +1834,7 @@ final class PalettePlaytest {
     }
 
     private void colorPage() {
-        test.click("open Color with the base block", 42, 81);
+        openColor("open Color with the base block");
         unchangedPreview();
         var map = new ColorMap();
         test.client("enumerate all eligible faces and all absolute hue bands", mc -> {
@@ -1791,7 +1862,7 @@ final class PalettePlaytest {
         for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
         map.chooseGrid(false);
         map.chooseGrid(true);
-        test.back("keep the nearby group choice and return home");
+        leaveColor("keep the nearby group choice and return home");
         test.frame("palette-color-back", image -> BrushPlaytest.home(image));
         unchangedPreview();
         test.client("the working Blend retained the nearby group choice", mc -> {
@@ -1929,7 +2000,7 @@ final class PalettePlaytest {
 
         int tileY(int row) {
             int height = Math.min(12, 48 / Math.clamp(atlas.length / 16, 1, ATLAS_ROWS));
-            return 43 + height / 2 + row * height;
+            return 101 + height / 2 + row * height;
         }
 
         void capture(String name) {
@@ -2027,7 +2098,7 @@ final class PalettePlaytest {
 
         void scroll(BrushScreen editor, boolean down) {
             int before = editor.atlasOffset();
-            require(editor.mouseScrolled(80 * editor.scale(), 70 * editor.scale(), 0, down ? -1 : 1)
+            require(editor.mouseScrolled(80 * editor.scale(), 119 * editor.scale(), 0, down ? -1 : 1)
                     && (down ? editor.atlasOffset() > before : editor.atlasOffset() < before), "Atlas did not scroll");
         }
 
@@ -2137,7 +2208,7 @@ final class PalettePlaytest {
 
         void reopenYellow() {
             var first = new BrushScreen[1];
-            test.back("leave the yellow ore group without locking its palette");
+            leaveColor("leave the yellow ore group without locking its palette");
             test.frame("palette-yellow-ore-home", BrushPlaytest::home);
             test.client("the yellow ore strip has no matching lock", mc -> {
                 var editor = first[0] = (BrushScreen) screen(mc);
@@ -2158,21 +2229,23 @@ final class PalettePlaytest {
             var locks = new ArrayList<BrushPreview>();
             lockCurrent(locks);
             shuffleYellow();
+            test.editPalette();
             test.click("leave the gold accent for a darker base before recalling it", 132, 81);
             revision("use a different face so the working color cannot mask a lost lock role", next -> {
                 require(!ORE.equals(next.settings().mix().getFirst()), "Darker left the ore selected");
                 verifyTerrain(next);
             });
-            test.click("recall the locked yellow component before browsing", 45, 224);
+            test.back("return to the lock list from the darker base");
+            test.click("recall the locked yellow component before browsing", 45, 172);
             revision("recall the original gold matches", next -> samePreview(locks.getFirst(), next));
-            test.click("read the stored accent without choosing a tile", 42, 81);
+            openColor("read the stored accent without choosing a tile");
             test.client("the lock restored the yellow group as well as its blocks", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(editor.selectedLock() == 0 && editor.activeColorGroup() == target
                         && oreTarget.equals(editor.colorTone(40)), "Lost the locked ore accent");
                 return true;
             });
-            test.back("leave the recalled accent untouched");
+            leaveColor("leave the recalled accent untouched");
             shuffleYellow();
             test.client("shuffling the recalled accent preserved the lock", mc -> {
                 var editor = (BrushScreen) screen(mc);
@@ -2180,7 +2253,7 @@ final class PalettePlaytest {
                 require(editor.selectedLock() == -1, "Shuffling overwrote the locked ore");
                 return true;
             });
-            test.click("return to Color without selecting a new tile", 42, 81);
+            openColor("return to Color without selecting a new tile");
             unchangedPreview();
             test.client("the yellow ore group is still active after reopening", mc ->
                     ((BrushScreen) screen(mc)).activeColorGroup() == target);
@@ -2521,43 +2594,24 @@ final class PalettePlaytest {
             require(preview.settings().paletteStrip().equals(startingColors) && !preview.creative()
                     && preview.stock().keySet().equals(Set.copyOf(stock)),
                     "Wrong starting palette or live stock: " + preview.settings() + " " + preview.stock());
-            require(editor.paletteStyle() == PaletteBuilder.Style.TONAL
-                    && editor.paletteCurve() == PaletteBuilder.Curve.SMOOTH, "Wrong Palette Edit defaults");
             return true;
         });
-        test.editPalette();
-        endpoint(end, 137);
-        revision("Tonal Smooth offers gravel, sand, both powders and stripped wood", next ->
+        pinMaterial(6, "minecraft:sand");
+        pinMaterial(6, end);
+        test.click("shuffle the supported Survival Gradient from inventory", SHUFFLE_X, SHUFFLE_Y);
+        revision("the inventory-limited ramp uses gravel, sand, both powders and stripped wood", next ->
                 stockedRamp(next, stock, preset));
-        test.frame("palette-stocked-tonal-smooth", image -> editPage(image)
-                && BrushPlaytest.buttonFace(image, 10, 215) && BrushPlaytest.buttonFace(image, 99, 215));
-        var styles = List.of(PaletteBuilder.Style.TEXTURE, PaletteBuilder.Style.ARTISTIC, PaletteBuilder.Style.TONAL);
-        for (var style : styles) {
-            test.click("cycle Palette Edit to " + style, 45, 221);
-            revision(style + " keeps every eligible stocked material", next -> stockedRamp(next, stock, preset));
-            test.client("the edited style is " + style, mc -> {
-                require(((BrushScreen) screen(mc)).paletteStyle() == style, "Style did not cycle to " + style);
-                return true;
-            });
-        }
-        BrushPreview[] smooth = {null};
-        test.client("remember the Smooth preview before changing the curve", mc -> {
-            smooth[0] = preview;
+        openColor("inspect the stocked inline browser");
+        test.client("every Survival tile and group member has stock", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var offered = new HashSet<String>();
+            for (int i = 0; i < editor.atlasRows() * 16; i++)
+                for (var id : editor.colorMembers(i)) offered.add(Pigments.swatch(id));
+            require(offered.equals(Set.copyOf(stock)), "Wrong inventory-limited groups: " + offered);
             return true;
         });
-        test.click("switch the gradient curve to Fast", 130, 221);
-        revision("Fast keeps the same stocked palette coverage", next -> stockedRamp(next, stock, preset));
-        test.client("the edited gradient curve is Fast", mc -> {
-            require(((BrushScreen) screen(mc)).paletteCurve() == PaletteBuilder.Curve.FAST, "Curve did not switch to Fast");
-            return true;
-        });
-        test.back("return home with the Fast curve");
-        test.previous("restore Smooth from Fast");
-        revision("Previous restores the Smooth preview", next -> samePreview(smooth[0], next));
-        test.client("Previous also restores the Smooth control", mc -> {
-            require(((BrushScreen) screen(mc)).paletteCurve() == PaletteBuilder.Curve.SMOOTH, "Previous left Fast active");
-            return true;
-        });
+        test.frame("palette-stocked-editor", PalettePlaytest::editPage);
+        leaveColor("close the stocked palette editor");
         test.cancelPreview("leave the Survival palette preview without painting");
         test.server("palette edits left the real wall, stored palette and stock intact", p -> {
             DimensionProbe.brushMemory(p.getMainHandItem(), List.of(preset));
@@ -2715,9 +2769,18 @@ final class PalettePlaytest {
         return colors.stream().map(id -> WorkshopStates.swatchState(preview.source(), id, preview.face())).toList();
     }
 
-    private void endpoint(String id, int y) {
-        test.click("open endpoint picker for " + id, 60, y);
+    private void pinMaterial(int slot, String id) {
+        test.swatch("pick " + id + " for slot " + slot, slot);
         chooseMaterial(id);
+        revision("replace the exact requested slot with " + id, next -> {
+            var expected = new ArrayList<>(preview.settings().paletteStrip());
+            int other = expected.indexOf(id);
+            if (other >= 0) java.util.Collections.swap(expected, slot, other);
+            else expected.set(slot, id);
+            require(next.settings().equals(preview.settings().withColors(expected)), "Unexpected replacement " + next.settings());
+            verifyTerrain(next);
+        });
+        test.client("the replacement pinned slot " + slot, mc -> ((BrushScreen) screen(mc)).pinned(slot));
     }
 
     private void chooseMaterial(String id) {

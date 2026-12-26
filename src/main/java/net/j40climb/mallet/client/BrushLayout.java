@@ -2,7 +2,6 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
-import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Pigments;
 
@@ -12,7 +11,10 @@ final class BrushLayout {
 
     static final int PICKER_CONTROLS = 20;
     static final int PATTERN_TOP = 41;
-    static final int LOCKS_TOP = 214, ROW_STEP = 22;
+    static final int PALETTE_TOP = PATTERN_TOP + 28;
+    static final int WORKING_TOP = PALETTE_TOP + 20;
+    static final int ACTIONS_TOP = WORKING_TOP + 28;
+    static final int LOCKS_TOP = ACTIONS_TOP + 45, ROW_STEP = 22;
     static final int EDIT_LEFT = WIDTH - EDGE - 2 * BrushIcon.BUTTON - 3;
     static final int PATTERN_LEFT = EDIT_LEFT - BrushIcon.BUTTON - 3;
     static final int STRIP_LEFT = EDGE + 4;
@@ -59,10 +61,8 @@ final class BrushLayout {
     }
 
     static boolean canShuffleColors(BrushPalette palette) {
-        // The start and optional end are fixed even when their slots have no pin.
-        int limit = palette.end == null || palette.scheme != PaletteBuilder.Scheme.GRADIENT
-                ? palette.steps : palette.steps - 1;
-        for (int i = 1; i < limit; i++) if (!palette.locked.containsKey(i)) return true;
+        // The base occupies slot zero. The remaining slots can each be pinned.
+        for (int i = 1; i < palette.steps; i++) if (!palette.locked.containsKey(i)) return true;
         return false;
     }
 }

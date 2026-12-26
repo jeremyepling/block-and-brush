@@ -56,7 +56,7 @@ final class BrushColors {
     }
     boolean nearby(int index) { return index >= CAPACITY && block(index) != null; }
 
-    // The home page needs only two adjacent shades. Build the map once when the browser opens.
+    // Reuse the same map as the player moves between swatches in this material group.
     private BrushAtlas atlas() {
         if (atlas == null) {
             atlas = new BrushAtlas(blocks, faces::components);

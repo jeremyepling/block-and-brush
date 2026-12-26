@@ -54,7 +54,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 46, NOISE_X = 130, SHUFFLE_Y = 158;
+    static final int SHUFFLE_X = 31, NOISE_X = 85, SHUFFLE_Y = 126;
     static final int FIRST_SHADE_Y = BrushLayout.ALL_TOP + 11;
     private static BrushPlaytest active;
 
@@ -516,11 +516,11 @@ public final class BrushPlaytest {
         frame("07-narrow-paint", image -> image.getWidth() == 680 && image.getHeight() == 480
                 && home(image));
         editPalette();
-        frame("08-narrow-edit", image -> subpage(image) && buttonFace(image, 158, 82));
+        frame("08-narrow-edit", image -> subpage(image) && mint(image, 7, 81));
         click("inspect Materials from Edit at narrow width", 35, -65);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
-        frame("12-narrow-edit-restored", image -> subpage(image) && buttonFace(image, 158, 82));
+        frame("12-narrow-edit-restored", image -> subpage(image) && mint(image, 7, 81));
         back("return home at narrow width");
     }
 
@@ -587,7 +587,7 @@ public final class BrushPlaytest {
             var screen = editor(mc);
             int stride = BrushLayout.swatchStride(screen.workingColors().size(), BrushLayout.STRIP_WIDTH);
             int x = BrushLayout.STRIP_LEFT + slot * stride + stride / 2;
-            return PlaytestInput.click(screen, x * screen.scale(), 133 * screen.scale());
+            return PlaytestInput.click(screen, x * screen.scale(), 101 * screen.scale());
         });
     }
 
@@ -599,10 +599,10 @@ public final class BrushPlaytest {
         click("choose " + name, 16 + 21 * index, 51);
     }
 
-    void editPalette() { click("open Edit with the working palette pencil", 145, 133); }
+    void editPalette() { click("open Edit with the working palette pencil", 145, 101); }
 
     void back(String name) { click(name, 14, 33); }
-    void previous(String name) { click(name, 164, 109); }
+    void previous(String name) { click(name, 143, 126); }
     void apply(String name) { click(name, 89, -14); }
 
     void noAdjustments(String name, int cells) {
@@ -751,8 +751,8 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        return panel(image) && mint(image, 7, 133) && (buttonFace(image, 72, 109) || gray(image, 72, 109, 0x30))
-                && (buttonFace(image, 158, 109) || gray(image, 158, 109, 0x30));
+        return panel(image) && mint(image, 7, 101) && (buttonFace(image, 72, 77) || gray(image, 72, 77, 0x30))
+                && (buttonFace(image, 118, 126) || gray(image, 118, 126, 0x30));
     }
 
     static boolean subpage(NativeImage image) {
@@ -760,7 +760,7 @@ public final class BrushPlaytest {
     }
 
     private static boolean materials(NativeImage image) {
-        return subpage(image) && gray(image, 158, 175, 0x20) && gray(image, 158, 199, 0x20);
+        return subpage(image) && gray(image, 8, 70, 0x20);
     }
 
     static boolean buttonFace(NativeImage image, int x, int y) {

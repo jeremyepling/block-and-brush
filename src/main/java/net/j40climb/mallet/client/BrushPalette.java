@@ -13,11 +13,9 @@ import net.j40climb.mallet.brush.Pigments;
 
 /** Builder controls live only for this editor. Only a generated mix reaches the brush. */
 final class BrushPalette {
-    String start, end;
+    String start;
     private BrushColor.Pick pick = BrushColor.Pick.AUTO;
-    int steps = BrushSettings.DEFAULT_MIX_SIZE, seed, range = 1, shift = 1;
-    PaletteBuilder.Style style = PaletteBuilder.Style.TONAL;
-    PaletteBuilder.Curve curve = PaletteBuilder.Curve.SMOOTH;
+    int steps = BrushSettings.DEFAULT_MIX_SIZE, seed;
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.GRADIENT;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
@@ -40,15 +38,10 @@ final class BrushPalette {
 
     BrushPalette copy() {
         var result = new BrushPalette(start);
-        result.end = end;
         result.pick = pick;
         result.steps = steps;
         result.seed = seed;
         result.scheme = scheme;
-        result.style = style;
-        result.curve = curve;
-        result.range = range;
-        result.shift = shift;
         result.locked.putAll(locked);
         result.colors = colors;
         result.inventory = inventory;
@@ -72,7 +65,7 @@ final class BrushPalette {
 
     // A pin takes precedence until it is removed, even across changes of style.
     String anchor(boolean first) {
-        return first ? locked.getOrDefault(0, start) : locked.getOrDefault(steps - 1, end);
+        return first ? locked.getOrDefault(0, start) : locked.get(steps - 1);
     }
 
     BrushColor.Pick pick() {
@@ -80,28 +73,14 @@ final class BrushPalette {
     }
 
     void startWith(String id, BrushColor color) {
-        anchor(true, id);
+        start = id;
+        locked.remove(0);
         pick = new BrushColor.Pick(id, color);
-    }
-
-    void editEndpoints(String first, String last) {
-        start = first;
-        end = last;
-        pick = pick();
-    }
-
-    void anchor(boolean first, String id) {
-        if (first) start = id;
-        else end = id;
-        // Choosing an endpoint explicitly replaces a lock in that slot.
-        locked.remove(first ? 0 : steps - 1);
-        pick = pick();
     }
 
     boolean canResize(int delta) {
         int next = Math.clamp(steps + (long) delta, 2, BrushSettings.MAX_MIX);
-        return steps != next && locked.keySet().stream().noneMatch(i -> i >= next
-                || i == next - 1 && end != null && !end.equals(locked.get(i)));
+        return steps != next && locked.keySet().stream().noneMatch(i -> i >= next);
     }
 
     void resize(int delta) {
@@ -110,6 +89,19 @@ final class BrushPalette {
 
     void toggle(int index) {
         if (locked.remove(index) == null) locked.put(index, colors.get(index));
+    }
+
+    // The hue browser targets exactly one slot. Reusing a block here must
+    // leave every other slot and its pin in place, even when colors repeat.
+    void paintSlot(BrushDraft draft, int index, String id, BrushColor color) {
+        var next = new ArrayList<>(colors);
+        next.set(index, id);
+        locked.put(index, id);
+        if (index == 0) {
+            start = id;
+            pick = new BrushColor.Pick(id, color);
+        }
+        choose(draft, seed, next);
     }
 
     void replace(BrushDraft draft, int index, String id) {
@@ -154,14 +146,14 @@ final class BrushPalette {
         steps = Math.max(2, colors.size());
         locked.clear();
         for (int i = 0; i < pins.size(); i++) if (pins.get(i) != null) locked.put(i, pins.get(i));
-        editEndpoints(colors.getFirst(), end != null && colors.size() > 1 ? colors.getLast() : null);
+        start = colors.getFirst();
+        pick = pick();
     }
 
     boolean sameControls(BrushPalette other) {
-        return start.equals(other.start) && java.util.Objects.equals(end, other.end) && pick().equals(other.pick())
+        return start.equals(other.start) && pick().equals(other.pick())
                 && locked.equals(other.locked) && steps == other.steps && seed == other.seed
-                && scheme == other.scheme && style == other.style && curve == other.curve
-                && range == other.range && shift == other.shift;
+                && scheme == other.scheme;
     }
 
     void pattern(BrushDraft draft, BrushPattern goal) {
@@ -170,7 +162,7 @@ final class BrushPalette {
         draft.mode = goal.mode;
         // Solid is the Paint mode. Its stored pattern field still needs a valid texture ID.
         draft.pattern = goal == BrushPattern.SOLID ? "patches" : goal.pattern;
-        scheme = end == null ? goal.scheme() : PaletteBuilder.Scheme.GRADIENT;
+        scheme = goal.scheme();
     }
 
     String base(BrushDraft draft) {
@@ -193,7 +185,6 @@ final class BrushPalette {
     boolean prepareMatches(Set<String> available, boolean creative, Pigments.Faces faces) {
         var match = pick().matching(faces);
         if (inventory && available.isEmpty()) return false;
-        if (end != null && !eligible(end, creative, faces)) end = null;
         String base = anchor(true);
         boolean included = eligible(base, creative, faces);
         if (locked.containsKey(0) || included) {
@@ -230,7 +221,7 @@ final class BrushPalette {
         }
         if (!BrushLayout.canShuffleColors(this)) return false;
         boolean blend = scheme == PaletteBuilder.Scheme.BLEND;
-        var matches = blend ? PaletteBuilder.blend(anchor(true), locked, available, creative, faces, style) : null;
+        var matches = blend ? PaletteBuilder.blend(anchor(true), locked, available, creative, faces) : null;
         var current = Set.copyOf(colors);
         List<String> reordered = null;
         int fallbackSeed = 0;
@@ -269,9 +260,9 @@ final class BrushPalette {
 
     private List<String> roll(int nextSeed, Set<String> available, boolean creative, Pigments.Faces faces, String target) {
         var next = PaletteBuilder.generate(anchor(true), target, steps, nextSeed, locked,
-                available, creative, range, shift, faces, scheme, style, curve);
-        // Free ramps read light to dark. A manually chosen end or pin defines its own order.
-        if (scheme == PaletteBuilder.Scheme.GRADIENT && end == null && locked.isEmpty()) {
+                available, creative, 1, 1, faces, scheme);
+        // Free ramps read light to dark. Pinned slots define their own order.
+        if (scheme == PaletteBuilder.Scheme.GRADIENT && locked.isEmpty()) {
             next = next.stream().sorted(Comparator.comparingDouble(
                     (String id) -> PaletteBuilder.lightness(id, faces)).reversed()).toList();
         }

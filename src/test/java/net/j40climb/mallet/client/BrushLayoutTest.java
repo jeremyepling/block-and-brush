@@ -98,11 +98,13 @@ class BrushLayoutTest {
         assertTrue(BrushLayout.canShuffleColors(palette));
         palette.toggle(1);
         assertTrue(BrushLayout.canShuffleColors(palette));
-        palette.anchor(false, "minecraft:diorite");
+        palette.toggle(2);
         assertFalse(BrushLayout.canShuffleColors(palette));
         palette.toggle(1);
         assertTrue(BrushLayout.canShuffleColors(palette));
+        palette.toggle(2);
         palette.resize(-1);
+        palette.toggle(1);
         assertFalse(BrushLayout.canShuffleColors(palette));
     }
 }

@@ -78,8 +78,8 @@ class BrushPaletteTest {
     void generateChangesColorsWithoutChangingThePattern() {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 123));
         var palette = new BrushPalette(LIGHT);
-        assertNull(palette.end);
-        palette.anchor(false, DARK);
+        assertNull(palette.anchor(false));
+        palette.locked.put(palette.steps - 1, DARK);
         assertEquals(List.of(DARK), draft.mix);
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
         var settings = draft.settings();
@@ -94,11 +94,10 @@ class BrushPaletteTest {
     }
 
     @Test
-    void pinnedBlendColorOverridesAnOlderGradientEndUntilUnpinned() {
+    void pinnedBlendColorIsTheGradientEndUntilUnpinned() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT), 101));
         var palette = new BrushPalette(LIGHT);
         var faces = new Pigments.Faces() {};
-        palette.anchor(false, DARK);
         palette.scheme = PaletteBuilder.Scheme.BLEND;
         palette.generate(draft, Set.of(), true, faces);
         var pin = palette.colors.getLast();
@@ -111,8 +110,8 @@ class BrushPaletteTest {
         palette.shuffle(draft, Set.of(), true, faces);
         assertEquals(pin, draft.mix.getLast());
         palette.toggle(palette.steps - 1);
-        palette.generate(draft, Set.of(), true, faces);
-        assertEquals(DARK, draft.mix.getLast());
+        assertNull(palette.anchor(false));
+        assertTrue(palette.canResize(-1));
     }
 
     @Test
@@ -120,18 +119,19 @@ class BrushPaletteTest {
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(DARK), 321));
         var palette = new BrushPalette(DARK);
         palette.resize(2);
-        palette.anchor(false, LIGHT);
+        palette.locked.put(6, LIGHT);
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
         assertTrue(draft.reversed);
         var before = draft.settings();
-        for (int index : List.of(0, 2, 5, 6)) palette.toggle(index);
-        palette.anchor(true, "minecraft:stone");
+        for (int index : List.of(0, 2, 5)) palette.toggle(index);
+        palette.startWith("minecraft:stone", BrushColor.MAIN);
         assertFalse(palette.canResize(-1));
         palette.resize(-1);
         assertEquals(7, palette.steps);
         assertEquals(Set.of(2, 5, 6), palette.locked.keySet());
         palette.toggle(6);
-        assertFalse(palette.canResize(-1));
+        assertTrue(palette.canResize(-1));
+        assertFalse(palette.canResize(-2));
         palette.toggle(5);
         assertTrue(palette.canResize(-1));
         palette.resize(-1);
@@ -243,11 +243,9 @@ class BrushPaletteTest {
         var initial = draft.settings();
         var palette = new BrushPalette(draft);
         history.remember(draft, palette);
-        palette.anchor(false, DARK);
         palette.resize(5);
+        palette.locked.put(6, DARK);
         palette.scheme = PaletteBuilder.Scheme.GRADIENT;
-        palette.range = 2;
-        palette.shift = 2;
         palette.seed = 7;
         palette.inventory = true;
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
@@ -266,10 +264,8 @@ class BrushPaletteTest {
         assertEquals(restored.colors.get(2), restored.locked.get(2));
         assertEquals(7, restored.seed);
         assertEquals(7, restored.steps);
-        assertEquals(DARK, restored.end);
+        assertEquals(DARK, restored.anchor(false));
         assertEquals(PaletteBuilder.Scheme.GRADIENT, restored.scheme);
-        assertEquals(2, restored.range);
-        assertEquals(2, restored.shift);
         assertTrue(restored.inventory);
         assertTrue(history.hasPrevious());
         assertEquals(initial, history.previous().settings());
@@ -302,16 +298,18 @@ class BrushPaletteTest {
         history.remember(draft, palette);
         var rows = new BrushRows();
         rows.remember(draft, palette);
-        palette.anchor(true, LIGHT);
+        palette.startWith(LIGHT, BrushColor.MAIN);
         assertEquals(BrushColor.MAIN, palette.pick().forFace(ore));
         assertEquals(BrushColor.ACCENT, history.previous().palette().pick().forFace(ore));
         var reopened = rows.reopen(draft, LIGHT, false);
         assertEquals(BrushColor.ACCENT, reopened.pick().forFace(ore));
         assertEquals(ore, reopened.anchor(true));
-        reopened.editEndpoints(other, ore);
+        var swapped = new BrushDraft(draft.settings());
+        reopened.replace(swapped, 1, ore);
+        reopened.replace(swapped, 0, other);
         assertEquals(gold, reopened.pick().matching(faces).tone(ore));
         assertEquals(red, reopened.pick().matching(faces).tone(other));
-        reopened.anchor(false, LIGHT);
+        reopened.replace(swapped, 1, LIGHT);
         assertEquals(red, reopened.pick().matching(faces).tone(ore));
         palette.startWith(ore, BrushColor.ACCENT);
         palette.locked.put(0, other);
@@ -419,5 +417,27 @@ class BrushPaletteTest {
         assertFalse(palette.prepareFilter(draft, Set.of(), true, new Pigments.Faces() {}));
         assertEquals(List.of(LIGHT, DARK), draft.mix);
         assertEquals(DARK, palette.anchor(true));
+    }
+
+    @Test void inlineColorEditsChangeOnlyTheirSlotEvenWhenAnotherPinHasThatColor() {
+        var original = List.of(LIGHT, "minecraft:stone", DARK);
+        for (int slot = 0; slot < original.size(); slot++) {
+            var draft = new BrushDraft(BrushSettings.defaults("texture", original, 23));
+            var palette = new BrushPalette(draft);
+            int other = (slot + 1) % original.size();
+            palette.toggle(other);
+            var locked = palette.copy();
+            String color = original.get(other);
+            palette.paintSlot(draft, slot, color, BrushColor.MAIN);
+            var expected = new java.util.ArrayList<>(original);
+            expected.set(slot, color);
+            assertEquals(expected, palette.colors);
+            assertEquals(expected, draft.mix);
+            assertEquals(23, draft.seed);
+            assertEquals(color, palette.locked.get(slot));
+            assertEquals(color, palette.locked.get(other));
+            assertEquals(original, locked.colors);
+            assertFalse(locked.locked.containsKey(slot));
+        }
     }
 }
