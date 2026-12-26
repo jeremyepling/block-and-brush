@@ -18,6 +18,7 @@ final class BrushAtlas {
     private record Pair(int first, int second, double distance) {}
 
     private final List<Group> groups;
+    private final List<Block> anchors;
     private final Map<String, Integer> membership = new HashMap<>();
 
     BrushAtlas(List<Block> blocks) {
@@ -26,6 +27,9 @@ final class BrushAtlas {
 
     BrushAtlas(List<Block> blocks, java.util.function.Function<String, List<Tone>> components) {
         var clusters = cluster(blocks);
+        // Keep the original tiles for component lookup even when several share one browser page.
+        anchors = clusters.stream().map(Group::tile).toList();
+        combineShades(clusters);
         // Bands position tiles after grouping. A column boundary cannot split near-identical colors.
         var columns = new ArrayList<List<Group>>(COLUMNS);
         for (int i = 0; i < COLUMNS; i++) columns.add(new ArrayList<>());
@@ -67,13 +71,12 @@ final class BrushAtlas {
     int closest(Tone color) {
         int result = -1;
         double best = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < groups.size(); i++) {
-            Block candidate = tile(i);
-            if (candidate == null || !related(candidate.tone(), color)) continue;
+        for (Block candidate : anchors) {
+            if (!related(candidate.tone(), color)) continue;
             double distance = candidate.distance(color);
             if (distance > .20 * .20) continue;
             if (distance < best) {
-                result = i;
+                result = group(candidate.id());
                 best = distance;
             }
         }
@@ -94,9 +97,15 @@ final class BrushAtlas {
 
     private static double chroma(Tone t) { return Math.hypot(t.a(), t.b()); }
 
+    private static final double WHITE_LIGHTNESS = .825;
+
+    private static boolean neutral(Tone t) {
+        return chroma(t) < (t.l() >= WHITE_LIGHTNESS ? .04 : .025);
+    }
+
     private static boolean related(Tone a, Tone b) {
         double ca = chroma(a), cb = chroma(b);
-        if (ca < .025 || cb < .025) return ca < .025 && cb < .025;
+        if (neutral(a) || neutral(b)) return neutral(a) && neutral(b);
         return Math.hypot(a.a() - b.a(), a.b() - b.b()) <= .025
                 || a.a() * b.a() + a.b() * b.b() >= ca * cb * Math.cos(Math.toRadians(36));
     }
@@ -175,6 +184,54 @@ final class BrushAtlas {
         groups.removeIf(Objects::isNull);
     }
 
+    // Combine neighboring sparse shades for browsing. Bound the full span so a chain
+    // of small groups cannot bridge unrelated hues. Never force a full page.
+    private static void combineShades(List<Group> groups) {
+        var links = new ArrayList<Pair>();
+        int[] owner = new int[groups.size()];
+        var tiles = new ArrayList<List<Tone>>();
+        for (int i = 0; i < groups.size(); i++) {
+            owner[i] = i;
+            Group a = groups.get(i);
+            Tone x = a.tile.tone();
+            tiles.add(new ArrayList<>(List.of(x)));
+            for (int j = 0; j < i; j++) {
+                Group b = groups.get(j);
+                Tone y = b.tile.tone();
+                if (neutral(x) != neutral(y)) continue;
+                int small = Math.min(a.members.size(), b.members.size());
+                if (neutral(x)) {
+                    if (Math.max(x.l(), y.l()) >= WHITE_LIGHTNESS || small > 2 * BrushColors.SIDE) continue;
+                } else if (small >= BrushColors.SIDE || !nearHue(x, y, 24)) continue;
+                links.add(new Pair(i, j, a.tile.distance(y)));
+            }
+        }
+        links.sort(Comparator.comparingDouble(Pair::distance));
+        for (var edge : links) {
+            int a = owner[edge.first], b = owner[edge.second];
+            if (a == b) continue;
+            Group left = groups.get(a), right = groups.get(b);
+            boolean gray = neutral(left.tile.tone());
+            int limit = gray ? BrushColors.CAPACITY : 3 * BrushColors.SIDE;
+            if (left.members.size() + right.members.size() > limit) continue;
+            if (!tiles.get(a).stream().allMatch(x -> tiles.get(b).stream().allMatch(y ->
+                    gray ? Math.abs(x.l() - y.l()) <= .16 :
+                            nearHue(x, y, 48) && Math.abs(x.l() - y.l()) <= .42))) continue;
+            var merged = new ArrayList<>(left.members);
+            merged.addAll(right.members);
+            Block tile = left.members.size() > right.members.size() ? left.tile : right.tile;
+            groups.set(a, new Group(tile, List.copyOf(merged)));
+            groups.set(b, null);
+            tiles.get(a).addAll(tiles.get(b));
+            for (int i = 0; i < owner.length; i++) if (owner[i] == b) owner[i] = a;
+        }
+        groups.removeIf(Objects::isNull);
+    }
+
+    private static boolean nearHue(Tone x, Tone y, int degrees) {
+        return x.a() * y.a() + x.b() * y.b() >= chroma(x) * chroma(y) * Math.cos(Math.toRadians(degrees));
+    }
+
     private static boolean closeToTile(Block block, Tone tile) {
         Tone tone = block.tone();
         if (block.distance(tile) > .16 * .16) return false;
@@ -200,13 +257,13 @@ final class BrushAtlas {
         if (l < .34) return 0;
         if (l < .51) return 1;
         if (l < .68) return 2;
-        return l < .84 ? 3 : 4;
+        return l < WHITE_LIGHTNESS ? 3 : 4;
     }
 
     // A fixed OKLCh hue interval stays in the same place even when the stock filter changes.
     // Center the red band near 29 degrees so warm reds stay together across the spectrum.
     static int column(Tone tone) {
-        if (chroma(tone) < .025) return 0;
+        if (neutral(tone)) return 0;
         double degrees = Math.toDegrees(Math.atan2(tone.b(), tone.a()));
         return 1 + (int) (((degrees + 360 - 17) % 360) * (COLUMNS - 1) / 360);
     }

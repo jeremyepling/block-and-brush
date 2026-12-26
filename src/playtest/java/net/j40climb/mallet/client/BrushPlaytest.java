@@ -571,14 +571,14 @@ public final class BrushPlaytest {
             if (group == screen.activeColorGroup()) return true;
             int row = group / 16 - screen.atlasOffset();
             if (row < 0 || row >= 8) {
-                require(screen.mouseScrolled(80 * screen.scale(), 94 * screen.scale(), 0, row < 0 ? 1 : -1),
+                require(screen.mouseScrolled(80 * screen.scale(), 108 * screen.scale(), 0, row < 0 ? 1 : -1),
                         "Could not scroll to " + id);
                 return false;
             }
             int height = Math.min(12, 48 / Math.clamp(screen.atlasRows(), 1, 8));
             representative[0] = screen.atlasBlock(group);
             return PlaytestInput.click(screen, (14 + group % 16 * 10) * screen.scale(),
-                    (76 + row * height + height / 2) * screen.scale());
+                    (90 + row * height + height / 2) * screen.scale());
         });
         client("choose the exact face " + id, mc -> {
             var screen = editor(mc);

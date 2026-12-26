@@ -20,7 +20,8 @@ final class BrushLayout {
 
     private BrushLayout() {}
 
-    static final int ATLAS_TOP = 76, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
+    static final int SEARCH_TOP = 70, SEARCH_HEIGHT = 16;
+    static final int ATLAS_TOP = SEARCH_TOP + SEARCH_HEIGHT + 4, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
     static final int GRID_BOTTOM = GRID_TOP + BrushColors.SIDE * TILE;
 
     static int colorX(int slot) {

@@ -17,6 +17,7 @@ import net.j40climb.mallet.brush.Pigments;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.EditBox;
 //? if >=26.1 {
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -38,6 +39,8 @@ final class BrushScreen extends Screen {
 
     private SwatchFace swatches;
     private BrushColors browser;
+    private EditBox search;
+    private BrushSearch matches;
     private static final int ATLAS_ROWS = 8;
     private int atlasOffset, lockOffset;
     private boolean stockOnly;
@@ -150,7 +153,19 @@ final class BrushScreen extends Screen {
         onClose();
     }
 
+    @Override protected void init() {
+        var hint = Component.translatable("brush.block_and_brush.search");
+        search = new EditBox(font, EDGE, BrushLayout.SEARCH_TOP, WIDTH, BrushLayout.SEARCH_HEIGHT, search, hint);
+        search.setHint(hint);
+        search.setMaxLength(96);
+        search.setResponder(value -> {
+            hits.clear();
+            if (matches != null) matches.filter(value);
+        });
+    }
+
     private void open(String name) {
+        clearSearch();
         targetSlot = -1;
         materialsOpen = false;
         if (name.equals("mixes")) savedList.open();
@@ -463,6 +478,7 @@ final class BrushScreen extends Screen {
         if (browser == null || stockOnly != palette.inventory || !browser.canSelect(base)) {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
+            matches = null;
             atlasOffset = 0;
         }
         browser.select(base, targetSlot < 0 ? palette.pick().forFace(base) : targetRole);
@@ -470,6 +486,7 @@ final class BrushScreen extends Screen {
     }
 
     private void startWith(String id, int group) {
+        clearSearch();
         var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
         if (targetSlot >= 0) {
             targetRole = color;
@@ -515,7 +532,55 @@ final class BrushScreen extends Screen {
         if (hover) tip = base && targetSlot < 0 ? label("color_base", name(id)) : name(id);
     }
 
+    String searchText() { return search == null ? "" : search.getValue(); }
+    String searchResult(int slot) { return matches == null ? null : matches.result(slot); }
+
+    private void clearSearch() {
+        if (search == null) return;
+        if (search.isFocused()) setFocused(null);
+        if (!searchText().isEmpty()) search.setValue("");
+    }
+
+    private void searchField(GuiGraphicsExtractor g) {
+        boolean clear = !searchText().isEmpty();
+        search.setWidth(WIDTH - (clear ? 18 : 0));
+        //? if >=26.4 {
+        /*search.extractRenderState(g);
+        *///?} else if >=26.1 {
+        search.extractRenderState(g, mouseX, mouseY, 0);
+        //?} else {
+        /*search.render(g, mouseX, mouseY, 0);
+        *///?}
+        if (clear && icon(g, RIGHT - 16, BrushLayout.SEARCH_TOP, 16, 16, BrushIcon.CLOSE, this::clearSearch))
+            tip = label("clear_search");
+    }
+
+    private void searchResults(GuiGraphicsExtractor g, BrushColors colors) {
+        if (matches == null) {
+            matches = new BrushSearch(colors.choices(), this::name);
+            matches.filter(searchText());
+        }
+        if (matches.rows() == 0) {
+            center(g, label("no_results"), EDGE + WIDTH / 2, BrushLayout.GRID_TOP + 6, QUIET);
+            return;
+        }
+        for (int i = 0; i < BrushColors.CAPACITY; i++) {
+            String id = matches.result(i);
+            if (id == null) break;
+            colorTile(g, id, colorX(i), colorY(i), colorSize(), id.equals(colorTarget()),
+                    () -> startWith(id, colors.group(id)));
+        }
+        if (matches.rows() > BrushColors.SIDE) {
+            int height = BrushLayout.GRID_BOTTOM - BrushLayout.GRID_TOP;
+            int top = BrushLayout.GRID_TOP + height * matches.row() / matches.rows();
+            int bottom = BrushLayout.GRID_TOP + height * (matches.row() + BrushColors.SIDE) / matches.rows();
+            g.fill(RIGHT - 1, BrushLayout.GRID_TOP, RIGHT + 1, BrushLayout.GRID_BOTTOM, LINE);
+            g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
+        }
+    }
+
     private void colorPage(GuiGraphicsExtractor g) {
+        searchField(g);
         if (emptyInventory() || colors().empty()) {
             center(g, label("no_choices"), EDGE + WIDTH / 2, BrushLayout.ATLAS_TOP, QUIET);
             return;
@@ -541,6 +606,10 @@ final class BrushScreen extends Screen {
             int bottom = BrushLayout.ATLAS_TOP + 48 * last / colors.rows();
             g.fill(RIGHT - 1, BrushLayout.ATLAS_TOP, RIGHT + 1, BrushLayout.ATLAS_TOP + 48, LINE);
             g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
+        }
+        if (!searchText().isBlank()) {
+            searchResults(g, colors);
+            return;
         }
         for (int i = 0; i < BrushColors.CAPACITY; i++) {
             String id = colors.block(i);
@@ -823,6 +892,17 @@ final class BrushScreen extends Screen {
         // The pointer may have moved since the last frame, especially on a scrollbar click.
         mouseX = (int) (x / scale());
         mouseY = (int) (y / scale());
+        if (tab.equals("palette_edit") && !materialsOpen && search.isMouseOver(mouseX, mouseY)) {
+            releaseMovement();
+            setFocused(search);
+            //? if >=26.1 {
+            search.mouseClicked(new MouseButtonEvent(mouseX, mouseY, event.buttonInfo()), twice);
+            //?} else {
+            /*search.mouseClicked(mouseX, mouseY, button);
+            *///?}
+            return true;
+        }
+        if (search.isFocused()) setFocused(null);
         for (Hit hit : hits) {
             if (hit.over(mouseX, mouseY)) {
                 hit.click.run();
@@ -880,7 +960,9 @@ final class BrushScreen extends Screen {
         if (materialsOpen) {
             if (sidebar) page -= delta;
         } else if (tab.equals("palette_edit")) {
-            if (sidebar && !emptyInventory())
+            if (sidebar && matches != null && !searchText().isBlank() && y / scale() >= BrushLayout.GRID_TOP)
+                matches.scroll(-delta);
+            else if (sidebar && !emptyInventory())
                 atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {
             lockOffset = Math.clamp(lockOffset - delta, 0, Math.max(0, rows.size() - lockCapacity()));
@@ -896,13 +978,22 @@ final class BrushScreen extends Screen {
     /*public boolean keyPressed(int key, int scan, int modifiers) {
     *///?}
         if (key == InputConstants.KEY_ESCAPE) {
-            back();
+            if (search.isFocused() || !searchText().isEmpty()) clearSearch();
+            else back();
             return true;
         }
         //? if >=26.1 {
+        if (search.isFocused()) {
+            search.keyPressed(event);
+            return true;
+        }
         return movement(binding -> binding.matches(event), true) || super.keyPressed(event);
         //?} else {
-        /*return movement(binding -> binding.matches(key, scan), true) || super.keyPressed(key, scan, modifiers);
+        /*if (search.isFocused()) {
+            search.keyPressed(key, scan, modifiers);
+            return true;
+        }
+        return movement(binding -> binding.matches(key, scan), true) || super.keyPressed(key, scan, modifiers);
         *///?}
     }
 
@@ -935,9 +1026,13 @@ final class BrushScreen extends Screen {
         onClose();
     }
 
-    @Override public void removed() {
+    private void releaseMovement() {
         for (var binding : heldMovement) binding.setDown(false);
         heldMovement.clear();
+    }
+
+    @Override public void removed() {
+        releaseMovement();
         super.removed();
     }
 

@@ -10,15 +10,6 @@ final class BrushColors {
     static final int SIDE = 9, CENTER = SIDE * SIDE / 2;
 
     static final int CAPACITY = SIDE * SIDE;
-    private static final List<Integer> SLOTS = java.util.stream.IntStream.range(0, CAPACITY)
-            .filter(i -> i != CENTER).boxed()
-            .sorted(Comparator.comparingInt(BrushColors::radiusSquared)).toList();
-
-    private static int radiusSquared(int i) {
-        int x = i % SIDE - SIDE / 2, y = i / SIDE - SIDE / 2;
-        return x * x + y * y;
-    }
-
     record Block(String id, Tone tone) {
         double distance(Tone target) {
             return net.j40climb.mallet.brush.ColorMatch.squared(tone, target);
@@ -133,13 +124,12 @@ final class BrushColors {
 
     private void arrangeGroup() {
         Arrays.fill(grid, null);
-        Block tile = atlas.tile(active);
-        grid[CENTER] = tile;
-        // Anchor the grid to the group's representative, including when returning to this group.
-        var nearest = atlas.members(active).stream()
-                .filter(b -> !b.id.equals(tile.id) && colorFor(b.id, active) != BrushColor.ACCENT)
-                .sorted(Comparator.comparingDouble((Block b) -> b.distance(tile.tone)).thenComparing(Block::id))
-                .toList();
-        for (int i = 0; i < nearest.size(); i++) grid[SLOTS.get(i)] = nearest.get(i);
+        var visible = atlas.members(active).stream()
+                .filter(b -> colorFor(b.id, active) != BrushColor.ACCENT).toList();
+        BrushGrid.arrange(grid, visible, atlas.tile(active).tone());
+    }
+
+    List<String> choices() {
+        return blocks.stream().map(Block::id).toList();
     }
 }

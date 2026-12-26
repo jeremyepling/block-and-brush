@@ -137,23 +137,23 @@ class BrushColorsTest {
                 assertTrue(snapshot.get(i - BrushAtlas.COLUMNS).tone().l() >= block.tone().l());
             browser.select(block.id());
             assertEquals(i, browser.highlighted());
-            assertEquals(block.id(), browser.block(BrushColors.CENTER));
+            assertEquals(block.id(), browser.block(browser.selectedSlot()));
             assertSame(block, browser.atlas(i));
         }
         assertEquals(0, new BrushAtlas(List.of()).rows());
     }
 
-    @Test void neutralBandsStaySeparateAndTightlyClusteredHuesStayTogether() {
+    @Test void nearbyNeutralBandsJoinWithoutCombiningTheDarkestAndLightest() {
         var blocks = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 50; i++) {
             blocks.add(new BrushColors.Block("neutral" + i, new Pigments.Tone(i, .16 + .017 * i, .018, -.012)));
             blocks.add(new BrushColors.Block("brown" + i, new Pigments.Tone(50 + i, .35 + .004 * i, .05, .07)));
         }
         var atlas = new BrushAtlas(blocks);
-        assertEquals(5, atlas.rows());
+        assertEquals(4, atlas.rows());
         assertEquals(50, atlas.members(atlas.group("brown0")).size());
         assertNotEquals(atlas.group("neutral0"), atlas.group("neutral49"));
-        assertEquals(5, blocks.stream().filter(b -> b.id().startsWith("neutral"))
+        assertEquals(4, blocks.stream().filter(b -> b.id().startsWith("neutral"))
                 .map(b -> atlas.group(b.id())).distinct().count());
     }
 
