@@ -8,7 +8,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.j40climb.mallet.brush.BrushPreview;
+import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -418,11 +420,18 @@ final class ControlsPlaytest {
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
         test.openEditor();
-        test.client("keep the five-color target without padding the scarce blue sample", mc -> {
+        test.client("fill the five-color target with distinct available Blue Wool matches", mc -> {
             var editor = (BrushScreen) screen(mc);
-            var mix = editor.preview().settings().mix();
-            require(editor.paletteSize() == 5 && mix.size() == 3 && mix.contains("minecraft:blue_concrete")
-                    && mix.contains("minecraft:lapis_block"), "Unexpected Blue Wool palette " + mix);
+            var shown = editor.preview();
+            var mix = shown.settings().mix();
+            String anchor = "minecraft:blue_wool";
+            var faces = new SwatchFace(shown, BrushClient.preferences().transparent());
+            var expected = PaletteBuilder.blend(anchor, Map.of(), Set.of(), false,
+                    BrushColor.MAIN.forPalette(faces, anchor)).roll(5, 0);
+            require(!shown.creative() && editor.paletteSize() == 5 && mix.equals(expected)
+                    && mix.stream().distinct().count() == mix.size() && mix.getFirst().equals(anchor)
+                    && mix.contains("minecraft:blue_concrete") && mix.contains("minecraft:lapis_block"),
+                    "Unexpected Blue Wool palette " + mix + ", expected " + expected);
             return true;
         });
         test.pattern("patches");
