@@ -408,4 +408,16 @@ class BrushPaletteTest {
         assertEquals(DARK, palette.locked.get(1));
         assertEquals(15, draft.seed);
     }
+
+    @Test void solidFiltersThePaintedSlotEvenWhenGradientSortedTheBaseLast() {
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(DARK), 15));
+        var palette = new BrushPalette(draft);
+        palette.choose(draft, 9, List.of(LIGHT, DARK));
+        assertEquals(DARK, palette.base(draft));
+        palette.pattern(draft, BrushPattern.SOLID);
+        assertEquals(LIGHT, palette.base(draft));
+        assertFalse(palette.prepareFilter(draft, Set.of(), true, new Pigments.Faces() {}));
+        assertEquals(List.of(LIGHT, DARK), draft.mix);
+        assertEquals(DARK, palette.anchor(true));
+    }
 }

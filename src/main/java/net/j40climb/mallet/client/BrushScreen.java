@@ -300,17 +300,17 @@ final class BrushScreen extends Screen {
         var choices = emptyInventory() ? null : colors();
         boolean enabled = choices != null && !choices.empty();
         String base = colorBase();
-        if (button(g, EDGE, 69, 112, 24, "", false, enabled ? this::browse : null))
+        if (button(g, EDGE, 69, 120, 24, "", false, enabled ? this::browse : null))
             tip = name(base) + "\n" + label(enabled ? "palette_color" : "no_choices");
-        swatches.draw(g, base, EDGE + 3, 72, 18);
-        text(g, label("base_block"), EDGE + 25, 72, QUIET);
-        text(g, fit(name(base), 85), EDGE + 25, 83, TEXT);
-        shadeButton(g, 122, BrushIcon.DARKER, "darker", enabled ? choices.darker() : null);
-        shadeButton(g, 148, BrushIcon.LIGHTER, "lighter", enabled ? choices.lighter() : null);
+        swatches.draw(g, base, EDGE + 3, 73, 16);
+        text(g, label("base_block"), EDGE + 22, 72, QUIET);
+        text(g, fit(name(base), 96), EDGE + 22, 83, TEXT);
+        shadeButton(g, 130, BrushIcon.DARKER, "darker", enabled ? choices.darker() : null);
+        shadeButton(g, 152, BrushIcon.LIGHTER, "lighter", enabled ? choices.lighter() : null);
     }
 
     private void shadeButton(GuiGraphicsExtractor g, int x, BrushIcon icon, String title, String id) {
-        if (icon(g, x, 69, 24, 24, icon, id == null ? null : () -> startWith(id)))
+        if (icon(g, x, 69, 20, 24, icon, id == null ? null : () -> startWith(id)))
             tip = label(title) + (id == null ? "" : " · " + name(id));
     }
 
@@ -469,7 +469,7 @@ final class BrushScreen extends Screen {
         browser = null;
         if (rows.comparing() || rows.contains(draft.settings(), palette) || emptyInventory()) return;
         var next = palette.copy();
-        if (!next.prepareMatches(available(), preview.creative(), swatches)) return;
+        if (!next.prepareFilter(draft, available(), preview.creative(), swatches)) return;
         history.remember(draft, palette);
         palette = next;
         if (BrushPattern.of(draft) == BrushPattern.SOLID)
@@ -478,7 +478,7 @@ final class BrushScreen extends Screen {
         update();
     }
 
-    String colorBase() { return palette.anchor(true); }
+    String colorBase() { return palette.base(draft); }
     String colorBlock(int index) { return colors().block(index); }
 
     private BrushColors colors() {

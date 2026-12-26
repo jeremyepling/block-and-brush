@@ -173,6 +173,21 @@ final class BrushPalette {
         scheme = end == null ? goal.scheme() : PaletteBuilder.Scheme.GRADIENT;
     }
 
+    String base(BrushDraft draft) {
+        return BrushPattern.of(draft) == BrushPattern.SOLID ? colors.getFirst() : anchor(true);
+    }
+
+    boolean prepareFilter(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
+        if (BrushPattern.of(draft) == BrushPattern.SOLID) {
+            // A free gradient can sort the original base to the end. Only the
+            // first swatch is painted by Solid, so filter that material alone.
+            String visible = colors.getFirst();
+            if (locked.containsKey(0) || eligible(visible, creative, faces)) return false;
+            if (!visible.equals(start)) startWith(visible, BrushColor.MAIN);
+        }
+        return prepareMatches(available, creative, faces);
+    }
+
     // A locked row or a loaded palette can be outside the current filters. Derive
     // alternatives from the closest eligible face without changing the original row.
     boolean prepareMatches(Set<String> available, boolean creative, Pigments.Faces faces) {
