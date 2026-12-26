@@ -571,7 +571,7 @@ final class PalettePlaytest {
         int column = switch (color) {
             case "red" -> 1;
             case "black" -> 0;
-            case "magenta" -> 8;
+            case "magenta" -> 6;
             case "brown" -> 2;
             default -> throw new AssertionError(color);
         };
