@@ -2277,9 +2277,7 @@ final class PalettePlaytest {
     }
 
     private static boolean pinkApplyEnabled(NativeImage image) {
-        int width = image.getWidth() / 2, height = image.getHeight() / 2;
-        int panelHeight = (int) (height / BrushLayout.scale(width, height));
-        return BrushPlaytest.home(image) && BrushPlaytest.mint(image, 79, panelHeight - 13);
+        return BrushPlaytest.home(image) && BrushPlaytest.idleApply(image);
     }
 
     private static boolean floatingPink(Level level, BlockState wool) {
