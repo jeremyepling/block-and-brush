@@ -2013,7 +2013,7 @@ final class PalettePlaytest {
                     && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
             return true;
         });
-        openColor("open the automatic palette before adding a swatch from Edit");
+        test.swatch("open Edit on an existing swatch before adding a sixth", 0);
         test.click("click the sixth empty swatch in Edit", 99, 56);
         test.client("target an append in Edit and keep all five colors untouched", mc -> {
             var editor = (BrushScreen) screen(mc);
