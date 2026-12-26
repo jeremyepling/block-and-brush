@@ -99,12 +99,28 @@ final class PlaytestInput {
     }
 
     static boolean clickHovered(Minecraft mc) {
+        return click(screen(mc), pointerX(mc), pointerY(mc));
+    }
+
+    static boolean pointerAt(Minecraft mc, int x, int y) {
+        return Math.abs(pointerX(mc) - x) < 0.5 && Math.abs(pointerY(mc) - y) < 0.5;
+    }
+
+    private static double pointerX(Minecraft mc) {
         var window = mc.getWindow();
         //? if >=26.1 {
-        return click(screen(mc), mc.mouseHandler.getScaledXPos(window), mc.mouseHandler.getScaledYPos(window));
+        return mc.mouseHandler.getScaledXPos(window);
         //?} else {
-        /*return click(screen(mc), mc.mouseHandler.xpos() * screen(mc).width / window.getScreenWidth(),
-                mc.mouseHandler.ypos() * screen(mc).height / window.getScreenHeight());
+        /*return mc.mouseHandler.xpos() * screen(mc).width / window.getScreenWidth();
+        *///?}
+    }
+
+    private static double pointerY(Minecraft mc) {
+        var window = mc.getWindow();
+        //? if >=26.1 {
+        return mc.mouseHandler.getScaledYPos(window);
+        //?} else {
+        /*return mc.mouseHandler.ypos() * screen(mc).height / window.getScreenHeight();
         *///?}
     }
 

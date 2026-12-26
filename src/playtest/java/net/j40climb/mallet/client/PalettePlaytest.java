@@ -584,7 +584,12 @@ final class PalettePlaytest {
         test.client("the " + name + " search starts clear in a different hue", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.searchText().isEmpty() && editor.editingSwatch() == slot && editor.preview().equals(preview)
-                    && editor.activeColorGroup() != editor.colorGroup(id), "Wrong initial search state");
+                    && editor.activeColorGroup() != editor.colorGroup(id),
+                    "Wrong initial " + name + " search state: searchText='" + editor.searchText()
+                            + "', editingSwatch=" + editor.editingSwatch() + " (expected " + slot + ")"
+                            + ", previewUnchanged=" + editor.preview().equals(preview)
+                            + ", revision=" + editor.preview().id() + " (expected " + preview.id() + ")"
+                            + ", activeGroup=" + editor.activeColorGroup() + ", dioriteGroup=" + editor.colorGroup(id));
             return true;
         });
         test.click("focus " + name + " search", 40, 78);

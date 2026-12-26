@@ -808,13 +808,21 @@ final class ControlsPlaytest {
 
     private void flingHistory(String action, int offsetY, int remaining) {
         holdWheel(action);
+        // Opening a screen can consume the first move as the mouse input anchor.
+        // Begin the gesture at the neutral center, then cross the button in a separate event.
+        test.client("start the " + action + " fling in the wheel center", mc -> {
+            move(mc, screen(mc).width / 2, screen(mc).height / 2);
+            return true;
+        });
         test.client("fling toward " + action + " past the button to the screen edge", mc -> {
+            if (button(mc, "undo").isHovered() || button(mc, "redo").isHovered()) return false;
             int x = 2, y = screen(mc).height / 2 + offsetY;
             require(x < button(mc, action).getX(), "Fling must land beyond the visible " + action + " button");
             move(mc, x, y);
             return true;
         });
-        test.client("render hovered " + action + " at the screen edge", mc -> button(mc, action).isHovered());
+        test.client("render hovered " + action + " at the screen edge", mc ->
+                PlaytestInput.pointerAt(mc, 2, screen(mc).height / 2 + offsetY) && button(mc, action).isHovered());
         test.frame("controls-mallet-" + action + "-fling", image -> image.getWidth() == 1280);
         release("release C to " + action + " from the screen edge");
         test.server("edge release applied " + action + " once", p -> ledger(p, remaining));

@@ -44,6 +44,11 @@ final class BrushScreen extends Screen {
     private int lockOffset;
     private boolean stockOnly;
     private final Set<KeyMapping> heldMovement = new HashSet<>();
+    private boolean windowActive;
+    //? if neoforge {
+    private final BrushMovementContext movementContext = new BrushMovementContext(
+            () -> MalletWheelInput.screen(minecraft) == this && !search.isFocused());
+    //?}
     private final List<Hit> hits = new ArrayList<>();
     private BrushPreview preview;
     private BrushDraft draft;
@@ -162,6 +167,8 @@ final class BrushScreen extends Screen {
         search.setHint(hint);
         search.setMaxLength(96);
         search.setResponder(value -> {
+            // Reserve the clear button immediately, even if typing and clicking share a frame.
+            search.setWidth(WIDTH - (value.isEmpty() ? 0 : 18));
             hits.clear();
             if (matches != null) matches.filter(value);
         });
@@ -565,7 +572,6 @@ final class BrushScreen extends Screen {
 
     private void searchField(GuiGraphicsExtractor g) {
         boolean clear = !searchText().isEmpty();
-        search.setWidth(WIDTH - (clear ? 18 : 0));
         //? if >=26.4 {
         /*search.extractRenderState(g);
         *///?} else if >=26.1 {
@@ -679,6 +685,9 @@ final class BrushScreen extends Screen {
     }
 
     @Override public void tick() {
+        boolean active = minecraft.isWindowActive();
+        if (windowActive && !active) releaseMovement();
+        windowActive = active;
         if (!swatches.current()) {
             hits.clear();
             swatches = new SwatchFace(preview, transparentBlocks());
@@ -1061,7 +1070,7 @@ final class BrushScreen extends Screen {
                 keys.keyJump, keys.keyShift, keys.keySprint)) {
             if (!matches.test(binding)) continue;
             // Repeated key events must not flip toggle sneak or sprint.
-            if (down ? heldMovement.add(binding) : heldMovement.remove(binding)) binding.setDown(down);
+            if (down ? heldMovement.add(binding) : heldMovement.remove(binding)) forwardMovement(binding, down);
             handled = true;
         }
         return handled;
@@ -1071,8 +1080,16 @@ final class BrushScreen extends Screen {
         onClose();
     }
 
+    private void forwardMovement(KeyMapping binding, boolean down) {
+        if (down) windowActive = minecraft.isWindowActive();
+        //? if neoforge {
+        movementContext.update(binding, down);
+        //?}
+        binding.setDown(down);
+    }
+
     private void releaseMovement() {
-        for (var binding : heldMovement) binding.setDown(false);
+        for (var binding : heldMovement) forwardMovement(binding, false);
         heldMovement.clear();
     }
 
