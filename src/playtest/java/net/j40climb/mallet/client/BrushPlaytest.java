@@ -890,12 +890,17 @@ public final class BrushPlaytest {
     }
 
     static boolean automaticEditor(NativeImage image) {
-        if (!subpage(image) || !gray(image, 6, 56, 0x20) || !gray(image, 23, 56, 0x20)
-                || gray(image, 7, 56, 0x20) || gray(image, 22, 56, 0x20)) return false;
+        // At fractional GUI scales an integer-edge sample can land in the neighboring tile.
+        if (!subpage(image) || !basePanelPixel(image, 6) || !basePanelPixel(image, 23)
+                || basePanelPixel(image, 7) || basePanelPixel(image, 22)) return false;
         int ink = 0;
         for (int y = 52; y < 60; y++) for (int x = 30; x < 100; x++)
             if (gray(image, x, y, 0xf5)) ink++;
         return ink > 20;
+    }
+
+    private static boolean basePanelPixel(NativeImage image, int x) {
+        return color(image, x + 0.5, 56.5, 0x20, 0x20, 0x20);
     }
 
     private static boolean materials(NativeImage image) {
@@ -922,7 +927,7 @@ public final class BrushPlaytest {
         return color(image, x, y, 0x8d, 0xe3, 0xcc);
     }
 
-    private static boolean color(NativeImage image, int x, int y, int red, int green, int blue) {
+    private static boolean color(NativeImage image, double x, double y, int red, int green, int blue) {
         // GUI scale two. The 178-unit panel must stop eight GUI units before the crosshair.
         double scale = 2 * BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2);
         int pixel = PlaytestFrame.pixel(image, (int) (x * scale), (int) (y * scale));
