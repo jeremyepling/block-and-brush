@@ -578,12 +578,12 @@ final class PalettePlaytest {
         var layout = gridLayout(editor);
         var seen = new HashSet<String>();
         for (String id : layout) if (id != null)
-            require(editor.colorGroup(id) % COLUMNS == column && seen.add(id), "Wrong or repeated " + color + " face " + id);
-        var expected = new HashSet<String>();
-        for (int i = column; i < editor.atlasRows() * COLUMNS; i += COLUMNS)
-            for (String id : editor.colorMembers(i)) if (editor.colorGroup(id) == i) expected.add(id);
+            require(seen.add(id), "Repeated " + color + " face " + id);
+        var candidates = new HashSet<String>();
+        for (int i = 0; i < editor.atlasRows() * COLUMNS; i++) candidates.addAll(editor.colorMembers(i));
+        var expected = hueFaces(editor, column, candidates);
         require(seen.equals(expected), "Incomplete " + color + " hue grid");
-        if (column == 1) require(seen.containsAll(List.of("minecraft:pink_wool", "minecraft:red_nether_bricks",
+        if (column == 1) require(seen.containsAll(List.of("minecraft:red_wool", "minecraft:red_nether_bricks",
                 "minecraft:nether_quartz_ore", "minecraft:nether_gold_ore")), "Missing red block in " + seen);
         if (column == 0) require(seen.contains("minecraft:sculk")
                 && editor.colorGroup("minecraft:sculk") == editor.activeColorGroup(), "Sculk is missing from black");
@@ -2265,7 +2265,18 @@ final class PalettePlaytest {
         });
     }
 
-    private static final int COLUMNS = 9, ATLAS_ROWS = 5;
+    private static final int COLUMNS = 7, ATLAS_ROWS = 5;
+    private static final List<String> SHARED_OAK = List.of("minecraft:oak_planks", "minecraft:oak_log",
+            "minecraft:oak_wood", "minecraft:stripped_oak_log", "minecraft:stripped_oak_wood");
+
+    private static Set<String> hueFaces(BrushScreen editor, int column, Set<String> candidates) {
+        var visible = new HashSet<String>();
+        for (String id : candidates) {
+            if (editor.colorGroup(id) % COLUMNS == column || editor.secondaryColorColumn(id) == column)
+                visible.add(id);
+        }
+        return visible;
+    }
 
     private static boolean transparent(String id) {
         String item = Pigments.swatch(id);
@@ -2383,10 +2394,9 @@ final class PalettePlaytest {
         map.reopenRed();
         for (String name : List.of("green", "brown", "black", "white")) map.chooseAtlas(name);
         map.scrollNeutrals();
-        map.chooseCombined("cyan", "cyan_wool", "cyan_concrete");
-        map.chooseCombined("light-blue", "light_blue_wool", "light_blue_concrete");
-        map.chooseCombined("magenta", "magenta_wool", "purple_wool");
-        map.chooseCombined("blues", "ice", "blue_wool");
+        map.chooseSharedOak();
+        map.chooseCombined("teal-blue", "cyan_wool", "light_blue_wool", "blue_wool", "ice");
+        map.chooseCombined("pink-purple", "pink_wool", "purple_wool", "magenta_wool", "amethyst_block");
         map.chooseCombined("dark-gray", "blackstone", "black_wool");
         map.chooseCombined("neutral", "diorite", "stone");
         map.chooseGrid();
@@ -2419,6 +2429,10 @@ final class PalettePlaytest {
 
         boolean choose(BrushScreen editor, int i) {
             grid.read(editor, false);
+            return chooseRevealed(editor, i);
+        }
+
+        boolean chooseRevealed(BrushScreen editor, int i) {
             before = gridLayout(editor);
             group = editor.activeColorGroup();
             scroll = editor.clusterScroll();
@@ -2429,8 +2443,12 @@ final class PalettePlaytest {
         }
 
         void verify(BrushScreen editor) {
-            require(editor.activeColorGroup() == group && before.equals(gridLayout(editor)),
-                    "Choosing slot " + slot + " rearranged group " + group);
+            require(editor.activeColorGroup() == group, "Choosing slot " + slot + " left group " + group);
+            verifyLayout(editor);
+        }
+
+        void verifyLayout(BrushScreen editor) {
+            require(before.equals(gridLayout(editor)), "Choosing slot " + slot + " rearranged group " + group);
             require(editor.selectedColorSlot() == slot, "Selection did not follow the click at " + slot);
             require(editor.clusterScroll() == scroll, "Selecting a group member shifted the grid");
             grid.read(editor, false);
@@ -2602,6 +2620,11 @@ final class PalettePlaytest {
             for (String id : Pigments.suggestions(base, Set.of(), Pigments.shape(base), true, faces)) {
                 int group = editor.colorGroup(id);
                 require(group >= 0 && group < atlas.length && atlas[group] != null, "No group for " + id);
+                int secondary = editor.secondaryColorColumn(id);
+                int difference = Math.abs(group % COLUMNS - secondary);
+                require(secondary == -1 || (secondary > 0 && secondary < COLUMNS && atlas[secondary] != null
+                        && group % COLUMNS != 0 && (difference == 1 || difference == COLUMNS - 2)),
+                        "Invalid secondary hue " + secondary + " for " + id + " in group " + group);
                 primary.computeIfAbsent(group, k -> new HashSet<>()).add(id);
                 var sample = faces.metadata(id);
                 double color = sample.colorVariance(), lightness = sample.lightnessVariance();
@@ -2654,9 +2677,9 @@ final class PalettePlaytest {
             int oreRed = roleGroup(editor, redstone, BrushColor.ACCENT);
             require(gray % COLUMNS == 0 && redTile(editor.atlasTone(oreRed)) && appearances.get(redstone) == 2,
                     "Redstone Ore must stay in gray and red, without a pink blend");
-            var dyes = List.of(List.of("white", "light_gray", "gray", "black"), List.of("red", "pink"),
-                    List.of("brown", "orange"), List.of("yellow"), List.of("lime", "green"), List.of("cyan"),
-                    List.of("light_blue"), List.of("blue"), List.of("magenta", "purple"));
+            var dyes = List.of(List.of("white", "light_gray", "gray", "black"), List.of("red"),
+                    List.of("brown", "orange"), List.of("yellow"), List.of("lime", "green"),
+                    List.of("cyan", "light_blue", "blue"), List.of("magenta", "purple"));
             for (int column = 0; column < dyes.size(); column++) for (String dye : dyes.get(column))
                 for (String material : List.of("wool", "concrete", "concrete_powder")) {
                     String id = "minecraft:" + dye + "_" + material;
@@ -2664,14 +2687,14 @@ final class PalettePlaytest {
                 }
             int lime = editor.colorGroup("minecraft:lime_wool"), bamboo = editor.colorGroup("minecraft:bamboo_planks");
             require(lime % COLUMNS == 4 && bamboo % COLUMNS == 3, "Lime Wool or Bamboo in the wrong hue");
-            require(editor.colorGroup("minecraft:ice") % COLUMNS == 7
-                    && editor.colorGroup("minecraft:blue_wool") % COLUMNS == 7
-                    && editor.colorGroup("minecraft:ice") < editor.colorGroup("minecraft:blue_wool")
-                    && editor.colorGroup("minecraft:light_blue_wool") % COLUMNS == 6, "Wrong blue shades");
+            require(editor.colorGroup("minecraft:ice") % COLUMNS == 5
+                    && editor.colorGroup("minecraft:ice") < editor.colorGroup("minecraft:blue_wool"), "Wrong blue shades");
+            require(editor.colorGroup("minecraft:pink_wool") % COLUMNS == 6
+                    && editor.colorGroup("minecraft:amethyst_block") % COLUMNS == 6, "Wrong pink or amethyst hue");
             require(editor.colorGroup("minecraft:polished_diorite") == COLUMNS
                     && editor.colorGroup("minecraft:white_wool") == 0, "Expected Polished Diorite one shade below White Wool");
             require(editor.colorGroup("minecraft:red_glazed_terracotta") % COLUMNS == 1
-                    && editor.colorGroup("minecraft:magenta_glazed_terracotta") % COLUMNS == 8,
+                    && editor.colorGroup("minecraft:magenta_glazed_terracotta") % COLUMNS == 6,
                     "Wrong glazed terracotta hues");
             var sizes = members.values().stream().mapToInt(Set::size).summaryStatistics();
             long items = members.values().stream().flatMap(Set::stream).map(Pigments::swatch).distinct().count();
@@ -2723,14 +2746,13 @@ final class PalettePlaytest {
                             "Hue positions changed at " + i);
                 int group = editor.activeColorGroup();
                 active = group;
-                require(members.containsKey(group) && members.get(group).contains(editor.colorBase()),
+                int column = group % COLUMNS;
+                require(members.containsKey(group) && (members.get(group).contains(editor.colorBase())
+                        || editor.secondaryColorColumn(editor.colorBase()) == column),
                         "Active tile does not contain " + editor.colorBase());
                 require(group / COLUMNS < ATLAS_ROWS, "Selection outside the five shades");
                 var visible = new HashSet<String>();
-                var expected = new HashSet<String>();
-                int column = group % COLUMNS;
-                for (int g = column; g < atlas.length && atlas[g] != null; g += COLUMNS)
-                    expected.addAll(visibleFaces(editor, g));
+                var expected = hueFaces(editor, column, supportedFaces);
                 var layout = gridLayout(editor);
                 require(layouts.computeIfAbsent(column, k -> layout).equals(layout), "Grid moved in column " + column);
                 int width = Math.min(9, (int) Math.ceil(Math.sqrt(expected.size())));
@@ -2756,7 +2778,7 @@ final class PalettePlaytest {
                                 "Wrong or repeated member " + id + " at " + i);
                         var tone = editor.colorTone(i);
                         int primary = editor.colorGroup(id);
-                        require(primary % COLUMNS == column && primaryTone(id).equals(tone),
+                        require(primaryTone(id).equals(tone),
                                 "Wrong hue or hidden component at " + i + " for " + id);
                         if (id.equals(atlas[primary]))
                             require(editor.atlasTone(primary).equals(tone), "Representative changed tone in " + primary);
@@ -2780,6 +2802,15 @@ final class PalettePlaytest {
                     }
                 }
                 require(visible.equals(expected), "Incomplete group " + group + ": " + visible + ", expected " + expected);
+                if (column == 2 || column == 3) {
+                    require(visible.containsAll(SHARED_OAK), "Missing shared oak faces in hue " + column + ": " + visible);
+                    for (String id : SHARED_OAK) {
+                        int primary = editor.colorGroup(id) % COLUMNS;
+                        int secondary = editor.secondaryColorColumn(id);
+                        require((primary == 2 && secondary == 3) || (primary == 3 && secondary == 2),
+                                "Oak should span brown and yellow: " + id + " has " + primary + " and " + secondary);
+                    }
+                }
                 if (name.equals("brown")) {
                     require(firstRowLightness > lastRowLightness,
                             "Brown/orange must get darker down the grid: top " + firstRowLightness
@@ -3002,22 +3033,59 @@ final class PalettePlaytest {
             clickRepresentative(name);
         }
 
-        void chooseCombined(String name, String first, String second) {
-            test.client("find " + first + " and " + second + " in one hue column", mc -> {
+        void chooseCombined(String name, String... examples) {
+            test.client("find the " + name + " primary blocks in one hue column", mc -> {
                 var editor = (BrushScreen) screen(mc);
-                target = editor.colorGroup("minecraft:" + first);
-                int other = editor.colorGroup("minecraft:" + second);
-                require(target >= 0 && other >= 0 && target % COLUMNS == other % COLUMNS, first + " group " + target + " differs from " + second + " group " + other);
+                target = editor.colorGroup("minecraft:" + examples[0]);
+                require(target >= 0, "Missing primary group for " + examples[0]);
+                for (String block : examples) {
+                    int other = editor.colorGroup("minecraft:" + block);
+                    require(other >= 0 && target % COLUMNS == other % COLUMNS,
+                            block + " group " + other + " differs from " + examples[0] + " group " + target);
+                }
                 chosen = atlas[target];
                 return true;
             });
             clickRepresentative(name);
-            test.client("both example blocks are visible in " + name, mc -> {
+            test.client("all example blocks are visible in " + name, mc -> {
                 var layout = gridLayout((BrushScreen) screen(mc));
-                require(layout.contains("minecraft:" + first) && layout.contains("minecraft:" + second),
-                        "Missing " + first + " or " + second + " from the " + name + " grid");
+                for (String block : examples)
+                    require(layout.contains("minecraft:" + block), "Missing " + block + " from the " + name + " grid");
                 return true;
             });
+        }
+
+        void chooseSharedOak() {
+            String oak = "minecraft:oak_planks";
+            var click = new GridClick();
+            test.client("find the secondary hue for Oak Planks", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                target = editor.secondaryColorColumn(oak);
+                require((target == 2 || target == 3) && editor.colorGroup(oak) % COLUMNS != target,
+                        "Missing secondary hue for Oak Planks");
+                chosen = atlas[target];
+                return true;
+            });
+            clickRepresentative("oak-secondary-hue");
+            test.client("click the Oak Planks swatch in its secondary hue", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                int slot = gridLayout(editor).indexOf(oak);
+                require(slot >= 0, "Oak Planks are missing from their secondary hue");
+                return BrushPlaytest.revealSlot(editor, slot) && click.chooseRevealed(editor, slot);
+            });
+            revision("apply Oak Planks to the live Blend", next -> {
+                colorRevision(next);
+                require(next.settings().mix().getFirst().equals(oak), "Shared swatch applied the wrong face");
+            });
+            test.client("Oak Planks stay selected at the same slot and scroll in the secondary hue", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                int activeGroup = editor.activeColorGroup();
+                require(activeGroup % COLUMNS == target && oak.equals(editor.colorBase()),
+                        "Selecting shared Oak Planks switched away from hue " + target);
+                click.verifyLayout(editor);
+                return true;
+            });
+            capture("oak-shared-selected");
         }
 
         void checkYellowGroup() {
@@ -3235,16 +3303,25 @@ final class PalettePlaytest {
                 require(unique.add(tone.rgb()), "Repeated color on the atlas at " + i);
                 require(tone.l() <= previous, "Lightness increased down column " + col);
                 previous = tone.l();
-                double hue = Math.toDegrees(Math.atan2(tone.b(), tone.a()));
-                if (hue < -12) hue += 360;
-                int band = Math.hypot(tone.a(), tone.b()) < Math.max(.027, .02 + .02 * tone.l())
-                        ? 0 : 1 + (int) ((hue + 12) / 45);
+                int band = hueBand(tone);
                 require(band == col, "Wrong hue band for " + atlas[i] + ": expected " + band + ", got " + col);
             }
             if (col == 0) require(height > 1, "Expected a separate column of neutral shades");
             if (height > 0) heights.add(height);
         }
         require(heights.size() > 1 && editor.atlasRows() <= 5, "Wrong compact shade heights " + heights);
+    }
+
+    private static int hueBand(Pigments.Tone tone) {
+        if (Math.hypot(tone.a(), tone.b()) < Math.max(.027, .02 + .02 * tone.l())) return 0;
+        double hue = Math.toDegrees(Math.atan2(tone.b(), tone.a()));
+        if (hue < -12) hue += 360;
+        if (hue >= 295 || (hue < 12 && tone.l() >= .65)) return 6;
+        if (hue < 33) return 1;
+        if (hue < 78) return 2;
+        if (hue < 123) return 3;
+        if (hue < 168) return 4;
+        return 5;
     }
 
     private static void sameAtlas(BrushScreen editor, String[] atlas) {

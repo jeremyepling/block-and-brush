@@ -498,6 +498,7 @@ final class BrushScreen extends Screen {
     private void startWith(String id, boolean jump) {
         clearSearch();
         var color = colors().primary(id);
+        if (!jump) browser.selectVisible(id);
         if (targetSlot >= 0) {
             if (palette.changesSlot(targetSlot, id, color))
                 change(() -> palette.paintSlot(draft, targetSlot, id, color));
@@ -517,6 +518,7 @@ final class BrushScreen extends Screen {
     int atlasRows() { return colors().rows(); }
     int colorSlots() { return colors().column().size(); }
     int colorGroup(String id) { return colors().group(id); }
+    int secondaryColorColumn(String id) { return colors().secondaryColumn(id); }
     int activeColorGroup() { return colors().highlighted(); }
     List<String> colorMembers(int index) { return colors().members(index); }
     int colorGroup(String id, BrushColor role) { return colors().group(id, role); }
@@ -545,6 +547,7 @@ final class BrushScreen extends Screen {
 
     private void revealGroup() {
         var colors = colors();
+        colors.focusPrimary();
         colors.column().view.resize(panelHeight(), colors.rows());
         colors.reveal();
     }

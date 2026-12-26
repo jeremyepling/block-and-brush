@@ -57,6 +57,7 @@ final class BrushColors {
     int rows() { return atlas().rows(); }
     Block atlas(int index) { return atlas().tile(index); }
     int group(String id) { return atlas().group(id); }
+    int secondaryColumn(String id) { return atlas().secondaryGroup(id) % BrushAtlas.COLUMNS; }
     int highlighted() {
         atlas();
         return active;
@@ -100,15 +101,28 @@ final class BrushColors {
         if (atlas != null) updateSelection();
     }
 
+    // A grid click stays in the column the player was browsing, even for a shared face.
+    void selectVisible(String id) {
+        int secondary = atlas().secondaryGroup(id);
+        if (secondary >= 0 && secondary % BrushAtlas.COLUMNS == active % BrushAtlas.COLUMNS) {
+            base = id;
+            updateSelection(secondary);
+        } else select(id);
+    }
+
     private void updateSelection() {
-        int group = atlas.group(base);
+        updateSelection(atlas.group(base));
+    }
+
+    private void updateSelection(int group) {
         int family = group % BrushAtlas.COLUMNS;
         if (group < 0) {
             // Saved, out-of-stock targets stay visible until another face is chosen.
             column = new BrushColumn(List.of(new Block(base, primary(base).tone(faces, base))));
         } else if (column == null || family != active % BrushAtlas.COLUMNS) {
             column = new BrushColumn(blocks.stream()
-                    .filter(b -> atlas.group(b.id()) % BrushAtlas.COLUMNS == family).toList());
+                    .filter(b -> atlas.group(b.id()) % BrushAtlas.COLUMNS == family
+                            || secondaryColumn(b.id()) == family).toList());
         }
         active = group;
         selectedSlot = -1;
@@ -118,6 +132,11 @@ final class BrushColors {
                 break;
             }
         }
+    }
+
+    // Switch before sizing the viewport, even when the same face was selected in a shared column.
+    void focusPrimary() {
+        if (highlighted() != group(base)) updateSelection();
     }
 
     void reveal() {

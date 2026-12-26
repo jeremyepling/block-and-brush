@@ -32,13 +32,33 @@ OKLab describes perceptual lightness `L` and two color axes `a` and `b`. Chroma 
 
 A component with chromatic deviation above 0.055 uses its most frequent pixel. When the larger component weighs less than 1.25 times the smaller, a coherent component can take precedence over a diffuse one. A share of at least 60% determines dominance. A blended average counts as visible when at least 12% of the weight is within 0.035 of that average, with lightness differences scaled by 0.45.
 
-The browser shows a face once. It uses the main component when dominant or when the average is absent from the actual texture. Otherwise it uses the average. Secondary matches remain metadata. An ore with a few bright flecks therefore has one location in the grid.
+The browser assigns one primary color to each face. It uses the main component when dominant or when the average is absent from the actual texture. Otherwise it uses the average. Accent matches remain metadata. Bright flecks alone cannot put an ore into an extra column.
 
 ## Hue and shade navigation
 
-1. Assign neutral faces when chroma is below `max(0.027, 0.02 + 0.02 × L)`. Divide the remaining hues into eight 45° sectors starting at 348°. Red wraps through zero. Each face chooses its column independently.
+1. Assign neutral faces when chroma is below `max(0.027, 0.02 + 0.02 × L)`. Use the six hue families below for all other faces. A primary assignment is independent of the other eligible faces.
 2. Split each column at lightness values 0.825, 0.68, 0.51 and 0.34. Each shade tile shows the real face nearest the mean of its distinct sampled colors. Repeated colors have one vote.
 3. Compact empty shade rows independently. Divide the available width evenly among populated columns. A shade tile reveals a location in the continuous column. It never partitions the block grid.
+
+[BrushHues](src/main/java/net/j40climb/mallet/client/BrushHues.java) measures the angle in the OKLab a/b plane. Intervals include the lower endpoint and exclude the upper.
+
+| Family | Hue |
+| --- | --- |
+| Red | 348° through zero to 33°, except the light pinks below |
+| Orange and brown | 33° to 78° |
+| Yellow | 78° to 123° |
+| Green | 123° to 168° |
+| Blue and teal | 168° to 295° |
+| Pink and purple | 295° to 348°, plus 348° through zero to 12° when L ≥ 0.65 |
+
+### Limited overlap
+
+A face may appear in one adjacent chromatic column using its primary color. The browser counts distinct eligible non-neutral RGB colors once, irrespective of the number of blocks sharing a texture. It ignores the face's own color.
+
+1. Among the five nearest colors, require two from the same adjacent column within 0.025 OKLab distance. If both columns qualify, choose the one with the closest match. RGB breaks distance ties.
+2. Otherwise, within 3° of a boundary, require two distinct colors across that boundary within 0.015 in the a/b plane. This lets lighter and darker shades meet even when their lightness differs substantially.
+
+The second appearance is for browsing only. It cannot create a shade tile, vote for a representative, repeat in search, or increase the chance of automatic selection. A grid click stays in that column and highlights the closest existing shade. Explicit jumps and search results reveal the primary column. Filtering can remove the support for an extra appearance without changing a face's primary color.
 
 ### One compact grid per hue
 
@@ -48,7 +68,7 @@ Within a row, muted colors start on the left and vivid colors on the right. Neut
 
 For chromatic columns, the full column's chroma range sets a single horizontal scale. Up to four passes consider swaps within the same row or across adjacent rows. A swap must improve the combined score for the two axis targets and mean squared OKLab distances to occupied left, right, upper and lower neighbors. The score uses the centers of the drawn tiles. When two rows differ in width, each of the two overlapping neighbors contributes half its usual weight. Each face must stay within 0.035 lightness of its slot's **original** occupant, so successive passes cannot drift. The algorithm stops early when a pass makes no changes.
 
-In the brown column, vivid oranges tend toward the right and muted woods toward the left. A pumpkin can move one row to sit near other oranges. No block family or hue name gets special treatment.
+In the brown column, vivid oranges tend toward the right and muted woods toward the left. A pumpkin can move one row to sit near other oranges. The layout uses the same scoring for every chromatic column.
 
 ### Editor behavior
 

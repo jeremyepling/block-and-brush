@@ -7,7 +7,7 @@ import net.j40climb.mallet.client.BrushColors.Block;
 
 /** A face chooses its own hue and shade before filtering can change its neighbors. */
 final class BrushAtlas {
-    static final int COLUMNS = 9;
+    static final int COLUMNS = BrushHues.COLUMNS;
     private static final double[] LIGHTNESS = {.825, .68, .51, .34};
     private static final Comparator<Block> ORDER =
             Comparator.comparingInt((Block b) -> b.tone().rgb()).thenComparing(Block::id);
@@ -15,6 +15,7 @@ final class BrushAtlas {
     private record Group(Block tile, List<Block> members) {}
     private final List<Group> groups = new ArrayList<>();
     private final Map<String, Integer> membership = new HashMap<>();
+    private final Map<String, Integer> secondary = new HashMap<>();
 
     BrushAtlas(List<Block> blocks) { this(blocks, id -> List.of()); }
 
@@ -36,6 +37,15 @@ final class BrushAtlas {
             groups.set(index, new Group(representative(members), members));
             for (var block : members) membership.put(block.id(), index);
         });
+
+        // Reuse the nearest existing shade in the neighboring column. Only primary
+        // faces participate in the representatives, so a shared face never moves a tile.
+        var overlap = BrushHues.overlap(blocks);
+        for (Block face : blocks) {
+            Integer neighbor = overlap.get(face.tone().rgb());
+            if (neighbor != null)
+                secondary.put(face.id(), closest(face.tone(), neighbor, Double.POSITIVE_INFINITY));
+        }
 
         // Keep secondary color metadata separate from primary membership and grid layout.
         for (var block : blocks) {
@@ -70,9 +80,12 @@ final class BrushAtlas {
     }
 
     int closest(Tone color) {
+        return closest(color, column(color), .20 * .20);
+    }
+
+    private int closest(Tone color, int family, double best) {
         int result = -1;
-        double best = .20 * .20;
-        for (int i = column(color); i < groups.size() && tile(i) != null; i += COLUMNS) {
+        for (int i = family; i < groups.size() && tile(i) != null; i += COLUMNS) {
             double distance = tile(i).distance(color);
             if (distance < best) {
                 result = i;
@@ -84,16 +97,13 @@ final class BrushAtlas {
 
     int rows() { return groups.size() / COLUMNS; }
     int group(String id) { return membership.getOrDefault(id, -1); }
+    int secondaryGroup(String id) { return secondary.getOrDefault(id, -1); }
     Block tile(int index) { return groups.get(index) == null ? null : groups.get(index).tile; }
     List<Block> members(int index) {
         return index < 0 || groups.get(index) == null ? List.of() : groups.get(index).members;
     }
 
     static int column(Tone tone) {
-        double neutralLimit = Math.max(.027, .02 + .02 * tone.l());
-        if (Math.hypot(tone.a(), tone.b()) < neutralLimit) return 0;
-        // Eight equal sectors. Red wraps across the hue origin from 348° to 33°.
-        double degrees = Math.toDegrees(Math.atan2(tone.b(), tone.a()));
-        return 1 + (int) (((degrees + 360 + 12) % 360) / 45);
+        return BrushHues.column(tone);
     }
 }

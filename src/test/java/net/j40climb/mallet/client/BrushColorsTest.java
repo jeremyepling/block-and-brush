@@ -134,7 +134,7 @@ class BrushColorsTest {
     @Test void filteringNeighborsCannotMoveAnIndividualFaceAcrossFamilies() {
         var blocks = new ArrayList<BrushColors.Block>();
         int[] rgb = {0x4a080a, 0xee90ad, 0xe59bb6, 0x652d2b, 0x0d1d24, 0xc26d52, 0xbe46b5, 0x16161b};
-        int[] expected = {1, 1, 1, 1, 0, 2, 8, 0};
+        int[] expected = {1, 6, 6, 1, 0, 2, 6, 0};
         for (int i = 0; i < rgb.length; i++) {
             var face = new BrushColors.Block("example" + i, Pigments.Tone.of(rgb[i]));
             blocks.add(face);
@@ -145,7 +145,7 @@ class BrushColorsTest {
         for (int i = 0; i < rgb.length; i++)
             assertEquals(expected[i], atlas.group("example" + i) % BrushAtlas.COLUMNS);
         assertEquals(atlas.group("example4"), atlas.group("example7"));
-        assertTrue(atlas.group("example0") > atlas.group("example1"));
+        assertTrue(atlas.group("example0") > atlas.group("example3"));
     }
 
     @Test void fiveShadesShareAColumnWithNoPageLimit() {
@@ -175,16 +175,16 @@ class BrushColorsTest {
                 String id = browser.block(slot);
                 if (id == null) continue;
                 assertTrue(matches.add(id));
-                assertTrue(seen.add(id), id);
-                assertEquals(i, browser.group(id) % BrushAtlas.COLUMNS);
+                if (browser.group(id) % BrushAtlas.COLUMNS == i) assertTrue(seen.add(id), id);
+                else assertEquals(i, browser.secondaryColumn(id));
             }
             assertFalse(matches.isEmpty());
             var layout = new String[browser.column().size()];
             Arrays.setAll(layout, browser::block);
             for (int slot = 0; slot < layout.length; slot++) {
                 if (layout[slot] == null) continue;
-                browser.select(layout[slot]);
-                assertEquals(browser.group(layout[slot]), browser.highlighted());
+                browser.selectVisible(layout[slot]);
+                assertEquals(i, browser.highlighted() % BrushAtlas.COLUMNS);
                 assertEquals(slot, browser.selectedSlot());
                 for (int j = 0; j < layout.length; j++) assertEquals(layout[j], browser.block(j));
             }
@@ -388,8 +388,45 @@ class BrushColorsTest {
         faces.addAll(copies("green", 0x556e1c, 12));
         var atlas = new BrushAtlas(faces);
         assertEquals(atlas.group("blue0") % BrushAtlas.COLUMNS, atlas.group("ice0") % BrushAtlas.COLUMNS);
-        assertNotEquals(atlas.group("ice0"), atlas.group("sky0"));
+        assertEquals(atlas.group("ice0") % BrushAtlas.COLUMNS, atlas.group("sky0") % BrushAtlas.COLUMNS);
+        assertNotEquals(atlas.group("ice0"), atlas.group("blue0"));
         assertNotEquals(atlas.group("blue0"), atlas.group("green0"));
+    }
+
+    @Test void hueBoundariesAndPinkLightnessAreIndependentOfMaterial() {
+        for (int rgb : new int[]{0x71eee5, 0x75a8fd, 0x324d99})
+            assertEquals(5, BrushAtlas.column(Pigments.Tone.of(rgb)));
+        for (int rgb : new int[]{0x8c68c2, 0xee90ad, 0xc154b9})
+            assertEquals(6, BrushAtlas.column(Pigments.Tone.of(rgb)));
+        assertEquals(1, BrushAtlas.column(new Pigments.Tone(0, .649, .09, 0)));
+        assertEquals(6, BrushAtlas.column(new Pigments.Tone(0, .65, .09, 0)));
+    }
+
+    @Test void sharingUsesDistinctNeighborColorsAndKeepsOnlyOneSearchEntry() {
+        var sample = new ArrayList<>(copies("sample", 0xa08a52, 1));
+        sample.addAll(copies("same", 0xa38351, 8));
+        assertEquals(-1, new BrushAtlas(sample).secondaryGroup("sample0"));
+        sample.addAll(copies("different", 0xac8555, 1));
+        var atlas = new BrushAtlas(sample);
+        assertEquals(3, atlas.group("sample0") % BrushAtlas.COLUMNS);
+        assertEquals(2, atlas.secondaryGroup("sample0") % BrushAtlas.COLUMNS);
+        assertFalse(atlas.members(atlas.secondaryGroup("sample0")).contains(sample.getFirst()));
+    }
+
+    @Test void neighboringHuesCanShareACommonTintEvenAcrossDifferentBrightnessRows() {
+        var sample = new ArrayList<BrushColors.Block>();
+        for (int rgb : new int[]{0xb29157, 0xa2834f, 0xa58651, 0x9d7e4c, 0x715834,
+                0xa38351, 0xac8555, 0x57451a, 0x554429})
+            sample.add(new BrushColors.Block("example" + sample.size(), Pigments.Tone.of(rgb)));
+        var atlas = new BrushAtlas(sample);
+        for (int i = 0; i < 5; i++) {
+            String id = "example" + i;
+            assertEquals(Set.of(2, 3), Set.of(atlas.group(id) % BrushAtlas.COLUMNS,
+                    atlas.secondaryGroup(id) % BrushAtlas.COLUMNS), id);
+        }
+        Collections.reverse(sample);
+        var reversed = new BrushAtlas(sample);
+        for (var block : sample) assertEquals(atlas.secondaryGroup(block.id()), reversed.secondaryGroup(block.id()));
     }
 
     @Test void shadeRowsAreStableCompleteAndLightToDarkAtEveryGridSize() {
