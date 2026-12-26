@@ -439,7 +439,8 @@ final class PalettePlaytest {
 
     private void shuffleSolid() {
         var before = new BrushPreview[1];
-        test.frame("palette-solid-home", image -> BrushPlaytest.home(image) && BrushPlaytest.buttonFace(image, 58, 119));
+        test.frame("palette-solid-home", image -> BrushPlaytest.home(image)
+                && BrushPlaytest.buttonFace(image, 32, 119) && BrushPlaytest.buttonFace(image, NOISE_X, 119));
         test.client("the first Solid swatch can be shuffled", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(!editor.pinned(0) && editor.workingColors().getFirst().equals(preview.settings().mix().getFirst()),
