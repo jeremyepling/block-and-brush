@@ -466,6 +466,7 @@ public final class Pigments {
         default List<String> variants(String item, String sample) { return List.of(item); }
         // Additional browser matches never enter the list of automatic palette candidates.
         default List<Tone> components(String choice) { return List.of(); }
+        default boolean dominant(String choice) { return !components(choice).isEmpty(); }
         default boolean visibleAverage(String choice) { return true; }
         // RMS contrast of the visible face, normalized to the typical range of block sprites.
         default double contrast(String choice) { return 0; }

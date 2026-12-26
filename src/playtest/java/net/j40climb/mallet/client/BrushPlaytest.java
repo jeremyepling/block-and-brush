@@ -613,9 +613,18 @@ public final class BrushPlaytest {
         return editor.atlasX(slot) + width / 2;
     }
 
+    static boolean revealSlot(BrushScreen editor, int slot) {
+        int y = editor.colorY(slot);
+        if (y >= 142 && y + editor.colorSize() <= editor.panelHeight() - 27) return true;
+        int before = editor.clusterScroll();
+        require(editor.mouseScrolled(89 * editor.scale(), 220 * editor.scale(), 0, y < 142 ? 1 : -1)
+                && editor.clusterScroll() != before, "Cannot scroll to color " + slot);
+        return false;
+    }
+
     static String selectedColor(BrushScreen editor) {
         int slot = editor.selectedColorSlot();
-        require(slot >= 0 && slot < 81, "Missing selected tile in group " + editor.activeColorGroup());
+        require(slot >= 0 && slot < editor.colorSlots(), "Missing selected tile in group " + editor.activeColorGroup());
         return editor.colorBlock(slot);
     }
 
@@ -627,13 +636,8 @@ public final class BrushPlaytest {
             int group = screen.colorGroup(id);
             require(group >= 0, "No hue group for " + id);
             if (group == screen.activeColorGroup()) return true;
-            int row = group / 16 - screen.atlasOffset();
-            if (row < 0 || row >= 8) {
-                require(screen.mouseScrolled(80 * screen.scale(), 108 * screen.scale(), 0, row < 0 ? 1 : -1),
-                        "Could not scroll to " + id);
-                return false;
-            }
-            int height = Math.min(12, 48 / Math.clamp(screen.atlasRows(), 1, 8));
+            int row = group / BrushAtlas.COLUMNS;
+            int height = Math.min(12, 48 / screen.atlasRows());
             representative[0] = screen.atlasBlock(group);
             return PlaytestInput.click(screen, atlasCenter(screen, group) * screen.scale(),
                     (90 + row * height + height / 2) * screen.scale());
@@ -646,7 +650,8 @@ public final class BrushPlaytest {
                 require(screen.activeColorGroup() == screen.colorGroup(id), "Wrong hue group for " + id);
                 if (id.equals(representative[0])) return true;
             }
-            for (int i = 0; i < 81; i++) if (id.equals(screen.colorBlock(i))) {
+            for (int i = 0; i < screen.colorSlots(); i++) if (id.equals(screen.colorBlock(i))) {
+                if (!revealSlot(screen, i)) return false;
                 int half = screen.colorSize() / 2;
                 return PlaytestInput.click(screen, (screen.colorX(i) + half) * screen.scale(),
                         (screen.colorY(i) + half) * screen.scale());

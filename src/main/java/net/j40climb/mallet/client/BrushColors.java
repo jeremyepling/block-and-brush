@@ -7,9 +7,7 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 
 /** One visible block face per choice. Each group has a fixed layout independent of the selection. */
 final class BrushColors {
-    static final int SIDE = 9, CENTER = SIDE * SIDE / 2;
-
-    static final int CAPACITY = SIDE * SIDE;
+    static final int SIDE = 9;
     record Block(String id, Tone tone) {
         double distance(Tone target) {
             return net.j40climb.mallet.brush.ColorMatch.squared(tone, target);
@@ -23,7 +21,6 @@ final class BrushColors {
     private BrushAtlas atlas;
     private BrushLayout.AtlasColumns columns;
     private int active = -1, selectedSlot = -1;
-    private BrushColor color;
 
     BrushColors(String start, Set<String> stock, boolean creative, Pigments.Faces faces) {
         this.faces = faces;
@@ -39,13 +36,13 @@ final class BrushColors {
     }
     boolean empty() { return blocks.isEmpty(); }
     String block(int index) {
-        return current().id(index);
+        return column().id(index);
     }
     // Reuse the same map as the player moves between swatches in this material group.
     private BrushAtlas atlas() {
         if (atlas == null) {
             atlas = new BrushAtlas(blocks, faces::components);
-            // Each shade column starts in row zero, even when that row is scrolled away.
+            // Every populated column has a shade tile in the first row.
             columns = new BrushLayout.AtlasColumns(i -> atlas.rows() > 0 && atlas.tile(i) != null);
             updateSelection();
         }
@@ -74,8 +71,8 @@ final class BrushColors {
         return atlas().members(index).stream().map(Block::id).toList();
     }
 
-    private BrushColor primary(String id) {
-        return faces.visibleAverage(id) ? BrushColor.AVERAGE : BrushColor.MAIN;
+    BrushColor primary(String id) {
+        return faces.dominant(id) || !faces.visibleAverage(id) ? BrushColor.MAIN : BrushColor.AVERAGE;
     }
 
     BrushColumn column() {
@@ -83,10 +80,8 @@ final class BrushColors {
         return column;
     }
 
-    BrushColumn.Cluster current() { return column().cluster(active); }
-
     Tone tone(int index) {
-        var cell = current().cells()[index];
+        var cell = column().cell(index);
         return cell == null ? null : cell.tone();
     }
 
@@ -99,51 +94,38 @@ final class BrushColors {
                 ? index : -1;
     }
 
-    BrushColor colorFor(String id, int index) {
-        if (index == group(id)) return primary(id);
-        return group(id, BrushColor.MAIN) == index ? BrushColor.MAIN : BrushColor.ACCENT;
-    }
-
-    void select(String id) { select(id, primary(id)); }
-
-    void select(String id, BrushColor match) {
-        // Old palettes keep their accent for generation. Browse their primary group.
-        if (match == BrushColor.ACCENT) match = primary(id);
-        if (id.equals(base) && match == color) return;
+    void select(String id) {
+        if (id.equals(base)) return;
         base = id;
-        color = match;
         if (atlas != null) updateSelection();
     }
 
     private void updateSelection() {
-        int group = group(base, color);
-        if (group < 0) group = atlas.group(base);
-        if (column == null || group < 0 || group % BrushAtlas.COLUMNS != active % BrushAtlas.COLUMNS)
-            column = new BrushColumn(group, atlas.rows(), this::arrangeGroup);
+        int group = atlas.group(base);
+        int family = group % BrushAtlas.COLUMNS;
+        if (group < 0) {
+            // Saved, out-of-stock targets stay visible until another face is chosen.
+            column = new BrushColumn(List.of(new Block(base, primary(base).tone(faces, base))));
+        } else if (column == null || family != active % BrushAtlas.COLUMNS) {
+            column = new BrushColumn(blocks.stream()
+                    .filter(b -> atlas.group(b.id()) % BrushAtlas.COLUMNS == family).toList());
+        }
         active = group;
-        var grid = column.cluster(group).cells();
         selectedSlot = -1;
-        for (int i = 0; i < grid.length; i++) {
-            if (grid[i] != null && grid[i].id.equals(base)) {
+        for (int i = 0; i < column.size(); i++) {
+            if (base.equals(column.id(i))) {
                 selectedSlot = i;
                 break;
             }
         }
     }
 
-    private Block[] arrangeGroup(int group) {
-        var grid = new Block[CAPACITY];
-        if (group < 0) {
-            // Keep a saved, out-of-stock target visible until an available group is chosen.
-            grid[CENTER] = new Block(base, color.tone(faces, base));
-            return grid;
-        }
-        var tile = atlas.tile(group);
-        if (tile == null) return null;
-        var visible = atlas.members(group).stream()
-                .filter(b -> colorFor(b.id, group) != BrushColor.ACCENT).toList();
-        BrushGrid.arrange(grid, visible, tile.tone());
-        return grid;
+    void reveal() {
+        int index = highlighted();
+        if (index < 0) return;
+        int next = index + BrushAtlas.COLUMNS;
+        column.reveal(selectedSlot, index < BrushAtlas.COLUMNS,
+                next >= atlas.rows() * BrushAtlas.COLUMNS || atlas.tile(next) == null);
     }
 
     List<String> choices() {

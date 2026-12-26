@@ -84,4 +84,13 @@ class SwatchSampleTest {
         assertEquals(a.components(), SwatchSample.measure(2, 1, (x, y) ->
                 x == 0 ? 0x55fbdb66 : red).components());
     }
+
+    @Test void lightnessHelpsSeparateDistinctTintsButNotOrdinaryShading() {
+        var sample = SwatchSample.measure(16, 16, (x, y) -> y * 16 + x < 207 ? 0xff652d2b : 0xffc4ada1);
+        assertTrue(sample.dominant());
+        assertEquals(0x652d2b, sample.components().getFirst().rgb());
+        assertTrue(SwatchSample.measure(2, 1, (x, y) -> x == 0 ? 0xff333333 : 0xffeeeeee).components().isEmpty());
+        assertFalse(SwatchSample.measure(10, 1, (x, y) -> x < 5 ? 0xffaa2222 : 0xff22aa22).dominant());
+        assertTrue(SwatchSample.measure(10, 1, (x, y) -> x < 6 ? 0xffaa2222 : 0xff22aa22).dominant());
+    }
 }

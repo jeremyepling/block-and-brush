@@ -9,7 +9,12 @@ import static net.j40climb.mallet.brush.ColorMatch.squared;
 
 /** Alpha-weighted OKLab population variances over the full source image, including all source frames. */
 public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
-                           Tone average, boolean visibleAverage, boolean transparent) {
+                           Tone average, boolean visibleAverage, boolean transparent, boolean dominant) {
+    SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
+                 Tone average, boolean visibleAverage, boolean transparent) {
+        this(pixelCount, colorVariance, lightnessVariance, components, average, visibleAverage, transparent, false);
+    }
+
     SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components, Tone average) {
         this(pixelCount, colorVariance, lightnessVariance, components, average, true, false);
     }
@@ -84,7 +89,8 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         }
         var mean = new Tone(0, meanL, meanA, meanB);
         var average = total.tone();
-        var parts = split(colors, weights, mean);
+        var split = split(colors, weights, mean);
+        var parts = split.colors();
         // Test the actual blended color against visible pixels, allowing for texture shading.
         double near = 0;
         if (!parts.isEmpty()) for (int i = 0; i < colors.length; i++) {
@@ -93,12 +99,16 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             if (dl * dl + da * da + db * db <= .035 * .035) near += weights[i];
         }
         return new SwatchSample(pixels, color / weight, lightness / weight, parts, average,
-                parts.isEmpty() || near >= .12 * weight, transparent);
+                parts.isEmpty() || near >= .12 * weight, transparent, split.dominant());
+    }
+
+    private record Split(List<Tone> colors, boolean dominant) {
+        static final Split NONE = new Split(List.of(), false);
     }
 
     // Deterministic two-means in OKLab. Two substantial colors can coexist even without a two-thirds majority.
-    private static List<Tone> split(Tone[] colors, double[] weights, Tone mean) {
-        if (colors.length < 2) return List.of();
+    private static Split split(Tone[] colors, double[] weights, Tone mean) {
+        if (colors.length < 2) return Split.NONE;
         Tone second = farthest(colors, mean), first = farthest(colors, second);
         var left = new Cluster();
         var right = new Cluster();
@@ -110,26 +120,29 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
                 var side = squared(first, t) <= squared(second, t) ? left : right;
                 side.add(t, weights[i]);
             }
-            if (left.weight == 0 || right.weight == 0) return List.of();
+            if (left.weight == 0 || right.weight == 0) return Split.NONE;
             var a = left.center();
             var b = right.center();
             if (a.equals(first) && b.equals(second)) break;
             first = a;
             second = b;
         }
-        if (Math.hypot(first.a() - second.a(), first.b() - second.b()) < MIN_SEPARATION) return List.of();
+        // Strong light/dark contrast can clarify two tints. Shading alone is insufficient.
+        double tint = Math.hypot(first.a() - second.a(), first.b() - second.b());
+        double lightness = .15 * (first.l() - second.l());
+        if (tint < .035 || Math.hypot(tint, lightness) < MIN_SEPARATION) return Split.NONE;
         Cluster main = left.weight >= right.weight ? left : right;
         Cluster accent = main == left ? right : left;
         // A tiny speck or a nearly transparent edge should not add a search result.
         double total = main.weight + accent.weight;
         double tolerance = 8 * Math.ulp(total);
-        if (accent.weight + tolerance < MIN_ACCENT_SHARE * total) return List.of();
+        if (accent.weight + tolerance < MIN_ACCENT_SHARE * total) return Split.NONE;
         // A diffuse cluster can average unrelated details into an invented color. Prefer
         // its most common real pixel in that case. For a close split, lead with the
         // more coherent color instead of letting scattered details win by one pixel.
         if (main.weight < 1.25 * accent.weight && main.diffuse() && !accent.diffuse())
-            return List.of(accent.representative(), main.representative());
-        return List.of(main.representative(), accent.representative());
+            return new Split(List.of(accent.representative(), main.representative()), false);
+        return new Split(List.of(main.representative(), accent.representative()), main.weight >= .60 * total);
     }
 
     private static Tone farthest(Tone[] colors, Tone target) {

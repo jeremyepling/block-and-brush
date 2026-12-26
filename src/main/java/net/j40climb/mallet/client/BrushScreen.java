@@ -41,8 +41,7 @@ final class BrushScreen extends Screen {
     private BrushColors browser;
     private EditBox search;
     private BrushSearch matches;
-    private static final int ATLAS_ROWS = 8;
-    private int atlasOffset, lockOffset;
+    private int lockOffset;
     private boolean stockOnly;
     private final Set<KeyMapping> heldMovement = new HashSet<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -50,7 +49,6 @@ final class BrushScreen extends Screen {
     private BrushDraft draft;
     private BrushPalette palette;
     private int targetSlot = -1;
-    private BrushColor targetRole = BrushColor.MAIN;
     private final BrushHistory history = new BrushHistory();
     private String tab, tip;
     private int mouseX, mouseY, page;
@@ -468,8 +466,7 @@ final class BrushScreen extends Screen {
 
     private void target(int index) {
         targetSlot = index;
-        targetRole = index < 0 ? BrushColor.MAIN : palette.pick().forFace(palette.colors.get(index));
-        if (!emptyInventory() && !colors().empty()) revealGroup(true);
+        if (!emptyInventory() && !colors().empty()) revealGroup();
     }
 
     private String colorTarget() {
@@ -485,23 +482,21 @@ final class BrushScreen extends Screen {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
             matches = null;
-            atlasOffset = 0;
         }
-        browser.select(base, targetSlot < 0 ? palette.pick().forFace(base) : targetRole);
+        browser.select(base);
         return browser;
     }
 
-    private void startWith(String id, int group, boolean jump) {
+    private void startWith(String id, boolean jump) {
         clearSearch();
-        var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
+        var color = colors().primary(id);
         if (targetSlot >= 0) {
-            targetRole = color;
             if (palette.changesSlot(targetSlot, id, color))
                 change(() -> palette.paintSlot(draft, targetSlot, id, color));
         } else if (!id.equals(colorBase()) || palette.pick().forFace(id) != color && !swatches.components(id).isEmpty()) {
             generate(() -> palette.startWith(id, color));
         }
-        revealGroup(jump);
+        if (jump) revealGroup();
     }
 
     String atlasBlock(int index) {
@@ -512,7 +507,7 @@ final class BrushScreen extends Screen {
     int atlasX(int slot) { return colors().columns().x(slot); }
     int atlasWidth(int slot) { return colors().columns().width(slot); }
     int atlasRows() { return colors().rows(); }
-    int atlasOffset() { return atlasOffset; }
+    int colorSlots() { return colors().column().size(); }
     int colorGroup(String id) { return colors().group(id); }
     int activeColorGroup() { return colors().highlighted(); }
     List<String> colorMembers(int index) { return colors().members(index); }
@@ -522,10 +517,10 @@ final class BrushScreen extends Screen {
 
     int colorSize() { return BrushLayout.TILE; }
     int colorX(int slot) {
-        return searchText().isBlank() ? colors().current().x(slot) : BrushLayout.colorX(slot, this::searchResult);
+        return searchText().isBlank() ? column().x(slot) : BrushLayout.colorX(slot, this::searchResult);
     }
     int colorY(int slot) {
-        return searchText().isBlank() ? clusterY(activeColorGroup(), slot) : matches.y(slot);
+        return searchText().isBlank() ? column().y(slot) : matches.y(slot);
     }
 
     private int gridBottom() { return BrushLayout.divider(panelHeight()); }
@@ -538,19 +533,11 @@ final class BrushScreen extends Screen {
 
     int clusterScroll() { return column().view.offset(); }
     int clusterMaxScroll() { return column().view.maximum(); }
-    String clusterBlock(int group, int slot) { return colors().column().cluster(group).id(slot); }
-    int clusterX(int group, int slot) { return colors().column().cluster(group).x(slot); }
-    int clusterY(int group, int slot) {
-        var column = column();
-        return column.y(column.cluster(group), slot);
-    }
 
-    private void revealGroup(boolean jump) {
-        int selected = colors().highlighted();
-        if (selected < 0) return;
-        if (jump) column().reveal(selected);
-        int row = selected / BrushAtlas.COLUMNS;
-        atlasOffset = Math.clamp(atlasOffset, Math.max(0, row - ATLAS_ROWS + 1), row);
+    private void revealGroup() {
+        var colors = colors();
+        colors.column().view.resize(panelHeight());
+        colors.reveal();
     }
 
     private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, int size, boolean base, Runnable action) {
@@ -602,7 +589,7 @@ final class BrushScreen extends Screen {
             String id = matches.result(i);
             if (id == null) break;
             colorTile(g, id, colorX(i), colorY(i), colorSize(), id.equals(target),
-                    () -> startWith(id, colors.group(id), true));
+                    () -> startWith(id, true));
         }
     }
 
@@ -624,47 +611,35 @@ final class BrushScreen extends Screen {
         var colors = colors();
         var columns = colors.columns();
         int selected = colors.highlighted();
-        int height = Math.min(12, 48 / Math.max(1, Math.min(colors.rows(), ATLAS_ROWS)));
-        int last = Math.min(colors.rows(), atlasOffset + ATLAS_ROWS);
-        for (int i = atlasOffset * BrushAtlas.COLUMNS; i < last * BrushAtlas.COLUMNS; i++) {
+        int height = Math.min(12, 48 / Math.max(1, colors.rows()));
+        for (int i = 0; i < colors.rows() * BrushAtlas.COLUMNS; i++) {
             var block = colors.atlas(i);
             if (block == null) continue;
             int x = columns.x(i), width = columns.width(i);
-            int y = BrushLayout.ATLAS_TOP + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
-            boolean over = region(x, y, width, height, () -> startWith(block.id(), colors.group(block.id()), true));
+            int y = BrushLayout.ATLAS_TOP + (i / BrushAtlas.COLUMNS) * height;
+            boolean over = region(x, y, width, height, () -> startWith(block.id(), true));
             if (over) tip = name(block.id());
             if (over || i == selected) g.fill(x, y, x + width, y + height, over ? TEXT : ACCENT);
             int inset = i == selected ? 2 : over ? 1 : 0;
             if (i == selected) g.fill(x + 1, y + 1, x + width - 1, y + height - 1, PANEL);
             g.fill(x + inset, y + inset, x + width - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
-        if (colors.rows() > ATLAS_ROWS) {
-            int top = BrushLayout.ATLAS_TOP + 48 * atlasOffset / colors.rows();
-            int bottom = BrushLayout.ATLAS_TOP + 48 * last / colors.rows();
-            g.fill(RIGHT + 1, BrushLayout.ATLAS_TOP, RIGHT + 3, BrushLayout.ATLAS_TOP + 48, LINE);
-            g.fill(RIGHT + 1, top, RIGHT + 3, bottom, QUIET);
-        }
         boolean searching = !searchText().isBlank();
         g.enableScissor(EDGE, BrushLayout.GRID_TOP, RIGHT, gridBottom());
         if (searching) searchResults(g, colors);
-        else hueGroups(g, colors, selected);
+        else hueGrid(g, colors);
         g.disableScissor();
         gridScrollBar(g, searching ? matches.view : colors.column().view);
     }
 
-    private void hueGroups(GuiGraphicsExtractor g, BrushColors colors, int selected) {
+    private void hueGrid(GuiGraphicsExtractor g, BrushColors colors) {
         var column = column();
-        for (var cluster : column.clusters()) {
-            if (!column.visible(cluster)) continue;
-            int group = cluster.group();
-            for (int i = 0; i < BrushColors.CAPACITY; i++) {
-                String id = cluster.id(i);
-                if (id == null) continue;
-                int y = column.y(cluster, i);
-                if (y >= gridBottom() || y + colorSize() <= BrushLayout.GRID_TOP) continue;
-                colorTile(g, id, cluster.x(i), y, colorSize(), group == selected && i == colors.selectedSlot(),
-                        () -> startWith(id, group, false));
-            }
+        int first = column.view.offset() / colorSize() * BrushColors.SIDE;
+        for (int slot = first; slot < column.size() && column.y(slot) < gridBottom(); slot++) {
+            String id = column.id(slot);
+            if (id == null) continue;
+            colorTile(g, id, column.x(slot), column.y(slot), colorSize(), slot == colors.selectedSlot(),
+                    () -> startWith(id, false));
         }
     }
 
@@ -1030,8 +1005,6 @@ final class BrushScreen extends Screen {
             if (localY >= BrushLayout.GRID_TOP && localY < gridBottom()) {
                 if (searchText().isBlank()) column().view.scrollBy(-delta);
                 else if (matches != null) matches.view.scrollBy(-delta);
-            } else if (localY < BrushLayout.GRID_TOP) {
-                atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
             }
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {
             lockOffset = Math.clamp(lockOffset - delta, 0, Math.max(0, rows.size() - lockCapacity()));

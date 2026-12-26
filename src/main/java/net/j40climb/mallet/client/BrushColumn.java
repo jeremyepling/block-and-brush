@@ -1,57 +1,31 @@
 package net.j40climb.mallet.client;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntFunction;
 import net.j40climb.mallet.client.BrushColors.Block;
 
-/** The current hue's shade groups share one viewport. Scrolling never changes the chosen face. */
+/** One stable grid per hue. Shade shortcuts reveal a slot without repartitioning the grid. */
 final class BrushColumn {
-    private static final int GAP = 6;
     final BrushLayout.GridScroll view = new BrushLayout.GridScroll();
+    private final Block[] cells;
 
-    record Cluster(int group, Block[] cells, int origin, int top, int height) {
-        String id(int slot) {
-            return cells[slot] == null ? null : cells[slot].id();
-        }
-
-        int x(int slot) { return BrushLayout.colorX(slot, this::id); }
+    BrushColumn(List<Block> faces) {
+        cells = BrushGrid.arrange(faces, faces.getFirst().tone());
+        view.reset(cells.length / BrushColors.SIDE * BrushLayout.TILE);
     }
 
-    private final List<Cluster> clusters = new ArrayList<>();
-
-    BrushColumn(int selected, int rows, IntFunction<Block[]> arrange) {
-        int top = 0;
-        int first = selected < 0 ? -1 : selected % BrushAtlas.COLUMNS;
-        for (int group = first; group < rows * BrushAtlas.COLUMNS; group += BrushAtlas.COLUMNS) {
-            var cells = arrange.apply(group);
-            if (cells == null) break;
-            int start = 0, end = cells.length - 1;
-            while (start <= end && cells[start] == null) start++;
-            while (end >= start && cells[end] == null) end--;
-            if (start > end) break;
-            int origin = top - start / BrushColors.SIDE * BrushLayout.TILE;
-            int span = (end / BrushColors.SIDE - start / BrushColors.SIDE + 1) * BrushLayout.TILE;
-            clusters.add(new Cluster(group, cells, origin, top, span));
-            top += span + GAP;
-            if (group < 0) break;
-        }
-        view.reset(Math.max(0, top - GAP));
-        reveal(selected);
+    int size() { return cells.length; }
+    Block cell(int slot) { return cells[slot]; }
+    String id(int slot) { return cells[slot] == null ? null : cells[slot].id(); }
+    int x(int slot) { return BrushLayout.colorX(slot, this::id); }
+    int y(int slot) {
+        return BrushLayout.colorY(slot) + Math.max(0, view.height() - view.content()) / 2 - view.offset();
     }
 
-    Cluster cluster(int group) {
-        return clusters.get(group < 0 ? 0 : group / BrushAtlas.COLUMNS);
-    }
-
-    List<Cluster> clusters() { return clusters; }
-    boolean visible(Cluster cluster) {
-        return cluster.top() + cluster.height() > view.offset() && cluster.top() < view.offset() + view.height();
-    }
-
-    void reveal(int group) { view.jump(cluster(group).top()); }
-
-    int y(Cluster cluster, int slot) {
-        return BrushLayout.colorY(slot) + cluster.origin() + Math.max(0, view.height() - view.content()) / 2 - view.offset();
+    void reveal(int slot, boolean first, boolean last) {
+        int top = slot / BrushColors.SIDE * BrushLayout.TILE;
+        int bottom = top + BrushLayout.TILE;
+        if (first && bottom <= view.height()) view.jump(0);
+        else if (last && top >= view.maximum()) view.jump(view.maximum());
+        else view.jump((top + bottom - view.height()) / 2);
     }
 }

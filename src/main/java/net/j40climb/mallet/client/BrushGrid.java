@@ -12,8 +12,8 @@ final class BrushGrid {
 
     private BrushGrid() {}
 
-    static void arrange(Block[] grid, List<Block> choices, Tone tile) {
-        if (choices.isEmpty()) return;
+    static Block[] arrange(List<Block> choices, Tone tile) {
+        if (choices.isEmpty()) return new Block[0];
         // Rotate hue around the group's own color so reds do not split at the hue wrap.
         // Hue is unstable near gray. Use the blue-yellow axis for cool to warm instead.
         boolean gray = BrushAtlas.column(tile) == 0;
@@ -22,9 +22,9 @@ final class BrushGrid {
         var ordered = new ArrayList<>(choices);
         ordered.sort(Comparator.comparingDouble((Block b) -> b.tone().l()).reversed().thenComparing(tint));
         int count = ordered.size();
-        int width = (int) Math.ceil(Math.sqrt(count));
+        int width = Math.min(SIDE, (int) Math.ceil(Math.sqrt(count)));
         int rows = Math.ceilDiv(count, width);
-        int top = (SIDE - rows) / 2;
+        var grid = new Block[rows * SIDE];
         int start = 0;
         for (int row = 0; row < rows; row++) {
             int left = rows - row;
@@ -49,10 +49,11 @@ final class BrushGrid {
             if (split >= 0) x = (SIDE - strip.size() - 1) / 2;
             for (int i = 0; i < strip.size(); i++) {
                 if (i == split) x++;
-                grid[(top + row) * SIDE + x++] = strip.get(i);
+                grid[row * SIDE + x++] = strip.get(i);
             }
             start = end;
         }
+        return grid;
     }
 
     private static double hue(Tone t, Tone tile) {
@@ -60,7 +61,7 @@ final class BrushGrid {
     }
 
     private static int tintBreak(List<Block> row) {
-        double gap = .065;
+        double gap = .10;
         int split = -1;
         for (int i = 1; i < row.size(); i++) {
             Tone a = row.get(i - 1).tone(), b = row.get(i).tone();

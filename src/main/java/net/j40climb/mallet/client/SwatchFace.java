@@ -133,6 +133,8 @@ final class SwatchFace implements Pigments.Faces {
 
     @Override public List<Pigments.Tone> components(String id) { return measured(id).components(); }
 
+    @Override public boolean dominant(String id) { return measured(id).dominant(); }
+
     @Override public boolean visibleAverage(String id) { return measured(id).visibleAverage(); }
 
     @Override public double contrast(String id) { return measured(id).contrast(); }
