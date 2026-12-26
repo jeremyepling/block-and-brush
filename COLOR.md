@@ -1,0 +1,79 @@
+# Paintbrush color and palette architecture
+
+[Mod architecture](ARCHITECTURE.md#brush-previews-and-saved-treatments) · [Testing](docs/testing.md)
+
+A **face** is a block choice with an orientation. A **hue column** helps the player find a face. A **palette** is the ordered list of faces a pattern can place. Moving a swatch in the browser changes neither its color nor its chance of appearing in an automatic palette.
+
+| Question | Code to start with |
+| --- | --- |
+| Can this face appear here? | [Pigments](src/main/java/net/j40climb/mallet/brush/Pigments.java) and [SwatchFace](src/main/java/net/j40climb/mallet/client/SwatchFace.java) |
+| Which pixels determine its color? | [SwatchSample](src/main/java/net/j40climb/mallet/client/SwatchSample.java) |
+| Which hue and shade does it belong to? | [BrushColors](src/main/java/net/j40climb/mallet/client/BrushColors.java) and [BrushAtlas](src/main/java/net/j40climb/mallet/client/BrushAtlas.java) |
+| Where is it drawn? | [BrushGrid](src/main/java/net/j40climb/mallet/client/BrushGrid.java) and [BrushColumn](src/main/java/net/j40climb/mallet/client/BrushColumn.java) |
+| Which colors go together? | [BrushColor](src/main/java/net/j40climb/mallet/brush/BrushColor.java), [ColorMatch](src/main/java/net/j40climb/mallet/brush/ColorMatch.java) and [PaletteBuilder](src/main/java/net/j40climb/mallet/brush/PaletteBuilder.java) |
+
+## Eligible faces
+
+`WorkshopStates.materials()` supplies the eligible items. The shared candidate pass in `Pigments` removes Creative-only items in Survival and command-only petrified oak slabs in both modes. A newly sampled restricted block uses its ordinary counterpart. Explicit saved rows, world edits and item payment stay independent. The picker expands them into the distinct visible faces for the selected orientation. Stairs, slabs and walls keep their parent mappings. `Pigments.colorSource` checks explicit family mappings first and resolves newer families against registered parents in the same namespace. Mapped shapes inherit the parent's complete measured profile while placement, stock and payment use the actual chosen item. Leaves use the side sprite with Minecraft's inventory tint.
+
+`BrushPreferences` stores the local Transparent blocks toggle in the instance config, off by default. The same pixel pass records whether a face has any non-opaque pixels. `SwatchFace` applies the preference to the automatic companion search and the color browser. Changing the preference invalidates cached choices and rebuilds the unlocked current palette. Locked rows keep their original faces. An excluded anchor for a new suggestion is replaced with the closest eligible color.
+
+## From textures to OKLab
+
+On initial load and resource reload, `SpriteLoaderMixin` measures every block sprite before mip generation. Each `SpriteContents` owns its raw `SwatchSample`. A single alpha-weighted histogram supplies the linear RGB average, OKLab lightness and chromatic variances, contrast and two-color analysis. Every original pixel participates, including every animation frame with equal weight regardless of playback duration. Fully transparent pixels have zero weight. Contrast uses the standard deviation of OKLab lightness scaled by eight and capped at one.
+
+`SwatchFace` reuses the raw profile for a single untinted face. For tint or weighted model alternatives it combines source pixels after tinting, normalizing each sprite by area and applying model probabilities. A higher resolution cannot give one variant extra votes. The most frequent sprite represents the face in the strip. The resolver takes the first matching culled quad, then an exposed quad, then the particle sprite. It does not composite multilayer models. Replacing the model set invalidates the editor's derived profiles and suggestions.
+
+OKLab describes perceptual lightness `L` and two color axes `a` and `b`. Chroma `hypot(a, b)` measures how vivid a color is. Hue comes from the angle `atan2(b, a)`. Color comparisons use Euclidean distance in OKLab. Squared distance preserves the same ranking.
+
+### Multicolor faces
+
+`SwatchSample` uses deterministic weighted two-means clustering for up to 50 iterations. It accepts a split only when each component has at least 2% of visible weight, the distance in the a/b plane reaches 0.035, and total distance reaches 0.07 after scaling lightness differences by 0.15. This prevents shading alone from creating an accent.
+
+A component with chromatic deviation above 0.055 uses its most frequent pixel. When the larger component weighs less than 1.25 times the smaller, a coherent component can take precedence over a diffuse one. A share of at least 60% determines dominance. A blended average counts as visible when at least 12% of the weight is within 0.035 of that average, with lightness differences scaled by 0.45.
+
+The browser shows a face once. It uses the main component when dominant or when the average is absent from the actual texture. Otherwise it uses the average. Secondary matches remain metadata. An ore with a few bright flecks therefore has one location in the grid.
+
+## Hue and shade navigation
+
+1. Assign neutral faces when chroma is below `max(0.027, 0.02 + 0.02 × L)`. Divide the remaining hues into eight 45° sectors starting at 348°. Red wraps through zero. Each face chooses its column independently.
+2. Split each column at lightness values 0.825, 0.68, 0.51 and 0.34. Each shade tile shows the real face nearest the mean of its distinct sampled colors. Repeated colors have one vote.
+3. Compact empty shade rows independently. Divide the available width evenly among populated columns. A shade tile reveals a location in the continuous column. It never partitions the block grid.
+
+### One compact grid per hue
+
+`BrushGrid.arrange` starts with lightest first. For N faces, the width limit is `min(9, ceil(sqrt(N)))` and the row count is `ceil(N / width)`. Divide N by the row count and distribute the remainder one face at a time, starting at the top. Each row is centered and contiguous, including across large color changes. For example, 18 magenta faces occupy rows of 5, 5, 4 and 4. Empty slots only pad the outside of a row in the nine-slot backing array.
+
+Within a row, muted colors start on the left and vivid colors on the right. Neutral rows use the cool-to-warm b axis because their chroma is small. Face ID breaks ties. The selected block and the input order do not drive the sort.
+
+For chromatic columns, the full column's chroma range sets a single horizontal scale. Up to four passes consider swaps within the same row or across adjacent rows. A swap must improve the combined score for the two axis targets and mean squared OKLab distances to occupied left, right, upper and lower neighbors. Each face must stay within 0.035 lightness of its slot's **original** occupant, so successive passes cannot drift. The algorithm stops early when a pass makes no changes.
+
+In the brown column, vivid oranges tend toward the right and muted woods toward the left. A pumpkin can move one row to sit near other oranges. No block family or hue name gets special treatment.
+
+### Editor behavior
+
+A working swatch opens the inline browser at that slot. Clicking a color submits a new draft preview. Hover shows a local tooltip. Clicking the selected swatch again toggles a local pin without requesting a new world plan.
+
+`BrushColumn` keeps the arrangement fixed while the player browses the same hue. The first row sits just below the shade tiles. Scrolling only changes the viewport. Clicking a face keeps the offset and moves the highlight. Choosing the base regenerates the automatic palette. Choosing a slot replaces and pins that slot. The first and last pins can anchor a gradient.
+
+The Edit block search indexes the same eligible faces as the browser using localized names and IDs. It is scoped to the open editor. Selecting a result clears the query and uses the usual base or single-slot action, then reveals the face in its primary group. A focused field consumes movement keys. Search text and scroll position are client UI state and never travel with a palette.
+
+`BrushLayout.GridScroll` gives search and hue browsing separate offsets. Drawing and hit testing stop at the divider above Reset and Apply. Header status updates leave the viewport size unchanged. `SwatchFace.drawStrip` shares tile rendering across the HUD, working palette, comparisons, editor, saved palettes and Materials.
+
+## Automatic generation and placement
+
+Within a stroke, the current mode draft takes priority. On a new left-click Texture ranks up to five actual materials by frequency across the live selection, breaking ties by the clicked item, catalog distance and RGB. Uniform walls use automatic suggestions. Additional faces keep the active draft. Paint samples a single block. The brush carries saved presets, and roofs keep their treatments. Earlier per-mode locks appear as explicit saved choices when there is space. Earlier per-face sample files are left untouched and are no longer read or written.
+
+New automatic palettes request five steps regardless of selection size. Blend may return fewer colors when the eligible range is narrow. `BrushColor.Pick` carries the anchor's color role independently of its grid position. Saved accent choices keep that role even when the reopened browser highlights the primary group. Other candidates use their main component when available, falling back to their average.
+
+`ColorMatch` supplies OKLab distance and seeded tie handling. Browse groups organize the grid only. The generator searches all eligible faces across group boundaries and checks support and optional inventory limits. Blend applies its hue, chroma and lightness limits before sizing the pool. Tonal Blend takes the distance to eight distinct companion colors, Solid and alternate ramp ends use six. The radius extends to 1.5 times that distance with a floor of 0.04. All ties remain available. If stock runs out earlier the entire eligible set remains available. Gradient shifts, texture contrast, dark weathering and Ground's optional green target belong to pattern and style scoring. They never alter measurements or assign material bonuses.
+
+Tonal Blend groups candidates by RGB before shuffling. It picks a color and then rolls a face within that color, so repeated sprites cannot crowd other colors out of the pool. Gradient fills the spaces between anchors by interpolating in OKLab. The palette seed changes materials. The noise seed changes their placement. Patches sample world coordinates so extending a selection preserves the existing pattern. Ground uses the lowest selected cell per horizontal coordinate and the eaves of roofs.
+
+For an automatic draft the server sends a provisional catalog result with a request for live colors. The client computes the opening strip using the same measured faces and generator as the sidebar. When colors differ it waits for a validated replacement before displaying terrain, opening J or acknowledging the revision. Each new automatic draft requests live colors once. Only the matching revision with the original anchor and unchanged controls accepts a proposal. A late reply returns the existing snapshot and leaves its confirmation intact. The server still computes the plan and checks materials, permissions and world state. Mixed samples, explicit choices and stored palettes bypass automatic replacement. The reference catalog remains available to server-only operations and construction tools.
+
+## Regression checks
+
+- `SwatchSampleTest` covers the measured colors and component rules. `PaletteBuilderTest` and `StrokePalettesTest` cover generation and sampling.
+- `BrushColorsTest` exercises hue boundaries, deterministic order, balanced rows without holes, cross-row color grouping and scroll stability. `BrushLayoutTest` checks centering and geometry.
+- Run [Brush Studio](docs/testing.md) with `-PaletteOnly` to verify actual resource textures, eligible faces, selection, clicks, margins, scrolling, preview and placement. Compare captures using the same anchor, scroll offset, resource pack and game version.

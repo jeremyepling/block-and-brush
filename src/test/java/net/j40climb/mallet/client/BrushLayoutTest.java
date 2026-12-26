@@ -74,12 +74,12 @@ class BrushLayoutTest {
     }
 
     @Test
-    void blockRowsCenterEvenAndOddSpansIncludingInternalGaps() {
+    void blockRowsCenterEvenAndOddSpans() {
         for (int first = 0; first < BrushColors.SIDE * BrushColors.SIDE; first++) {
             int end = (first / BrushColors.SIDE + 1) * BrushColors.SIDE;
             for (int last = first; last < end; last++) {
                 String[] cells = new String[BrushColors.SIDE * BrushColors.SIDE];
-                cells[first] = cells[last] = "face";
+                java.util.Arrays.fill(cells, first, last + 1, "face");
                 int left = BrushLayout.colorX(first, i -> cells[i]);
                 int right = BrushLayout.colorX(last, i -> cells[i]) + BrushLayout.TILE;
                 assertEquals(left, BrushLayout.WIDTH - right);

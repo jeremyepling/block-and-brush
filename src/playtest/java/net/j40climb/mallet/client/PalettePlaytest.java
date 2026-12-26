@@ -2454,7 +2454,7 @@ final class PalettePlaytest {
 
     private static final class GridProof {
         int[] left;
-        int selected, gapX, gapY, top, origin, bottom;
+        int selected, marginX, marginY, top, origin, bottom;
         boolean even;
 
         void read(BrushScreen editor, boolean search) {
@@ -2463,7 +2463,7 @@ final class PalettePlaytest {
             Arrays.fill(left, -1);
             selected = search ? -1 : editor.selectedColorSlot();
             even = false;
-            gapX = -1;
+            marginX = -1;
             bottom = editor.panelHeight() - 27;
             int height = left.length / 9 * 18;
             top = BrushPlaytest.gridTop(editor);
@@ -2471,6 +2471,7 @@ final class PalettePlaytest {
             origin = top - (search ? 0 : editor.clusterScroll());
             if (!search) require(editor.clusterMaxScroll() == Math.max(0, height - viewport), "Wrong hue scroll range");
             require(editor.colorSize() == 18, "Expected full-size tiles");
+            int widest = 0, previous = 9;
             for (int start = 0; start < left.length; start += 9) {
                 int first = -1, last = -1;
                 for (int i = start; i < start + 9; i++) {
@@ -2478,17 +2479,25 @@ final class PalettePlaytest {
                     if (first < 0) first = i;
                     last = i;
                 }
-                if (first < 0) continue;
+                if (search && first < 0) continue;
+                require(first >= 0, "Empty hue row at " + start);
                 int y = origin + start / 9 * 18;
-                int span = last - first + 1; // Include any gap between tint families.
+                int span = last - first + 1;
+                if (!search) {
+                    widest = Math.max(widest, span);
+                    require(span <= previous && widest - span <= 1,
+                            "Unbalanced hue row at " + start + ": width " + span + ", previous " + previous + ", widest " + widest);
+                    previous = span;
+                    if (span < 9 && y >= top && y + 18 <= bottom) {
+                        marginX = (89 - 9 * span) / 2;
+                        marginY = y + 9;
+                    }
+                }
                 even |= span % 2 == 0;
                 for (int i = first; i <= last; i++) {
                     int x = 89 - 9 * span + 18 * (i - first);
                     if ((search ? editor.searchResult(i) : editor.colorBlock(i)) == null) {
-                        if (y >= top && y + 18 <= bottom) {
-                            gapX = x + 9;
-                            gapY = y + 9;
-                        }
+                        require(search, "Gap between hue tiles at " + i);
                         continue;
                     }
                     require(editor.colorX(i) == x && editor.colorY(i) == y,
@@ -2802,10 +2811,10 @@ final class PalettePlaytest {
                 }
                 return true;
             });
-            test.client("empty tint gaps ignore clicks on " + name, mc -> {
+            test.client("blank grid margins ignore clicks on " + name, mc -> {
                 var editor = (BrushScreen) screen(mc);
-                if (grid.gapX >= 0) require(!PlaytestInput.click(editor, grid.gapX * editor.scale(), grid.gapY * editor.scale()),
-                        "A gap between tint families accepted a click");
+                if (grid.marginX >= 0) require(!PlaytestInput.click(editor, grid.marginX * editor.scale(), grid.marginY * editor.scale()),
+                        "A blank grid margin accepted a click");
                 require(editor.preview().equals(preview), "A blank grid click changed the palette");
                 return true;
             });

@@ -421,6 +421,25 @@ class BrushColorsTest {
         }
     }
 
+    @Test void largeTintChangesNeverInsertHolesOrLeaveShortRowsInTheMiddle() {
+        var faces = new ArrayList<BrushColors.Block>();
+        for (int n = 1; n <= 109; n++) {
+            faces.add(new BrushColors.Block("face" + n,
+                    new Pigments.Tone(n, .75 - .09 * (n % 4), n % 2 == 0 ? .04 : .18, 0)));
+            var grid = BrushGrid.arrange(faces, faces.getFirst().tone());
+            int rows = grid.length / BrushColors.SIDE;
+            int remaining = n;
+            for (int row = 0; row < rows; row++) {
+                int width = Math.ceilDiv(remaining, rows - row);
+                int start = (BrushColors.SIDE - width) / 2;
+                for (int x = 0; x < BrushColors.SIDE; x++)
+                    assertEquals(x >= start && x < start + width, grid[row * BrushColors.SIDE + x] != null);
+                remaining -= width;
+            }
+            assertEquals(0, remaining);
+        }
+    }
+
     @Test void closeShadesShareAConsistentChromaAxisAcrossRowBoundaries() {
         var choices = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 9; i++) {

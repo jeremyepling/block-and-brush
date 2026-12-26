@@ -29,30 +29,12 @@ final class BrushGrid {
         var grid = new Block[rows * SIDE];
         int start = 0;
         for (int row = 0; row < rows; row++) {
-            int left = rows - row;
-            int end = start + Math.ceilDiv(count - start, left);
-            // Prefer a natural lightness break near the end of a row when space permits.
-            int lo = Math.max(end - 1, Math.max(start + 1, count - (left - 1) * width));
-            int hi = Math.min(start + width, count - left + 1);
-            if (left > 1) {
-                double gap = .04;
-                for (int i = lo; i <= hi; i++) {
-                    double delta = ordered.get(i - 1).tone().l() - ordered.get(i).tone().l();
-                    if (delta > gap) {
-                        end = i;
-                        gap = delta;
-                    }
-                }
-            }
+            int length = count / rows + (row < count % rows ? 1 : 0);
+            int end = start + length;
             var strip = ordered.subList(start, end);
             strip.sort(tint);
-            int x = (SIDE - strip.size()) / 2;
-            int split = strip.size() < SIDE ? tintBreak(strip) : -1;
-            if (split >= 0) x = (SIDE - strip.size() - 1) / 2;
-            for (int i = 0; i < strip.size(); i++) {
-                if (i == split) x++;
-                grid[row * SIDE + x++] = strip.get(i);
-            }
+            int offset = row * SIDE + (SIDE - length) / 2;
+            for (int i = 0; i < length; i++) grid[offset + i] = strip.get(i);
             start = end;
         }
         if (!gray && width > 1) {
@@ -119,19 +101,5 @@ final class BrushGrid {
         if (neighbor == other || grid[neighbor] == null) return 0;
         Tone tone = grid[neighbor].tone();
         return grid[slot].distance(tone) - grid[other].distance(tone);
-    }
-
-    private static int tintBreak(List<Block> row) {
-        double gap = .10;
-        int split = -1;
-        for (int i = 1; i < row.size(); i++) {
-            Tone a = row.get(i - 1).tone(), b = row.get(i).tone();
-            double delta = Math.hypot(a.a() - b.a(), a.b() - b.b());
-            if (delta > gap) {
-                split = i;
-                gap = delta;
-            }
-        }
-        return split;
     }
 }
