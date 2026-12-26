@@ -475,13 +475,14 @@ final class PalettePlaytest {
                 return true;
             });
         }
-        test.client("click the " + (magenta ? "Magenta Wool" : "partly visible last row") + " result", mc -> {
+        int[] target = new int[3];
+        test.client("locate the " + (magenta ? "Magenta Wool" : "partly visible last row") + " result", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.preview().equals(preview), "Searching changed the palette");
             if (magenta) {
                 chosen[0] = "minecraft:magenta_wool";
                 require(chosen[0].equals(editor.searchResult(0)), "Missing exact Magenta Wool match");
-                return clickColor(editor, 0);
+                return true;
             }
             require(chosen[0].equals(editor.searchResult(0)), "Search did not scroll by one row");
             int bottom = editor.panelHeight() - 27;
@@ -492,10 +493,27 @@ final class PalettePlaytest {
                 int y = editor.colorY(i);
                 require(y >= 304 && y < bottom && y + 18 > bottom, "Expected a clipped result at the divider");
                 chosen[0] = id;
-                return PlaytestInput.click(editor, (editor.colorX(i) + 9) * editor.scale(),
-                        ((y + bottom) / 2) * editor.scale());
+                target[0] = editor.colorX(i);
+                target[1] = y;
+                target[2] = bottom;
+                return true;
             }
             throw new AssertionError("Missing extended search results");
+        });
+        if (!magenta) test.frame("palette-search-clipped", image -> {
+            int x = target[0], y = target[1], divider = target[2];
+            if (!BrushPlaytest.gray(image, x, divider - 1, 0x39)
+                    || !BrushPlaytest.gray(image, x, divider, 0x47)
+                    || !BrushPlaytest.gray(image, x, divider + 1, 0x20)) return false;
+            for (int i = x + 1; i < x + 17; i++)
+                if (!BrushPlaytest.gray(image, i, y + 4, 0x39) && !BrushPlaytest.gray(image, i, y + 4, 0x20)) return true;
+            return false;
+        });
+        test.client("click the visible part of the " + query + " result", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (magenta) return clickColor(editor, 0);
+            return PlaytestInput.click(editor, (target[0] + 9) * editor.scale(),
+                    ((target[1] + target[2]) / 2) * editor.scale());
         });
         revision("apply the exact result from " + query, next -> {
             colorRevision(next);
@@ -2766,7 +2784,10 @@ final class PalettePlaytest {
             test.frame(extended ? "palette-stack-extended" : "palette-stack-selected", stack::frame);
             leaveColor("keep the scrolled choice and return home");
             test.previous("undo the scrolled base choice");
-            revision("restore the white preview exactly", next -> samePreview(stack.white, next));
+            revision("restore the white preview exactly", next -> {
+                samePreview(stack.white, next);
+                stack.white = next;
+            });
             openColor("reopen the white group after Undo");
             checkSelectedColor("restoring white");
         }
