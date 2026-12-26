@@ -353,19 +353,19 @@ final class BrushScreen extends Screen {
     private void shuffleButtons(GuiGraphicsExtractor g, BrushPattern pattern) {
         boolean solid = pattern == BrushPattern.SOLID;
         boolean canRoll = !emptyInventory() && (solid ? !palette.locked.containsKey(0) : BrushLayout.canShuffleColors(palette));
-        if (shuffleButton(g, EDGE, solid ? WIDTH : 81, BrushIcon.SHUFFLE, "palette",
+        if (shuffleButton(g, EDGE, solid ? WIDTH : 81, "palette",
                 awaiting == 0 && canRoll ? this::shuffleColors : null))
             tip = label(canRoll ? "shuffle_palette" : emptyInventory() ? "palette_empty" : "no_free_shades");
-        if (!solid && shuffleButton(g, EDGE + 85, 81, BrushIcon.NOISE, "noise",
+        if (!solid && shuffleButton(g, EDGE + 85, 81, "noise",
                 awaiting == 0 ? () -> change(() -> draft.seed++) : null)) tip = label("shuffle_noise");
     }
 
-    private boolean shuffleButton(GuiGraphicsExtractor g, int x, int width, BrushIcon icon, String key, Runnable click) {
+    private boolean shuffleButton(GuiGraphicsExtractor g, int x, int width, String key, Runnable click) {
         boolean hover = button(g, x, 149, width, 18, "", false, click);
         String title = label(key);
         int left = x + (width - font.width(title) - 14) / 2;
         int color = click == null ? 0xff999999 : hover ? ACCENT : TEXT;
-        icon.draw(g, left + 4, 158, color);
+        BrushIcon.SHUFFLE.draw(g, left + 4, 158, color);
         text(g, title, left + 14, 154, color);
         return hover;
     }
