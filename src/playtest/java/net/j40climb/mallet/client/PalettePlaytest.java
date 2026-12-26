@@ -389,7 +389,7 @@ final class PalettePlaytest {
                 BrushPlaytest.subpage(image) && gridHighlight(image, click.slot));
     }
 
-    private static void typeSearch(BrushScreen editor, String text) {
+    static void typeSearch(BrushScreen editor, String text) {
         for (char c : text.toCharArray()) {
             //? if >=26.1 {
             require(editor.charTyped(new net.minecraft.client.input.CharacterEvent(c)), "Ignored search character " + c);

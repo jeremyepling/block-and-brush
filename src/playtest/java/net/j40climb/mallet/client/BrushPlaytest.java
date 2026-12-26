@@ -479,7 +479,59 @@ public final class BrushPlaytest {
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
         frame("12-narrow-edit-restored", image -> automaticEditor(image));
+        searchOverMaterials();
         back("return home at narrow width");
+    }
+
+    private void searchOverMaterials() {
+        // Repeat valid terms so a truncated query would still find White Wool.
+        String prefix = "white wool white wool white wool ";
+        String query = prefix + "white wool";
+        click("focus the Survival block search", 40, 78);
+        client("enter more than 32 characters before resizing", mc -> {
+            var editor = editor(mc);
+            PalettePlaytest.typeSearch(editor, prefix);
+            require(editor.searchText().equals(prefix), "Search truncated before resize");
+            PlaytestFrame.resize(mc, 800, 520);
+            return true;
+        });
+        client("finish typing after resize without refocusing the search", mc -> {
+            var editor = editor(mc);
+            if (editor.width != 400 || editor.height != 260) return false;
+            PlaytestInput.press(editor, InputConstants.KEY_W);
+            require(!mc.options.keyUp.isDown(), "W moved the player after resizing the search");
+            PalettePlaytest.typeSearch(editor, "w");
+            PlaytestInput.release(editor, InputConstants.KEY_W);
+            PalettePlaytest.typeSearch(editor, "hite wool");
+            require(query.equals(editor.searchText()), "Resize lost search focus, text or cursor position");
+            PlaytestFrame.resize(mc, 680, 480);
+            return true;
+        });
+        client("restore narrow search results before opening Materials", mc -> {
+            var editor = editor(mc);
+            if (editor.width != 340 || editor.height != 240) return false;
+            require(query.equals(editor.searchText()), "Narrow resize changed the query");
+            return WHITE.equals(editor.searchResult(0));
+        });
+        click("open Materials over the White Wool results", 35, -39);
+        frame("12a-search-materials", BrushPlaytest::materials);
+        client("Escape dismisses Materials before clearing the underlying query", mc -> {
+            var editor = editor(mc);
+            require(PlaytestInput.press(editor, InputConstants.KEY_ESCAPE), "Ignored Escape in Materials");
+            PlaytestInput.release(editor, InputConstants.KEY_ESCAPE);
+            require(screen(mc) == editor && query.equals(editor.searchText()), "Escape cleared the hidden search");
+            return true;
+        });
+        frame("12b-search-restored", BrushPlaytest::automaticEditor);
+        client("return to the same White Wool result", mc -> {
+            var editor = editor(mc);
+            require(query.equals(editor.searchText()) && WHITE.equals(editor.searchResult(0)),
+                    "Returning from Materials lost the White Wool result");
+            return true;
+        });
+        click("clear the restored search with X", 164, 78);
+        client("clear the query without leaving the editor", mc -> editor(mc).searchText().isEmpty()
+                && editor(mc).editingSwatch() == -1);
     }
 
     static Iterable<BlockPos> positions() {

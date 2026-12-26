@@ -310,4 +310,101 @@ class BrushColorsTest {
         Collections.reverse(blocks);
         assertArrayEquals(tiles(atlas), tiles(new BrushAtlas(blocks)));
     }
+
+    @Test void whiteAcceptsLowChromaLightFacesWithoutAbsorbingDioriteOrSaturatedColors() {
+        var blocks = new ArrayList<BrushColors.Block>();
+        blocks.addAll(copies("white", 0xeaeded, 10));
+        blocks.addAll(copies("lantern", 0xb8cdc4, 1));
+        blocks.addAll(copies("light", 0xd7ecd5, 1));
+        blocks.addAll(copies("diorite", 0xc5c5c6, 10));
+        blocks.addAll(copies("sand", 0xe0d6ab, 10));
+        var atlas = new BrushAtlas(blocks);
+        int white = atlas.group("white0");
+        assertEquals(white, atlas.group("lantern0"));
+        assertEquals(white, atlas.group("light0"));
+        assertNotEquals(white, atlas.group("diorite0"));
+        assertNotEquals(white, atlas.group("sand0"));
+    }
+
+    @Test void smallBlueGroupsShareOnePageWithoutPullingInUnrelatedHues() {
+        var faces = new ArrayList<BrushColors.Block>();
+        faces.addAll(copies("ice", 0x75a8fd, 4));
+        faces.addAll(copies("sky", 0x4bb5d6, 4));
+        faces.addAll(copies("blue", 0x324d99, 9));
+        faces.addAll(copies("green", 0x556e1c, 12));
+        var atlas = new BrushAtlas(faces);
+        assertEquals(atlas.group("blue0"), atlas.group("ice0"));
+        assertEquals(atlas.group("ice0"), atlas.group("sky0"));
+        assertNotEquals(atlas.group("blue0"), atlas.group("green0"));
+    }
+
+    @Test void shadeRowsAreStableCompleteAndLightToDarkAtEveryGridSize() {
+        for (int n = 1; n <= BrushColors.CAPACITY; n++) {
+            var choices = new ArrayList<BrushColors.Block>();
+            for (int i = 0; i < n; i++) {
+                double l = .85 - .09 * (i % 7);
+                choices.add(new BrushColors.Block("face" + i, new Pigments.Tone(i, l, 0, .005 * (i % 5 - 2))));
+            }
+            var grid = new BrushColors.Block[BrushColors.CAPACITY];
+            var tile = Pigments.Tone.of(0x888888);
+            BrushGrid.arrange(grid, choices, tile);
+            assertEquals(Set.copyOf(choices), Arrays.stream(grid).filter(Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet()));
+            double min = 1;
+            for (int row = 0; row < BrushColors.SIDE; row++) {
+                double previous = min, tint = -1;
+                for (int col = 0; col < BrushColors.SIDE; col++) {
+                    var b = grid[row * BrushColors.SIDE + col];
+                    if (b == null) continue;
+                    assertTrue(b.tone().l() <= previous);
+                    assertTrue(b.tone().b() >= tint);
+                    tint = b.tone().b();
+                    min = Math.min(min, b.tone().l());
+                }
+            }
+            Collections.reverse(choices);
+            var reversed = new BrushColors.Block[BrushColors.CAPACITY];
+            BrushGrid.arrange(reversed, choices, tile);
+            assertArrayEquals(grid, reversed);
+        }
+    }
+
+    @Test void hueRowsWrapAroundRedAndKeepWarmAndCoolFacesInOrder() {
+        var choices = new ArrayList<BrushColors.Block>();
+        for (double b : List.of(.02, -.02, .0))
+            for (int i = 0; i < 3; i++)
+                choices.add(new BrushColors.Block(i + "-" + b, new Pigments.Tone(i, .8 - .1 * i, .1, b)));
+        var grid = new BrushColors.Block[BrushColors.CAPACITY];
+        BrushGrid.arrange(grid, choices, new Pigments.Tone(0, .7, .1, 0));
+        for (int row = 3; row <= 5; row++) {
+            assertEquals(-.02, grid[9 * row + 3].tone().b());
+            assertEquals(.0, grid[9 * row + 4].tone().b());
+            assertEquals(.02, grid[9 * row + 5].tone().b());
+        }
+    }
+
+    @Test void searchCoversEveryPageLocalizedNamesAndIdsAndResetsOnNewInput() {
+        var ids = new ArrayList<String>();
+        for (int i = 0; i < 96; i++) ids.add("demo:blue_block_" + i);
+        ids.add(STONE);
+        var index = new BrushSearch(ids, id -> id.equals(STONE) ? "Pierre" : "Bleu " + id.substring(16));
+        index.filter(" blue BLOCK ");
+        assertEquals(11, index.rows());
+        var seen = new HashSet<String>();
+        for (int row = 0; row < index.rows(); row++) {
+            for (int i = 0; i < BrushColors.CAPACITY; i++) {
+                if (index.result(i) != null) seen.add(index.result(i));
+            }
+            index.scroll(1);
+        }
+        assertEquals(96, seen.size());
+        assertEquals(2, index.row());
+        index.filter("PIERRE");
+        assertEquals(0, index.row());
+        assertEquals(STONE, index.result(0));
+        index.filter("minecraft:stone");
+        assertEquals(STONE, index.result(0));
+        index.filter("no such block");
+        assertNull(index.result(0));
+    }
 }

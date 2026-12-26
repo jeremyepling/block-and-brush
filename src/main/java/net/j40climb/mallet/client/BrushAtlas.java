@@ -202,8 +202,15 @@ final class BrushAtlas {
                 int small = Math.min(a.members.size(), b.members.size());
                 if (neutral(x)) {
                     if (Math.max(x.l(), y.l()) >= WHITE_LIGHTNESS || small > 2 * BrushColors.SIDE) continue;
-                } else if (small >= BrushColors.SIDE || !nearHue(x, y, 24)) continue;
-                links.add(new Pair(i, j, a.tile.distance(y)));
+                    links.add(new Pair(i, j, a.tile.distance(y)));
+                } else {
+                    if (small >= BrushColors.SIDE) continue;
+                    boolean bothSparse = Math.max(a.members.size(), b.members.size()) < BrushColors.SIDE;
+                    if (!nearHue(x, y, bothSparse ? 40 : 24)) continue;
+                    // Rows carry lightness. Prefer the closest tint when several families fit.
+                    double dl = (x.l() - y.l()) * .25, da = x.a() - y.a(), db = x.b() - y.b();
+                    links.add(new Pair(i, j, dl * dl + da * da + db * db));
+                }
             }
         }
         links.sort(Comparator.comparingDouble(Pair::distance));

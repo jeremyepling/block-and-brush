@@ -153,9 +153,14 @@ final class BrushScreen extends Screen {
         onClose();
     }
 
+    // Coordinates stay panel-relative across resizes. Preserve focus, caret and the full query.
+    @Override protected void repositionElements() {
+        hits.clear();
+    }
+
     @Override protected void init() {
         var hint = Component.translatable("brush.block_and_brush.search");
-        search = new EditBox(font, EDGE, BrushLayout.SEARCH_TOP, WIDTH, BrushLayout.SEARCH_HEIGHT, search, hint);
+        search = new EditBox(font, EDGE, BrushLayout.SEARCH_TOP, WIDTH, BrushLayout.SEARCH_HEIGHT, hint);
         search.setHint(hint);
         search.setMaxLength(96);
         search.setResponder(value -> {
@@ -978,7 +983,7 @@ final class BrushScreen extends Screen {
     /*public boolean keyPressed(int key, int scan, int modifiers) {
     *///?}
         if (key == InputConstants.KEY_ESCAPE) {
-            if (search.isFocused() || !searchText().isEmpty()) clearSearch();
+            if (!materialsOpen && tab.equals("palette_edit") && (search.isFocused() || !searchText().isEmpty())) clearSearch();
             else back();
             return true;
         }
