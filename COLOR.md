@@ -46,7 +46,7 @@ The browser shows a face once. It uses the main component when dominant or when 
 
 Within a row, muted colors start on the left and vivid colors on the right. Neutral rows use the cool-to-warm b axis because their chroma is small. Face ID breaks ties. The selected block and the input order do not drive the sort.
 
-For chromatic columns, the full column's chroma range sets a single horizontal scale. Up to four passes consider swaps within the same row or across adjacent rows. A swap must improve the combined score for the two axis targets and mean squared OKLab distances to occupied left, right, upper and lower neighbors. Each face must stay within 0.035 lightness of its slot's **original** occupant, so successive passes cannot drift. The algorithm stops early when a pass makes no changes.
+For chromatic columns, the full column's chroma range sets a single horizontal scale. Up to four passes consider swaps within the same row or across adjacent rows. A swap must improve the combined score for the two axis targets and mean squared OKLab distances to occupied left, right, upper and lower neighbors. The score uses the centers of the drawn tiles. When two rows differ in width, each of the two overlapping neighbors contributes half its usual weight. Each face must stay within 0.035 lightness of its slot's **original** occupant, so successive passes cannot drift. The algorithm stops early when a pass makes no changes.
 
 In the brown column, vivid oranges tend toward the right and muted woods toward the left. A pumpkin can move one row to sit near other oranges. No block family or hue name gets special treatment.
 

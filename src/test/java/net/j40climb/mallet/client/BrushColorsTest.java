@@ -440,6 +440,19 @@ class BrushColorsTest {
         }
     }
 
+    @Test void centeredShortRowSharesBothOfItsUpperNeighbors() {
+        double[] lightness = {.660, .655, .680, .640, .645};
+        var faces = new ArrayList<BrushColors.Block>();
+        for (int i = 0; i < lightness.length; i++)
+            faces.add(new BrushColors.Block("face" + i, new Pigments.Tone(i, lightness[i], i < 3 ? .06 : .14, 0)));
+        var grid = BrushGrid.arrange(faces, faces.getFirst().tone());
+        // The two vivid tiles share a full edge on the shorter row. Swapping one
+        // into the middle above would split the muted run for only half an edge.
+        for (int i = 3; i <= 5; i++) assertEquals(.06, grid[i].tone().a());
+        assertEquals(.14, grid[9 + 3].tone().a());
+        assertEquals(.14, grid[9 + 4].tone().a());
+    }
+
     @Test void closeShadesShareAConsistentChromaAxisAcrossRowBoundaries() {
         var choices = new ArrayList<BrushColors.Block>();
         for (int i = 0; i < 9; i++) {

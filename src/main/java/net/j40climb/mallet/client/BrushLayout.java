@@ -80,7 +80,7 @@ final class BrushLayout {
         }
     }
 
-    // Trim only the outside blanks. A gap between two tints is part of the row.
+    // Center the occupied span, including the short final row of search results.
     static int colorX(int slot, IntFunction<String> blocks) {
         int first = slot - slot % BrushColors.SIDE, last = first + BrushColors.SIDE - 1;
         while (first < last && blocks.apply(first) == null) first++;
