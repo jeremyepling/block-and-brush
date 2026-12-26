@@ -24,16 +24,22 @@ final class BrushLayout {
 
     static final int SEARCH_TOP = 70, SEARCH_HEIGHT = 16;
     static final int ATLAS_TOP = SEARCH_TOP + SEARCH_HEIGHT + 4, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
+    static int gridTop(int atlasRows) {
+        return Math.min(GRID_TOP, ATLAS_TOP + 12 * atlasRows + 4);
+    }
+
     static int divider(int panelHeight) { return panelHeight - FOOTER + 21; }
 
     /** Both search results and stacked hues use the space up to the footer line. */
     static final class GridScroll {
-        private int height = divider(MIN_HEIGHT) - GRID_TOP;
+        private int top = GRID_TOP;
+        private int height = divider(MIN_HEIGHT) - top;
         private int offset;
         private int content;
 
-        void resize(int panelHeight) {
-            height = divider(panelHeight) - GRID_TOP;
+        void resize(int panelHeight, int atlasRows) {
+            top = gridTop(atlasRows);
+            height = divider(panelHeight) - top;
             offset = Math.min(offset, maximum());
         }
 
@@ -42,6 +48,8 @@ final class BrushLayout {
             offset = 0;
         }
 
+        int top() { return top; }
+        int y(int slot) { return top + slot / BrushColors.SIDE * TILE; }
         int height() { return height; }
         int content() { return content; }
         int offset() { return offset; }
@@ -78,10 +86,6 @@ final class BrushLayout {
         while (first < last && blocks.apply(first) == null) first++;
         while (last > first && blocks.apply(last) == null) last--;
         return (WIDTH - (last - first + 1) * TILE) / 2 + (slot - first) * TILE;
-    }
-
-    static int colorY(int slot) {
-        return GRID_TOP + slot / BrushColors.SIDE * TILE;
     }
 
     static int swatchStride(int count, int available) {

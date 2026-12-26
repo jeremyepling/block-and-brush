@@ -540,7 +540,8 @@ final class PalettePlaytest {
             return true;
         });
         test.frame(wool ? "palette-search-" + color + "-wool" : "palette-search-extended-selected",
-                image -> BrushPlaytest.automaticEditor(image) && grid.highlight(image));
+                image -> BrushPlaytest.automaticEditor(image) && grid.highlight(image)
+                        && (!wool || grid.firstRowVisible(image)));
         leaveColor("return from the " + query + " result");
         test.previous("undo the " + query + " result");
         revision("restore the opening palette after " + query, next -> samePreview(before[0], next));
@@ -2403,16 +2404,16 @@ final class PalettePlaytest {
     }
 
     private static int searchSlots(BrushScreen editor) {
-        return Math.ceilDiv(editor.panelHeight() - 27 - 142, 18) * 9;
+        return Math.ceilDiv(editor.panelHeight() - 27 - BrushPlaytest.gridTop(editor), 18) * 9;
     }
 
     private static boolean fullyVisible(BrushScreen editor, int slot) {
-        return editor.colorY(slot) >= 142 && editor.colorY(slot) + 18 <= editor.panelHeight() - 27;
+        return editor.colorY(slot) >= BrushPlaytest.gridTop(editor) && editor.colorY(slot) + 18 <= editor.panelHeight() - 27;
     }
 
     private static final class GridProof {
         int[] left;
-        int selected, gapX, gapY, origin, bottom;
+        int selected, gapX, gapY, top, origin, bottom;
         boolean even;
 
         void read(BrushScreen editor, boolean search) {
@@ -2424,8 +2425,9 @@ final class PalettePlaytest {
             gapX = -1;
             bottom = editor.panelHeight() - 27;
             int height = left.length / 9 * 18;
-            int viewport = bottom - 142;
-            origin = search ? 142 : 142 + Math.max(0, viewport - height) / 2 - editor.clusterScroll();
+            top = BrushPlaytest.gridTop(editor);
+            int viewport = bottom - top;
+            origin = top - (search ? 0 : editor.clusterScroll());
             if (!search) require(editor.clusterMaxScroll() == Math.max(0, height - viewport), "Wrong hue scroll range");
             require(editor.colorSize() == 18, "Expected full-size tiles");
             for (int start = 0; start < left.length; start += 9) {
@@ -2442,7 +2444,7 @@ final class PalettePlaytest {
                 for (int i = first; i <= last; i++) {
                     int x = 89 - 9 * span + 18 * (i - first);
                     if ((search ? editor.searchResult(i) : editor.colorBlock(i)) == null) {
-                        if (y >= 142 && y + 18 <= bottom) {
+                        if (y >= top && y + 18 <= bottom) {
                             gapX = x + 9;
                             gapY = y + 9;
                         }
@@ -2458,10 +2460,24 @@ final class PalettePlaytest {
                     "Selected tile missing or clipped at " + selected);
         }
 
+        boolean firstRowVisible(NativeImage image) {
+            if (origin != top || image.getWidth() != 1920 || image.getHeight() != 1080) return false;
+            int occupied = 0;
+            for (int i = 0; i < 9; i++) {
+                if (left[i] < 0) continue;
+                int x = left[i] + 9;
+                if (!BrushPlaytest.gray(image, x, top - 1, 0x20)) return false;
+                if (i == selected ? !BrushPlaytest.mint(image, x, top) : !BrushPlaytest.gray(image, x, top, 0x39))
+                    return false;
+                occupied++;
+            }
+            return occupied > 0;
+        }
+
         boolean highlight(NativeImage image) {
             for (int i = 0; i < left.length; i++) {
                 int y = origin + 9 + 18 * (i / 9);
-                if (left[i] >= 0 && y >= 142 && y < bottom && BrushPlaytest.mint(image, left[i], y) != (i == selected))
+                if (left[i] >= 0 && y >= top && y < bottom && BrushPlaytest.mint(image, left[i], y) != (i == selected))
                     return false;
             }
             return true;

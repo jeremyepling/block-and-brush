@@ -17,9 +17,7 @@ final class BrushColumn {
     Block cell(int slot) { return cells[slot]; }
     String id(int slot) { return cells[slot] == null ? null : cells[slot].id(); }
     int x(int slot) { return BrushLayout.colorX(slot, this::id); }
-    int y(int slot) {
-        return BrushLayout.colorY(slot) + Math.max(0, view.height() - view.content()) / 2 - view.offset();
-    }
+    int y(int slot) { return view.y(slot) - view.offset(); }
 
     void reveal(int slot, boolean first, boolean last) {
         int top = slot / BrushColors.SIDE * BrushLayout.TILE;

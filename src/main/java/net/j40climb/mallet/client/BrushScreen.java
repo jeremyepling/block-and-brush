@@ -526,8 +526,9 @@ final class BrushScreen extends Screen {
     private int gridBottom() { return BrushLayout.divider(panelHeight()); }
 
     private BrushColumn column() {
-        var column = colors().column();
-        column.view.resize(panelHeight());
+        var colors = colors();
+        var column = colors.column();
+        column.view.resize(panelHeight(), colors.rows());
         return column;
     }
 
@@ -536,12 +537,14 @@ final class BrushScreen extends Screen {
 
     private void revealGroup() {
         var colors = colors();
-        colors.column().view.resize(panelHeight());
+        colors.column().view.resize(panelHeight(), colors.rows());
         colors.reveal();
     }
 
-    private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, int size, boolean base, Runnable action) {
-        int top = Math.max(y, BrushLayout.GRID_TOP);
+    private void colorTile(GuiGraphicsExtractor g, BrushLayout.GridScroll view, String id, int x, int y,
+                           boolean base, Runnable action) {
+        int size = colorSize();
+        int top = Math.max(y, view.top());
         int bottom = Math.min(y + size, gridBottom());
         if (bottom <= top) return;
         boolean hover = region(x, top, size, bottom - top, action);
@@ -579,16 +582,16 @@ final class BrushScreen extends Screen {
             matches = new BrushSearch(colors.choices(), this::name);
             matches.filter(searchText());
         }
-        matches.view.resize(panelHeight());
+        matches.view.resize(panelHeight(), colors.rows());
         if (matches.rows() == 0) {
-            center(g, label("no_results"), EDGE + WIDTH / 2, BrushLayout.GRID_TOP + 6, QUIET);
+            center(g, label("no_results"), EDGE + WIDTH / 2, matches.view.top() + 6, QUIET);
             return;
         }
         String target = colorTarget();
         for (int i = 0; matches.y(i) < gridBottom(); i++) {
             String id = matches.result(i);
             if (id == null) break;
-            colorTile(g, id, colorX(i), colorY(i), colorSize(), id.equals(target),
+            colorTile(g, matches.view, id, colorX(i), colorY(i), id.equals(target),
                     () -> startWith(id, true));
         }
     }
@@ -596,9 +599,9 @@ final class BrushScreen extends Screen {
     private void gridScrollBar(GuiGraphicsExtractor g, BrushLayout.GridScroll view) {
         int scroll = view.offset(), content = view.content(), height = view.height();
         if (content <= height) return;
-        int top = BrushLayout.GRID_TOP + height * scroll / content;
-        int bottom = BrushLayout.GRID_TOP + height * (scroll + height) / content;
-        g.fill(RIGHT - 1, BrushLayout.GRID_TOP, RIGHT + 1, gridBottom(), LINE);
+        int top = view.top() + height * scroll / content;
+        int bottom = view.top() + height * (scroll + height) / content;
+        g.fill(RIGHT - 1, view.top(), RIGHT + 1, gridBottom(), LINE);
         g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
     }
 
@@ -625,7 +628,7 @@ final class BrushScreen extends Screen {
             g.fill(x + inset, y + inset, x + width - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
         boolean searching = !searchText().isBlank();
-        g.enableScissor(EDGE, BrushLayout.GRID_TOP, RIGHT, gridBottom());
+        g.enableScissor(EDGE, BrushLayout.gridTop(colors.rows()), RIGHT, gridBottom());
         if (searching) searchResults(g, colors);
         else hueGrid(g, colors);
         g.disableScissor();
@@ -638,7 +641,7 @@ final class BrushScreen extends Screen {
         for (int slot = first; slot < column.size() && column.y(slot) < gridBottom(); slot++) {
             String id = column.id(slot);
             if (id == null) continue;
-            colorTile(g, id, column.x(slot), column.y(slot), colorSize(), slot == colors.selectedSlot(),
+            colorTile(g, column.view, id, column.x(slot), column.y(slot), slot == colors.selectedSlot(),
                     () -> startWith(id, false));
         }
     }
@@ -1002,7 +1005,7 @@ final class BrushScreen extends Screen {
         } else if (tab.equals("palette_edit")) {
             if (!sidebar || emptyInventory()) return true;
             double localY = y / scale();
-            if (localY >= BrushLayout.GRID_TOP && localY < gridBottom()) {
+            if (localY >= BrushLayout.gridTop(atlasRows()) && localY < gridBottom()) {
                 if (searchText().isBlank()) column().view.scrollBy(-delta);
                 else if (matches != null) matches.view.scrollBy(-delta);
             }

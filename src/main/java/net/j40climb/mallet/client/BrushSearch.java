@@ -40,7 +40,7 @@ final class BrushSearch {
 
     int rows() { return Math.ceilDiv(results.size(), BrushColors.SIDE); }
     int firstRow() { return view.offset() / BrushLayout.TILE; }
-    int y(int slot) { return BrushLayout.colorY(slot) - view.offset() % BrushLayout.TILE; }
+    int y(int slot) { return view.y(slot) - view.offset() % BrushLayout.TILE; }
 
     String result(int slot) {
         int i = firstRow() * BrushColors.SIDE + slot;

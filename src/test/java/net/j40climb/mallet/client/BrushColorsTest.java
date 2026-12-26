@@ -348,13 +348,20 @@ class BrushColorsTest {
         assertEquals(0, column.view.offset());
     }
 
-    @Test void shortColumnsCenterAsASingleGrid() {
+    @Test void shortColumnsStartJustBelowTheAtlasAtAnyPanelHeight() {
         var faces = new ArrayList<>(copies("white", 0xffffff, 2));
         faces.addAll(copies("black", 0x222222, 2));
         var column = new BrushColumn(faces);
         assertEquals(0, column.view.maximum());
         assertEquals(2 * BrushLayout.TILE, column.view.content());
-        assertEquals((column.view.height() - column.view.content()) / 2, column.y(0) - BrushLayout.GRID_TOP);
+        for (int height : List.of(360, 540, 800)) {
+            for (int rows = 1; rows <= 5; rows++) {
+                column.view.resize(height, rows);
+                int gap = column.y(0) - (BrushLayout.ATLAS_TOP + rows * Math.min(12, 48 / rows));
+                assertTrue(gap >= 4 && gap <= 7);
+                assertEquals(BrushLayout.divider(height), column.y(0) + column.view.height());
+            }
+        }
         assertEquals(BrushLayout.TILE, column.y(9) - column.y(0));
     }
 
@@ -444,7 +451,7 @@ class BrushColorsTest {
         assertEquals(96, seen.size());
         assertEquals(7, index.view.offset());
         assertEquals(BrushLayout.divider(360), index.y(95) + BrushLayout.TILE);
-        index.view.resize(540);
+        index.view.resize(540, 5);
         assertEquals(0, index.view.offset());
         index.filter("PIERRE");
         assertEquals(0, index.view.offset());

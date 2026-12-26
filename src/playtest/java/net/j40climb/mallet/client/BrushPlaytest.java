@@ -613,11 +613,15 @@ public final class BrushPlaytest {
         return editor.atlasX(slot) + width / 2;
     }
 
+    static int gridTop(BrushScreen editor) {
+        return 94 + Math.min(4, editor.atlasRows()) * 12;
+    }
+
     static boolean revealSlot(BrushScreen editor, int slot) {
         int y = editor.colorY(slot);
-        if (y >= 142 && y + editor.colorSize() <= editor.panelHeight() - 27) return true;
+        if (y >= gridTop(editor) && y + editor.colorSize() <= editor.panelHeight() - 27) return true;
         int before = editor.clusterScroll();
-        require(editor.mouseScrolled(89 * editor.scale(), 220 * editor.scale(), 0, y < 142 ? 1 : -1)
+        require(editor.mouseScrolled(89 * editor.scale(), 220 * editor.scale(), 0, y < gridTop(editor) ? 1 : -1)
                 && editor.clusterScroll() != before, "Cannot scroll to color " + slot);
         return false;
     }
