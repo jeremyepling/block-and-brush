@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushMemory;
@@ -266,8 +267,8 @@ final class BrushScreen extends Screen {
         String base = colorBase();
         if (region(EDGE, 45, 22, 22, () -> target(-1)))
             tip = name(base) + "\n" + label("palette_color");
-        swatches.draw(g, base, EDGE + 3, 48, 16);
-        text(g, fit(label("automatic_palette"), WIDTH - 28), EDGE + 24, 52, TEXT);
+        swatches.draw(g, base, EDGE, 48, 16);
+        text(g, fit(label("automatic_palette"), WIDTH - 22), EDGE + 22, 52, TEXT);
     }
 
     private void paletteHeader(GuiGraphicsExtractor g) {
@@ -381,7 +382,8 @@ final class BrushScreen extends Screen {
 
     private void paletteStrip(GuiGraphicsExtractor g, List<String> colors, int centerY, Strip use,
                               BrushPreset.Controls saved) {
-        swatches.drawStrip(g, colors, BrushLayout.STRIP_LEFT, centerY, (i, id, x, y, size, available) -> {
+        int left = use == Strip.EDIT ? EDGE : BrushLayout.STRIP_LEFT;
+        swatches.drawStrip(g, colors, left, centerY, (i, id, x, y, size, available) -> {
             if (!available) {
                 if (button(g, x, y, size, size, "?", false, null)) tip = label("missing_mix", id);
                 return;
@@ -508,6 +510,8 @@ final class BrushScreen extends Screen {
         return block == null ? null : block.id();
     }
 
+    int atlasX(int slot) { return colors().columns().x(slot); }
+    int atlasWidth(int slot) { return colors().columns().width(slot); }
     int atlasRows() { return colors().rows(); }
     int atlasOffset() { return atlasOffset; }
     int colorGroup(String id) { return colors().group(id); }
@@ -518,7 +522,9 @@ final class BrushScreen extends Screen {
     Pigments.Tone atlasTone(int index) { return colors().atlas(index).tone(); }
 
     int colorSize() { return BrushLayout.TILE; }
-    int colorX(int slot) { return BrushLayout.colorX(slot); }
+    int colorX(int slot) {
+        return BrushLayout.colorX(slot, searchText().isBlank() ? colors()::block : this::searchResult);
+    }
     int colorY(int slot) { return BrushLayout.colorY(slot); }
 
     private void revealGroup() {
@@ -569,12 +575,7 @@ final class BrushScreen extends Screen {
             center(g, label("no_results"), EDGE + WIDTH / 2, BrushLayout.GRID_TOP + 6, QUIET);
             return;
         }
-        for (int i = 0; i < BrushColors.CAPACITY; i++) {
-            String id = matches.result(i);
-            if (id == null) break;
-            colorTile(g, id, colorX(i), colorY(i), colorSize(), id.equals(colorTarget()),
-                    () -> startWith(id, colors.group(id)));
-        }
+        blockRows(g, colors, matches::result, true);
         if (matches.rows() > BrushColors.SIDE) {
             int height = BrushLayout.GRID_BOTTOM - BrushLayout.GRID_TOP;
             int top = BrushLayout.GRID_TOP + height * matches.row() / matches.rows();
@@ -591,35 +592,42 @@ final class BrushScreen extends Screen {
             return;
         }
         var colors = colors();
+        var columns = colors.columns();
         int selected = colors.highlighted();
         int height = Math.min(12, 48 / Math.max(1, Math.min(colors.rows(), ATLAS_ROWS)));
         int last = Math.min(colors.rows(), atlasOffset + ATLAS_ROWS);
         for (int i = atlasOffset * BrushAtlas.COLUMNS; i < last * BrushAtlas.COLUMNS; i++) {
             var block = colors.atlas(i);
             if (block == null) continue;
-            int x = EDGE + 3 + i % BrushAtlas.COLUMNS * 10;
+            int x = columns.x(i), width = columns.width(i);
             int y = BrushLayout.ATLAS_TOP + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
-            boolean over = region(x, y, 10, height, () -> startWith(block.id(), colors.group(block.id())));
+            boolean over = region(x, y, width, height, () -> startWith(block.id(), colors.group(block.id())));
             if (over) tip = name(block.id());
-            if (over || i == selected) g.fill(x, y, x + 10, y + height, over ? TEXT : ACCENT);
+            if (over || i == selected) g.fill(x, y, x + width, y + height, over ? TEXT : ACCENT);
             int inset = i == selected ? 2 : over ? 1 : 0;
-            if (i == selected) g.fill(x + 1, y + 1, x + 9, y + height - 1, PANEL);
-            g.fill(x + inset, y + inset, x + 10 - inset, y + height - inset, 0xff000000 | block.tone().rgb());
+            if (i == selected) g.fill(x + 1, y + 1, x + width - 1, y + height - 1, PANEL);
+            g.fill(x + inset, y + inset, x + width - inset, y + height - inset, 0xff000000 | block.tone().rgb());
         }
         if (colors.rows() > ATLAS_ROWS) {
             int top = BrushLayout.ATLAS_TOP + 48 * atlasOffset / colors.rows();
             int bottom = BrushLayout.ATLAS_TOP + 48 * last / colors.rows();
-            g.fill(RIGHT - 1, BrushLayout.ATLAS_TOP, RIGHT + 1, BrushLayout.ATLAS_TOP + 48, LINE);
-            g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
+            g.fill(RIGHT + 1, BrushLayout.ATLAS_TOP, RIGHT + 3, BrushLayout.ATLAS_TOP + 48, LINE);
+            g.fill(RIGHT + 1, top, RIGHT + 3, bottom, QUIET);
         }
         if (!searchText().isBlank()) {
             searchResults(g, colors);
             return;
         }
+        blockRows(g, colors, colors::block, false);
+    }
+
+    private void blockRows(GuiGraphicsExtractor g, BrushColors colors, IntFunction<String> blocks, boolean searching) {
+        String target = colorTarget();
         for (int i = 0; i < BrushColors.CAPACITY; i++) {
-            String id = colors.block(i);
-            if (id != null) colorTile(g, id, colorX(i), colorY(i), colorSize(),
-                    i == colors.selectedSlot(), () -> startWith(id, selected));
+            String id = blocks.apply(i);
+            if (id == null) continue;
+            colorTile(g, id, BrushLayout.colorX(i, blocks), colorY(i), colorSize(), id.equals(target),
+                    () -> startWith(id, searching ? colors.group(id) : colors.highlighted()));
         }
     }
 

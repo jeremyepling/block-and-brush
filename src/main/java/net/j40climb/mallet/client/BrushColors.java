@@ -21,6 +21,7 @@ final class BrushColors {
     private final Block[] grid = new Block[CAPACITY];
     private String base;
     private BrushAtlas atlas;
+    private BrushLayout.AtlasColumns columns;
     private int active = -1, selectedSlot = -1;
     private BrushColor color;
 
@@ -45,9 +46,16 @@ final class BrushColors {
     private BrushAtlas atlas() {
         if (atlas == null) {
             atlas = new BrushAtlas(blocks, faces::components);
+            // Each shade column starts in row zero, even when that row is scrolled away.
+            columns = new BrushLayout.AtlasColumns(i -> atlas.rows() > 0 && atlas.tile(i) != null);
             updateSelection();
         }
         return atlas;
+    }
+
+    BrushLayout.AtlasColumns columns() {
+        atlas();
+        return columns;
     }
 
     int rows() { return atlas().rows(); }

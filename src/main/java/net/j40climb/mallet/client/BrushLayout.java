@@ -2,6 +2,8 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.j40climb.mallet.brush.BrushSettings;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
@@ -24,8 +26,34 @@ final class BrushLayout {
     static final int ATLAS_TOP = SEARCH_TOP + SEARCH_HEIGHT + 4, GRID_TOP = ATLAS_TOP + 52, TILE = 18;
     static final int GRID_BOTTOM = GRID_TOP + BrushColors.SIDE * TILE;
 
-    static int colorX(int slot) {
-        return WIDTH / 2 + (slot % BrushColors.SIDE - BrushColors.SIDE / 2) * TILE - TILE / 2;
+    // Keep hue IDs stable. Only populated columns advance the screen boundary.
+    static final class AtlasColumns {
+        private final int[] edges = new int[BrushAtlas.COLUMNS + 1];
+
+        AtlasColumns(IntPredicate populated) {
+            int count = 0;
+            for (int i = 0; i < BrushAtlas.COLUMNS; i++) {
+                if (populated.test(i)) count++;
+                edges[i + 1] = count;
+            }
+            for (int i = 0; i < edges.length; i++)
+                edges[i] = EDGE + (edges[i] * (WIDTH - 2 * EDGE) + count / 2) / Math.max(1, count);
+        }
+
+        int x(int slot) { return edges[slot % BrushAtlas.COLUMNS]; }
+
+        int width(int slot) {
+            int column = slot % BrushAtlas.COLUMNS;
+            return edges[column + 1] - edges[column];
+        }
+    }
+
+    // Trim only the outside blanks. A gap between two tints is part of the row.
+    static int colorX(int slot, IntFunction<String> blocks) {
+        int first = slot - slot % BrushColors.SIDE, last = first + BrushColors.SIDE - 1;
+        while (first < last && blocks.apply(first) == null) first++;
+        while (last > first && blocks.apply(last) == null) last--;
+        return (WIDTH - (last - first + 1) * TILE) / 2 + (slot - first) * TILE;
     }
 
     static int colorY(int slot) {

@@ -157,7 +157,7 @@ Click the padlock below the swatches to add a comparison under **Locked**. Keep 
 
 Click the checkerboard beside the base block to turn on **Transparent blocks**. This includes glass, leaves and other see-through textures in matches. It starts off and remembers your choice across restarts. Changing it refreshes an unlocked preview. Survival suggestions also exclude Creative-only items such as reinforced deepslate.
 
-The left column runs from white to black. The others group similar hues, with lighter shades at the top. A distinctive shade can have a group of its own. Scroll to see more shades when a column extends beyond the map.
+The Color Atlas shows only columns with matching blocks. When neutral shades are available they appear on the left, from white to black. The other columns group similar hues, with lighter shades at the top. A distinctive shade can have a group of its own. Scroll to see more shades when a column extends beyond the map.
 
 Click a shade to see lighter blocks at the top and darker blocks at the bottom. Each row keeps similar tints together. Gray rows run from cool to warm. Only the current group’s primary and dominant matches appear. A secondary color alone won’t put a block in that group. Clicking a block moves the outline and updates the wall preview immediately. The blocks stay in place, even when you switch colors and come back. The arrow at the top of the browser returns to the working palette and keeps your last choice.
 

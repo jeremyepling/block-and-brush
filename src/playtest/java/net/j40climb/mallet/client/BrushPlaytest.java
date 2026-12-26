@@ -607,6 +607,12 @@ public final class BrushPlaytest {
         });
     }
 
+    static int atlasCenter(BrushScreen editor, int slot) {
+        int width = editor.atlasWidth(slot);
+        require(width > 0, "Attempted to click a hidden hue column at " + slot);
+        return editor.atlasX(slot) + width / 2;
+    }
+
     static String selectedColor(BrushScreen editor) {
         int slot = editor.selectedColorSlot();
         require(slot >= 0 && slot < 81, "Missing selected tile in group " + editor.activeColorGroup());
@@ -629,7 +635,7 @@ public final class BrushPlaytest {
             }
             int height = Math.min(12, 48 / Math.clamp(screen.atlasRows(), 1, 8));
             representative[0] = screen.atlasBlock(group);
-            return PlaytestInput.click(screen, (14 + group % 16 * 10) * screen.scale(),
+            return PlaytestInput.click(screen, atlasCenter(screen, group) * screen.scale(),
                     (90 + row * height + height / 2) * screen.scale());
         });
         client("choose the exact face " + id, mc -> {
@@ -836,7 +842,8 @@ public final class BrushPlaytest {
     }
 
     static boolean automaticEditor(NativeImage image) {
-        if (!subpage(image) || !gray(image, 7, 56, 0x20) || !gray(image, 27, 56, 0x20)) return false;
+        if (!subpage(image) || !gray(image, 5, 56, 0x20) || !gray(image, 22, 56, 0x20)
+                || gray(image, 6, 56, 0x20) || gray(image, 21, 56, 0x20)) return false;
         int ink = 0;
         for (int y = 52; y < 60; y++) for (int x = 30; x < 100; x++)
             if (gray(image, x, y, 0xf5)) ink++;

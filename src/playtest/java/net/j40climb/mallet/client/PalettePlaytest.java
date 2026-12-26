@@ -327,7 +327,7 @@ final class PalettePlaytest {
     }
 
     private void selectSwatch(int slot) {
-        test.click("target swatch " + slot + " in the inline color editor", 18 + slot * 17, 56);
+        test.click("target swatch " + slot + " in the inline color editor", 14 + slot * 17, 56);
         test.client("targeting a swatch only changes the browser selection", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.editingSwatch() == slot && editor.workingColors().get(slot).equals(BrushPlaytest.selectedColor(editor))
@@ -363,7 +363,7 @@ final class PalettePlaytest {
                             && !editor.workingColors().contains(other) && !isFalling(other)
                             && (editor.colorGroup(other) == group || editor.colorGroup(other, BrushColor.MAIN) == group))) continue;
                     chosen[0] = id;
-                    return PlaytestInput.click(editor, (14 + column * 10) * editor.scale(),
+                    return PlaytestInput.click(editor, BrushPlaytest.atlasCenter(editor, group) * editor.scale(),
                             (90 + row * height + height / 2) * editor.scale());
                 }
             }
@@ -386,7 +386,7 @@ final class PalettePlaytest {
             return true;
         });
         if (withinGroup) test.frame("palette-edit-swatch-member", image ->
-                BrushPlaytest.subpage(image) && gridHighlight(image, click.slot));
+                BrushPlaytest.subpage(image) && click.grid.highlight(image));
     }
 
     static void typeSearch(BrushScreen editor, String text) {
@@ -471,6 +471,7 @@ final class PalettePlaytest {
         test.client("click the exact Diorite result for " + name, mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.preview().equals(preview), "Typing committed a block");
+            new GridProof().read(editor, true);
             int found = -1;
             for (int i = 0; i < GRID_SIZE; i++) {
                 String result = editor.searchResult(i);
@@ -493,7 +494,7 @@ final class PalettePlaytest {
                 verifyTerrain(next);
             }
         });
-        var selected = new int[1];
+        var grid = new GridProof();
         test.client("show the Diorite group and clear the " + name + " query", mc -> {
             var editor = (BrushScreen) screen(mc);
             int group = editor.colorGroup(id);
@@ -506,12 +507,12 @@ final class PalettePlaytest {
                 require(editor.pinned(i) == (i == slot), "Wrong pin after search at " + i);
             layouts.add(gridLayout(editor));
             require(layouts.getFirst().equals(layouts.getLast()), "Editor modes disagree on the Diorite grid");
-            selected[0] = editor.selectedColorSlot();
+            grid.read(editor, false);
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
         test.frame("palette-search-" + name + "-selected", image -> BrushPlaytest.subpage(image)
-                && gridHighlight(image, selected[0]) && (slot < 0 || BrushPlaytest.mint(image, 56, 50)));
+                && grid.highlight(image) && (slot < 0 || BrushPlaytest.mint(image, 52, 50)));
         leaveColor("return home after searching the " + name);
         test.previous("undo the searched " + name);
         revision("restore the initial magenta preview after search", next -> samePreview(opening, next));
@@ -537,19 +538,19 @@ final class PalettePlaytest {
         });
         replaceFromMap(2, false);
         var first = new BrushPreview[1];
-        var selected = new int[1];
+        var grid = new GridProof();
         test.client("the selected pin is the only new pin", mc -> {
             var editor = (BrushScreen) screen(mc);
             first[0] = preview;
             require(editor.searchText().isEmpty(), "Clicking the hue map kept the search query");
-            selected[0] = editor.selectedColorSlot();
+            grid.read(editor, false);
             for (int i = 0; i < editor.workingColors().size(); i++)
                 require(editor.pinned(i) == (i == 2), "Wrong pin at " + i);
             return true;
         });
-        test.frame("palette-edit-swatch", image -> BrushPlaytest.subpage(image) && gridHighlight(image, selected[0])
-                && BrushPlaytest.gray(image, 7, 56, 0x20) && BrushPlaytest.mint(image, 43, 56)
-                && BrushPlaytest.mint(image, 56, 50));
+        test.frame("palette-edit-swatch", image -> BrushPlaytest.subpage(image) && grid.highlight(image)
+                && BrushPlaytest.gray(image, 5, 56, 0x20) && BrushPlaytest.mint(image, 39, 56)
+                && BrushPlaytest.mint(image, 52, 50));
         replaceFromMap(2, true);
         leaveColor("keep the second replacement and return home");
         test.click("open Automatic palette with the home Base thumbnail", 56, 77);
@@ -683,11 +684,12 @@ final class PalettePlaytest {
             int height = Math.min(12, 48 / Math.clamp(editor.atlasRows(), 1, ATLAS_ROWS));
             for (int row = 0; row < Math.min(ATLAS_ROWS, editor.atlasRows() - editor.atlasOffset()); row++) {
                 for (int col = 0; col < 16; col++) {
-                    String id = editor.atlasBlock((editor.atlasOffset() + row) * 16 + col);
+                    int group = (editor.atlasOffset() + row) * 16 + col;
+                    String id = editor.atlasBlock(group);
                     if (id == null || id.equals(editor.colorBase()) || editor.workingColors().contains(id) || isFalling(id))
                         continue;
                     chosen[0] = id;
-                    return PlaytestInput.click(editor, (14 + col * 10) * editor.scale(),
+                    return PlaytestInput.click(editor, BrushPlaytest.atlasCenter(editor, group) * editor.scale(),
                             (90 + row * height + height / 2) * editor.scale());
                 }
             }
@@ -751,11 +753,11 @@ final class PalettePlaytest {
     }
 
     // Read the reference sprites independently of sidebar layout. Each 16x16
-    // face must occupy exactly the same columns on all three pages at GUI scale two.
+    // face starts at x6 in Edit and x10 on Home and Saved at GUI scale two.
     private boolean stoneStrip(NativeImage image, int centerY) {
         if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
         for (int slot = 0; slot < stoneFaces.length; slot++) {
-            int left = 10 + 17 * slot;
+            int left = (centerY == 56 ? 6 : 10) + 17 * slot;
             for (int i = 0; i < 256; i++) {
                 // Home and Edit may draw the endpoint pin over the top-right seven texels.
                 if ((slot == 0 || slot == 6) && i % 16 >= 9 && i / 16 < 7) continue;
@@ -786,7 +788,7 @@ final class PalettePlaytest {
         });
         hoverShuffle();
         test.swatch("inspect the stone strip in Edit block", 3);
-        test.frame("palette-edit-stone", image -> BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 60, 56)
+        test.frame("palette-edit-stone", image -> BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, 56, 56)
                 && stoneStrip(image, 56) && painted(image, true));
         test.back("return home from the inline color editor");
         test.client("the pinned last material prevents shrinking the Gradient", mc -> {
@@ -800,7 +802,7 @@ final class PalettePlaytest {
         test.frame("palette-resize-restored", image -> BrushPlaytest.home(image) && painted(image, true));
         test.swatch("inspect the first pinned swatch", 0);
         test.frame("palette-picker", image -> BrushPlaytest.subpage(image)
-                && BrushPlaytest.mint(image, 9, 56) && BrushPlaytest.mint(image, 22, 50) && painted(image, true));
+                && BrushPlaytest.mint(image, 5, 56) && BrushPlaytest.mint(image, 18, 50) && painted(image, true));
         test.back("return without replacing the swatch");
     }
 
@@ -1365,7 +1367,7 @@ final class PalettePlaytest {
         var copy = new BrushPreview[1];
         test.swatch("open the third slot on the restored comparison", 2);
         test.frame("palette-locked-swatch", image -> BrushPlaytest.subpage(image)
-                && BrushPlaytest.mint(image, 39, 50) && BrushPlaytest.mint(image, 43, 56));
+                && BrushPlaytest.mint(image, 35, 50) && BrushPlaytest.mint(image, 39, 56));
         replaceFromMap(2, false);
         test.back("return home after editing the locked palette");
         test.client("the locked pencil edited a copy and kept the original locks", mc -> {
@@ -1410,7 +1412,7 @@ final class PalettePlaytest {
         });
         test.swatch("inspect the black concrete pin", 1);
         for (boolean pinned : List.of(false, true)) {
-            test.click(pinned ? "pin the interior swatch" : "unpin the interior swatch", 35, 56);
+            test.click(pinned ? "pin the interior swatch" : "unpin the interior swatch", 31, 56);
             test.client("pin controls change only the regeneration rule", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 require(editor.pinned(1) == pinned && editor.preview().equals(preview)
@@ -1556,7 +1558,7 @@ final class PalettePlaytest {
         });
         saveSnapshot(snapshots, "b");
         test.swatch("target the second pin before saving C", 1);
-        test.click("unpin only the second slot", 35, 56);
+        test.click("unpin only the second slot", 31, 56);
         test.client("C has the same settings as B with one fewer pin", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.pinned(0) && !editor.pinned(1) && editor.preview().equals(preview), "Unpin edited B");
@@ -2179,9 +2181,9 @@ final class PalettePlaytest {
             var editor = (BrushScreen) screen(mc);
             int gap = -1;
             for (int i = 0; i < Math.min(map.atlas.length, 16 * ATLAS_ROWS); i++)
-                if (map.atlas[i] == null && (i < 16 || map.atlas[i - 16] != null)) gap = i;
+                if (i >= 16 && map.atlas[i] == null && map.atlas[i - 16] != null) gap = i;
             require(gap >= 0, "Expected a short hue column");
-            require(!PlaytestInput.click(editor, (14 + gap % 16 * 10) * editor.scale(),
+            require(!PlaytestInput.click(editor, BrushPlaytest.atlasCenter(editor, gap) * editor.scale(),
                     map.tileY(gap / 16) * editor.scale()), "Empty atlas cell accepted a click");
             return true;
         });
@@ -2196,6 +2198,7 @@ final class PalettePlaytest {
         map.chooseCombined("neutral", "diorite", "stone");
         map.chooseGrid();
         test.client("remember the selected member before changing hue", mc -> {
+            require(map.capturedEven, "None of the captured color groups exercised an even-width row");
             map.memberPreview = preview;
             return true;
         });
@@ -2216,10 +2219,12 @@ final class PalettePlaytest {
     }
 
     private static final class GridClick {
+        final GridProof grid = new GridProof();
         int group, slot;
         List<String> before;
 
         boolean choose(BrushScreen editor, int i) {
+            grid.read(editor, false);
             before = gridLayout(editor);
             group = editor.activeColorGroup();
             slot = i;
@@ -2232,6 +2237,7 @@ final class PalettePlaytest {
             require(editor.activeColorGroup() == group && before.equals(gridLayout(editor)),
                     "Choosing slot " + slot + " rearranged group " + group);
             require(editor.selectedColorSlot() == slot, "Selection did not follow the click at " + slot);
+            grid.read(editor, false);
         }
     }
 
@@ -2242,11 +2248,48 @@ final class PalettePlaytest {
         return layout;
     }
 
-    private static boolean gridHighlight(NativeImage image, int selected) {
-        for (int i = 0; i < GRID_SIZE; i++) {
-            if (BrushPlaytest.mint(image, 8 + 18 * (i % 9), 151 + 18 * (i / 9)) != (i == selected)) return false;
+    private static final class GridProof {
+        final int[] left = new int[GRID_SIZE];
+        int selected, gapX, gapY;
+        boolean even;
+
+        void read(BrushScreen editor, boolean search) {
+            Arrays.fill(left, -1);
+            selected = search ? -1 : editor.selectedColorSlot();
+            even = false;
+            gapX = -1;
+            require(editor.colorSize() == 18, "Expected full-size tiles");
+            for (int start = 0; start < GRID_SIZE; start += 9) {
+                int first = -1, last = -1;
+                for (int i = start; i < start + 9; i++) {
+                    if ((search ? editor.searchResult(i) : editor.colorBlock(i)) == null) continue;
+                    if (first < 0) first = i;
+                    last = i;
+                }
+                if (first < 0) continue;
+                int span = last - first + 1; // Include any gap between tint families.
+                even |= span % 2 == 0;
+                for (int i = first; i <= last; i++) {
+                    int x = 89 - 9 * span + 18 * (i - first);
+                    if ((search ? editor.searchResult(i) : editor.colorBlock(i)) == null) {
+                        gapX = x + 9;
+                        gapY = 151 + 18 * (i / 9);
+                        continue;
+                    }
+                    require(editor.colorX(i) == x && editor.colorY(i) == 142 + start / 9 * 18,
+                            "Misplaced " + (search ? "search result" : "color") + " at " + i
+                            + ": expected x" + x + ", got " + editor.colorX(i));
+                    left[i] = x;
+                }
+            }
+            if (!search) require(selected >= 0 && left[selected] >= 0, "No selected tile in the grid");
         }
-        return true;
+
+        boolean highlight(NativeImage image) {
+            for (int i = 0; i < GRID_SIZE; i++)
+                if (left[i] >= 0 && BrushPlaytest.mint(image, left[i], 151 + 18 * (i / 9)) != (i == selected)) return false;
+            return true;
+        }
     }
 
     private static boolean clickColor(BrushScreen editor, int i) {
@@ -2281,7 +2324,10 @@ final class PalettePlaytest {
         final Map<Integer, Set<String>> members = new HashMap<>();
         String[] atlas;
         int[] pixels;
-        int offset, target, beforeSelection, active, selected;
+        int offset, target, beforeSelection, active;
+        final GridProof grid = new GridProof();
+        final int[] atlasLeft = new int[16], atlasWidth = new int[16];
+        boolean capturedEven;
         final Map<Integer, List<String>> layouts = new HashMap<>();
         String chosen;
         BrushPreview neutral, memberPreview;
@@ -2293,6 +2339,20 @@ final class PalettePlaytest {
             pixels = new int[atlas.length];
             for (int i = 0; i < atlas.length; i++) atlas[i] = editor.atlasBlock(i);
             verifyAtlas(atlas, pixels, editor);
+            int edge = 6, minWidth = 166, maxWidth = 0;
+            for (int col = 0; col < 16; col++) {
+                atlasLeft[col] = editor.atlasX(col);
+                int width = atlasWidth[col] = editor.atlasWidth(col);
+                if (atlas[col] == null) {
+                    require(width == 0, "Empty hue column has width at " + col);
+                    continue;
+                }
+                require(width > 0 && atlasLeft[col] == edge, "Gap or overlap before hue column " + col);
+                minWidth = Math.min(minWidth, width);
+                maxWidth = Math.max(maxWidth, width);
+                edge += width;
+            }
+            require(edge == 172 && maxWidth - minWidth <= 1, "Hue columns did not evenly span x6 through x171");
             var otherFaces = new SwatchFace(preview);
             var primary = new HashMap<Integer, Set<String>>();
             boolean colorVaries = false, lightnessVaries = false;
@@ -2395,6 +2455,9 @@ final class PalettePlaytest {
             test.client("verify the light-to-dark grid of primary and dominant matches on " + name, mc -> {
                 var editor = (BrushScreen) screen(mc);
                 sameAtlas(editor, atlas);
+                for (int i = 0; i < atlas.length; i++)
+                    require(editor.atlasWidth(i) == atlasWidth[i % 16] && editor.atlasX(i) == atlasLeft[i % 16],
+                            "Hue positions changed at " + i);
                 int group = editor.activeColorGroup();
                 active = group;
                 require(members.containsKey(group) && members.get(group).contains(editor.colorBase()),
@@ -2405,10 +2468,11 @@ final class PalettePlaytest {
                 var expected = visibleFaces(editor, group);
                 var layout = gridLayout(editor);
                 require(layouts.computeIfAbsent(group, k -> layout).equals(layout), "Grid moved in group " + group);
-                selected = editor.selectedColorSlot();
+                grid.read(editor, false);
+                capturedEven |= grid.even;
+                int selected = grid.selected;
                 if (ORE.equals(editor.colorBase()))
                     require(oreTarget.equals(editor.colorTone(selected)), "Wrong ore component at " + selected);
-                require(editor.colorSize() == 18, "Expected full-size tiles on " + name);
                 double limit = Double.POSITIVE_INFINITY;
                 for (int row = 0; row < 9; row++) {
                     double darkest = limit;
@@ -2421,8 +2485,6 @@ final class PalettePlaytest {
                         var tone = editor.colorTone(i);
                         var parts = faces.components(id);
                         require(faces.tone(id).equals(tone) || parts.contains(tone), "Grid uses an unrelated color for " + id);
-                        require(editor.colorX(i) == 8 + col * 18 && editor.colorY(i) == 142 + row * 18,
-                                "Misplaced color tile " + id + " in slot " + i);
                         if (editor.colorGroup(id) != group)
                             require(!parts.isEmpty() && parts.getFirst().equals(tone), "Visible secondary-only match " + id);
                         if (id.equals(atlas[group]))
@@ -2436,19 +2498,33 @@ final class PalettePlaytest {
                 require(visible.equals(expected), "Incomplete group " + group + ": " + visible + ", expected " + expected);
                 if (name.equals("white")) require(!visible.contains("minecraft:polished_diorite"),
                         "Polished Diorite appeared in the white grid");
-                LogUtils.getLogger().info("Color {} base {} group {} visible {} total {} offset {}/{}",
-                        name, editor.colorBase(), group, visible.size(), members.get(group).size(), offset, editor.atlasRows());
+                LogUtils.getLogger().info("Color {} base {} group {} visible {} total {} offset {}/{} evenRow {}",
+                        name, editor.colorBase(), group, visible.size(), members.get(group).size(), offset, editor.atlasRows(), grid.even);
                 PlaytestInput.move(mc, 300, 150);
                 return true;
             });
             test.frame("palette-color-" + name, image -> {
-                if (!BrushPlaytest.subpage(image) || !gridHighlight(image, selected)) return false;
-                for (int i = 0; i < Math.min(atlas.length, 16 * ATLAS_ROWS); i++) {
+                if (!BrushPlaytest.subpage(image) || !grid.highlight(image)) return false;
+                for (int i = 0; i < Math.min(atlas.length - offset * 16, 16 * ATLAS_ROWS); i++) {
                     int absolute = offset * 16 + i;
-                    if (BrushPlaytest.mint(image, 9 + 10 * (i % 16), tileY(i / 16)) != (absolute == active)) return false;
-                    int actual = PlaytestFrame.pixel(image, 2 * (14 + 10 * (i % 16)), 2 * tileY(i / 16));
-                    if ((actual & 0xffffff) != pixels[absolute]) return false;
+                    int x = atlasLeft[i % 16], width = atlasWidth[i % 16], y = tileY(i / 16);
+                    for (int dx = 0; dx < width; dx++) {
+                        int inset = Math.min(dx, width - 1 - dx);
+                        if (absolute == active && inset == 0) {
+                            if (!BrushPlaytest.mint(image, x + dx, y)) return false;
+                        } else {
+                            int expected = absolute == active && inset == 1 ? 0x202020 : pixels[absolute];
+                            if ((PlaytestFrame.pixel(image, 2 * (x + dx), 2 * y) & 0xffffff) != expected) return false;
+                        }
+                    }
                 }
+                return true;
+            });
+            test.client("empty tint gaps ignore clicks on " + name, mc -> {
+                var editor = (BrushScreen) screen(mc);
+                if (grid.gapX >= 0) require(!PlaytestInput.click(editor, grid.gapX * editor.scale(), grid.gapY * editor.scale()),
+                        "A gap between tint families accepted a click");
+                require(editor.preview().equals(preview), "A blank grid click changed the palette");
                 return true;
             });
         }
@@ -2669,7 +2745,7 @@ final class PalettePlaytest {
                     return false;
                 }
                 beforeSelection = editor.atlasOffset();
-                return PlaytestInput.click(editor, (14 + 10 * (target % 16)) * editor.scale(), tileY(row) * editor.scale());
+                return PlaytestInput.click(editor, BrushPlaytest.atlasCenter(editor, target) * editor.scale(), tileY(row) * editor.scale());
             });
             verifyChoice(name);
         }

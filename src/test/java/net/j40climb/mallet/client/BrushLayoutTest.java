@@ -54,10 +54,43 @@ class BrushLayoutTest {
     }
 
     @Test
-    void matchGridCentersTheChosenBlockAndFitsAboveTheFooter() {
-        assertEquals(BrushLayout.WIDTH / 2, BrushLayout.colorX(BrushColors.CENTER) + BrushLayout.TILE / 2);
-        assertTrue(BrushLayout.colorX(0) >= BrushLayout.EDGE);
-        assertTrue(BrushLayout.colorX(8) + BrushLayout.TILE <= BrushLayout.WIDTH - BrushLayout.EDGE);
+    void onlyPopulatedHueColumnsShareTheFullWidthAcrossRows() {
+        for (int n = 0; n <= BrushAtlas.COLUMNS; n++) {
+            int count = n;
+            // Permute positions so some layouts omit the first or last logical column.
+            var columns = new BrushLayout.AtlasColumns(i -> (i * 5 + 3) % BrushAtlas.COLUMNS < count);
+            int next = BrushLayout.EDGE;
+            for (int i = 0; i < BrushAtlas.COLUMNS; i++) {
+                int width = columns.width(i);
+                assertEquals(next, columns.x(i));
+                assertEquals(next, columns.x(i + 9 * BrushAtlas.COLUMNS));
+                assertEquals(width, columns.width(i + 9 * BrushAtlas.COLUMNS));
+                if ((i * 5 + 3) % BrushAtlas.COLUMNS >= count) assertEquals(0, width);
+                else assertTrue(Math.abs(width - (BrushLayout.WIDTH - 2.0 * BrushLayout.EDGE) / count) < 1);
+                next += width;
+            }
+            assertEquals(count == 0 ? BrushLayout.EDGE : BrushLayout.WIDTH - BrushLayout.EDGE, next);
+        }
+    }
+
+    @Test
+    void blockRowsCenterEvenAndOddSpansIncludingInternalGaps() {
+        for (int first = 0; first < BrushColors.CAPACITY; first++) {
+            int end = (first / BrushColors.SIDE + 1) * BrushColors.SIDE;
+            for (int last = first; last < end; last++) {
+                String[] cells = new String[BrushColors.CAPACITY];
+                cells[first] = cells[last] = "face";
+                int left = BrushLayout.colorX(first, i -> cells[i]);
+                int right = BrushLayout.colorX(last, i -> cells[i]) + BrushLayout.TILE;
+                assertEquals(left, BrushLayout.WIDTH - right);
+                assertEquals((last - first + 1) * BrushLayout.TILE, right - left);
+                assertTrue(left >= BrushLayout.EDGE);
+            }
+        }
+    }
+
+    @Test
+    void matchGridFitsAboveTheFooter() {
         assertTrue(BrushLayout.colorY(0) >= BrushLayout.ATLAS_TOP + 48);
         assertEquals(BrushLayout.GRID_BOTTOM, BrushLayout.colorY(80) + BrushLayout.TILE);
         assertTrue(BrushLayout.GRID_BOTTOM < BrushLayout.MIN_HEIGHT - BrushLayout.FOOTER);
