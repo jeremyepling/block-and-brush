@@ -131,7 +131,7 @@ The current clipboard clears on travel between dimensions or leaving the world. 
 
 A fresh Paintbrush starts in **Texture** with **Blend**. Solid, Patches, Random, Blend and gradients cover every targeted block. Ground, Shadow and Runoff affect just the parts of the surface exposed to each effect. Choose **Paint** for a solid fill.
 
-In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. Hold **V** to compare against the original in the world or in the sidebar. You can change the binding in Controls. **Esc** in the world cancels.
+In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. **Esc** in the world cancels.
 
 The HUD shows your controls, treatment, selected and affected blocks, plus costs and refunds in Survival. Press **J** to open the optional sidebar for the selection or, in Surface, the face under your cursor.
 
@@ -159,13 +159,13 @@ Click the checkerboard beside the base block to turn on **Transparent blocks**. 
 
 The left column runs from white to black. The others group similar hues, with lighter shades at the top. A distinctive shade can have a group of its own. Scroll to see more shades when a column extends beyond the map.
 
-Click a shade to see matching faces around the center of the 9×9 grid. **Accent** shows faces that match only through their secondary color. A stripe shows the matching shade. Try Nether Gold Ore in the red and gold groups to start two different palettes from the same block. The separate **Nearby** row takes you to related groups. Clicking a block centers it and updates the wall preview immediately. The arrow at the top of the browser returns to the working palette and keeps your last choice.
+Click a shade to see matching faces around the center of the 9×9 grid. The **Accent** column on the right shows faces that match the current group through a secondary color. Scroll over the column to see more matches. A stripe shows the matching shade. Try Nether Gold Ore in the red and gold groups to start two different palettes from the same block. Clicking a block centers it and updates the wall preview immediately. The arrow at the top of the browser returns to the working palette and keeps your last choice.
 
 For a stone wall, select **Gradient** and use **+** to set the size to seven. Click the first swatch in the working palette. Choose Calcite, then select the last swatch and choose Tuff. Return to the sidebar and click the crossed arrows to fill in the shades between those pins. Changing a swatch alone leaves the other six alone.
 
 The editor compares the visible faces of all supported blocks of the starting shape. Stripped logs, wood, leaves, ores, glass, lights, workstations and glazed terracotta can all appear when their colors fit. Shuffle can switch between blocks with the same color. Gravel, sand, red sand and concrete powder need support underneath. Automatic suggestions skip them if any selected cell lacks support. You can still place them manually where the final arrangement supports them. Saved palettes keep the chosen blocks.
 
-The curved **Undo** arrow below the swatches steps back one preview. **Reset paintbrush** restores the colors, pattern and settings you opened the editor with. You can undo that reset with the same button. Both leave the wall and saved settings alone. Hold **V** to compare against the wall underneath. **Apply** commits the current preview.
+The curved **Undo** arrow below the swatches steps back one preview. **Reset** beside **Apply** restores the colors, pattern and settings you opened the editor with. Click the curved arrow to undo a reset. Both leave the wall and saved settings alone. **Apply** commits the current preview.
 
 The browser compares visible textures in your current resource pack before world lighting. Leaf and shape colors are estimates. Click a block to see it on the wall. Only **Apply** changes the world.
 
@@ -179,7 +179,7 @@ See [palette exclusions](palette-exclusions.md) for blocks the picker omits and 
 - **Delete palette** asks for confirmation and leaves the preview and locks alone. A question mark marks an unavailable block.
 - **Sample** on the wheel recalls a roof’s last treatment or suggests a mix from the targeted block.
 
-Use your normal movement keys to walk, sprint, jump, sneak or fly while the sidebar is open. Drag outside the sidebar to look around. The preview stays on your selection. Hold **V** to see the original build. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
+Use your normal movement keys to walk, sprint, jump, sneak or fly while the sidebar is open. Drag outside the sidebar to look around. The preview stays on your selection. In Survival, open **Materials** to check costs and refunds. The **Apply** button shows how many blocks will change. **Esc** leaves the preview locked. Press **J** to reopen it, right-click to apply a finished preview, or press **Esc** in the world to discard it. A changed selection or a trip through a portal requires a fresh preview. If your inventory cannot hold the refunds, make room and reopen the preview with **J**.
 
 ## Sculptor’s Chisel
 

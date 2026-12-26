@@ -12,19 +12,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BrushLayoutTest {
     @Test
-    void sidebarAcceptsOnlyMinecraftLeftClickOutsideComparison() {
-        assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, false));
-        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT, false));
-        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_MIDDLE, false));
-        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT, true));
+    void sidebarAcceptsOnlyMinecraftLeftClick() {
+        assertTrue(sidebarClick(InputConstants.MOUSE_BUTTON_LEFT));
+        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_RIGHT));
+        assertFalse(sidebarClick(InputConstants.MOUSE_BUTTON_MIDDLE));
     }
 
-    private static boolean sidebarClick(int button, boolean comparing) {
+    private static boolean sidebarClick(int button) {
         //? if >=26.1 {
         var event = new MouseButtonEvent(20, 59, new MouseButtonInfo(button, 0));
-        return BrushLayout.acceptsClick(event.button(), comparing);
+        return BrushLayout.acceptsClick(event.button());
         //?} else {
-        /*return BrushLayout.acceptsClick(button, comparing);
+        /*return BrushLayout.acceptsClick(button);
         *///?}
     }
 
@@ -50,6 +49,28 @@ class BrushLayoutTest {
                 assertTrue(scale * BrushLayout.WIDTH <= width / 2f - 8 + .001);
                 assertTrue(scale * BrushLayout.MIN_HEIGHT <= height + .001);
                 assertTrue(scale <= 1);
+            }
+        }
+    }
+
+    @Test
+    void accentsStayInOneScrollableColumnAndDoNotCoverTheGridOrFooter() {
+        for (int height : new int[] {360, 372, 540}) {
+            var plain = BrushLayout.Matches.forPanel(height, 0);
+            assertEquals(BrushLayout.WIDTH / 2, plain.x(BrushColors.CENTER, false) + plain.size() / 2);
+            for (int count : new int[] {1, 9, 10, 11, 80}) {
+                var grid = BrushLayout.Matches.forPanel(height, count);
+                int left = grid.x(0, true);
+                assertTrue(grid.x(8, false) + grid.size() <= BrushLayout.Matches.DIVIDER);
+                assertTrue(BrushLayout.Matches.DIVIDER < left);
+                assertTrue(left + grid.size() <= BrushLayout.WIDTH - BrushLayout.EDGE);
+                assertTrue(grid.bottom() <= height - BrushLayout.FOOTER);
+                for (int i = 0; i < count; i++) {
+                    int offset = Math.min(i, grid.maxOffset());
+                    int y = grid.y(i, i, offset);
+                    assertEquals(left, grid.x(i, true));
+                    assertTrue(y >= BrushLayout.Matches.ACCENT_TOP && y + grid.size() <= grid.bottom());
+                }
             }
         }
     }

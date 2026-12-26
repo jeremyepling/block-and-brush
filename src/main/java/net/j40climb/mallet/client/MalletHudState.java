@@ -5,11 +5,11 @@ import net.j40climb.mallet.brush.BrushPreview;
 
 /** Describes the displayed plan. Only the input handlers check whether it can be committed this tick. */
 record MalletHudState(String stage, String use, boolean enabled, boolean cycle, String scroll, boolean cancel, boolean cornerBox) {
-    static MalletHudState brush(BrushPreview preview, boolean comparing) {
+    static MalletHudState brush(BrushPreview preview) {
         if (preview == null)
             return new MalletHudState("aiming", "preview_surface", true, false, "", false, false);
-        boolean canApply = !comparing && preview.message().isBlank() && !preview.blocks().isEmpty();
-        String stage = comparing ? "original" : canApply ? "ready" : "selection";
+        boolean canApply = preview.message().isBlank() && !preview.blocks().isEmpty();
+        String stage = canApply ? "ready" : "selection";
         return new MalletHudState(stage, "apply_edit", canApply, false, "", true, false);
     }
 

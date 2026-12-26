@@ -9,7 +9,7 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 final class BrushColors {
     static final int SIDE = 9, CENTER = SIDE * SIDE / 2;
 
-    static final int CAPACITY = SIDE * SIDE, NEARBY = 6;
+    static final int CAPACITY = SIDE * SIDE;
     private static final List<Integer> SLOTS = java.util.stream.IntStream.range(0, CAPACITY)
             .filter(i -> i != CENTER).boxed()
             .sorted(Comparator.comparingInt(BrushColors::radiusSquared)).toList();
@@ -27,9 +27,9 @@ final class BrushColors {
 
     private final List<Block> blocks;
     private final Pigments.Faces faces;
-    private final Block[] grid = new Block[CAPACITY + NEARBY];
+    private final Block[] grid = new Block[CAPACITY];
     private final int[] accentSlot = new int[CAPACITY];
-    private int accentCount, extent;
+    private int accentCount;
     private String base;
     private BrushAtlas atlas;
     private int active = -1;
@@ -52,8 +52,6 @@ final class BrushColors {
         atlas();
         return grid[index] == null ? null : grid[index].id();
     }
-    boolean nearby(int index) { return index >= CAPACITY && block(index) != null; }
-
     // Reuse the same map as the player moves between swatches in this material group.
     private BrushAtlas atlas() {
         if (atlas == null) {
@@ -105,15 +103,11 @@ final class BrushColors {
         if (atlas != null) arrange(target);
     }
 
-    // Preserve the logical slots and center when the bottom rows are needed for accents.
-    boolean accent(int slot) { return slot < CAPACITY && accentSlot[slot] >= 0; }
+    // Main matches expand from CENTER. Accent-only matches use spare logical slots
+    // in reverse order so all members stay addressable, even in a full group.
+    boolean accent(int slot) { return accentSlot[slot] >= 0; }
     int accentCount() { return accentCount; }
-    int mainRows() { return accentCount == 0 ? SIDE : extent * 2 + 1; }
-    int accentRows() { return Math.ceilDiv(accentCount, SIDE); }
-    int column(int slot) { return (accent(slot) ? accentSlot[slot] : slot) % SIDE; }
-    int row(int slot) {
-        return accent(slot) ? accentSlot[slot] / SIDE : slot / SIDE - (SIDE - mainRows()) / 2;
-    }
+    int accentIndex(int slot) { return accentSlot[slot]; }
 
     private void arrange(Tone target) {
         Arrays.fill(grid, null);
@@ -124,7 +118,7 @@ final class BrushColors {
         var nearest = atlas.members(index).stream().filter(b -> !b.id.equals(base))
                 .sorted(Comparator.comparingDouble(b -> b.distance(target))).toList();
         Arrays.fill(accentSlot, -1);
-        accentCount = extent = 0;
+        accentCount = 0;
         int main = 0;
         for (Block block : nearest) {
             if (colorFor(block.id, index) == BrushColor.ACCENT) {
@@ -132,14 +126,8 @@ final class BrushColors {
                 grid[slot] = block;
                 accentSlot[slot] = accentCount++;
             } else {
-                int slot = SLOTS.get(main++);
-                grid[slot] = block;
-                extent = Math.max(extent, Math.abs(slot / SIDE - SIDE / 2));
+                grid[SLOTS.get(main++)] = block;
             }
         }
-
-        var nearby = new ArrayList<>(atlas.nearby(index, target, NEARBY));
-        nearby.sort(Comparator.comparingDouble((Block b) -> b.tone.l()).reversed());
-        for (int i = 0; i < nearby.size(); i++) grid[CAPACITY + i] = nearby.get(i);
     }
 }

@@ -5,7 +5,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 
 /** Sidebar dimensions and control availability before narrow-screen scaling. */
 final class BrushLayout {
-    static final int EDGE = 6, WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 74, PAGER = FOOTER + 20;
+    static final int EDGE = 6, WIDTH = 178, MIN_HEIGHT = 360, FOOTER = 48, PAGER = FOOTER + 20;
 
     static final int PATTERN_TOP = 41;
     static final int PALETTE_TOP = PATTERN_TOP + 28;
@@ -20,12 +20,38 @@ final class BrushLayout {
 
     private BrushLayout() {}
 
+    /** The hue map ends at 149. Use the full width when the group has no accents. */
+    record Matches(int bottom, int count) {
+        static final int TOP = 153, ACCENT_TOP = TOP + 14;
+        static final int DIVIDER = WIDTH - EDGE - 39;
+        static final int ACCENT_CENTER = WIDTH - EDGE - 19;
+
+        static Matches forPanel(int height, int count) {
+            return new Matches(Math.min(TOP + 162, height - FOOTER - 4), count);
+        }
+
+        private int width() { return count == 0 ? WIDTH - 2 * EDGE : DIVIDER - EDGE - 1; }
+        int size() { return Math.min(width(), bottom - TOP) / BrushColors.SIDE; }
+        int capacity() { return (bottom - ACCENT_TOP) / size(); }
+        int maxOffset() { return Math.max(0, count - capacity()); }
+
+        int x(int slot, boolean accent) {
+            if (accent) return ACCENT_CENTER - size() / 2;
+            return EDGE + width() / 2 + (slot % BrushColors.SIDE - BrushColors.SIDE / 2) * size() - size() / 2;
+        }
+
+        int y(int slot, int accentIndex, int offset) {
+            if (accentIndex >= 0) return ACCENT_TOP + (accentIndex - offset) * size();
+            return TOP + (bottom - TOP - BrushColors.SIDE * size()) / 2 + slot / BrushColors.SIDE * size();
+        }
+    }
+
     static int swatchStride(int count, int available) {
         return Math.min(17, available / count);
     }
 
-    static boolean acceptsClick(int button, boolean comparing) {
-        return !comparing && button == InputConstants.MOUSE_BUTTON_LEFT;
+    static boolean acceptsClick(int button) {
+        return button == InputConstants.MOUSE_BUTTON_LEFT;
     }
 
     static float scale(int width, int height) {

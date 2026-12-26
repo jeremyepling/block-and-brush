@@ -92,13 +92,6 @@ final class BrushAtlas {
         return index < 0 || groups.get(index) == null ? List.of() : groups.get(index).members;
     }
 
-    List<Block> nearby(int index, Tone target, int limit) {
-        var current = index < 0 ? null : groups.get(index);
-        return groups.stream().filter(g -> g != null && g != current).map(Group::tile)
-                .filter(b -> current == null || current.members.stream().noneMatch(m -> m.id().equals(b.id())))
-                .sorted(Comparator.comparingDouble(b -> b.distance(target))).limit(limit).toList();
-    }
-
     private static double chroma(Tone t) { return Math.hypot(t.a(), t.b()); }
 
     private static boolean related(Tone a, Tone b) {

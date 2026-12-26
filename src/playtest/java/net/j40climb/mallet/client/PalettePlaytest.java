@@ -665,9 +665,9 @@ final class PalettePlaytest {
 
     private static boolean footer(NativeImage image) {
         int height = (int) (image.getHeight() / 2 / BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2));
-        // The old gap between the two footer actions must now be part of Reset.
-        return BrushPlaytest.buttonFace(image, 10, height - 39) && BrushPlaytest.buttonFace(image, 70, height - 39)
-                && BrushPlaytest.buttonFace(image, 169, height - 39) && BrushPlaytest.mint(image, 10, height - 14);
+        return BrushPlaytest.buttonFace(image, 10, height - 18) && BrushPlaytest.buttonFace(image, 67, height - 18)
+                && BrushPlaytest.gray(image, 72, height - 18, 0x20)
+                && BrushPlaytest.mint(image, 79, height - 18) && BrushPlaytest.mint(image, 168, height - 18);
     }
 
     private void hoverShuffle() {
@@ -783,7 +783,7 @@ final class PalettePlaytest {
             require(!kept.settings().mix().equals(saved.settings().mix()), "Expected distinct saved and current colors");
             return true;
         });
-        test.click("reset via the former Previous area of the full-width footer", 45, -34);
+        test.click("reset from the left of Apply", 38, -13);
         revision("Reset paintbrush restores Blend with the original five swatches and settings", next -> {
             samePreview(opening, next);
         });
@@ -1728,7 +1728,7 @@ final class PalettePlaytest {
     private static boolean pinkApplyEnabled(NativeImage image) {
         int width = image.getWidth() / 2, height = image.getHeight() / 2;
         int panelHeight = (int) (height / BrushLayout.scale(width, height));
-        return BrushPlaytest.home(image) && BrushPlaytest.mint(image, 10, panelHeight - 14);
+        return BrushPlaytest.home(image) && BrushPlaytest.mint(image, 79, panelHeight - 13);
     }
 
     private static boolean floatingPink(Level level, BlockState wool) {
@@ -1902,7 +1902,7 @@ final class PalettePlaytest {
         });
     }
 
-    private static final int ATLAS_ROWS = 8, GRID_SIZE = 81, COLOR_SLOTS = GRID_SIZE + 6;
+    private static final int ATLAS_ROWS = 8, GRID_SIZE = 81;
 
     private static boolean transparent(String id) {
         String item = Pigments.swatch(id);
@@ -2021,25 +2021,34 @@ final class PalettePlaytest {
         map.chooseOre("yellow", BrushColor.ACCENT, 0xfbdb66);
         map.reopenYellow();
         for (String name : List.of("green", "brown", "black", "white", "neutral")) map.chooseAtlas(name);
-        map.chooseGrid(false);
-        map.chooseGrid(true);
-        leaveColor("keep the nearby group choice and return home");
+        map.chooseGrid();
+        test.client("remember the recentered member before changing hue", mc -> {
+            map.recentered = preview;
+            return true;
+        });
+        map.chooseAtlas("green-again");
+        leaveColor("keep the new hue group choice and return home");
         test.frame("palette-color-back", image -> BrushPlaytest.home(image));
         unchangedPreview();
-        test.client("the working Blend retained the nearby group choice", mc -> {
+        test.client("the working Blend retained the new hue group choice", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(map.chosen.equals(editor.colorBase()) && editor.workingColors().equals(preview.settings().mix()),
                     "Back lost the selected color");
             return true;
         });
-        test.previous("undo the nearby group change");
+        test.previous("undo the new hue group change");
         revision("Previous restores the exact recentered member", next -> samePreview(map.recentered, next));
         test.previous("undo only the member choice");
         revision("Previous restores the exact neutral preview", next -> samePreview(map.neutral, next));
     }
 
     private static boolean clickColor(BrushScreen editor, int i) {
-        int half = i < GRID_SIZE ? editor.colorSize() / 2 : 9;
+        if (editor.accentColor(i) && !editor.accentVisible(i)) {
+            require(editor.mouseScrolled(152 * editor.scale(), 210 * editor.scale(), 0, -1),
+                    "Could not reveal accent slot " + i);
+            return false;
+        }
+        int half = editor.colorSize() / 2;
         return PlaytestInput.click(editor, (editor.colorX(i) + half) * editor.scale(),
                 (editor.colorY(i) + half) * editor.scale());
     }
@@ -2166,7 +2175,7 @@ final class PalettePlaytest {
 
         void capture(String name) {
             checkCenter(name);
-            test.client("verify every center member and edge representative on " + name, mc -> {
+            test.client("verify the primary grid and the single accent column on " + name, mc -> {
                 var editor = (BrushScreen) screen(mc);
                 sameAtlas(editor, atlas);
                 int group = editor.activeColorGroup();
@@ -2176,7 +2185,7 @@ final class PalettePlaytest {
                 offset = editor.atlasOffset();
                 require(group / 16 >= offset && group / 16 < offset + ATLAS_ROWS, "Selected group scrolled out of view");
                 var center = new HashSet<String>();
-                var neighbors = new HashSet<Integer>();
+                var accentRows = new java.util.TreeSet<Integer>();
                 var base = editor.colorTone(40);
                 if (ORE.equals(editor.colorBase()))
                     require(oreTarget.equals(base), "Wrong ore component at center: " + base);
@@ -2184,22 +2193,15 @@ final class PalettePlaytest {
                 int size = editor.colorSize();
                 centerX = editor.colorX(40);
                 centerY = editor.colorY(40) + size / 2;
-                int mainBottom = 0, accentTop = Integer.MAX_VALUE, accentBottom = 0, nearbyTop = Integer.MAX_VALUE;
+                int primaryRight = 0, accentX = Integer.MAX_VALUE, accents = 0;
                 int farthest = 0, nearestBlank = Integer.MAX_VALUE;
-                for (int i = 0; i < COLOR_SLOTS; i++) {
+                for (int i = 0; i < GRID_SIZE; i++) {
                     String id = editor.colorBlock(i);
                     int dx = i % 9 - 4, dy = i / 9 - 4, radius = dx * dx + dy * dy;
                     if (id == null) {
-                        require(!editor.nearbyColor(i), "Blank marked as a nearby color");
-                        if (i < GRID_SIZE) nearestBlank = Math.min(radius, nearestBlank);
-                    } else if (editor.nearbyColor(i)) {
-                        nearbyTop = Math.min(nearbyTop, editor.colorY(i));
-                        int other = editor.colorGroup(id);
-                        require(i >= GRID_SIZE && other >= 0 && other != group && neighbors.add(other)
-                                && !members.get(group).contains(id) && id.equals(atlas[other]),
-                                "Unexpected nearby color " + id + " in slot " + i);
+                        nearestBlank = Math.min(radius, nearestBlank);
                     } else {
-                        require(i < GRID_SIZE && members.get(group).contains(id) && center.add(id),
+                        require(members.get(group).contains(id) && center.add(id),
                                 "Wrong or repeated center member " + id + " at " + i);
                         var tone = editor.colorTone(i);
                         var parts = faces.components(id);
@@ -2207,13 +2209,17 @@ final class PalettePlaytest {
                         boolean accent = i != 40 && parts.size() == 2 && parts.getLast().equals(tone)
                                 && editor.colorGroup(id, BrushColor.ACCENT) == group;
                         require(editor.accentColor(i) == accent, "Wrong section for " + id + " at " + i);
-                        int y = editor.colorY(i);
                         if (accent) {
-                            accentTop = Math.min(accentTop, y);
-                            accentBottom = Math.max(accentBottom, y + size);
+                            accents++;
+                            if (!editor.accentVisible(i)) continue;
+                            int x = editor.colorX(i), y = editor.colorY(i);
+                            if (accentRows.isEmpty()) accentX = x;
+                            require(x == accentX && x + size <= 172 && accentRows.add(y)
+                                    && y >= 167 && y + size <= editor.panelHeight() - 52,
+                                    "Overlapping or misplaced accent " + id + " at " + x + "," + y);
                             continue;
                         }
-                        mainBottom = Math.max(mainBottom, y + size);
+                        primaryRight = Math.max(primaryRight, editor.colorX(i) + size);
                         if (i == 40) continue;
                         double dl = tone.l() - base.l(), da = tone.a() - base.a(), db = tone.b() - base.b();
                         rings.computeIfAbsent(radius, k -> new java.util.DoubleSummaryStatistics())
@@ -2226,12 +2232,13 @@ final class PalettePlaytest {
                     require(previous <= ring.getMin(), "Closer match placed outside a less similar member");
                     previous = ring.getMax();
                 }
-                require(mainBottom <= accentTop && Math.max(mainBottom, accentBottom) <= nearbyTop,
-                        "Main, Accent and Nearby rows overlap on " + name);
-                require(center.equals(members.get(group)) && farthest <= nearestBlank && !neighbors.isEmpty(),
+                require(accents == 0 || size == 14 && !accentRows.isEmpty() && primaryRight <= accentX
+                        && accentRows.last() - accentRows.first() == (accentRows.size() - 1) * size,
+                        "Expected one contiguous Accent column to the right of the main grid on " + name);
+                require(center.equals(members.get(group)) && farthest <= nearestBlank,
                         "Incomplete or spread-out group " + group + ": " + center + ", expected " + members.get(group));
-                LogUtils.getLogger().info("Color {} base {} group {} members {} nearby {} offset {}/{}",
-                        name, editor.colorBase(), group, center.size(), neighbors.size(), offset, editor.atlasRows());
+                LogUtils.getLogger().info("Color {} base {} group {} members {} accents {} offset {}/{}",
+                        name, editor.colorBase(), group, center.size(), accents, offset, editor.atlasRows());
                 PlaytestInput.move(mc, 300, 150);
                 return true;
             });
@@ -2276,7 +2283,7 @@ final class PalettePlaytest {
                     int col = i % 16;
                     double light = tone.l();
                     double score = switch (name) {
-                        case "green" -> contrast >= 20 && Math.hypot(tone.a(), tone.b()) >= .06
+                        case "green", "green-again" -> contrast >= 20 && Math.hypot(tone.a(), tone.b()) >= .06
                                 ? Math.abs(light - .6) - contrast / 255.0 : Double.POSITIVE_INFINITY;
                         case "brown" -> (col == 2 || col == 3) && light >= .35 && light <= .7
                                 ? Math.abs(light - .5) - members.get(i).size() : Double.POSITIVE_INFINITY;
@@ -2312,7 +2319,7 @@ final class PalettePlaytest {
             test.client("click Nether Gold Ore within the " + color + " group", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 for (int i = 0; i < GRID_SIZE; i++) {
-                    if (!ORE.equals(editor.colorBlock(i)) || editor.nearbyColor(i)) continue;
+                    if (!ORE.equals(editor.colorBlock(i))) continue;
                     require(oreTarget.equals(editor.colorTone(i)), "Wrong component in " + color + " ore slot");
                     require(editor.accentColor(i) == (role == BrushColor.ACCENT), "Wrong section for " + color + " ore");
                     if (i == 40) {
@@ -2435,26 +2442,21 @@ final class PalettePlaytest {
             verifyChoice(name);
         }
 
-        void chooseGrid(boolean nearby) {
-            String name = nearby ? "nearby" : "recentered";
-            test.client("choose a " + (nearby ? "nearby representative" : "member of the dense gray group"), mc -> {
+        void chooseGrid() {
+            test.client("choose a primary member of the dense gray group", mc -> {
                 var editor = (BrushScreen) screen(mc);
-                int group = editor.activeColorGroup();
-                if (nearby) recentered = preview;
-                else neutral = preview;
-                for (int i = 0; i < COLOR_SLOTS; i++) {
+                target = editor.activeColorGroup();
+                neutral = preview;
+                for (int i = 0; i < GRID_SIZE; i++) {
                     String id = editor.colorBlock(i);
-                    if (i == 40 || id == null || editor.nearbyColor(i) != nearby) continue;
-                    if (!nearby && (editor.accentColor(i) || editor.colorGroup(id) != group)) continue; // Exercise a primary match here.
+                    if (i == 40 || id == null || editor.accentColor(i) || editor.colorGroup(id) != target) continue;
                     chosen = id;
-                    target = nearby ? editor.colorGroup(id) : group;
-                    require((target != group) == nearby, "Incorrect grid membership before click");
                     beforeSelection = editor.atlasOffset();
                     return clickColor(editor, i);
                 }
-                throw new AssertionError("No selectable " + name + " tile");
+                throw new AssertionError("No selectable primary member");
             });
-            verifyChoice(name);
+            verifyChoice("recentered");
         }
 
         void verifyChoice(String name) {

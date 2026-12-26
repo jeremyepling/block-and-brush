@@ -28,8 +28,6 @@ public final class FabricClient implements ClientModInitializer {
                 new KeyMapping(MalletWheelInput.UNDO, undoKey, category));
         var edit = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, category));
-        var compare = KeyMappingHelper.registerKeyMapping(
-                new KeyMapping(BrushClient.COMPARE, BrushClient.DEFAULT_COMPARE, category));
         //?} else {
         /*net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(MalletHud::draw);
         var key = KeyBindingHelper.registerKeyBinding(
@@ -42,12 +40,9 @@ public final class FabricClient implements ClientModInitializer {
                 new KeyMapping(MalletWheelInput.UNDO, undoKey, MalletWheelInput.LEGACY_CATEGORY));
         var edit = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(BrushClient.EDIT, BrushClient.DEFAULT_EDIT, MalletWheelInput.LEGACY_CATEGORY));
-        var compare = KeyBindingHelper.registerKeyBinding(
-                new KeyMapping(BrushClient.COMPARE, BrushClient.DEFAULT_COMPARE, MalletWheelInput.LEGACY_CATEGORY));
         *///?}
         ArchitectsCamera.setCycleKey(cycle);
         WorkshopTarget.bindAdjustment(axis);
-        BrushClient.bindCompare(compare);
         ClientTickEvents.END_CLIENT_TICK.register(new MalletWheelInput(key, undo)::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> BrushClient.tick(client, edit));
     }

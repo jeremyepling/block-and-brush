@@ -178,11 +178,19 @@ public final class BrushPlaytest {
             PlaytestInput.release(editor(mc), InputConstants.KEY_SPACE);
             return true;
         });
-        client("hold V to compare in the sidebar", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_V)
-                && BrushTerrain.current() == null);
-        frame("02-compare", false);
-        client("release V in the sidebar", mc -> PlaytestInput.release(editor(mc), InputConstants.KEY_V));
-        client("restore the same wall", BrushPlaytest::preview);
+        client("the retired compare key is absent and V passes through the sidebar", mc -> {
+            for (var binding : mc.options.keyMappings)
+                require(!binding.getName().equals("key.block_and_brush.compare"), "Compare is still registered");
+            require(!PlaytestInput.press(editor(mc), InputConstants.KEY_V) && terrain(PlaytestWorld.RED_WOOL),
+                    "The sidebar captured V or hid the preview");
+            return true;
+        });
+        frame("02-v-sidebar", image -> home(image) && wallRendered(image, true, 40, 60));
+        client("release V without changing the red draft", mc -> {
+            PlaytestInput.release(editor(mc), InputConstants.KEY_V);
+            require(lockedPaint.equals(editor(mc).preview()) && preview(mc), "V changed the sidebar draft");
+            return true;
+        });
         minimize();
         client("Space reaches vanilla Jump during a locked preview", mc -> {
             ControlsPlaytest.key(mc, InputConstants.KEY_SPACE, 0, InputConstants.PRESS);
@@ -190,31 +198,20 @@ public final class BrushPlaytest {
             ControlsPlaytest.key(mc, InputConstants.KEY_SPACE, 0, InputConstants.RELEASE);
             return true;
         });
-        worldCompare(InputConstants.KEY_V);
-        client("rebind compare to G", mc -> {
-            var binding = BrushClient.compareKey();
-            require(binding.isDefault(), "Expected the default binding in the disposable game");
-            binding.setKey(InputConstants.getKey("key.keyboard.g"));
-            KeyMapping.resetMapping();
-            require(BrushClient.compareHint().getString().equals("Hold [G] to compare"), "Stale compare hint");
-            return true;
+        client("press V in the world", mc -> ControlsPlaytest.key(mc, InputConstants.KEY_V, 0, InputConstants.PRESS));
+        int[] held = {0};
+        client("V leaves the same red preview visible in the world", mc -> {
+            require(screen(mc) == null && lockedPaint.equals(BrushClient.selection()) && terrain(PlaytestWorld.RED_WOOL),
+                    "V hid or replaced the in-world preview");
+            return ++held[0] >= 3;
         });
-        worldCompare(InputConstants.KEY_G);
+        client("release V in the world", mc -> ControlsPlaytest.key(mc, InputConstants.KEY_V, 0, InputConstants.RELEASE));
         client("press the default J binding", mc -> {
             KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_J));
             return true;
         });
         client("reopen the locked surface without applying it", BrushPlaytest::preview);
-        client("use the rebound key in the sidebar and restore the default", mc -> {
-            var screen = editor(mc);
-            int rebound = InputConstants.KEY_G;
-            require(PlaytestInput.press(screen, rebound) && BrushTerrain.current() == null, "Sidebar ignored the rebound key");
-            require(PlaytestInput.release(screen, rebound) && preview(mc), "Sidebar did not restore the preview");
-            BrushClient.compareKey().setKey(BrushClient.compareKey().getDefaultKey());
-            KeyMapping.resetMapping();
-            return true;
-        });
-        click("inspect the material list", 35, -65);
+        click("inspect the material list", 35, -39);
         frame("03-materials", image -> materials(image) && wallRendered(image, true, 40, 60));
         server("preview left the world and inventory untouched", p -> {
             require(state(p, false), "World changed or materials spent before Apply");
@@ -237,14 +234,6 @@ public final class BrushPlaytest {
         new DimensionPlaytest(this).steps();
         new BoxPlaytest(this).steps();
         new CameraPlaytest(this).steps();
-    }
-
-    private void worldCompare(int key) {
-        client("press compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, InputConstants.PRESS));
-        client("show the original wall with compare held", mc -> BrushClient.comparing()
-                && BrushTerrain.current() == null && wall(mc.level, PlaytestWorld.WHITE_WOOL));
-        client("release compare in the world", mc -> ControlsPlaytest.key(mc, key, 0, InputConstants.RELEASE));
-        client("restore the in-world preview", mc -> !BrushClient.comparing() && terrain(PlaytestWorld.RED_WOOL));
     }
 
     void chooseSolidPaint() {
@@ -484,8 +473,9 @@ public final class BrushPlaytest {
         frame("07-narrow-paint", image -> image.getWidth() == 680 && image.getHeight() == 480
                 && home(image));
         editPalette();
-        frame("08-narrow-edit", image -> subpage(image) && mint(image, 7, 56));
-        click("inspect Materials from Edit at narrow width", 35, -65);
+        frame("08-narrow-edit", image -> subpage(image) && mint(image, 7, 56)
+                && mint(image, 79, 347) && gray(image, 72, 347, 0x20));
+        click("inspect Materials from Edit at narrow width", 35, -39);
         frame("11-narrow-materials", BrushPlaytest::materials);
         client("press Escape in Materials", mc -> PlaytestInput.press(editor(mc), InputConstants.KEY_ESCAPE));
         frame("12-narrow-edit-restored", image -> subpage(image) && mint(image, 7, 56));
@@ -620,7 +610,7 @@ public final class BrushPlaytest {
 
     void back(String name) { click(name, 14, 33); }
     void previous(String name) { click(name, 102, 126); }
-    void apply(String name) { click(name, 89, -14); }
+    void apply(String name) { click(name, 123, -13); }
 
     void noAdjustments(String name, int cells) {
         client("scroll in the world with " + name + " selected", mc -> {
@@ -721,7 +711,7 @@ public final class BrushPlaytest {
             overlay = "unavailable";
         }
         return "screen=" + screen(mc) + " hit=" + (hit == null ? "none" : hit.getBlockPos() + "/" + hit.getDirection())
-                + " overlay=" + overlay + " ready=" + BrushClient.ready() + " comparing=" + BrushClient.comparing()
+                + " overlay=" + overlay + " ready=" + BrushClient.ready()
                 + " terrain=" + (terrain == null ? 0 : terrain.size()) + " outline=" + WorkshopTarget.lines().size()
                 + " selection=" + (selection == null ? "none" : selection.id() + " " + selection.label()
                 + " " + selection.settings().mode() + " " + selection.settings().mix() + " costs=" + selection.costs()

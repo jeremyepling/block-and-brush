@@ -13,7 +13,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import java.util.List;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.j40climb.mallet.ToolTarget;
 
@@ -21,8 +20,6 @@ import net.j40climb.mallet.ToolTarget;
 public final class BrushClient {
     static final String EDIT = "key.block_and_brush.edit";
     static final int DEFAULT_EDIT = InputConstants.KEY_J;
-    static final String COMPARE = "key.block_and_brush.compare";
-    static final int DEFAULT_COMPARE = InputConstants.KEY_V;
 
     private static BrushPreferences preferences;
 
@@ -39,9 +36,7 @@ public final class BrushClient {
     private static BlockPos boxStart;
     private static final RenderedRevision revision = new RenderedRevision();
     private static final BrushRequests<MalletWheelInput.Context> requests = new BrushRequests<>();
-    private static boolean comparing;
     private static KeyMapping editKey;
-    private static KeyMapping compareKey;
     private static net.minecraft.world.item.ItemStack boundStack;
 
     private static boolean waiting() { return requests.pending(); }
@@ -147,7 +142,6 @@ public final class BrushClient {
             paletteRows = new BrushRows();
             level = null;
             owner = null;
-            comparing = false;
             BrushTerrain.show(client.level, null);
             if (screen instanceof BrushScreen editor) editor.onClose();
             return false;
@@ -157,7 +151,7 @@ public final class BrushClient {
         level = client.level;
         locked = preview;
         revision.offer(preview.id());
-        if (!comparing) BrushTerrain.show(level, locked);
+        BrushTerrain.show(level, locked);
         // The sidebar may close between Load and the server acknowledgement.
         if (screen instanceof BrushScreen editor) editor.refresh(preview);
         else if (preview.loaded() != null) paletteRows.load(preview.loaded(), !preview.creative());
@@ -188,7 +182,6 @@ public final class BrushClient {
             else cancelCorner(client);
         }
         WorkshopTarget.tick(client);
-        if (!(MalletWheelInput.screen(client) instanceof BrushScreen)) syncWorldCompare(client);
         if (ready()) revision.acknowledge(BrushClient::seen);
         while (edit.consumeClick()) {
             if (MalletWheelInput.screen(client) == null && brush(context)) {
@@ -204,28 +197,19 @@ public final class BrushClient {
     static BrushPreview selection() { return locked; }
 
     static KeyMapping editKey() { return editKey; }
-    static void bindCompare(KeyMapping binding) { compareKey = binding; }
-    static KeyMapping compareKey() { return compareKey; }
-
-    public static Component compareHint() {
-        return compareKey == null || compareKey.isUnbound() ? Component.empty()
-                : Component.translatable("brush.block_and_brush.compare", HudShortcut.label(compareKey));
-    }
-
-    static boolean comparing() { return comparing; }
     static boolean showTargetHint() {
-        return !requests.cancelled() && !comparing && WorkshopTarget.aimingAtBlock();
+        return !requests.cancelled() && WorkshopTarget.aimingAtBlock();
     }
     static boolean showEditHint() {
         return boxTicket == 0 && editKey != null && !editKey.isUnbound()
                 && (locked != null || !WorkshopTarget.boxSelection() && WorkshopTarget.aimingAtBlock());
     }
     static boolean ready() {
-        return locked != null && !comparing && !busySelecting() && revision.ready();
+        return locked != null && !busySelecting() && revision.ready();
     }
 
     static void rendered() {
-        if (locked != null && !busySelecting() && !comparing
+        if (locked != null && !busySelecting()
                 && !locked.blocks().isEmpty() && locked.message().isBlank()) revision.rendered(WorkshopClicks::discardEarlyUse);
     }
 
@@ -257,7 +241,6 @@ public final class BrushClient {
         if (boxTicket != 0 && inWorld(client)) return true;
         if (locked == null || delta == 0 || !inWorld(client)
                 || !owner.equals(MalletWheelInput.Context.capture(client.player))) return false;
-        syncWorldCompare(client);
         // Consume the wheel while painting to keep the active brush in hand.
         return true;
     }
@@ -267,21 +250,15 @@ public final class BrushClient {
         return MalletWheelInput.screen(client) == null && brush(context);
     }
 
-    private static void syncWorldCompare(Minecraft client) {
-        compare(locked != null && boxTicket == 0 && compareKey.isDown() && inWorld(client));
-    }
-
     public static boolean attack(Minecraft client) {
         if (!inWorld(client)) return false;
-        syncWorldCompare(client);
-        if (!requests.cancelled() && !comparing && !waiting())
+        if (!requests.cancelled() && !waiting())
             target(client,boxStart != null ? "box_finish" : WorkshopTarget.boxSelection() ? "box_start" : "toggle");
         return true;
     }
 
     public static boolean use(Minecraft client) {
         if (!inWorld(client)) return false;
-        syncWorldCompare(client);
         if (ready() && owner.equals(MalletWheelInput.Context.capture(client.player))
                 && boundStack == client.player.getMainHandItem()) {
             long confirmed = revision.consume(BrushClient::seen);
@@ -293,7 +270,6 @@ public final class BrushClient {
 
     static boolean pick(Minecraft client) {
         if (!inWorld(client)) return false;
-        syncWorldCompare(client);
         return true;
     }
 
@@ -327,11 +303,5 @@ public final class BrushClient {
             } else if (action.equals("box_finish")) id = boxTicket;
             BrushNetwork.target(action, id, hit.getBlockPos(), hit.getDirection(),ticket);
         }
-    }
-
-    static void compare(boolean original) {
-        if (original == comparing) return;
-        comparing = original;
-        BrushTerrain.show(level, original ? null : locked);
     }
 }

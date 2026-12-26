@@ -447,7 +447,7 @@ final class MalletHud {
         boolean switchSelection = WorkshopTarget.canSwitchSelection();
         if (!selected && start == null && !switchSelection && WorkshopTarget.lines().isEmpty()) return;
         var font = mc.font;
-        var hud = MalletHudState.brush(selected ? preview : null, BrushClient.comparing());
+        var hud = MalletHudState.brush(selected ? preview : null);
         String wheel = preview == null ? WorkshopTarget.brushMode() : preview.settings().wheelMode();
         var warning = warningLines(font, selected ? preview.message() : "");
         boolean canTarget = BrushClient.showTargetHint();
@@ -456,9 +456,8 @@ final class MalletHud {
         String use = selected ? hud.useHint() : !canTarget || start != null ? "" : box ? "pick_start" : hud.useHint();
         String cycle = switchSelection ? WorkshopTarget.selectionLabel() : hud.cycle() ? "cycle" : "";
         var actions = Actions.of(mc, canTarget ? attack : "", use, cycle, hud.scroll());
-        String hint = selected ? BrushClient.compareHint().getString() : "";
         boolean edit = BrushClient.showEditHint();
-        int controls = actions.height() + (edit || !hint.isEmpty() ? CONTROL_ROW : 0);
+        int controls = actions.height() + (edit ? CONTROL_ROW : 0);
         int height = controls + DIVIDER + (selected ? 24 + warning.size() * 12 : 18);
         int count = WorkshopTarget.selectedCount();
         int changed = selected ? preview.blocks().size() : 0;
@@ -470,10 +469,7 @@ final class MalletHud {
                 status(label(start != null ? "first_set" : hud.stage()), start != null || hud.cancel()), height);
         y = actions.draw(g, mc, y);
         if (edit) {
-            pairedControl(g, font, BrushClient.editKey(), "edit_mix", y, hint);
-            y += CONTROL_ROW;
-        } else if (!hint.isEmpty()) {
-            text(g, font, hint, LEFT, y, RIGHT - LEFT, QUIET);
+            control(g, font, BrushClient.editKey(), "edit_mix", y, TEXT);
             y += CONTROL_ROW;
         }
         y = divider(g, y);
@@ -698,21 +694,9 @@ final class MalletHud {
         control(g, font, pick.isUnbound() ? axis : pick, key, y, TEXT, alternate);
     }
 
-    private static void pairedControl(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
-                                      int y, String hint, Object... suffix) {
-        int hintX = Math.max(LEFT + 74, RIGHT - font.width(hint));
-        control(g, font, binding, key, y, TEXT, hintX - 4, suffix);
-        text(g, font, hint, hintX, y, RIGHT - hintX, QUIET);
-    }
-
-    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
-                                int y, int color, Object... suffix) {
-        control(g, font, binding, key, y, color, RIGHT, suffix);
-    }
-
     // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
     private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
-                                int y, int color, int right, Object[] suffix) {
+                                int y, int color, Object... suffix) {
         int button = switch (binding.saveString()) {
             case "key.mouse.left" -> 0;
             case "key.mouse.middle" -> 1;
@@ -727,7 +711,7 @@ final class MalletHud {
             mouse(g, x, y - 1, button);
             x += 12;
         }
-        text(g, font, label(key, args).stripLeading(), x, y, right - x, color);
+        text(g, font, label(key, args).stripLeading(), x, y, RIGHT - x, color);
     }
 
     private static void mouse(GuiGraphicsExtractor g, int x, int y, int button) {

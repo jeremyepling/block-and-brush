@@ -172,7 +172,7 @@ class BrushColorsTest {
         }
     }
 
-    @Test void eachFaceIsInOneCompleteGroupAndOnlyOtherGroupsAppearAtTheEdge() {
+    @Test void recenterShowsTheCompleteActiveGroupAndNoOtherGroup() {
         var browser = new BrushColors(STONE, Set.of(), true, FACES);
         var all = Pigments.suggestions(STONE, Set.of(), Pigments.shape(STONE), true, Pigments.Group.ALL, FACES);
         var seen = new HashSet<String>();
@@ -180,54 +180,26 @@ class BrushColorsTest {
             var tile = browser.atlas(i);
             if (tile == null) continue;
             browser.center(tile.id());
-            var neighbors = new HashSet<Integer>();
             var matches = new HashSet<String>();
-            for (int slot = 0; slot < 87; slot++) {
+            for (int slot = 0; slot < BrushColors.CAPACITY; slot++) {
                 String id = browser.block(slot);
                 if (id == null) continue;
-                if (browser.nearby(slot)) {
-                    assertTrue(slot >= 81);
-                    int group = browser.group(id);
-                    assertNotEquals(i, group);
-                    assertTrue(neighbors.add(group));
-                    assertEquals(id, browser.atlas(group).id());
-                } else {
-                    assertTrue(matches.add(id));
-                    assertTrue(seen.add(id), id);
-                    assertEquals(i, browser.group(id));
-                }
+                assertTrue(matches.add(id));
+                assertTrue(seen.add(id), id);
+                assertEquals(i, browser.group(id));
             }
-            assertFalse(matches.isEmpty());
-            assertTrue(matches.size() <= BrushColors.CAPACITY);
-            assertEquals(6, neighbors.size());
+            assertEquals(Set.copyOf(browser.members(i)), matches);
             for (String id : matches) {
                 browser.center(id);
                 assertEquals(i, browser.highlighted());
                 assertEquals(id, browser.block(40));
                 var recentered = new HashSet<String>();
-                for (int slot = 0; slot < 87; slot++)
-                    if (browser.block(slot) != null && !browser.nearby(slot)) recentered.add(browser.block(slot));
+                for (int slot = 0; slot < BrushColors.CAPACITY; slot++)
+                    if (browser.block(slot) != null) recentered.add(browser.block(slot));
                 assertEquals(matches, recentered);
             }
         }
         assertEquals(Set.copyOf(all), seen);
-    }
-
-    @Test void nearbySlotsChooseTheSixClosestOtherGroupsInOklab() {
-        var browser = new BrushColors(STONE, Set.of(), true, FACES);
-        for (String base : List.of(STONE, "minecraft:pink_wool", "minecraft:cyan_concrete")) {
-            browser.center(base);
-            assertEquals(base, browser.block(40));
-            var distances = new ArrayList<Double>();
-            var displayed = new ArrayList<Double>();
-            for (int i = 0; i < browser.rows() * BrushAtlas.COLUMNS; i++) {
-                var tile = browser.atlas(i);
-                if (tile != null && i != browser.highlighted()) distances.add(tile.distance(FACES.tone(base)));
-            }
-            for (int slot = 0; slot < 87; slot++)
-                if (browser.nearby(slot)) displayed.add(browser.atlas(browser.group(browser.block(slot))).distance(FACES.tone(base)));
-            assertEquals(distances.stream().sorted().limit(6).toList(), displayed.stream().sorted().toList());
-        }
     }
 
     @Test void aSavedRotationCanReplaceAnAliasWithoutLosingItsGroup() {
@@ -262,10 +234,8 @@ class BrushColorsTest {
         assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), tiles);
         browser.center(STONE);
         var visible = new ArrayList<String>();
-        for (int i = 0; i < 87; i++) if (browser.block(i) != null) visible.add(browser.block(i));
-        assertEquals(3, visible.size());
-        assertEquals(2, java.util.stream.IntStream.range(81, 87).filter(browser::nearby).count());
-        assertEquals(Set.of(STONE, "minecraft:white_wool", "minecraft:black_wool"), Set.copyOf(visible));
+        for (int i = 0; i < BrushColors.CAPACITY; i++) if (browser.block(i) != null) visible.add(browser.block(i));
+        assertEquals(List.of(STONE), visible);
         assertTrue(stock.containsAll(visible));
     }
 
@@ -281,7 +251,6 @@ class BrushColorsTest {
         for (String id : List.of("red0", "gold0", "stone0")) {
             int group = extras.group(id);
             assertEquals(1, extras.members(group).stream().filter(b -> b.id().equals("stone0")).count());
-            assertTrue(Collections.disjoint(extras.nearby(group, Pigments.Tone.of(0x888888), 6), extras.members(group)));
         }
         blocks.addAll(copies("more", 0x9a2323, BrushColors.CAPACITY - 9));
         var full = new BrushAtlas(blocks, id -> List.of(Pigments.Tone.of(0x9a2323), Pigments.Tone.of(0x9a2323)));

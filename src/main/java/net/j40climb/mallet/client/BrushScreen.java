@@ -39,7 +39,7 @@ final class BrushScreen extends Screen {
     private SwatchFace swatches;
     private BrushColors browser;
     private static final int ATLAS_ROWS = 8;
-    private int atlasOffset, lockOffset;
+    private int atlasOffset, accentOffset, lockOffset;
     private boolean stockOnly;
     private final Set<KeyMapping> heldMovement = new HashSet<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -51,7 +51,7 @@ final class BrushScreen extends Screen {
     private final BrushHistory history = new BrushHistory();
     private String tab, tip;
     private int mouseX, mouseY, page;
-    private boolean comparing, dragging, materialsOpen;
+    private boolean dragging, materialsOpen;
     private boolean loadingPreset;
     private CustomData mixData;
     private final BrushPaletteList savedList = new BrushPaletteList();
@@ -462,7 +462,7 @@ final class BrushScreen extends Screen {
         if (browser == null || stockOnly != palette.inventory || !browser.canCenter(base)) {
             stockOnly = palette.inventory;
             browser = new BrushColors(base, available(), preview.creative(), swatches);
-            atlasOffset = 0;
+            atlasOffset = accentOffset = 0;
         }
         browser.center(base, targetSlot < 0 ? palette.pick().forFace(base) : targetRole);
         return browser;
@@ -493,41 +493,25 @@ final class BrushScreen extends Screen {
     int colorGroup(String id, BrushColor role) { return colors().group(id, role); }
     Pigments.Tone colorTone(int index) { return colors().tone(index); }
     Pigments.Tone atlasTone(int index) { return colors().atlas(index).tone(); }
-    boolean nearbyColor(int index) { return colors().nearby(index); }
-
     boolean accentColor(int index) { return colors().accent(index); }
 
     private int atlasTop() { return 101; }
-    private int gridTop() { return atlasTop() + 52; }
 
-    private int gridBottom() {
-        return Math.min(gridTop() + 163, panelHeight() - BrushLayout.FOOTER - 31);
+    private BrushLayout.Matches matches() {
+        return BrushLayout.Matches.forPanel(panelHeight(), colors().accentCount());
     }
 
-    int colorSize() {
-        var colors = colors();
-        int gap = colors.accentCount() == 0 ? 0 : 15;
-        return Math.min(18, (gridBottom() - gridTop() - gap) / (colors.mainRows() + colors.accentRows()));
-    }
+    int colorSize() { return matches().size(); }
+    int colorX(int slot) { return matches().x(slot, colors().accent(slot)); }
+    int colorY(int slot) { return matches().y(slot, colors().accentIndex(slot), accentOffset); }
 
-    private int accentTop() { return gridBottom() - colors().accentRows() * colorSize(); }
-
-    int colorX(int slot) {
-        if (slot >= BrushColors.CAPACITY) return EDGE + 58 + (slot - BrushColors.CAPACITY) * 18;
-        var colors = colors();
-        int columns = colors.accent(slot) ? Math.min(colors.accentCount(), BrushColors.SIDE) : BrushColors.SIDE;
-        return EDGE + (WIDTH - columns * colorSize()) / 2 + colors.column(slot) * colorSize();
-    }
-
-    int colorY(int slot) {
-        if (slot >= BrushColors.CAPACITY) return gridBottom() + 7;
-        var colors = colors();
-        int top = colors.accent(slot) ? accentTop() : gridTop() + (accentTop() - gridTop()
-                - (colors.accentCount() == 0 ? 0 : 15) - colors.mainRows() * colorSize()) / 2;
-        return top + colors.row(slot) * colorSize();
+    boolean accentVisible(int slot) {
+        int index = colors().accentIndex(slot);
+        return index >= accentOffset && index < accentOffset + matches().capacity();
     }
 
     private void revealGroup() {
+        accentOffset = 0;
         int selected = colors().highlighted();
         if (selected < 0) return;
         int row = selected / BrushAtlas.COLUMNS;
@@ -570,27 +554,28 @@ final class BrushScreen extends Screen {
             g.fill(RIGHT - 1, atlasTop(), RIGHT + 1, atlasTop() + 48, LINE);
             g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
         }
-        if (colors.accentCount() > 0) text(g, label("accent"), EDGE + 3, accentTop() - 11, QUIET);
-        int size = colorSize();
+        var grid = matches();
+        accentOffset = Math.min(accentOffset, grid.maxOffset());
+        if (grid.count() > 0) {
+            int divider = BrushLayout.Matches.DIVIDER;
+            g.fill(divider, BrushLayout.Matches.TOP, divider + 1, grid.bottom(), LINE);
+            center(g, label("accent"), BrushLayout.Matches.ACCENT_CENTER, BrushLayout.Matches.TOP + 2, QUIET);
+            if (grid.maxOffset() > 0) {
+                int top = BrushLayout.Matches.ACCENT_TOP;
+                int heightPx = grid.bottom() - top;
+                g.fill(RIGHT - 2, top, RIGHT, grid.bottom(), LINE);
+                g.fill(RIGHT - 2, top + heightPx * accentOffset / grid.count(), RIGHT,
+                        top + heightPx * (accentOffset + grid.capacity()) / grid.count(), QUIET);
+            }
+        }
+        int size = grid.size();
         for (int i = 0; i < BrushColors.CAPACITY; i++) {
             String id = colors.block(i);
-            if (id == null) continue;
-            int x = colorX(i), y = colorY(i);
+            if (id == null || colors.accent(i) && !accentVisible(i)) continue;
+            int x = grid.x(i, colors.accent(i)), y = grid.y(i, colors.accentIndex(i), accentOffset);
             colorTile(g, id, x, y, size, i == BrushColors.CENTER, () -> startWith(id, selected));
             if (colors.accent(i))
                 g.fill(x + 1, y + size - 3, x + size - 1, y + size - 1, 0xff000000 | colors.tone(i).rgb());
-        }
-        if (!colors.nearby(BrushColors.CAPACITY)) return;
-        g.fill(EDGE, gridBottom() + 2, RIGHT, gridBottom() + 3, LINE);
-        text(g, label("nearby"), EDGE + 3, gridBottom() + 12, QUIET);
-        for (int i = 0; i < BrushColors.NEARBY; i++) {
-            String id = colors.block(BrushColors.CAPACITY + i);
-            if (id == null) continue;
-            int x = colorX(BrushColors.CAPACITY + i), y = colorY(BrushColors.CAPACITY + i);
-            boolean over = region(x, y, 18, 18, () -> startWith(id, colors.group(id)));
-            g.fill(x + 1, y + 1, x + 17, y + 17, over ? TEXT : LINE);
-            swatches.draw(g, id, x + 2, y + 2, 14);
-            if (over) tip = label("nearby_color", name(id));
         }
     }
 
@@ -760,15 +745,17 @@ final class BrushScreen extends Screen {
         String status = fit(message, space);
         text(g, status, RIGHT - font.width(status), y + 4, pending ? QUIET : RED);
         if (!message.isEmpty() && region(RIGHT - space, y, space, 17, null)) tip = message;
-        center(g, BrushClient.compareHint().getString(), EDGE + WIDTH / 2, y + 19, QUIET);
-        g.fill(EDGE, y + 28, RIGHT, y + 29, LINE);
-        boolean reset = history.canReset();
-        if (button(g, EDGE, y + 32, WIDTH, 17, label("reset"), false,
-                !pending && reset ? () -> restore(history.reset(draft, palette)) : null))
+        g.fill(EDGE, y + 21, RIGHT, y + 22, LINE);
+        int top = y + 27;
+        int resetWidth = 65;
+        if (button(g, EDGE, top, resetWidth, 17, label("reset"), false,
+                !pending && history.canReset() ? () -> restore(history.reset(draft, palette)) : null))
             tip = label("reset_hint");
-        boolean hover = region(EDGE, y + 53, WIDTH, 17, ready ? () -> apply() : null);
-        g.fill(EDGE, y + 53, RIGHT, y + 70, !ready ? 0xff303030 : hover ? 0xffffffff : ACCENT);
-        center(g, fit(label("apply", preview.blocks().size()), WIDTH - 4), EDGE + WIDTH / 2, y + 58, ready ? PANEL : QUIET);
+        int left = EDGE + resetWidth + 4;
+        boolean hover = region(left, top, RIGHT - left, 17, ready ? this::apply : null);
+        g.fill(left, top, RIGHT, top + 17, !ready ? 0xff303030 : hover ? 0xffffffff : ACCENT);
+        center(g, fit(label("apply", preview.blocks().size()), RIGHT - left - 4),
+                (left + RIGHT) / 2, top + 5, ready ? PANEL : QUIET);
         if (hover) tip = !ready && !message.isEmpty() ? message : label("apply_hint");
     }
 
@@ -800,10 +787,6 @@ final class BrushScreen extends Screen {
         mouseY = (int) (y / scale());
         tip = null;
         hits.clear();
-        if (comparing) {
-            g.centeredText(font, label("before", HudShortcut.label(BrushClient.compareKey())), width / 2, 10, TEXT);
-            return;
-        }
         //? if >=26.1 {
         g.pose().pushMatrix().scale(scale(), scale());
         //?} else {
@@ -831,7 +814,7 @@ final class BrushScreen extends Screen {
         else switch (tab) {
             case "home" -> home(g);
             case "mixes" -> savedPalettes(g);
-            case "palette_edit" -> { paletteEdit(g); costs(g, gridBottom() + 27); }
+            case "palette_edit" -> { paletteEdit(g); costs(g, matches().bottom()); }
         }
         footer(g);
         if (tip != null) {
@@ -861,14 +844,12 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
-        if (BrushClient.compareKey().matchesMouse(event)) return compare(true);
         double x = event.x(), y = event.y();
         int button = event.button();
     //?} else {
     /*public boolean mouseClicked(double x, double y, int button) {
-        if (BrushClient.compareKey().matchesMouse(button)) return compare(true);
     *///?}
-        if (!BrushLayout.acceptsClick(button, comparing)) return false;
+        if (!BrushLayout.acceptsClick(button)) return false;
         if (switchingMode() || !swatches.current()) return true;
         // The pointer may have moved since the last frame, especially on a scrollbar click.
         mouseX = (int) (x / scale());
@@ -904,10 +885,8 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (BrushClient.compareKey().matchesMouse(event)) return compare(false);
     //?} else {
     /*public boolean mouseReleased(double x, double y, int button) {
-        if (BrushClient.compareKey().matchesMouse(button)) return compare(false);
     *///?}
         dragOffset = -1;
         dragging = false;
@@ -916,7 +895,7 @@ final class BrushScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        if (vertical == 0 || comparing) return false;
+        if (vertical == 0) return false;
         if (switchingMode()) return true;
         if (tab.equals("mixes") && !materialsOpen) {
             if (awaiting == 0 && x / scale() < RIGHT + EDGE) {
@@ -932,8 +911,13 @@ final class BrushScreen extends Screen {
         if (materialsOpen) {
             if (sidebar) page -= delta;
         } else if (tab.equals("palette_edit")) {
-            if (sidebar && !emptyInventory())
-                atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
+            if (sidebar && !emptyInventory()) {
+                var grid = matches();
+                if (grid.count() > 0 && x / scale() >= BrushLayout.Matches.DIVIDER
+                        && y / scale() >= BrushLayout.Matches.TOP && y / scale() < grid.bottom())
+                    accentOffset = Math.clamp(accentOffset - delta, 0, grid.maxOffset());
+                else atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
+            }
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {
             lockOffset = Math.clamp(lockOffset - delta, 0, Math.max(0, rows.size() - lockCapacity()));
         }
@@ -943,11 +927,9 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean keyPressed(KeyEvent event) {
-        if (BrushClient.compareKey().matches(event)) return compare(true);
         int key = event.key();
     //?} else {
     /*public boolean keyPressed(int key, int scan, int modifiers) {
-        if (BrushClient.compareKey().matches(key, scan)) return compare(true);
     *///?}
         if (key == InputConstants.KEY_ESCAPE) {
             back();
@@ -963,12 +945,10 @@ final class BrushScreen extends Screen {
     @Override
     //? if >=26.1 {
     public boolean keyReleased(KeyEvent event) {
-        if (BrushClient.compareKey().matches(event)) return compare(false);
         return movement(binding -> binding.matches(event), false) || super.keyReleased(event);
     }
     //?} else {
     /*public boolean keyReleased(int key, int scan, int modifiers) {
-        if (BrushClient.compareKey().matches(key, scan)) return compare(false);
         return movement(binding -> binding.matches(key, scan), false) || super.keyReleased(key, scan, modifiers);
     }
     *///?}
@@ -987,11 +967,6 @@ final class BrushScreen extends Screen {
         return handled;
     }
 
-    private boolean compare(boolean held) {
-        BrushClient.compare(comparing = held);
-        return true;
-    }
-
     private void minimize() {
         onClose();
     }
@@ -999,7 +974,6 @@ final class BrushScreen extends Screen {
     @Override public void removed() {
         for (var binding : heldMovement) binding.setDown(false);
         heldMovement.clear();
-        BrushClient.compare(false);
         super.removed();
     }
 
