@@ -592,11 +592,18 @@ class BrushPaletteTest {
     @Test void transparentOnlyStockKeepsThePreviewAndSolidCanOfferItsOnlyReplacement() {
         var glass = "minecraft:pink_stained_glass";
         var faces = new Pigments.Faces() {
-            @Override public boolean included(String id) { return !id.equals(glass); }
+            boolean transparent;
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
+                return List.of(LIGHT, glass);
+            }
+            @Override public boolean included(String id) { return transparent || !id.equals(glass); }
             @Override public Pigments.Tone tone(String id) { return Pigments.Tone.of(Pigments.rgb(id)); }
         };
         var palette = new BrushPalette(new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, glass), 1)));
         palette.inventory = true;
+        faces.transparent = true;
+        assertTrue(palette.copy().prepareMatches(Set.of(glass), false, faces));
+        faces.transparent = false;
         assertFalse(palette.copy().prepareMatches(Set.of(glass), false, faces));
         var solid = new BrushPalette(new BrushDraft(BrushSettings.defaults("paint", List.of(glass), 1)));
         solid.inventory = true;
