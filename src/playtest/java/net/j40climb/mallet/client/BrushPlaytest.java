@@ -582,7 +582,14 @@ public final class BrushPlaytest {
         server("confirm slot " + slot, p -> PlaytestInput.slot(p) == slot);
     }
 
-    void swatch(String name, int slot) { click(name, 17 + 17 * slot, 133); }
+    void swatch(String name, int slot) {
+        client(name, mc -> {
+            var screen = editor(mc);
+            int stride = BrushLayout.swatchStride(screen.workingColors().size(), BrushLayout.STRIP_WIDTH);
+            int x = BrushLayout.STRIP_LEFT + slot * stride + stride / 2;
+            return PlaytestInput.click(screen, x * screen.scale(), 133 * screen.scale());
+        });
+    }
 
     static final List<String> PATTERNS = List.of("blend", "patches", "vertical", "shadow", "ground", "runoff", "flat", "random");
 
@@ -592,7 +599,7 @@ public final class BrushPlaytest {
         click("choose " + name, 16 + 21 * index, 51);
     }
 
-    void editPalette() { click("open Edit from the Palette heading", 34, 109); }
+    void editPalette() { click("open Edit with the working palette pencil", 145, 133); }
 
     void back(String name) { click(name, 14, 33); }
     void previous(String name) { click(name, 164, 109); }

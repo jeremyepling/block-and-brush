@@ -184,7 +184,11 @@ final class SwatchFace implements Pigments.Faces {
 
     /** Same left-to-right order, spacing and textures in every palette view. Returns the right edge. */
     int drawStrip(GuiGraphicsExtractor g, List<String> colors, int left, int centerY, Overlay overlay) {
-        int stride = BrushLayout.swatchStride(colors.size());
+        return drawStrip(g, colors, left, centerY, BrushLayout.STRIP_WIDTH, overlay);
+    }
+
+    int drawStrip(GuiGraphicsExtractor g, List<String> colors, int left, int centerY, int width, Overlay overlay) {
+        int stride = BrushLayout.swatchStride(colors.size(), width);
         int size = Math.min(16, stride), y = centerY - size / 2;
         int x = left;
         for (int i = 0; i < colors.size(); i++, x += stride) {

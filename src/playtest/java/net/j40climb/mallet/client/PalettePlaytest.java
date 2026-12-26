@@ -229,9 +229,12 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> BrushPlaytest.home(image) && distinctIcons(image)
-                    && BrushPlaytest.buttonFace(image, 72, 109) && historyArrow(image, false));
+                    && BrushPlaytest.gray(image, 60, 102, 0x20) && BrushPlaytest.buttonFace(image, 72, 109)
+                    && historyArrow(image, false));
             test.client("the opening Blend shows one editable palette and no locks", mc -> {
                 var editor = (BrushScreen) screen(mc);
+                require(!PlaytestInput.click(editor, 34 * editor.scale(), 109 * editor.scale()),
+                        "The plain Palette heading still opens Edit");
                 require(editor.selectedLock() == -1 && editor.lockedCount() == 0
                         && editor.workingColors().equals(opening.settings().paletteStrip())
                         && new HashSet<>(editor.workingColors()).size() == 5, "Wrong opening Blend palette");
@@ -1080,6 +1083,48 @@ final class PalettePlaytest {
         });
     }
 
+    private void editLockedPalette(List<BrushPreview> locks, int index) {
+        test.client("begin outside comparison with a different draft", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.selectedLock() == -1 && !editor.workingColors().equals(editor.lockedColors(index)),
+                    "The draft already matches the pencil target");
+            return true;
+        });
+        test.click("open the second locked palette directly with its pencil", 145, 224 + 22 * index);
+        revision("the pencil restores the exact lock including its noise", next -> samePreview(locks.get(index), next));
+        test.client("the editor shows the pinned strip of the requested lock", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.workingColors().equals(editor.lockedColors(index)) && editor.pinned(1),
+                    "The pencil opened a different strip or lost the pin");
+            checkLocks(editor, locks);
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.frame("palette-locked-editor", PalettePlaytest::editPage);
+        var copy = new BrushPreview[1];
+        test.click("grow the palette opened by the locked pencil", 164, 82);
+        revision("the edited palette keeps its seed, endpoints and pinned swatch", next -> {
+            var original = locks.get(index).settings();
+            var strip = next.settings().paletteStrip();
+            require(strip.size() == 6 && strip.getFirst().equals(original.mix().getFirst())
+                    && strip.getLast().equals(original.mix().getLast()) && PIN.equals(strip.get(1))
+                    && next.settings().equals(original.withColors(strip)), "Wrong strip after editing a lock: " + strip);
+            copy[0] = next;
+            verifyTerrain(next);
+        });
+        test.back("return home after editing the locked palette");
+        test.client("the locked pencil edited a copy and kept the original locks", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.selectedLock() == -1 && editor.workingColors().equals(preview.settings().paletteStrip())
+                    && editor.pinned(1), "The pencil did not leave an editable copy");
+            checkLocks(editor, locks);
+            return true;
+        });
+        compare(locks, index);
+        test.previous("return to the edited copy after verifying the original lock");
+        revision("restore the six-swatch copy", next -> samePreview(copy[0], next));
+    }
+
     private void rowLocks() {
         test.server("equip a blank brush before the lock lifecycle", p -> {
             require(matches(p.level(), null), "Expected the original magenta wall");
@@ -1156,6 +1201,7 @@ final class PalettePlaytest {
         compare(locks, 2);
         test.previous("stop comparing via Back");
         revision("Back also restores the exact fourth draft", next -> samePreview(draft[0], next));
+        editLockedPalette(locks, 1);
         compare(locks, 0);
         shufflePalette();
         test.client("editing a comparison makes a working copy", mc -> {

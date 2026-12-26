@@ -315,9 +315,7 @@ final class BrushScreen extends Screen {
     }
 
     private void paletteHeader(GuiGraphicsExtractor g) {
-        if (button(g, EDGE, 101, 56, 16, "", false, () -> open("palette_edit"))) tip = label("edit_palette");
-        text(g, label("palette"), EDGE + 3, 105, TEXT);
-        BrushIcon.RIGHT.draw(g, 55, 109, QUIET);
+        text(g, label("palette"), EDGE, 105, TEXT);
         stepControls(g, 70, 106, 101, Integer.toString(palette.steps));
         boolean back = rows.comparing() || history.hasPrevious();
         if (icon(g, RIGHT - BrushIcon.BUTTON, 101, BrushIcon.BACK, awaiting == 0 && back ? () -> {
@@ -330,12 +328,20 @@ final class BrushScreen extends Screen {
         g.fill(EDGE, 121, RIGHT, 145, ACCENT);
         g.fill(EDGE + 2, 122, RIGHT - 1, 144, 0xff304b46);
         paletteStrip(g, palette.colors, 133, Strip.ACTIVE);
+        editButton(g, 125, -1);
         boolean locked = rows.contains(draft.settings(), palette);
         if (icon(g, RIGHT - BrushIcon.BUTTON, 125, locked ? BrushIcon.LOCKED : BrushIcon.UNLOCKED,
                 locked || awaiting > 0 ? null : () -> {
                     rows.lock(draft, palette);
                     lockOffset = Math.max(0, rows.size() - lockCapacity());
                 })) tip = label(locked ? "already_locked" : "lock_hint");
+    }
+
+    private void editButton(GuiGraphicsExtractor g, int top, int index) {
+        if (icon(g, BrushLayout.EDIT_LEFT, top, BrushIcon.PENCIL, awaiting > 0 ? null : () -> {
+            if (index >= 0 && rows.selected() != index) showSnapshot(rows.compare(index));
+            open("palette_edit");
+        })) tip = label("edit_palette");
     }
 
     private void shuffleColors() {
@@ -393,11 +399,12 @@ final class BrushScreen extends Screen {
         var saved = rows.get(index);
         var pattern = BrushPattern.of(new BrushDraft(saved.settings()));
         boolean selected = index == rows.selected();
-        boolean over = region(EDGE, top, WIDTH - 18, 20, awaiting > 0 ? null : () -> showSnapshot(rows.compare(index)));
+        boolean over = region(EDGE, top, BrushLayout.EDIT_LEFT - EDGE, 20, awaiting > 0 ? null : () -> showSnapshot(rows.compare(index)));
         g.fill(EDGE, top, RIGHT, top + 20, selected ? ACCENT : over ? HOVER : FACE);
         if (selected) g.fill(EDGE + 2, top + 1, RIGHT - 1, top + 19, 0xff304b46);
-        swatches.drawStrip(g, saved.palette().colors, EDGE + 4, top + 10, null);
-        pattern.draw(g, RIGHT - 35, top + 2);
+        swatches.drawStrip(g, saved.palette().colors, BrushLayout.STRIP_LEFT, top + 10, BrushLayout.LOCKED_STRIP_WIDTH, null);
+        pattern.draw(g, BrushLayout.PATTERN_LEFT, top + 2);
+        editButton(g, top + 2, index);
         if (over) tip = label(pattern.labelKey()) + " · " + label(selected ? "return_draft" : "try_palette");
         if (icon(g, RIGHT - 16, top + 2, BrushIcon.CLOSE, awaiting > 0 ? null : () -> rows.remove(index)))
             tip = label("remove_lock");
@@ -406,7 +413,7 @@ final class BrushScreen extends Screen {
     private enum Strip { ACTIVE, DISPLAY }
 
     private void paletteStrip(GuiGraphicsExtractor g, List<String> colors, int centerY, Strip use) {
-        swatches.drawStrip(g, colors, EDGE + 4, centerY, (i, id, x, y, size, available) -> {
+        swatches.drawStrip(g, colors, BrushLayout.STRIP_LEFT, centerY, (i, id, x, y, size, available) -> {
             if (!available) {
                 if (button(g, x, y, size, size, "?", false, null)) tip = label("missing_mix", id);
                 return;

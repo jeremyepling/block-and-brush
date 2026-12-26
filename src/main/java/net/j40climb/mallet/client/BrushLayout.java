@@ -13,12 +13,16 @@ final class BrushLayout {
     static final int PICKER_CONTROLS = 20;
     static final int PATTERN_TOP = 41;
     static final int LOCKS_TOP = 214, ROW_STEP = 22;
+    static final int EDIT_LEFT = WIDTH - EDGE - 2 * BrushIcon.BUTTON - 3;
+    static final int PATTERN_LEFT = EDIT_LEFT - BrushIcon.BUTTON - 3;
+    static final int STRIP_LEFT = EDGE + 4;
+    static final int STRIP_WIDTH = EDIT_LEFT - STRIP_LEFT - 1;
+    static final int LOCKED_STRIP_WIDTH = PATTERN_LEFT - STRIP_LEFT - 1;
     static final int PICKER_TOP = 88, ALL_TOP = PICKER_TOP + 20;
 
     private BrushLayout() {}
 
-    static int swatchStride(int count) {
-        int available = WIDTH - 2 * EDGE - 4 - 2 * BrushIcon.BUTTON;
+    static int swatchStride(int count, int available) {
         return Math.min(17, available / count);
     }
 

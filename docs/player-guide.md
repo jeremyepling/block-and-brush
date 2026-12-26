@@ -151,6 +151,8 @@ Press **J** and hover over the eight **Pattern** icons for their names. Choose B
 
 Use **Shuffle palette** to change the blocks around your base while keeping the placement seed. **Shuffle noise** redistributes those blocks on the wall. For Solid, shuffling picks a different nearby block and the Noise button disappears. A limited inventory or several pinned swatches can reduce the choices. Shadow and Runoff favor darker gradients. Ground also offers mossy tones.
 
+Click a swatch to replace just that block. The replacement is pinned automatically and stays through palette shuffles. Click it again and choose **Unpin block** to let it change. Use the pencil on the working palette or any locked row to edit the whole palette.
+
 Click the padlock to add a comparison under **Locked**. Keep shuffling the working palette. Click a locked row to see that exact look again, then click it again or press the sidebar Back arrow to return to your draft. Changing a recalled look creates a working copy. Click **×** to remove a comparison. Scroll the list to see additional locks.
 
 Check **Transparent blocks** to include glass, leaves and other see-through textures in matches. It starts off and remembers your choice across restarts. Changing it refreshes an unlocked preview. Survival suggestions also exclude Creative-only items such as reinforced deepslate.
@@ -159,7 +161,7 @@ The left column runs from white to black. The others group similar hues, with li
 
 Click a shade to see matching faces around the center of the 9×9 grid. **Accent** shows faces that match only through their secondary color. A stripe shows the matching shade. Try Nether Gold Ore in the red and gold groups to start two different palettes from the same block. The separate **Nearby** row takes you to related groups. Clicking a block centers it and updates the wall preview immediately. The arrow at the top of the browser returns to the sidebar and keeps your last choice.
 
-For a stone wall, click **Gradient**, then the **Palette** heading. Set **Steps** to seven, **Start** to Calcite and **End** to Tuff. The strip above the controls previews the blocks in order. **Lightness** changes how the intermediate shades are spaced. **Color shift** lets those shades vary in hue. Try other pattern icons on the same colors.
+For a stone wall, click **Gradient**, then the pencil beside the working palette. Set **Steps** to seven, **Start** to Calcite and **End** to Tuff. The strip above the controls previews the blocks in order. **Lightness** changes how the intermediate shades are spaced. **Color shift** lets those shades vary in hue. Try other pattern icons on the same colors.
 
 Use the two buttons below **Color shift** to change the suggestions. The left button cycles through **Tonal** for close colors, **Texture** for a mix of smooth and grainy faces, and **Artistic** for stronger color accents. The right button switches between **Smooth** and **Fast darken**. It uses the displayed ends as gradient anchors. With Fast darken, you reach darker blocks earlier when reading from light to dark. Try five or more steps so there is room for the difference. Pins and limited stock can leave both settings with the same blocks.
 
