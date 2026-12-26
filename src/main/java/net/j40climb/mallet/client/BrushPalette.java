@@ -91,6 +91,10 @@ final class BrushPalette {
         if (locked.remove(index) == null) locked.put(index, colors.get(index));
     }
 
+    boolean changesSlot(int index, String id, BrushColor color) {
+        return !id.equals(locked.get(index)) || index == 0 && pick().forFace(id) != color;
+    }
+
     // The hue browser targets exactly one slot. Reusing a block here must
     // leave every other slot and its pin in place, even when colors repeat.
     void paintSlot(BrushDraft draft, int index, String id, BrushColor color) {

@@ -575,7 +575,7 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.buttonFace(image, 72, 77) && undoButton(image, true) && transparentToggle(image, false)
+                && BrushPlaytest.gray(image, 72, 77, 0x30) && undoButton(image, true) && transparentToggle(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);

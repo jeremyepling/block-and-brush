@@ -440,4 +440,18 @@ class BrushPaletteTest {
             assertFalse(locked.locked.containsKey(slot));
         }
     }
+
+    @Test void retargetingAPinnedFirstSwatchChangesOnlyItsMatchingColor() {
+        String ore = "minecraft:nether_gold_ore";
+        var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(ore, DARK), 42));
+        var palette = new BrushPalette(draft);
+        palette.paintSlot(draft, 0, ore, BrushColor.ACCENT);
+        var before = draft.settings();
+        assertFalse(palette.changesSlot(0, ore, BrushColor.ACCENT));
+        assertTrue(palette.changesSlot(0, ore, BrushColor.MAIN));
+        palette.paintSlot(draft, 0, ore, BrushColor.MAIN);
+        assertEquals(BrushColor.MAIN, palette.pick().forFace(ore));
+        assertEquals(before, draft.settings());
+        assertEquals(ore, palette.locked.get(0));
+    }
 }

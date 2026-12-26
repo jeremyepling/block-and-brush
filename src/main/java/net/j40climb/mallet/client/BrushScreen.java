@@ -526,7 +526,7 @@ final class BrushScreen extends Screen {
         var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
         if (targetSlot >= 0) {
             targetRole = color;
-            if (!id.equals(colorTarget()) || !pinned(targetSlot))
+            if (palette.changesSlot(targetSlot, id, color))
                 change(() -> palette.paintSlot(draft, targetSlot, id, color));
         } else if (!id.equals(colorBase()) || palette.pick().forFace(id) != color && !swatches.components(id).isEmpty()) {
             generate(() -> palette.startWith(id, color));
