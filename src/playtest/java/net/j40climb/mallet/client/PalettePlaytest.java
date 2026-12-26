@@ -365,8 +365,9 @@ final class PalettePlaytest {
                             && !editor.workingColors().contains(other) && !isFalling(other)
                             && editor.colorGroup(other) == group)) continue;
                     chosen[0] = id;
-                    return PlaytestInput.click(editor, BrushPlaytest.atlasCenter(editor, group) * editor.scale(),
-                            (90 + row * height + height / 2) * editor.scale());
+                    require(PlaytestInput.click(editor, BrushPlaytest.atlasCenter(editor, group) * editor.scale(),
+                            (90 + row * height + height / 2) * editor.scale()), "Ignored atlas choice " + id);
+                    return true;
                 }
             }
             throw new AssertionError("No distinct representative for slot " + slot);
@@ -473,8 +474,10 @@ final class PalettePlaytest {
             return true;
         });
         String[] chosen = new String[1];
+        // The editor builds the search index and hit regions when it draws the first results.
+        test.frame(wool ? "palette-search-" + color + "-wool-query" : "palette-search-extended",
+                BrushPlaytest::subpage);
         if (!wool) {
-            test.frame("palette-search-extended", BrushPlaytest::subpage);
             test.client("wheel over the new search rows above the footer", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 chosen[0] = editor.searchResult(9);
@@ -486,10 +489,15 @@ final class PalettePlaytest {
         int[] target = new int[3];
         test.client("locate the " + (wool ? query : "partly visible last row") + " result", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(editor.preview().equals(preview), "Searching changed the palette");
+            require(editor.searchText().equals(query) && editor.preview().equals(preview),
+                    "Searching changed the palette or query: '" + editor.searchText() + "'");
             if (wool) {
                 chosen[0] = "minecraft:" + color + "_wool";
-                require(chosen[0].equals(editor.searchResult(0)), "Missing exact match for " + query);
+                require(chosen[0].equals(editor.searchResult(0)) && fullyVisible(editor, 0),
+                        "Expected visible " + chosen[0] + " first for '" + editor.searchText()
+                                + "', got " + editor.searchResult(0));
+                target[0] = editor.colorX(0);
+                target[1] = editor.colorY(0);
                 return true;
             }
             require(chosen[0].equals(editor.searchResult(0)), "Search did not scroll by one row");
@@ -508,7 +516,14 @@ final class PalettePlaytest {
             }
             throw new AssertionError("Missing extended search results");
         });
-        if (!wool) test.frame("palette-search-clipped", image -> {
+        if (wool) test.frame("palette-search-" + color + "-wool-result", image -> {
+            int x = target[0], y = target[1];
+            if (!BrushPlaytest.gray(image, x, y, 0x39)) return false;
+            for (int i = x + 2; i < x + 16; i++)
+                if (!BrushPlaytest.gray(image, i, y + 9, 0x39) && !BrushPlaytest.gray(image, i, y + 9, 0x20)) return true;
+            return false;
+        });
+        else test.frame("palette-search-clipped", image -> {
             int x = target[0], y = target[1], divider = target[2];
             if (!BrushPlaytest.gray(image, x, divider - 1, 0x39)
                     || !BrushPlaytest.gray(image, x, divider, 0x47)
@@ -519,9 +534,9 @@ final class PalettePlaytest {
         });
         test.client("click the visible part of the " + query + " result", mc -> {
             var editor = (BrushScreen) screen(mc);
-            if (wool) return clickColor(editor, 0);
-            return PlaytestInput.click(editor, (target[0] + 9) * editor.scale(),
-                    ((target[1] + target[2]) / 2) * editor.scale());
+            require(wool ? clickColor(editor, 0) : PlaytestInput.click(editor, (target[0] + 9) * editor.scale(),
+                    ((target[1] + target[2]) / 2) * editor.scale()), "Ignored search result for " + query);
+            return true;
         });
         revision("apply the exact result from " + query, next -> {
             colorRevision(next);
@@ -617,7 +632,8 @@ final class PalettePlaytest {
                 if (id.equals(result)) found = i;
             }
             require(found >= 0, "Diorite missing from search");
-            return clickColor(editor, found);
+            require(clickColor(editor, found), "Ignored Diorite search result for " + name);
+            return true;
         });
         revision("apply only the searched " + name + " to the live preview", next -> {
             if (slot < 0) {
@@ -688,6 +704,7 @@ final class PalettePlaytest {
             require(editor.searchText().equals("wool") && editor.preview().equals(preview), "Search changed the swatch");
             return true;
         });
+        test.frame("palette-search-before-atlas", BrushPlaytest::subpage);
         replaceFromMap(2, false);
         var first = new BrushPreview[1];
         var grid = new GridProof();
