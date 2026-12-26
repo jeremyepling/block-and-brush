@@ -421,6 +421,23 @@ class BrushColorsTest {
         }
     }
 
+    @Test void closeShadesShareAConsistentChromaAxisAcrossRowBoundaries() {
+        var choices = new ArrayList<BrushColors.Block>();
+        for (int i = 0; i < 9; i++) {
+            // Strict lightness sorting would produce a muted row, a mid row and a vivid row.
+            int band = i / 3;
+            choices.add(new BrushColors.Block("face" + i,
+                    new Pigments.Tone(band, .7 - .005 * band, .04 + .06 * band, 0)));
+        }
+        var grid = BrushGrid.arrange(choices, choices.getFirst().tone());
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++)
+                assertEquals(col, grid[9 * row + 3 + col].tone().rgb());
+        }
+        Collections.reverse(choices);
+        assertArrayEquals(grid, BrushGrid.arrange(choices, choices.getFirst().tone()));
+    }
+
     @Test void hueRowsWrapAroundRedAndKeepWarmAndCoolFacesInOrder() {
         var choices = new ArrayList<BrushColors.Block>();
         for (double b : List.of(.02, -.02, .0))

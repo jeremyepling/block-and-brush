@@ -2706,7 +2706,7 @@ final class PalettePlaytest {
 
         void capture(String name) {
             checkSelectedColor(name);
-            test.client("verify the light-to-dark grid of primary and dominant matches on " + name, mc -> {
+            test.client("verify the lightness and chroma of the hue grid on " + name, mc -> {
                 var editor = (BrushScreen) screen(mc);
                 sameAtlas(editor, atlas);
                 for (int i = 0; i < atlas.length; i++)
@@ -2732,8 +2732,13 @@ final class PalettePlaytest {
                 if (ORE.equals(editor.colorBase()))
                     require(oreTarget.equals(editor.colorTone(selected)), "Wrong ore component at " + selected);
                 double limit = Double.POSITIVE_INFINITY;
+                double firstRowLightness = 0, lastRowLightness = 0;
+                double chromaChange = 0;
+                int chromaPairs = 0;
                 for (int row = 0; row < layout.size() / 9; row++) {
                     double darkest = limit;
+                    double lightness = 0;
+                    var rowTones = new ArrayList<Pigments.Tone>();
                     for (int col = 0; col < 9; col++) {
                         int i = row * 9 + col;
                         String id = layout.get(i);
@@ -2746,13 +2751,35 @@ final class PalettePlaytest {
                                 "Wrong hue or hidden component at " + i + " for " + id);
                         if (id.equals(atlas[primary]))
                             require(editor.atlasTone(primary).equals(tone), "Representative changed tone in " + primary);
-                        require(tone.l() <= limit, "Lighter tile " + id + " in row " + row + " of " + name
-                                + ": " + tone.l() + " exceeds previous row minimum " + limit);
+                        // Nearby tones can trade rows. Both faces can move by up to .035 OKLab lightness.
+                        require(tone.l() <= limit + .07 + 1e-9, "Lighter tile " + id + " in row " + row + " of " + name
+                                + ": " + tone.l() + " exceeds earlier row minimum " + limit + " by more than .07");
                         darkest = Math.min(darkest, tone.l());
+                        lightness += tone.l();
+                        rowTones.add(tone);
                     }
                     limit = darkest;
+                    require(!rowTones.isEmpty(), "Empty row " + row + " in hue " + name);
+                    lastRowLightness = lightness / rowTones.size();
+                    if (row == 0) firstRowLightness = lastRowLightness;
+                    // Compare the halves at equal distances from the center, ignoring the optional center tile.
+                    for (int i = 0; i < rowTones.size() / 2; i++) {
+                        var left = rowTones.get(i);
+                        var right = rowTones.get(rowTones.size() - 1 - i);
+                        chromaChange += Math.hypot(right.a(), right.b()) - Math.hypot(left.a(), left.b());
+                        chromaPairs++;
+                    }
                 }
                 require(visible.equals(expected), "Incomplete group " + group + ": " + visible + ", expected " + expected);
+                if (name.equals("brown")) {
+                    require(firstRowLightness > lastRowLightness,
+                            "Brown/orange must get darker down the grid: top " + firstRowLightness
+                            + ", bottom " + lastRowLightness);
+                    require(chromaPairs > 0, "No left and right brown/orange swatches to compare");
+                    double meanChromaChange = chromaChange / chromaPairs;
+                    require(meanChromaChange > .015,
+                            "Brown/orange must get more vivid to the right: mean chroma change " + meanChromaChange);
+                }
                 LogUtils.getLogger().info("Color {} base {} group {} column {} visible {} scroll {}/{} evenRow {}",
                         name, editor.colorBase(), group, column, visible.size(), editor.clusterScroll(), editor.clusterMaxScroll(), grid.even);
                 PlaytestInput.move(mc, 300, 150);
