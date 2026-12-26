@@ -293,8 +293,7 @@ final class BrushScreen extends Screen {
 
     private void workingRow(GuiGraphicsExtractor g) {
         int top = BrushLayout.WORKING_TOP;
-        g.fill(EDGE, top, RIGHT, top + 24, ACCENT);
-        g.fill(EDGE + 2, top + 1, RIGHT - 1, top + 23, 0xff304b46);
+        g.fill(EDGE, top, RIGHT, top + 24, FACE);
         paletteStrip(g, palette.colors, top + 12, Strip.ACTIVE);
         // Register the whole strip after its individual slots so those take precedence.
         if (region(EDGE, top, WIDTH, 24, awaiting == 0 ? () -> openEditor("palette_edit", -1) : null) && tip == null)

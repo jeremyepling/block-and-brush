@@ -1734,13 +1734,13 @@ final class PalettePlaytest {
                 int x = i % side, y = i / side;
                 if (x >= 9 && y < 7) continue; // Exclude only the pin overlay.
                 int rgb = PlaytestFrame.pixel(image, 2 * (10 + x) + 1, 2 * (93 + y) + 1) & 0xffffff;
-                boolean green = rgb != 0x304b46 && (rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255);
+                boolean green = (rgb >> 8 & 255) > Math.max(rgb >> 16 & 255, rgb & 255);
                 if (leaf[i]) {
                     opaque++;
                     if (green) tinted++;
                 } else {
                     transparent++;
-                    if (rgb == 0x304b46) holes++;
+                    if (rgb == 0x393939) holes++;
                 }
             }
             // An inset isometric item misses the edges and cannot reproduce the flat sprite's gaps.

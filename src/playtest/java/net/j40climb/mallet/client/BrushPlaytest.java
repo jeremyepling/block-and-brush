@@ -768,7 +768,15 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        return panel(image) && mint(image, 7, 101) && (buttonFace(image, 122, 77) || gray(image, 122, 77, 0x30))
+        // At full scale check every edge of the working strip for a selection frame.
+        // In the narrow layout fractional scaling can round an edge into the adjacent pixel.
+        if (image.getWidth() == 1280 && image.getHeight() == 720) {
+            for (int x = 6; x < 172; x++)
+                if (!gray(image, x, 89, 0x39) || !gray(image, x, 112, 0x39)) return false;
+            for (int y = 90; y < 112; y++)
+                if (!gray(image, 6, y, 0x39) || !gray(image, 171, y, 0x39)) return false;
+        }
+        return panel(image) && gray(image, 7, 101, 0x39) && (buttonFace(image, 122, 77) || gray(image, 122, 77, 0x30))
                 && (buttonFace(image, 136, 126) || gray(image, 136, 126, 0x30));
     }
 
