@@ -2647,6 +2647,7 @@ final class PalettePlaytest {
 
         private final class NeutralStack {
             final List<Cell> cells = new ArrayList<>();
+            final Map<Integer, Integer> groupTops = new HashMap<>();
             BrushPreview white;
             int start, scroll, max, middle, selected, group, bottom;
             Cell picked;
@@ -2657,6 +2658,7 @@ final class PalettePlaytest {
                 require(start == 0 && editor.clusterScroll() == 0, "White did not open at the top of the neutral column");
                 int top = 142;
                 for (int g = 0; g < atlas.length && atlas[g] != null; g += 16) {
+                    groupTops.put(g, top - 142);
                     var ids = new HashSet<String>();
                     for (int row = 0; row < GRID_SIZE; row += 9) {
                         int first = row, last = row + 8;
@@ -2705,9 +2707,10 @@ final class PalettePlaytest {
                     verifyTerrain(white);
                     return true;
                 }
-                require(editor.mouseScrolled(89 * editor.scale(), (bottom - 8) * editor.scale(), 0, -1),
+                int rows = Integer.compare(stop, scroll);
+                require(editor.mouseScrolled(89 * editor.scale(), (bottom - 8) * editor.scale(), 0, -rows),
                         "The neutral stack ignored the wheel");
-                scroll = Math.min(scroll + 18, max);
+                scroll = Math.clamp(scroll + 18 * rows, 0, max);
                 return false;
             }
 
@@ -2726,12 +2729,10 @@ final class PalettePlaytest {
             }
 
             boolean choose(BrushScreen editor, boolean extended) {
-                // A partially visible group catches an unwanted jump to its first row.
-                var clipped = new HashSet<Integer>();
-                for (var cell : cells) if (cell.top - scroll < 142) clipped.add(cell.group);
+                // Only choose a group whose automatic reveal would actually move this viewport.
                 for (var cell : cells) {
                     int y = cell.top - scroll;
-                    if (extended ? y < 304 : !clipped.contains(cell.group)) continue;
+                    if (Math.min(groupTops.get(cell.group), max) == scroll || extended && y < 304) continue;
                     if (cell.group == start || y < 142 || y + 18 > bottom
                             || editor.colorGroup(cell.id) != cell.group || isFalling(cell.id)) continue;
                     picked = cell;
@@ -2754,6 +2755,9 @@ final class PalettePlaytest {
             test.client("wheel to the last neutral row without editing", mc ->
                     stack.wheel((BrushScreen) screen(mc), stack.max));
             test.frame("palette-stack-bottom", stack::frame);
+            test.client("wheel up one row so revealing another group would shift the viewport", mc ->
+                    stack.wheel((BrushScreen) screen(mc), stack.max - 18));
+            test.frame("palette-stack-before-selection", stack::frame);
             chooseScrolled(stack, false);
             test.client("return to the middle of the neutral stack", mc -> {
                 stack.scroll = 0;
