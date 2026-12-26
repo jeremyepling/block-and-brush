@@ -54,7 +54,7 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 25, NOISE_X = 67, SHUFFLE_Y = 126;
+    static final int SHUFFLE_X = 18, NOISE_X = 46, SHUFFLE_Y = 126;
     private static BrushPlaytest active;
 
     private record Step(String name, Function<Minecraft, CompletableFuture<Boolean>> action) {}
@@ -404,7 +404,7 @@ public final class BrushPlaytest {
             return true;
         });
         for (int size : List.of(4, 3, 2)) {
-            click("reduce the palette size to " + size, 128, 77);
+            click("reduce the palette size to " + size, 132, 126);
             client("retain the red and white pins at size " + size, mc -> {
                 var screen = editor(mc);
                 if (screen.preview().id() == lockedPaint.id()) return false;
@@ -619,7 +619,7 @@ public final class BrushPlaytest {
     void editPalette() { click("open Edit from the blank end of the working strip", 165, 101); }
 
     void back(String name) { click(name, 14, 33); }
-    void previous(String name) { click(name, 152, 126); }
+    void previous(String name) { click(name, 102, 126); }
     void apply(String name) { click(name, 89, -14); }
 
     void noAdjustments(String name, int cells) {
@@ -768,6 +768,9 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
+        // The former step counter and size buttons must leave the right side of the header blank.
+        for (int y = 69; y < 85; y++) for (int x = 120; x < 172; x++)
+            if (!gray(image, x, y, 0x20)) return false;
         // At full scale check every edge of the working strip for a selection frame.
         // In the narrow layout fractional scaling can round an edge into the adjacent pixel.
         if (image.getWidth() == 1280 && image.getHeight() == 720) {
@@ -776,8 +779,8 @@ public final class BrushPlaytest {
             for (int y = 90; y < 112; y++)
                 if (!gray(image, 6, y, 0x39) || !gray(image, 171, y, 0x39)) return false;
         }
-        return panel(image) && gray(image, 7, 101, 0x39) && (buttonFace(image, 122, 77) || gray(image, 122, 77, 0x30))
-                && (buttonFace(image, 136, 126) || gray(image, 136, 126, 0x30));
+        return panel(image) && gray(image, 7, 101, 0x39) && (buttonFace(image, 123, 126) || gray(image, 123, 126, 0x30))
+                && (buttonFace(image, 93, 126) || gray(image, 93, 126, 0x30));
     }
 
     static boolean subpage(NativeImage image) {

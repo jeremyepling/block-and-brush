@@ -281,7 +281,6 @@ final class BrushScreen extends Screen {
         if (button(g, 46, top - 2, 20, 20, "", false, awaiting == 0 ? () -> openEditor("base", -1) : null))
             tip = label("color_base", name(base)) + "\n" + label("palette_color");
         swatches.draw(g, base, 48, top, 16);
-        stepControls(g, RIGHT - 52, RIGHT - 16, top, Integer.toString(palette.steps));
         boolean enabled = transparentBlocks();
         int x = 72;
         if (button(g, x, top, BrushIcon.BUTTON, BrushIcon.BUTTON, "", enabled,
@@ -314,24 +313,34 @@ final class BrushScreen extends Screen {
 
     private void paletteActions(GuiGraphicsExtractor g, BrushPattern pattern) {
         int y = BrushLayout.ACTIONS_TOP;
+        int width = 24, stride = width + 4;
         boolean solid = pattern == BrushPattern.SOLID;
         boolean canRoll = !emptyInventory() && (solid ? !palette.locked.containsKey(0) : BrushLayout.canShuffleColors(palette));
-        if (icon(g, EDGE, y, solid ? 80 : 38, 18, BrushIcon.SHUFFLE,
+        if (icon(g, EDGE, y, solid ? width + stride : width, 18, BrushIcon.SHUFFLE,
                 awaiting == 0 && canRoll ? this::shuffleColors : null))
             tip = label(canRoll ? "shuffle_palette" : emptyInventory() ? "palette_empty" : "no_free_shades");
-        if (!solid && icon(g, EDGE + 42, y, 38, 18, BrushIcon.NOISE,
+        if (!solid && icon(g, EDGE + stride, y, width, 18, BrushIcon.NOISE,
                 awaiting == 0 ? () -> change(() -> draft.seed++) : null)) tip = label("shuffle_noise");
         boolean locked = rows.contains(draft.settings(), palette);
-        if (icon(g, EDGE + 84, y, 38, 18, locked ? BrushIcon.LOCKED : BrushIcon.UNLOCKED,
+        if (icon(g, EDGE + 2 * stride, y, width, 18, locked ? BrushIcon.LOCKED : BrushIcon.UNLOCKED,
                 locked || awaiting > 0 ? null : () -> {
                     rows.lock(draft, palette);
                     lockOffset = Math.max(0, rows.size() - lockCapacity());
                 })) tip = label(locked ? "already_locked" : "lock_hint");
         boolean canUndo = rows.comparing() || history.hasPrevious();
-        if (icon(g, EDGE + 126, y, WIDTH - 126, 18, BrushIcon.UNDO, awaiting == 0 && canUndo ? () -> {
+        if (icon(g, EDGE + 3 * stride, y, width, 18, BrushIcon.UNDO, awaiting == 0 && canUndo ? () -> {
             if (rows.comparing()) showSnapshot(rows.compare(rows.selected()));
             else restore(history.previous());
         } : null)) tip = label(rows.comparing() ? "return_draft" : "previous_hint");
+
+        boolean enabled = !emptyInventory();
+        if (icon(g, RIGHT - width - stride, y, width, 18, BrushIcon.MINUS,
+                enabled && palette.canResize(-1) ? () -> resize(-1) : null))
+            tip = label(palette.steps > 2 && !palette.canResize(-1)
+                    ? "unpin_last" : "fewer_steps");
+        if (icon(g, RIGHT - width, y, width, 18, BrushIcon.PLUS,
+                enabled && palette.canResize(1) ? () -> resize(1) : null))
+            tip = label("more_steps");
     }
 
     private int lockCapacity() {
@@ -610,16 +619,6 @@ final class BrushScreen extends Screen {
             swatches.draw(g, id, x + 2, y + 2, 14);
             if (over) tip = label("nearby_color", name(id));
         }
-    }
-
-    private void stepControls(GuiGraphicsExtractor g, int left, int right, int y, String title) {
-        boolean enabled = !emptyInventory();
-        if (icon(g, left, y, BrushIcon.MINUS, enabled && palette.canResize(-1) ? () -> resize(-1) : null))
-            tip = label(palette.steps > 2 && !palette.canResize(-1)
-                    ? "unpin_last" : "fewer_steps");
-        if (icon(g, right, y, BrushIcon.PLUS, enabled && palette.canResize(1) ? () -> resize(1) : null))
-            tip = label("more_steps");
-        center(g, title, (left + right + BrushIcon.BUTTON) / 2, y + 4, TEXT);
     }
 
     private void resize(int delta) {

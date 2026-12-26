@@ -229,10 +229,12 @@ final class PalettePlaytest {
             test.client("let the held item name fade before capturing Blend", mc -> ++ticks[0] >= 45);
             clearFeedback();
             test.frame("palette-opening-blend", image -> BrushPlaytest.home(image) && distinctIcons(image)
-                    && BrushPlaytest.gray(image, 42, 70, 0x20) && BrushPlaytest.buttonFace(image, 122, 77)
-                    && BrushPlaytest.gray(image, 27, 122, 0xf5) && BrushPlaytest.gray(image, 64, 122, 0xf5)
-                    && BrushPlaytest.gray(image, 66, 126, 0xf5) && BrushPlaytest.gray(image, 67, 125, 0x39)
-                    && BrushPlaytest.gray(image, 107, 122, 0xf5) && BrushPlaytest.gray(image, 111, 125, 0x39)
+                    && BrushPlaytest.gray(image, 42, 70, 0x20) && BrushPlaytest.buttonFace(image, 123, 126)
+                    && BrushPlaytest.gray(image, 132, 126, 0xf5) && BrushPlaytest.gray(image, 132, 123, 0x39)
+                    && BrushPlaytest.gray(image, 160, 126, 0xf5) && BrushPlaytest.gray(image, 160, 123, 0xf5)
+                    && BrushPlaytest.gray(image, 20, 122, 0xf5) && BrushPlaytest.gray(image, 43, 122, 0xf5)
+                    && BrushPlaytest.gray(image, 45, 126, 0xf5) && BrushPlaytest.gray(image, 46, 125, 0x39)
+                    && BrushPlaytest.gray(image, 72, 122, 0xf5) && BrushPlaytest.gray(image, 76, 125, 0x39)
                     && undoButton(image, false));
             test.client("the opening Blend shows one editable palette and no locks", mc -> {
                 var editor = (BrushScreen) screen(mc);
@@ -249,21 +251,21 @@ final class PalettePlaytest {
         pattern("vertical");
         // A fresh brush starts at five. Later strokes reuse the last seven-swatch treatment.
         if (first) for (int size : new int[]{6, 7}) {
-            test.click("increase to " + size + " swatches", 164, 77);
+            test.click("increase to " + size + " swatches", 160, 126);
             revision("receive " + size + " swatches", next -> require(next.settings().mix().size() == size,
                     "Wrong palette length: " + next.settings().mix()));
         }
         pinMaterial(0, from);
         pinMaterial(6, to);
         // Regenerate the unpinned interior deterministically without a palette shuffle.
-        test.click("grow the Gradient beyond both pinned slots", 164, 77);
+        test.click("grow the Gradient beyond both pinned slots", 160, 126);
         revision("the two pinned positions survive growth", next -> {
             var strip = next.settings().paletteStrip();
             require(strip.size() == 8 && strip.getFirst().equals(from) && strip.get(6).equals(to),
                     "Growth moved a pinned endpoint: " + strip);
             verifyTerrain(next);
         });
-        test.click("return to seven stops between the pins", 128, 77);
+        test.click("return to seven stops between the pins", 132, 126);
         revision("receive seven live Gradient stops for " + name, next -> {
             var settings = next.settings();
             var live = PaletteBuilder.generate(from, to, 7, 0, Map.of(), Set.of(), true,
@@ -588,7 +590,7 @@ final class PalettePlaytest {
         test.waitForActionBar();
         test.frame("palette-home", image -> BrushPlaytest.home(image)
                 && BrushPlaytest.buttonFace(image, 88, 6)
-                && BrushPlaytest.gray(image, 122, 77, 0x30) && undoButton(image, true) && transparentToggle(image, false)
+                && BrushPlaytest.gray(image, 123, 126, 0x30) && undoButton(image, true) && transparentToggle(image, false)
                 && footer(image) && painted(image, true) && readHomeStoneStrip(image));
         test.client("scrolling over the home palette leaves all seven colors intact", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -602,7 +604,7 @@ final class PalettePlaytest {
         test.client("the pinned last material prevents shrinking the Gradient", mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.pinned(0) && editor.pinned(6)
-                    && !PlaytestInput.click(editor, 128 * editor.scale(), 77 * editor.scale()),
+                    && !PlaytestInput.click(editor, 132 * editor.scale(), 126 * editor.scale()),
                     "A resize discarded the last pin");
             return true;
         });
@@ -635,13 +637,13 @@ final class PalettePlaytest {
     }
 
     private static boolean undoButton(NativeImage image, boolean enabled) {
-        if (!(enabled ? BrushPlaytest.buttonFace(image, 136, 126) : BrushPlaytest.gray(image, 136, 126, 0x30)))
+        if (!(enabled ? BrushPlaytest.buttonFace(image, 93, 126) : BrushPlaytest.gray(image, 93, 126, 0x30)))
             return false;
         int ink = enabled ? 0xf5 : 0x88;
         // Left-pointing head, curved return and open center distinguish Undo from a plain Back arrow.
-        return BrushPlaytest.gray(image, 148, 124, ink) && BrushPlaytest.gray(image, 150, 122, ink)
-                && BrushPlaytest.gray(image, 155, 127, ink) && BrushPlaytest.gray(image, 151, 129, ink)
-                && !BrushPlaytest.gray(image, 152, 126, ink);
+        return BrushPlaytest.gray(image, 98, 124, ink) && BrushPlaytest.gray(image, 100, 122, ink)
+                && BrushPlaytest.gray(image, 105, 127, ink) && BrushPlaytest.gray(image, 101, 129, ink)
+                && !BrushPlaytest.gray(image, 102, 126, ink);
     }
 
     private static boolean footer(NativeImage image) {
@@ -1095,7 +1097,7 @@ final class PalettePlaytest {
     private static final String PIN = "minecraft:black_concrete";
 
     private void lockCurrent(List<BrushPreview> locks) {
-        test.click("lock the current working preview", 109, 126);
+        test.click("lock the current working preview", 74, 126);
         test.client("append an independent preview without changing the active draft", mc -> {
             var editor = (BrushScreen) screen(mc);
             locks.add(preview);
@@ -1317,7 +1319,7 @@ final class PalettePlaytest {
         var sidebar = new BrushScreen[1];
         var five = new ArrayList<String>();
         String pin = "minecraft:black_concrete", replacement = "minecraft:lime_wool";
-        test.click("lock the five-swatch Gradient", 109, 126);
+        test.click("lock the five-swatch Gradient", 74, 126);
         test.client("snapshot the locked first strip", mc -> {
             var editor = sidebar[0] = (BrushScreen) screen(mc);
             five.addAll(editor.lockedColors(0));
@@ -1325,7 +1327,7 @@ final class PalettePlaytest {
                     && !five.contains(replacement) && !five.contains(pin), "Wrong locked strip " + five);
             return true;
         });
-        test.click("grow the working strip to six", 164, 77);
+        test.click("grow the working strip to six", 160, 126);
         revision("the editable row has six swatches before pinning", next -> {
             var mix = next.settings().mix();
             require(mix.size() == 6 && !mix.contains(pin), "Expected a new sixth color " + mix);
@@ -1349,7 +1351,7 @@ final class PalettePlaytest {
         });
         test.client("minus cannot discard the pinned sixth swatch", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(!PlaytestInput.click(editor, 128 * editor.scale(), 77 * editor.scale()), "Resize discarded the pin");
+            require(!PlaytestInput.click(editor, 132 * editor.scale(), 126 * editor.scale()), "Resize discarded the pin");
             return true;
         });
         test.click("return to the locked five-swatch row", 45, 172);

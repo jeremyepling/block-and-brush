@@ -147,7 +147,7 @@ The brush uses the exact block you choose. Painting stairs with stone replaces t
 
 ### Try a palette on the wall
 
-Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The highlighted strip is your working palette. Click the block beside **Palette** to change the base color for the whole palette. Click the working palette to open the editor. Clicking a swatch goes directly to that slot. A mint outline marks the selected swatch. Click **Base block** to return to editing the palette as a whole. The moon and sun buttons move one step darker or lighter.
+Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. The row of swatches below **Palette** is your working palette. Use **−** and **+** at the right end of the icon row below it to change its size. Click the block beside **Palette** to change the base color for the whole palette. Click the working palette to open the editor. Clicking a swatch goes directly to that slot. A mint outline marks the selected swatch. Click **Base block** to return to editing the palette as a whole. The moon and sun buttons move one step darker or lighter.
 
 Use the crossed arrows (**Shuffle palette**) to change the blocks around your base while keeping the placement seed. The die (**Shuffle noise**) redistributes those blocks on the wall. For Solid, shuffling picks a different nearby block and the die disappears. A limited inventory or several pinned swatches can reduce the choices. Shadow and Runoff favor darker gradients. Ground also offers mossy tones.
 
@@ -155,7 +155,7 @@ Click a swatch to replace just that block. The replacement is pinned automatical
 
 Click the padlock below the swatches to add a comparison under **Locked**. Keep shuffling the working palette. Click a locked row to see that exact look again, then click it again or press **Undo** below the working palette to return to your draft. Changing a recalled look creates a working copy. Click **×** to remove a comparison. Scroll the list to see additional locks.
 
-Click the checkerboard beside the palette size to enable **Transparent blocks** to include glass, leaves and other see-through textures in matches. It starts off and remembers your choice across restarts. Changing it refreshes an unlocked preview. Survival suggestions also exclude Creative-only items such as reinforced deepslate.
+Click the checkerboard beside the base block to turn on **Transparent blocks**. This includes glass, leaves and other see-through textures in matches. It starts off and remembers your choice across restarts. Changing it refreshes an unlocked preview. Survival suggestions also exclude Creative-only items such as reinforced deepslate.
 
 The left column runs from white to black. The others group similar hues, with lighter shades at the top. A distinctive shade can have a group of its own. Scroll to see more shades when a column extends beyond the map.
 
