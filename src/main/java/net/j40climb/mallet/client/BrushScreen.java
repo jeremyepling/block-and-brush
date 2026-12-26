@@ -2,7 +2,6 @@ package net.j40climb.mallet.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
-import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.BrushMemory;
@@ -470,7 +469,7 @@ final class BrushScreen extends Screen {
     private void target(int index) {
         targetSlot = index;
         targetRole = index < 0 ? BrushColor.MAIN : palette.pick().forFace(palette.colors.get(index));
-        if (!emptyInventory() && !colors().empty()) revealGroup();
+        if (!emptyInventory() && !colors().empty()) revealGroup(true);
     }
 
     private String colorTarget() {
@@ -492,7 +491,7 @@ final class BrushScreen extends Screen {
         return browser;
     }
 
-    private void startWith(String id, int group) {
+    private void startWith(String id, int group, boolean jump) {
         clearSearch();
         var color = group < 0 ? BrushColor.MAIN : colors().colorFor(id, group);
         if (targetSlot >= 0) {
@@ -502,7 +501,7 @@ final class BrushScreen extends Screen {
         } else if (!id.equals(colorBase()) || palette.pick().forFace(id) != color && !swatches.components(id).isEmpty()) {
             generate(() -> palette.startWith(id, color));
         }
-        revealGroup();
+        revealGroup(jump);
     }
 
     String atlasBlock(int index) {
@@ -523,20 +522,34 @@ final class BrushScreen extends Screen {
 
     int colorSize() { return BrushLayout.TILE; }
     int colorX(int slot) {
-        return BrushLayout.colorX(slot, searchText().isBlank() ? colors()::block : this::searchResult);
+        return searchText().isBlank() ? colors().current().x(slot) : BrushLayout.colorX(slot, this::searchResult);
     }
-    int colorY(int slot) { return BrushLayout.colorY(slot); }
+    int colorY(int slot) {
+        return searchText().isBlank() ? clusterY(activeColorGroup(), slot) : BrushLayout.colorY(slot);
+    }
 
-    private void revealGroup() {
+    int clusterScroll() { return colors().column().scroll(); }
+    int clusterMaxScroll() { return colors().column().maximum(); }
+    String clusterBlock(int group, int slot) { return colors().column().cluster(group).id(slot); }
+    int clusterX(int group, int slot) { return colors().column().cluster(group).x(slot); }
+    int clusterY(int group, int slot) {
+        var column = colors().column();
+        return column.y(column.cluster(group), slot);
+    }
+
+    private void revealGroup(boolean jump) {
         int selected = colors().highlighted();
         if (selected < 0) return;
+        if (jump) colors().column().reveal(selected);
         int row = selected / BrushAtlas.COLUMNS;
         atlasOffset = Math.clamp(atlasOffset, Math.max(0, row - ATLAS_ROWS + 1), row);
     }
 
     private void colorTile(GuiGraphicsExtractor g, String id, int x, int y, int size, boolean base, Runnable action) {
-        if (id == null) return;
-        boolean hover = region(x, y, size, size, action);
+        int top = Math.max(y, BrushLayout.GRID_TOP);
+        int bottom = Math.min(y + size, BrushLayout.GRID_BOTTOM);
+        if (bottom <= top) return;
+        boolean hover = region(x, top, size, bottom - top, action);
         g.fill(x, y, x + size, y + size, base ? ACCENT : hover ? TEXT : FACE);
         int inset = base ? 2 : 1;
         swatches.draw(g, id, x + inset, y + inset, size - inset * 2);
@@ -575,14 +588,23 @@ final class BrushScreen extends Screen {
             center(g, label("no_results"), EDGE + WIDTH / 2, BrushLayout.GRID_TOP + 6, QUIET);
             return;
         }
-        blockRows(g, colors, matches::result, true);
-        if (matches.rows() > BrushColors.SIDE) {
-            int height = BrushLayout.GRID_BOTTOM - BrushLayout.GRID_TOP;
-            int top = BrushLayout.GRID_TOP + height * matches.row() / matches.rows();
-            int bottom = BrushLayout.GRID_TOP + height * (matches.row() + BrushColors.SIDE) / matches.rows();
-            g.fill(RIGHT - 1, BrushLayout.GRID_TOP, RIGHT + 1, BrushLayout.GRID_BOTTOM, LINE);
-            g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
+        String target = colorTarget();
+        for (int i = 0; i < BrushColors.CAPACITY; i++) {
+            String id = matches.result(i);
+            if (id == null) break;
+            colorTile(g, id, colorX(i), colorY(i), colorSize(), id.equals(target),
+                    () -> startWith(id, colors.group(id), true));
         }
+        gridScrollBar(g, matches.row() * colorSize(), matches.rows() * colorSize());
+    }
+
+    private void gridScrollBar(GuiGraphicsExtractor g, int scroll, int content) {
+        int height = BrushLayout.GRID_BOTTOM - BrushLayout.GRID_TOP;
+        if (content <= height) return;
+        int top = BrushLayout.GRID_TOP + height * scroll / content;
+        int bottom = BrushLayout.GRID_TOP + height * (scroll + height) / content;
+        g.fill(RIGHT - 1, BrushLayout.GRID_TOP, RIGHT + 1, BrushLayout.GRID_BOTTOM, LINE);
+        g.fill(RIGHT - 1, top, RIGHT + 1, bottom, QUIET);
     }
 
     private void colorPage(GuiGraphicsExtractor g) {
@@ -601,7 +623,7 @@ final class BrushScreen extends Screen {
             if (block == null) continue;
             int x = columns.x(i), width = columns.width(i);
             int y = BrushLayout.ATLAS_TOP + (i / BrushAtlas.COLUMNS - atlasOffset) * height;
-            boolean over = region(x, y, width, height, () -> startWith(block.id(), colors.group(block.id())));
+            boolean over = region(x, y, width, height, () -> startWith(block.id(), colors.group(block.id()), true));
             if (over) tip = name(block.id());
             if (over || i == selected) g.fill(x, y, x + width, y + height, over ? TEXT : ACCENT);
             int inset = i == selected ? 2 : over ? 1 : 0;
@@ -618,17 +640,22 @@ final class BrushScreen extends Screen {
             searchResults(g, colors);
             return;
         }
-        blockRows(g, colors, colors::block, false);
-    }
-
-    private void blockRows(GuiGraphicsExtractor g, BrushColors colors, IntFunction<String> blocks, boolean searching) {
-        String target = colorTarget();
-        for (int i = 0; i < BrushColors.CAPACITY; i++) {
-            String id = blocks.apply(i);
-            if (id == null) continue;
-            colorTile(g, id, BrushLayout.colorX(i, blocks), colorY(i), colorSize(), id.equals(target),
-                    () -> startWith(id, searching ? colors.group(id) : colors.highlighted()));
+        var column = colors.column();
+        g.enableScissor(EDGE, BrushLayout.GRID_TOP, RIGHT, BrushLayout.GRID_BOTTOM);
+        for (var cluster : column.clusters()) {
+            if (!column.visible(cluster)) continue;
+            int group = cluster.group();
+            for (int i = 0; i < BrushColors.CAPACITY; i++) {
+                String id = cluster.id(i);
+                if (id == null) continue;
+                int y = column.y(cluster, i);
+                if (y >= BrushLayout.GRID_BOTTOM || y + colorSize() <= BrushLayout.GRID_TOP) continue;
+                colorTile(g, id, cluster.x(i), y, colorSize(), group == selected && i == colors.selectedSlot(),
+                        () -> startWith(id, group, false));
+            }
         }
+        g.disableScissor();
+        gridScrollBar(g, column.scroll(), column.height());
     }
 
     private void resize(int delta) {
@@ -973,10 +1000,14 @@ final class BrushScreen extends Screen {
         if (materialsOpen) {
             if (sidebar) page -= delta;
         } else if (tab.equals("palette_edit")) {
-            if (sidebar && matches != null && !searchText().isBlank() && y / scale() >= BrushLayout.GRID_TOP)
-                matches.scroll(-delta);
-            else if (sidebar && !emptyInventory())
+            if (!sidebar || emptyInventory()) return true;
+            double localY = y / scale();
+            if (localY >= BrushLayout.GRID_TOP && localY < BrushLayout.GRID_BOTTOM) {
+                if (searchText().isBlank()) colors().column().scrollBy(-delta);
+                else if (matches != null) matches.scroll(-delta);
+            } else if (localY < BrushLayout.GRID_TOP) {
                 atlasOffset = Math.clamp(atlasOffset - delta, 0, Math.max(0, atlasRows() - ATLAS_ROWS));
+            }
         } else if (sidebar && tab.equals("home") && y / scale() >= BrushLayout.LOCKS_TOP) {
             lockOffset = Math.clamp(lockOffset - delta, 0, Math.max(0, rows.size() - lockCapacity()));
         }

@@ -331,6 +331,51 @@ class BrushColorsTest {
             assertNotEquals(0, BrushAtlas.column(Pigments.Tone.of(rgb)));
     }
 
+    @Test void scrollingThroughAColumnKeepsTheChosenFaceAndClickingPreservesTheOffset() {
+        var browser = new BrushColors(STONE, Set.of(), true, FACES);
+        var column = browser.column();
+        int active = browser.highlighted();
+        int selection = browser.selectedSlot();
+        assertTrue(column.maximum() > 0);
+        column.scrollBy(-100);
+        assertEquals(0, column.scroll());
+        var first = column.clusters().getFirst();
+        assertEquals(0, first.top());
+        assertTrue(column.visible(first));
+        column.scrollBy(100);
+        assertEquals(column.maximum(), column.scroll());
+        assertEquals(active, browser.highlighted());
+        assertEquals(selection, browser.selectedSlot());
+        var last = column.clusters().getLast();
+        assertTrue(column.visible(last));
+        assertEquals(column.height(), last.top() + last.height());
+        var chosen = browser.atlas(last.group());
+        int offset = column.scroll();
+        browser.select(chosen.id());
+        assertEquals(last.group(), browser.highlighted());
+        assertSame(column, browser.column());
+        assertEquals(offset, browser.column().scroll());
+        assertEquals(chosen.id(), browser.block(browser.selectedSlot()));
+        column.reveal(first.group());
+        assertEquals(0, column.scroll());
+    }
+
+    @Test void stackTrimsPaddingAndCentersShortColumnsWithoutScrolling() {
+        var column = new BrushColumn(3, 2, group -> {
+            var cells = new BrushColors.Block[BrushColors.CAPACITY];
+            cells[40] = new BrushColors.Block("block" + group, Pigments.Tone.of(0x888888));
+            return cells;
+        });
+        assertEquals(2, column.clusters().size());
+        assertEquals(0, column.maximum());
+        column.scrollBy(1);
+        assertEquals(0, column.scroll());
+        int first = column.y(column.cluster(3), 40);
+        int last = column.y(column.cluster(19), 40);
+        assertEquals(6, last - first - BrushLayout.TILE);
+        assertEquals(first - BrushLayout.GRID_TOP, BrushLayout.GRID_BOTTOM - last - BrushLayout.TILE);
+    }
+
     @Test void whiteAcceptsLowChromaLightFacesWithoutAbsorbingDioriteOrSaturatedColors() {
         var blocks = new ArrayList<BrushColors.Block>();
         blocks.addAll(copies("white", 0xeaeded, 10));

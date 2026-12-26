@@ -2193,6 +2193,7 @@ final class PalettePlaytest {
         map.chooseRedOre();
         map.reopenRed();
         for (String name : List.of("green", "brown", "black", "white")) map.chooseAtlas(name);
+        map.scrollNeutrals();
         map.chooseCombined("blues", "ice", "blue_wool");
         map.chooseCombined("dark-gray", "blackstone", "black_wool");
         map.chooseCombined("neutral", "diorite", "stone");
@@ -2220,13 +2221,14 @@ final class PalettePlaytest {
 
     private static final class GridClick {
         final GridProof grid = new GridProof();
-        int group, slot;
+        int group, slot, scroll;
         List<String> before;
 
         boolean choose(BrushScreen editor, int i) {
             grid.read(editor, false);
             before = gridLayout(editor);
             group = editor.activeColorGroup();
+            scroll = editor.clusterScroll();
             slot = i;
             require(editor.atlasBlock(group).equals(BrushPlaytest.selectedColor(editor))
                     && slot != editor.selectedColorSlot(), "Expected a click away from the group tile");
@@ -2237,6 +2239,7 @@ final class PalettePlaytest {
             require(editor.activeColorGroup() == group && before.equals(gridLayout(editor)),
                     "Choosing slot " + slot + " rearranged group " + group);
             require(editor.selectedColorSlot() == slot, "Selection did not follow the click at " + slot);
+            require(editor.clusterScroll() == scroll, "Selecting a group member shifted the grid");
             grid.read(editor, false);
         }
     }
@@ -2250,7 +2253,7 @@ final class PalettePlaytest {
 
     private static final class GridProof {
         final int[] left = new int[GRID_SIZE];
-        int selected, gapX, gapY;
+        int selected, gapX, gapY, origin;
         boolean even;
 
         void read(BrushScreen editor, boolean search) {
@@ -2258,6 +2261,7 @@ final class PalettePlaytest {
             selected = search ? -1 : editor.selectedColorSlot();
             even = false;
             gapX = -1;
+            origin = search ? 142 : -1;
             require(editor.colorSize() == 18, "Expected full-size tiles");
             for (int start = 0; start < GRID_SIZE; start += 9) {
                 int first = -1, last = -1;
@@ -2267,16 +2271,19 @@ final class PalettePlaytest {
                     last = i;
                 }
                 if (first < 0) continue;
+                if (origin < 0) origin = editor.colorY(first) - start / 9 * 18;
+                int y = origin + start / 9 * 18;
+                require(y >= 142 && y + 18 <= 304, "Selected group has a clipped row at " + y);
                 int span = last - first + 1; // Include any gap between tint families.
                 even |= span % 2 == 0;
                 for (int i = first; i <= last; i++) {
                     int x = 89 - 9 * span + 18 * (i - first);
                     if ((search ? editor.searchResult(i) : editor.colorBlock(i)) == null) {
                         gapX = x + 9;
-                        gapY = 151 + 18 * (i / 9);
+                        gapY = y + 9;
                         continue;
                     }
-                    require(editor.colorX(i) == x && editor.colorY(i) == 142 + start / 9 * 18,
+                    require(editor.colorX(i) == x && editor.colorY(i) == y,
                             "Misplaced " + (search ? "search result" : "color") + " at " + i
                             + ": expected x" + x + ", got " + editor.colorX(i));
                     left[i] = x;
@@ -2287,7 +2294,7 @@ final class PalettePlaytest {
 
         boolean highlight(NativeImage image) {
             for (int i = 0; i < GRID_SIZE; i++)
-                if (left[i] >= 0 && BrushPlaytest.mint(image, left[i], 151 + 18 * (i / 9)) != (i == selected)) return false;
+                if (left[i] >= 0 && BrushPlaytest.mint(image, left[i], origin + 9 + 18 * (i / 9)) != (i == selected)) return false;
             return true;
         }
     }
@@ -2527,6 +2534,137 @@ final class PalettePlaytest {
                 require(editor.preview().equals(preview), "A blank grid click changed the palette");
                 return true;
             });
+        }
+
+        private record Cell(int group, int slot, String id, int x, int top) {}
+
+        private final class NeutralStack {
+            final List<Cell> cells = new ArrayList<>();
+            BrushPreview white;
+            int start, scroll, max, middle, selected, group;
+            Cell picked;
+
+            void read(BrushScreen editor) {
+                start = editor.activeColorGroup();
+                white = preview;
+                require(start == 0 && editor.clusterScroll() == 0, "White did not open at the top of the neutral column");
+                int top = 142;
+                for (int g = 0; g < atlas.length && atlas[g] != null; g += 16) {
+                    var ids = new HashSet<String>();
+                    for (int row = 0; row < GRID_SIZE; row += 9) {
+                        int first = row, last = row + 8;
+                        while (first <= last && editor.clusterBlock(g, first) == null) first++;
+                        if (first > last) continue;
+                        while (editor.clusterBlock(g, last) == null) last--;
+                        for (int i = first; i <= last; i++) {
+                            String id = editor.clusterBlock(g, i);
+                            if (id == null) continue;
+                            require(ids.add(id), "Repeated block in neutral group " + g + ": " + id);
+                            int x = 89 - 9 * (last - first + 1) + (i - first) * 18;
+                            cells.add(new Cell(g, i, id, x, top));
+                        }
+                        top += 18;
+                    }
+                    require(ids.equals(visibleFaces(editor, g)), "Wrong visible neutral membership at " + g + ": " + ids);
+                    if (g == start) middle = top - 142 - 54;
+                    top += 6;
+                }
+                max = top - 6 - 304;
+                require(middle > 0 && middle < max, "Expected overlapping views of white and gray");
+                verify(editor);
+            }
+
+            void verify(BrushScreen editor) {
+                require(editor.clusterMaxScroll() == max && editor.clusterScroll() == scroll,
+                        "Unexpected cluster offset " + editor.clusterScroll() + "/" + editor.clusterMaxScroll()
+                        + " expected " + scroll + "/" + max);
+                group = editor.activeColorGroup();
+                selected = editor.selectedColorSlot();
+                for (var cell : cells) {
+                    require(cell.id.equals(editor.clusterBlock(cell.group, cell.slot))
+                            && editor.clusterX(cell.group, cell.slot) == cell.x
+                            && editor.clusterY(cell.group, cell.slot) == cell.top - scroll,
+                            "Cluster layout moved independently of scroll at " + cell + ", scroll " + scroll);
+                }
+            }
+
+            boolean wheel(BrushScreen editor, int stop) {
+                require(editor.preview().equals(white) && editor.activeColorGroup() == start
+                        && editor.colorBase().equals(atlas[start]) && editor.selectedColorSlot() == selected,
+                        "Browsing the neutral stack changed the active choice");
+                verify(editor);
+                if (scroll == stop) {
+                    verifyTerrain(white);
+                    return true;
+                }
+                require(editor.mouseScrolled(89 * editor.scale(), 220 * editor.scale(), 0, -1),
+                        "The neutral stack ignored the wheel");
+                scroll = Math.min(scroll + 18, max);
+                return false;
+            }
+
+            boolean frame(NativeImage image) {
+                if (!BrushPlaytest.subpage(image) || !BrushPlaytest.mint(image, atlasLeft[0], tileY(group / 16))) return false;
+                var shown = new HashSet<Integer>();
+                for (var cell : cells) {
+                    int y = cell.top - scroll;
+                    if (y < 142 || y + 18 > 304) continue;
+                    shown.add(cell.group);
+                    boolean active = cell.group == group && cell.slot == selected;
+                    if (active ? !BrushPlaytest.mint(image, cell.x, y + 9) : !BrushPlaytest.gray(image, cell.x, y + 9, 0x39))
+                        return false;
+                }
+                return shown.size() >= 2;
+            }
+
+            boolean choose(BrushScreen editor) {
+                // A partially visible group catches an unwanted jump to its first row.
+                var clipped = new HashSet<Integer>();
+                for (var cell : cells) if (cell.top - scroll < 142) clipped.add(cell.group);
+                for (var cell : cells) {
+                    int y = cell.top - scroll;
+                    if (!clipped.contains(cell.group) || cell.group == start || y < 142 || y + 18 > 304 || editor.colorGroup(cell.id) != cell.group
+                            || isFalling(cell.id)) continue;
+                    picked = cell;
+                    return PlaytestInput.click(editor, (cell.x + 9) * editor.scale(), (y + 9) * editor.scale());
+                }
+                throw new AssertionError("No fully visible dark primary choice");
+            }
+        }
+
+        void scrollNeutrals() {
+            var stack = new NeutralStack();
+            test.client("measure the light-to-dark stack and six-pixel gaps", mc -> {
+                stack.read((BrushScreen) screen(mc));
+                return true;
+            });
+            test.frame("palette-stack-top", stack::frame);
+            test.client("wheel down until both white and gray are visible", mc ->
+                    stack.wheel((BrushScreen) screen(mc), stack.middle));
+            test.frame("palette-stack-middle", stack::frame);
+            test.client("wheel to the last neutral row without editing", mc ->
+                    stack.wheel((BrushScreen) screen(mc), stack.max));
+            test.frame("palette-stack-bottom", stack::frame);
+            test.client("click a visible block in another neutral group", mc -> stack.choose((BrushScreen) screen(mc)));
+            revision("the scrolled block regenerates the live Blend", next -> {
+                colorRevision(next);
+                require(stack.picked.id.equals(next.settings().mix().getFirst()), "Wrong base after scrolling");
+            });
+            test.client("move the group and block highlights without moving the grid", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                stack.verify(editor);
+                require(stack.group == stack.picked.group && stack.selected == stack.picked.slot
+                        && stack.picked.id.equals(BrushPlaytest.selectedColor(editor))
+                        && stack.picked.id.equals(editor.colorBase()), "Wrong highlight after scrolling");
+                PlaytestInput.move(mc, 300, 150);
+                return true;
+            });
+            test.frame("palette-stack-selected", stack::frame);
+            leaveColor("keep the scrolled choice and return home");
+            test.previous("undo the scrolled base choice");
+            revision("restore the white preview exactly", next -> samePreview(stack.white, next));
+            openColor("reopen the white group after Undo");
+            checkSelectedColor("restoring white");
         }
 
         void scrollToEnd(boolean down) {

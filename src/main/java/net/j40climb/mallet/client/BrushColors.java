@@ -18,7 +18,7 @@ final class BrushColors {
 
     private final List<Block> blocks;
     private final Pigments.Faces faces;
-    private final Block[] grid = new Block[CAPACITY];
+    private BrushColumn column;
     private String base;
     private BrushAtlas atlas;
     private BrushLayout.AtlasColumns columns;
@@ -39,8 +39,7 @@ final class BrushColors {
     }
     boolean empty() { return blocks.isEmpty(); }
     String block(int index) {
-        atlas();
-        return grid[index] == null ? null : grid[index].id();
+        return current().id(index);
     }
     // Reuse the same map as the player moves between swatches in this material group.
     private BrushAtlas atlas() {
@@ -79,7 +78,17 @@ final class BrushColors {
         return faces.visibleAverage(id) ? BrushColor.AVERAGE : BrushColor.MAIN;
     }
 
-    Tone tone(int index) { return block(index) == null ? null : grid[index].tone(); }
+    BrushColumn column() {
+        atlas();
+        return column;
+    }
+
+    BrushColumn.Cluster current() { return column().cluster(active); }
+
+    Tone tone(int index) {
+        var cell = current().cells()[index];
+        return cell == null ? null : cell.tone();
+    }
 
     int group(String id, BrushColor role) {
         if (role == primary(id)) return group(id);
@@ -109,18 +118,10 @@ final class BrushColors {
     private void updateSelection() {
         int group = group(base, color);
         if (group < 0) group = atlas.group(base);
-        if (group < 0) {
-            // Keep a saved, out-of-stock target visible until an available group is chosen.
-            active = -1;
-            Arrays.fill(grid, null);
-            grid[CENTER] = new Block(base, color.tone(faces, base));
-            selectedSlot = CENTER;
-            return;
-        }
-        if (group != active) {
-            active = group;
-            arrangeGroup();
-        }
+        if (column == null || group < 0 || group % BrushAtlas.COLUMNS != active % BrushAtlas.COLUMNS)
+            column = new BrushColumn(group, atlas.rows(), this::arrangeGroup);
+        active = group;
+        var grid = column.cluster(group).cells();
         selectedSlot = -1;
         for (int i = 0; i < grid.length; i++) {
             if (grid[i] != null && grid[i].id.equals(base)) {
@@ -130,11 +131,19 @@ final class BrushColors {
         }
     }
 
-    private void arrangeGroup() {
-        Arrays.fill(grid, null);
-        var visible = atlas.members(active).stream()
-                .filter(b -> colorFor(b.id, active) != BrushColor.ACCENT).toList();
-        BrushGrid.arrange(grid, visible, atlas.tile(active).tone());
+    private Block[] arrangeGroup(int group) {
+        var grid = new Block[CAPACITY];
+        if (group < 0) {
+            // Keep a saved, out-of-stock target visible until an available group is chosen.
+            grid[CENTER] = new Block(base, color.tone(faces, base));
+            return grid;
+        }
+        var tile = atlas.tile(group);
+        if (tile == null) return null;
+        var visible = atlas.members(group).stream()
+                .filter(b -> colorFor(b.id, group) != BrushColor.ACCENT).toList();
+        BrushGrid.arrange(grid, visible, tile.tone());
+        return grid;
     }
 
     List<String> choices() {
