@@ -311,6 +311,26 @@ class BrushColorsTest {
         assertArrayEquals(tiles(atlas), tiles(new BrushAtlas(blocks)));
     }
 
+    @Test void neutralToleranceRisesSmoothlyWithLightnessAcrossEveryHue() {
+        for (double l : List.of(.1, .25, .5, .8249, .825, .8251, .95)) {
+            double limit = .02 + .02 * l;
+            for (double angle : List.of(0., 1., 3., 5.)) {
+                double x = Math.cos(angle), y = Math.sin(angle);
+                double low = limit - .00001, high = limit + .00001;
+                assertEquals(0, BrushAtlas.column(new Pigments.Tone(0, l, low * x, low * y)));
+                assertNotEquals(0, BrushAtlas.column(new Pigments.Tone(0, l, high * x, high * y)));
+            }
+        }
+    }
+
+    @Test void darkBrownFacesKeepTheirTintWhileBrightMintFacesReadAsWhite() {
+        for (int rgb : List.of(0xb8cdc4, 0xd7ecd5, 0xe7f5e7))
+            assertEquals(0, BrushAtlas.column(Pigments.Tone.of(rgb)));
+        // Measured Soul Sand, Soul Soil and Dark Oak Wood faces in the 26.3 atlas.
+        for (int rgb : List.of(0x544035, 0x4e3b30, 0x3e2f1b))
+            assertNotEquals(0, BrushAtlas.column(Pigments.Tone.of(rgb)));
+    }
+
     @Test void whiteAcceptsLowChromaLightFacesWithoutAbsorbingDioriteOrSaturatedColors() {
         var blocks = new ArrayList<BrushColors.Block>();
         blocks.addAll(copies("white", 0xeaeded, 10));

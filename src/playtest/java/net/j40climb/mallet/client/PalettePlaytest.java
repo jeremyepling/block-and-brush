@@ -2359,9 +2359,19 @@ final class PalettePlaytest {
             LogUtils.getLogger().info("Color atlas: {} eligible full-block faces, {} distinct items, {} groups, "
                     + "max height {}, largest group {}", appearances.size(), items, sizes.getCount(),
                     editor.atlasRows(), sizes.getMax());
-            for (int i = 0; i < atlas.length; i++) if (atlas[i] != null)
+            for (int i = 0; i < atlas.length; i++) if (atlas[i] != null) {
                 LogUtils.getLogger().info("Color group {} tile {} rgb {} faces {}", i, atlas[i], pixels[i] & 0xffffff,
                         String.join(",", members.get(i).stream().sorted().toList()));
+                LogUtils.getLogger().info("Color primary {} faces {}", i,
+                        String.join(",", primary.get(i).stream().sorted().toList()));
+                LogUtils.getLogger().info("Color visible {} faces {}", i, String.join(",", visibleFaces(editor, i)));
+            }
+        }
+
+        Set<String> visibleFaces(BrushScreen editor, int group) {
+            var ids = new java.util.TreeSet<>(members.get(group));
+            ids.removeIf(id -> editor.colorGroup(id) != group && editor.colorGroup(id, BrushColor.MAIN) != group);
+            return ids;
         }
 
         int roleGroup(BrushScreen editor, String id, BrushColor role) {
@@ -2392,8 +2402,7 @@ final class PalettePlaytest {
                 offset = editor.atlasOffset();
                 require(group / 16 >= offset && group / 16 < offset + ATLAS_ROWS, "Selected group scrolled out of view");
                 var visible = new HashSet<String>();
-                var expected = new HashSet<>(members.get(group));
-                expected.removeIf(id -> editor.colorGroup(id) != group && editor.colorGroup(id, BrushColor.MAIN) != group);
+                var expected = visibleFaces(editor, group);
                 var layout = gridLayout(editor);
                 require(layouts.computeIfAbsent(group, k -> layout).equals(layout), "Grid moved in group " + group);
                 selected = editor.selectedColorSlot();
@@ -2737,7 +2746,7 @@ final class PalettePlaytest {
                 // The first 24-degree band is centered on red at 29 degrees.
                 double hue = Math.toDegrees(Math.atan2(tone.b(), tone.a())) - 17;
                 if (hue < 0) hue += 360;
-                int band = Math.hypot(tone.a(), tone.b()) < .025 ? 0 : 1 + (int) (hue / 24);
+                int band = Math.hypot(tone.a(), tone.b()) < .02 + .02 * tone.l() ? 0 : 1 + (int) (hue / 24);
                 require(band == col, "Wrong hue band for " + atlas[i] + ": expected " + band + ", got " + col);
             }
             if (col == 0) require(height > 1, "Expected a separate column of neutral shades");

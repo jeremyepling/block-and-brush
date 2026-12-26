@@ -99,15 +99,16 @@ final class BrushAtlas {
 
     private static final double WHITE_LIGHTNESS = .825;
 
+    // Scale the allowed tint continuously from 0.02 at black to 0.04 at white.
+    // WHITE_LIGHTNESS only separates shades after neutral classification.
     private static boolean neutral(Tone t) {
-        return chroma(t) < (t.l() >= WHITE_LIGHTNESS ? .04 : .025);
+        return chroma(t) < .02 + .02 * t.l();
     }
 
     private static boolean related(Tone a, Tone b) {
-        double ca = chroma(a), cb = chroma(b);
-        if (neutral(a) || neutral(b)) return neutral(a) && neutral(b);
-        return Math.hypot(a.a() - b.a(), a.b() - b.b()) <= .025
-                || a.a() * b.a() + a.b() * b.b() >= ca * cb * Math.cos(Math.toRadians(36));
+        boolean first = neutral(a), second = neutral(b);
+        if (first || second) return first && second;
+        return Math.hypot(a.a() - b.a(), a.b() - b.b()) <= .025 || nearHue(a, b, 36);
     }
 
     /** Merge closest colors first. Every pair in a merged group must remain compatible.
