@@ -13,12 +13,19 @@ final class BrushLayout {
     static final int PALETTE_TOP = PATTERN_TOP + 28;
     static final int WORKING_TOP = PALETTE_TOP + 20;
     static final int ACTIONS_TOP = WORKING_TOP + 28;
-    static final int LOCKS_TOP = ACTIONS_TOP + 45, ROW_STEP = 22;
-    static final int EDIT_LEFT = WIDTH - EDGE - 2 * BrushIcon.BUTTON - 3;
-    static final int PATTERN_LEFT = EDIT_LEFT - BrushIcon.BUTTON - 3;
+    static final int LOCKS_TOP = ACTIONS_TOP + 45;
+    // Keep the swatches and pattern stationary when the row actions appear.
+    static final int ROW_HEIGHT = 20, ROW_INSET = (ROW_HEIGHT - BrushIcon.BUTTON) / 2;
+    static final int ROW_STEP = ROW_HEIGHT + 2;
+    private static final int ROW_STRIDE = BrushIcon.BUTTON + ROW_INSET;
+    static final int REMOVE_LEFT = WIDTH - EDGE - ROW_STRIDE;
+    static final int EDIT_LEFT = REMOVE_LEFT - ROW_STRIDE;
+    static final int STAR_LEFT = EDIT_LEFT - ROW_STRIDE;
+    static final int PATTERN_LEFT = STAR_LEFT - ROW_STRIDE;
     static final int STRIP_LEFT = EDGE + 4;
-    static final int STRIP_WIDTH = EDIT_LEFT - STRIP_LEFT - 1;
-    static final int LOCKED_STRIP_WIDTH = PATTERN_LEFT - STRIP_LEFT - 1;
+    static final int SAVED_PATTERN_LEFT = WIDTH - EDGE - 31;
+    static final int STRIP_WIDTH = SAVED_PATTERN_LEFT - STRIP_LEFT - 5;
+    static final int LOCKED_STRIP_WIDTH = PATTERN_LEFT - STRIP_LEFT;
 
     private BrushLayout() {}
 

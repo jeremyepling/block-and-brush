@@ -24,6 +24,7 @@ import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushColor;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
@@ -1521,7 +1522,8 @@ final class PalettePlaytest {
                     "The draft already matches the pencil target");
             return true;
         });
-        test.click("open the second locked palette directly with its pencil", 145, 172 + 22 * index);
+        hoverLockedRow("reveal the second lock's pencil", index, 144);
+        test.click("open the second locked palette directly with its pencil", 144, 172 + 22 * index);
         revision("the pencil restores the exact lock including its noise", next -> samePreview(locks.get(index), next));
         test.client("the editor shows the pinned strip of the requested lock", mc -> {
             var editor = (BrushScreen) screen(mc);
@@ -1550,6 +1552,106 @@ final class PalettePlaytest {
         compare(locks, index);
         test.previous("return to the edited copy after verifying the original lock");
         revision("restore the edited two-pin copy", next -> samePreview(copy[0], next));
+    }
+
+    private void hoverLockedRow(String action, int row, int x) {
+        test.client(action, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            PlaytestInput.move(mc, x * editor.scale(), (172 + row * 22) * editor.scale());
+            return true;
+        });
+    }
+
+    private static int lockPixel(NativeImage image, int x, int y) {
+        double scale = 2 * BrushLayout.scale(image.getWidth() / 2, image.getHeight() / 2);
+        return PlaytestFrame.pixel(image, (int) (x * scale), (int) (y * scale)) & 0xffffff;
+    }
+
+    private static boolean lockedButtons(NativeImage image, int hovered) {
+        if (!BrushPlaytest.home(image)) return false;
+        for (int row = 0; row < 3; row++) {
+            int top = 162 + 22 * row;
+            int background = row == 1 ? 0x304b46 : row == hovered ? 0x525252 : 0x393939;
+            if (row == 1) {
+                for (int x = 6; x <= 171; x++) {
+                    if (!BrushPlaytest.mint(image, x, top) || !BrushPlaytest.mint(image, x, top + 19)) return false;
+                }
+                for (int y = top + 1; y < top + 19; y++) {
+                    if (!BrushPlaytest.mint(image, 6, y) || !BrushPlaytest.mint(image, 171, y)
+                            || lockPixel(image, 7, y) != background || lockPixel(image, 170, y) != background) return false;
+                }
+            }
+            boolean pattern = false;
+            for (int y = top + 2; y < top + 18; y++) {
+                for (int x = 100; x < 116; x++) pattern |= lockPixel(image, x, y) != background;
+                for (int x : List.of(116, 117, 134, 135, 152, 153, 170))
+                    if (lockPixel(image, x, y) != background) return false;
+            }
+            if (!pattern) return false;
+            for (int left : List.of(118, 136, 154)) {
+                int buttonFace = lockPixel(image, left, top + 2);
+                if (row == hovered ? buttonFace != 0x393939 : buttonFace != background) return false;
+                boolean ink = false;
+                for (int y = top + 2; y < top + 18; y++)
+                    for (int x = left; x < left + 16; x++) ink |= lockPixel(image, x, y) != buttonFace;
+                if (ink != (row == hovered)) return false;
+            }
+        }
+        return true;
+    }
+
+    private void starLockedPalette(List<BrushPreview> locks, BrushPreset.Controls[] controls, BrushScreen[] sidebar) {
+        var expected = new BrushPreset[1];
+        test.client("record the inactive lock and its distinct placement seed", mc -> {
+            var editor = sidebar[0] = (BrushScreen) screen(mc);
+            var first = locks.getFirst().settings();
+            require(editor.selectedLock() == 1 && first.mix().equals(preview.settings().mix())
+                    && first.seed() != preview.settings().seed(), "Expected same colors with distinct comparison noise");
+            require(BrushMemory.entries(mc.player.getMainHandItem()).isEmpty(), "Expected an empty brush before starring");
+            expected[0] = new BrushPreset(first, controls[0]);
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.frame("palette-locked-actions-idle", image -> lockedButtons(image, -1));
+        hoverLockedRow("reveal the first row's actions at its right edge", 0, 171);
+        test.frame("palette-locked-actions-hover", image -> lockedButtons(image, 0));
+        test.click("star the inactive first lock", 126, 172);
+        revision("starring refreshes the exact second comparison without switching", next -> {
+            samePreview(preview, next);
+            require(next.blocked().equals(preview.blocked()), "Starring changed the blocked cells");
+        });
+        test.client("keep the second comparison active with all three locks", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor == sidebar[0] && editor.selectedLock() == 1 && editor.pinned(1),
+                    "Starring left the second comparison or lost its pin");
+            checkLocks(editor, locks);
+            return true;
+        });
+        test.server("verify the saved lock's complete settings and controls on the untouched wall", p -> {
+            var entries = BrushMemory.entries(p.getMainHandItem());
+            require(entries.equals(List.of(expected[0])), "Wrong locked preset on the brush: " + entries);
+            require(matches(p.level(), null), "Starring a lock painted the wall");
+            return true;
+        });
+        test.client("receive the first lock's preset on the brush", mc ->
+                BrushMemory.entries(mc.player.getMainHandItem()).equals(List.of(expected[0])));
+        test.frame("palette-locked-actions-starred", image -> {
+            if (!BrushPlaytest.gray(image, 118, 164, 0x30)) return false;
+            for (int y = 164; y < 180; y++) for (int x = 118; x < 134; x++)
+                if (lockPixel(image, x, y) == 0xffd36a) return true;
+            return false;
+        });
+        test.client("click the saved star again without changing the active comparison", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(!PlaytestInput.click(editor, 126 * editor.scale(), 172 * editor.scale()), "Saved star accepted a duplicate click");
+            require(editor.preview().equals(preview) && editor.selectedLock() == 1, "Duplicate click changed the comparison");
+            checkLocks(editor, locks);
+            return true;
+        });
+        test.server("keep exactly one saved lock after the duplicate gesture", p -> {
+            require(BrushMemory.entries(p.getMainHandItem()).equals(List.of(expected[0])), "Duplicate star changed the shelf");
+            return true;
+        });
     }
 
     private void rowLocks() {
@@ -1591,6 +1693,15 @@ final class PalettePlaytest {
         }
         test.back("return home with the interior swatch pinned");
         test.frame("palette-working-pinned", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 39, 95));
+        var firstControls = new BrushPreset.Controls[1];
+        test.client("record the original base with five steps and only the interior pin", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.paletteSize() == 5 && !editor.pinned(0) && editor.pinned(1)
+                    && !editor.pinned(2) && !editor.pinned(3) && !editor.pinned(4), "Unexpected first lock controls");
+            firstControls[0] = new BrushPreset.Controls(editor.colorBase(), BrushColor.Pick.AUTO,
+                    5, 0, PaletteBuilder.Scheme.BLEND, 1 << 1);
+            return true;
+        });
         lockCurrent(locks);
         test.click("shuffle only the noise", NOISE_X, SHUFFLE_Y);
         revision("noise changes only the seed and actual placement", next -> {
@@ -1615,18 +1726,37 @@ final class PalettePlaytest {
             verifyTerrain(next);
         });
         test.back("keep the new base and return to the locked palettes");
+        var draftBase = new String[1];
+        test.client("record the separate draft base before comparing", mc -> {
+            draftBase[0] = ((BrushScreen) screen(mc)).colorBase();
+            require(!draftBase[0].equals(firstControls[0].start()), "The separate draft needs a different base");
+            return true;
+        });
         reopenComparison(locks, -1);
         test.frame("palette-locked", image -> BrushPlaytest.home(image) && BrushPlaytest.gray(image, 7, 172, 0x39)
                 && BrushPlaytest.gray(image, 7, 194, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
         compare(locks, 0);
-        test.frame("palette-locked-first", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 172)
+        test.frame("palette-locked-first", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 6, 172)
                 && BrushPlaytest.gray(image, 7, 194, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
         compare(locks, 1);
-        test.frame("palette-locked-selected", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 7, 194)
+        test.frame("palette-locked-selected", image -> BrushPlaytest.home(image) && BrushPlaytest.mint(image, 6, 194)
                 && BrushPlaytest.gray(image, 7, 172, 0x39) && BrushPlaytest.gray(image, 7, 216, 0x39));
         reopenComparison(locks, 1);
-        test.click("deselect the reopened comparison", 45, 194);
-        revision("the independent fourth draft survived J", next -> samePreview(draft[0], next));
+        var sidebar = new BrushScreen[1];
+        starLockedPalette(locks, firstControls, sidebar);
+        test.click("deselect the reopened comparison after starring the first lock", 45, 194);
+        revision("the independent fourth draft survived J and starring", next -> {
+            samePreview(draft[0], next);
+            require(next.blocked().equals(draft[0].blocked()), "Starring changed the draft's blocked cells");
+        });
+        test.client("recover the separate draft controls on the same sidebar", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor == sidebar[0] && editor.selectedLock() == -1 && editor.colorBase().equals(draftBase[0])
+                    && editor.paletteSize() == 5 && !editor.pinned(0) && editor.pinned(1)
+                    && !editor.pinned(2) && !editor.pinned(3) && !editor.pinned(4), "Starring changed the independent draft controls");
+            checkLocks(editor, locks);
+            return true;
+        });
         compare(locks, 2);
         test.previous("stop comparing via Undo");
         revision("Undo also restores the exact fourth draft", next -> samePreview(draft[0], next));
@@ -1641,6 +1771,7 @@ final class PalettePlaytest {
             return true;
         });
         compare(locks, 0);
+        hoverLockedRow("reveal the second lock's remove button", 1, 164);
         test.click("remove the second lock", 164, 194);
         test.client("removal keeps the other previews in order and the current comparison active", mc -> {
             locks.remove(1);

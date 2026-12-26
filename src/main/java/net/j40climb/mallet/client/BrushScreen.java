@@ -367,19 +367,35 @@ final class BrushScreen extends Screen {
 
     private void lockedRow(GuiGraphicsExtractor g, int index, int top) {
         var saved = rows.get(index);
-        var pattern = BrushPattern.of(new BrushDraft(saved.settings()));
+        var pattern = BrushPattern.of(saved.settings().mode(), saved.settings().pattern());
         boolean selected = index == rows.selected();
-        boolean over = region(EDGE, top, BrushLayout.EDIT_LEFT - EDGE, 20, awaiting > 0 ? null : () -> showSnapshot(rows.compare(index)));
-        g.fill(EDGE, top, RIGHT, top + 20, selected ? ACCENT : over ? HOVER : FACE);
-        if (selected) g.fill(EDGE + 2, top + 1, RIGHT - 1, top + 19, 0xff304b46);
-        swatches.drawStrip(g, saved.palette().colors, BrushLayout.STRIP_LEFT, top + 10, BrushLayout.LOCKED_STRIP_WIDTH, null);
-        pattern.draw(g, BrushLayout.PATTERN_LEFT, top + 2);
-        if (icon(g, BrushLayout.EDIT_LEFT, top + 2, BrushIcon.PENCIL, awaiting > 0 ? null : () -> {
+        int bottom = top + BrushLayout.ROW_HEIGHT;
+        boolean over = region(EDGE, top, WIDTH, BrushLayout.ROW_HEIGHT, null);
+        boolean ready = awaiting == 0;
+        if (region(EDGE, top, BrushLayout.STAR_LEFT - EDGE, BrushLayout.ROW_HEIGHT,
+                ready ? () -> showSnapshot(rows.compare(index)) : null))
+            tip = label(pattern.labelKey()) + " · " + label(selected ? "return_draft" : "try_palette");
+        g.fill(EDGE, top, RIGHT, bottom, selected ? ACCENT : over ? HOVER : FACE);
+        if (selected) g.fill(EDGE + 1, top + 1, RIGHT - 1, bottom - 1, 0xff304b46);
+        swatches.drawStrip(g, saved.palette().colors, BrushLayout.STRIP_LEFT, top + BrushLayout.ROW_HEIGHT / 2,
+                BrushLayout.LOCKED_STRIP_WIDTH, null);
+        int y = top + BrushLayout.ROW_INSET;
+        pattern.draw(g, BrushLayout.PATTERN_LEFT, y);
+        if (!over) return;
+
+        syncSavedPalettes();
+        var entry = new BrushPreset(saved.settings(), saved.palette().controls());
+        var save = saveAction("keep_locked", entry);
+        int x = BrushLayout.STAR_LEFT;
+        boolean starHover = button(g, x, y, BrushIcon.BUTTON, BrushIcon.BUTTON, "", false, save.click());
+        if (starHover) tip = label(save.hint());
+        BrushIcon.STAR.draw(g, x + BrushIcon.BUTTON / 2, y + BrushIcon.BUTTON / 2,
+                save.saved() ? 0xffffd36a : save.click() == null ? 0xff888888 : starHover ? ACCENT : TEXT);
+        if (icon(g, BrushLayout.EDIT_LEFT, y, BrushIcon.PENCIL, !ready ? null : () -> {
             if (!selected) showSnapshot(rows.compare(index));
             openEditor(-1);
         })) tip = label("edit_palette");
-        if (over) tip = label(pattern.labelKey()) + " · " + label(selected ? "return_draft" : "try_palette");
-        if (icon(g, RIGHT - 16, top + 2, BrushIcon.CLOSE, awaiting > 0 ? null : () -> rows.remove(index)))
+        if (icon(g, BrushLayout.REMOVE_LEFT, y, BrushIcon.CLOSE, ready ? () -> rows.remove(index) : null))
             tip = label("remove_lock");
     }
 
@@ -744,8 +760,15 @@ final class BrushScreen extends Screen {
         }
     }
 
-    private void savedPalettes(GuiGraphicsExtractor g) {
-        heading(g, label("mixes"));
+    private record SaveAction(boolean saved, String hint, Runnable click) {}
+
+    private SaveAction saveAction(String action, BrushPreset entry) {
+        if (savedList.contains(entry)) return new SaveAction(true, "saved", null);
+        if (savedList.size() >= BrushMemory.MAX_MIXES) return new SaveAction(false, "mixes_full_hint", null);
+        return new SaveAction(false, "save_hint", awaiting == 0 ? () -> preset(action, entry) : null);
+    }
+
+    private void syncSavedPalettes() {
         // The held stack already syncs on save and delete. Decode only when its data changes.
         var brush = minecraft.player.getMainHandItem();
         var data = brush.get(DataComponents.CUSTOM_DATA);
@@ -753,6 +776,11 @@ final class BrushScreen extends Screen {
             mixData = data;
             savedList.update(BrushMemory.entries(brush));
         }
+    }
+
+    private void savedPalettes(GuiGraphicsExtractor g) {
+        heading(g, label("mixes"));
+        syncSavedPalettes();
         boolean ready = awaiting == 0;
         var saved = savedList.visibleSelection();
         if (savedList.size() == 0) {
@@ -777,11 +805,8 @@ final class BrushScreen extends Screen {
         if (action(g, EDGE, 224, 81, label("load"), ready && saved != null && missing == null
                 ? () -> preset("load", saved) : null))
             tip = missing != null ? label("missing_mix", missing) : label("load_hint");
-        var current = new BrushPreset(preview.settings(), palette.controls());
-        boolean same = savedList.contains(current);
-        boolean full = savedList.size() >= BrushMemory.MAX_MIXES;
-        if (action(g, EDGE + 85, 224, 81, label("keep"), ready && !same && !full ? () -> preset("keep", current) : null))
-            tip = label(same ? "saved" : full ? "mixes_full_hint" : "save_hint");
+        var save = saveAction("keep", new BrushPreset(preview.settings(), palette.controls()));
+        if (action(g, EDGE + 85, 224, 81, label("keep"), save.click())) tip = label(save.hint());
         if (savedList.confirming && saved != null) {
             center(g, label("delete_question"), EDGE + WIDTH / 2, 247, TEXT);
             action(g, EDGE, 259, 81, label("no_delete"), () -> savedList.confirming = false);
@@ -798,7 +823,7 @@ final class BrushScreen extends Screen {
         if (button(g, EDGE, y, WIDTH - 10, 26, "", selected, ready ? () -> savedList.select(index) : null))
             tip = label(pattern.labelKey()) + "\n" + label("saved_noise", Long.toString(settings.seed()));
         paletteStrip(g, settings.paletteStrip(), y + 13, Strip.SAVED, entry.controls());
-        pattern.draw(g, RIGHT - 31, y + 5);
+        pattern.draw(g, BrushLayout.SAVED_PATTERN_LEFT, y + 5);
     }
 
     private void headerTitle(GuiGraphicsExtractor g, int titleWidth) {

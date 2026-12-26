@@ -32,13 +32,17 @@ class BrushLayoutTest {
         for (int count = 1; count <= BrushSettings.MAX_MIX; count++) {
             int stride = BrushLayout.swatchStride(count, BrushLayout.STRIP_WIDTH);
             assertTrue(stride >= 14);
-            assertTrue(BrushLayout.STRIP_LEFT + count * stride < BrushLayout.EDIT_LEFT);
+            assertTrue(BrushLayout.STRIP_LEFT + count * stride < BrushLayout.SAVED_PATTERN_LEFT);
             int locked = BrushLayout.swatchStride(count, BrushLayout.LOCKED_STRIP_WIDTH);
-            assertTrue(locked >= 11);
-            assertTrue(BrushLayout.STRIP_LEFT + count * locked < BrushLayout.PATTERN_LEFT);
+            assertTrue(locked >= 10);
+            assertTrue(BrushLayout.STRIP_LEFT + count * locked <= BrushLayout.PATTERN_LEFT);
         }
-        assertTrue(BrushLayout.PATTERN_LEFT + BrushIcon.BUTTON < BrushLayout.EDIT_LEFT);
-        assertTrue(BrushLayout.EDIT_LEFT + 2 * BrushIcon.BUTTON < BrushLayout.WIDTH - BrushLayout.EDGE);
+        assertTrue(BrushLayout.PATTERN_LEFT + BrushIcon.BUTTON < BrushLayout.STAR_LEFT);
+        assertTrue(BrushLayout.STAR_LEFT + BrushIcon.BUTTON < BrushLayout.EDIT_LEFT);
+        assertTrue(BrushLayout.EDIT_LEFT + BrushIcon.BUTTON < BrushLayout.REMOVE_LEFT);
+        assertEquals(BrushLayout.ROW_INSET, BrushLayout.WIDTH - BrushLayout.EDGE
+                - BrushLayout.REMOVE_LEFT - BrushIcon.BUTTON);
+        assertTrue(BrushLayout.ROW_INSET > 1);
     }
 
     @Test

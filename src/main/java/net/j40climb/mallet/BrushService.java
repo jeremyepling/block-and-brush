@@ -355,11 +355,17 @@ final class BrushService {
                 session.requestPalette = false;
                 return preview(action.equals("suggest_open"));
             }
-            case "load", "delete_mix" -> {
+            case "load", "delete_mix", "keep_locked" -> {
                 // An index can point to a different mix after another save. Match the exact entry.
                 var selected = request.settings();
                 if (request.id() != session.revision || selected == null) return preview(false);
                 var entry = new BrushPreset(selected,request.controls());
+                if (action.equals("keep_locked")) {
+                    // The lock can differ from the active preview. Persist it without changing
+                    // the draft, wheel mode or recent treatment for this selection.
+                    if (entry.controls() != null && WorkshopStates.unavailable(entry) == null) savePreset(entry);
+                    return preview(false);
+                }
                 if (action.equals("delete_mix")) {
                     if (BrushMemory.deleteMix(session.brush,entry)) {
                         var recent = MIXES.get(session.brush);
@@ -403,15 +409,19 @@ final class BrushService {
                 }
                 if (action.equals("keep")) {
                     setDraft(new Draft(session.settings,false));
-                    if (!BrushMemory.save(session.brush,new BrushPreset(session.settings,request.controls()))) return preview(false);
-                    player.inventoryMenu.broadcastChanges();
-                    remember();
-                    ToolItem.feedback(player, "Saved to this Paintbrush");
+                    if (savePreset(new BrushPreset(session.settings,request.controls()))) remember();
                 }
             }
             default -> throw new IllegalStateException("Unknown Paintbrush action");
         }
         return preview(false);
+    }
+
+    private boolean savePreset(BrushPreset entry) {
+        if (!BrushMemory.save(session.brush,entry)) return false;
+        player.inventoryMenu.broadcastChanges();
+        ToolItem.feedback(player, "Saved to this Paintbrush");
+        return true;
     }
 
     private void replaceSidebarDraft(BrushSettings next) {
