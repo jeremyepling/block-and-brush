@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.List;
 import net.j40climb.mallet.brush.BrushColor;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -12,6 +13,26 @@ class BrushRowsTest {
             List.of(BASE, "minecraft:andesite", "minecraft:diorite"), 29));
     private final BrushPalette palette = new BrushPalette(draft);
     private final BrushRows rows = new BrushRows();
+
+    @Test void temporarilyPinnedFirstSlotPreservesAnAccentOnTheUnderlyingBase() {
+        String ore = "minecraft:nether_gold_ore";
+        palette.pattern(draft, BrushPattern.GRADIENT);
+        palette.startWith(ore, BrushColor.ACCENT);
+        palette.choose(draft, 34, List.of(BASE, ore));
+        palette.toggle(0);
+        assertEquals(BrushColor.Pick.AUTO, palette.pick());
+        rows.lock(draft, palette);
+        var saved = new BrushPreset(draft.settings(), palette.controls());
+        var loaded = rows.load(saved, true);
+        assertTrue(loaded.inventory);
+        var locked = rows.compare(0).palette();
+        assertTrue(locked.sameControls(loaded));
+        loaded.toggle(0);
+        locked.toggle(0);
+        assertEquals(BrushColor.ACCENT, loaded.pick().forFace(ore));
+        assertTrue(locked.sameControls(loaded));
+        assertTrue(palette.locked.containsKey(0));
+    }
 
     @Test void sameSwatchesWithDifferentNoiseAndPatternAreIndependent() {
         var opening = draft.settings();

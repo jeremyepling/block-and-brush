@@ -159,7 +159,8 @@ final class BrushPalette {
     BrushPreset.Controls controls() {
         int pins = 0;
         for (int slot : locked.keySet()) pins |= 1 << slot;
-        return new BrushPreset.Controls(start, pick(), steps, seed, scheme, pins);
+        // A pinned first slot can temporarily hide the original base's chosen accent.
+        return new BrushPreset.Controls(start, pick, steps, seed, scheme, pins);
     }
 
     static BrushPalette restore(BrushPreset preset, boolean inventory) {
@@ -179,7 +180,7 @@ final class BrushPalette {
     }
 
     boolean sameControls(BrushPalette other) {
-        return start.equals(other.start) && pick().equals(other.pick())
+        return start.equals(other.start) && pick.equals(other.pick)
                 && locked.equals(other.locked) && steps == other.steps && seed == other.seed
                 && scheme == other.scheme;
     }

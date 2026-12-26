@@ -34,6 +34,10 @@ class BrushUpgradeTest {
         assertFalse(BrushMemory.deleteMix(reopened,a));
         assertEquals(List.of(b,new BrushPreset(settings)), BrushMemory.entries(reopened));
         assertEquals(settings,BrushMemory.read(reopened,null));
+        var malformed = new Gson().toJsonTree(a).getAsJsonObject();
+        malformed.getAsJsonObject("controls").addProperty("steps",1);
+        reopened.putString("block_and_brush:brush_mix_0",malformed.toString());
+        assertEquals(List.of(new BrushPreset(settings)), BrushMemory.entries(reopened));
         assertThrows(IllegalArgumentException.class, () -> new BrushPreset(settings,
                 new BrushPreset.Controls(ore,pick,5,42,PaletteBuilder.Scheme.BLEND,8)));
     }

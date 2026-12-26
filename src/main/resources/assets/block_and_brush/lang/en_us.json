@@ -234,6 +234,7 @@
   "brush.block_and_brush.missing_mix": "Unavailable block: %s",
   "brush.block_and_brush.empty_mix": "No saved palettes",
   "brush.block_and_brush.save_first": "Save the current palette",
+  "brush.block_and_brush.saved_noise": "Noise seed %s",
   "brush.block_and_brush.saved": "This palette is already saved",
   "brush.block_and_brush.mixes_full_hint": "Delete a saved palette to make room",
   "brush.block_and_brush.delete_mix": "Delete palette",

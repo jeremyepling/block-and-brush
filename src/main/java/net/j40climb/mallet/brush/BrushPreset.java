@@ -24,7 +24,7 @@ public record BrushPreset(BrushSettings settings, Controls controls) {
             Objects.requireNonNull(pick.role());
             checkFace(start);
             if (!pick.face().isEmpty()) checkFace(pick.face());
-            if (steps < 1 || steps > BrushSettings.MAX_MIX || pins >>> BrushSettings.MAX_MIX != 0)
+            if (steps < 2 || steps > BrushSettings.MAX_MIX || pins >>> BrushSettings.MAX_MIX != 0)
                 throw new IllegalArgumentException("Invalid palette controls");
         }
 

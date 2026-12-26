@@ -171,10 +171,14 @@ enum BrushPattern {
     }
 
     static BrushPattern of(BrushDraft draft) {
-        return switch (draft.mode) {
+        return of(draft.mode, draft.pattern);
+    }
+
+    static BrushPattern of(String mode, String pattern) {
+        return switch (mode) {
             case "single", "paint" -> SOLID;
             case "gradient" -> GRADIENT;
-            default -> switch (draft.pattern) {
+            default -> switch (pattern) {
                 case "vertical", "horizontal" -> GRADIENT;
                 case "patches" -> PATCHES;
                 case "random" -> RANDOM;

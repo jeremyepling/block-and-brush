@@ -269,7 +269,7 @@ final class BrushScreen extends Screen {
     private void workingRow(GuiGraphicsExtractor g) {
         int top = BrushLayout.WORKING_TOP;
         g.fill(EDGE, top, RIGHT, top + 24, FACE);
-        paletteStrip(g, palette.colors, top + 12, Strip.ACTIVE);
+        paletteStrip(g, palette.colors, top + 12, Strip.ACTIVE, null);
         // Register the whole strip after its individual slots so those take precedence.
         if (region(EDGE, top, WIDTH, 24, awaiting == 0 ? () -> openEditor(-1) : null) && tip == null)
             tip = label("edit_palette");
@@ -357,15 +357,16 @@ final class BrushScreen extends Screen {
             tip = label("remove_lock");
     }
 
-    private enum Strip { ACTIVE, EDIT, DISPLAY }
+    private enum Strip { ACTIVE, EDIT, SAVED }
 
-    private void paletteStrip(GuiGraphicsExtractor g, List<String> colors, int centerY, Strip use) {
+    private void paletteStrip(GuiGraphicsExtractor g, List<String> colors, int centerY, Strip use,
+                              BrushPreset.Controls saved) {
         swatches.drawStrip(g, colors, BrushLayout.STRIP_LEFT, centerY, (i, id, x, y, size, available) -> {
             if (!available) {
                 if (button(g, x, y, size, size, "?", false, null)) tip = label("missing_mix", id);
                 return;
             }
-            boolean pinned = use != Strip.DISPLAY && palette.locked.containsKey(i);
+            boolean pinned = use == Strip.SAVED ? saved != null && saved.pinned(i) : palette.locked.containsKey(i);
             if (pinned) {
                 g.fill(x + size - 7, y, x + size, y + 7, PANEL);
                 g.fill(x + size - 6, y + 1, x + size - 1, y + 4, ACCENT);
@@ -375,7 +376,7 @@ final class BrushScreen extends Screen {
             Runnable click = switch (use) {
                 case ACTIVE -> awaiting == 0 ? () -> openEditor(i) : null;
                 case EDIT -> i == targetSlot ? this::togglePin : () -> target(i);
-                case DISPLAY -> null;
+                case SAVED -> null;
             };
             boolean over = region(x, y, size, size, click);
             if (editor && (i == targetSlot || over) || use == Strip.ACTIVE && over) {
@@ -607,7 +608,7 @@ final class BrushScreen extends Screen {
         heading(g, label("palette"));
         baseBlock(g);
         g.fill(EDGE, 70, RIGHT, 92, FACE);
-        paletteStrip(g, palette.colors, 81, Strip.EDIT);
+        paletteStrip(g, palette.colors, 81, Strip.EDIT, null);
         colorPage(g);
     }
 
@@ -726,8 +727,13 @@ final class BrushScreen extends Screen {
 
     private void savedRow(GuiGraphicsExtractor g, int index, boolean selected, boolean ready) {
         int y = BrushPaletteList.TOP + (index - savedList.first()) * BrushPaletteList.STRIDE;
-        button(g, EDGE, y, WIDTH - 10, 26, "", selected, ready ? () -> savedList.select(index) : null);
-        paletteStrip(g, savedList.get(index).settings().paletteStrip(), y + 13, Strip.DISPLAY);
+        var entry = savedList.get(index);
+        var settings = entry.settings();
+        var pattern = BrushPattern.of(settings.mode(), settings.pattern());
+        if (button(g, EDGE, y, WIDTH - 10, 26, "", selected, ready ? () -> savedList.select(index) : null))
+            tip = label(pattern.labelKey()) + "\n" + label("saved_noise", Long.toString(settings.seed()));
+        paletteStrip(g, settings.paletteStrip(), y + 13, Strip.SAVED, entry.controls());
+        pattern.draw(g, RIGHT - 31, y + 5);
     }
 
     private void footer(GuiGraphicsExtractor g) {
