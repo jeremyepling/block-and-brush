@@ -40,6 +40,7 @@ final class BrushScreen extends Screen {
     private SwatchFace swatches;
     private BrushColors browser;
     private EditBox search;
+    private final Hit clearQuery = new Hit(RIGHT - 16, BrushLayout.SEARCH_TOP, 16, 16, this::clearSearch);
     private BrushSearch matches;
     private int lockOffset;
     private boolean stockOnly;
@@ -579,7 +580,8 @@ final class BrushScreen extends Screen {
         //?} else {
         /*search.render(g, mouseX, mouseY, 0);
         *///?}
-        if (clear && icon(g, RIGHT - 16, BrushLayout.SEARCH_TOP, 16, 16, BrushIcon.CLOSE, this::clearSearch))
+        if (clear && icon(g, clearQuery.x, clearQuery.y, clearQuery.width, clearQuery.height,
+                BrushIcon.CLOSE, clearQuery.click))
             tip = label("clear_search");
     }
 
@@ -944,7 +946,13 @@ final class BrushScreen extends Screen {
         // The pointer may have moved since the last frame, especially on a scrollbar click.
         mouseX = (int) (x / scale());
         mouseY = (int) (y / scale());
-        if (tab.equals("palette_edit") && !materialsOpen && search.isMouseOver(mouseX, mouseY)) {
+        boolean editing = tab.equals("palette_edit") && !materialsOpen;
+        // Typing invalidates the previous frame's hits, but the clear button has fixed bounds.
+        if (editing && !searchText().isEmpty() && clearQuery.over(mouseX, mouseY)) {
+            clearSearch();
+            return true;
+        }
+        if (editing && search.isMouseOver(mouseX, mouseY)) {
             releaseMovement();
             setFocused(search);
             //? if >=26.1 {

@@ -440,13 +440,17 @@ final class PalettePlaytest {
             return true;
         });
         test.click("focus search again", 40, 78);
-        test.client("filter for stone before clearing with X", mc -> {
+        test.client("clear stone with one X click before the next frame", mc -> {
             var editor = (BrushScreen) screen(mc);
             typeSearch(editor, "stone");
-            require(editor.searchText().equals("stone"), "Missing query before X");
+            require(editor.searchText().equals("stone"), "Expected stone before X, got '" + editor.searchText() + "'");
+            boolean handled = PlaytestInput.click(editor, 164 * editor.scale(), 78 * editor.scale());
+            require(handled && screen(mc) == editor && editor.searchText().isEmpty() && editor.preview().equals(preview),
+                    "First X click handled=" + handled + ", sameEditor=" + (screen(mc) == editor)
+                            + ", searchText='" + editor.searchText() + "', previewUnchanged=" + editor.preview().equals(preview)
+                            + ", revision=" + editor.preview().id() + " (expected " + preview.id() + ")");
             return true;
         });
-        test.click("clear the query with X", 164, 78);
         var layouts = new ArrayList<List<String>>();
         searchDiorite(-1, layouts);
         test.swatch("search for a replacement in the third swatch", 2);
