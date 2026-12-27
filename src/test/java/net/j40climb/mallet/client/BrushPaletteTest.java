@@ -64,7 +64,7 @@ class BrushPaletteTest {
         assertEquals(Map.of(0,"minecraft:stone",2,DARK), palette.locked);
     }
 
-    @Test void automaticSlotsRespectSparseStockAndNeverMoveOrDropPins() {
+    @Test void automaticSlotsCompactSparseStockWithoutDroppingOrReorderingPins() {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK, LIGHT, DARK, LIGHT), 24));
         var palette = new BrushPalette(draft);
         var stock = Set.of(LIGHT, DARK, "minecraft:stone", "minecraft:andesite");
@@ -73,15 +73,20 @@ class BrushPaletteTest {
             @Override public boolean included(String id) { return !id.equals("minecraft:andesite"); }
         };
         palette.inventory = true;
-        palette.setStop(draft, 1, DARK, BrushColor.MAIN, stock, false, faces);
-        palette.setStop(draft, 3, LIGHT, BrushColor.MAIN, stock, false, faces);
-        assertEquals(List.of(DARK, DARK, LIGHT, LIGHT, LIGHT), draft.mix);
-        palette.setStop(draft, 3, DARK, BrushColor.MAIN, stock, false, faces);
-        assertEquals(java.util.Collections.nCopies(5, DARK), draft.mix);
-        palette.clearStop(draft, 1, stock, false, faces);
-        palette.clearStop(draft, 3, stock, false, faces);
+        palette.locked.put(1, DARK);
+        assertEquals(1, palette.setStop(draft, 3, LIGHT, BrushColor.MAIN, stock, false, faces));
+        assertEquals(List.of(DARK, LIGHT), draft.mix);
+        assertEquals(Map.of(0, DARK, 1, LIGHT), palette.locked);
+        var saved = new net.j40climb.mallet.brush.BrushPreset(draft.settings(), palette.controls());
+        assertEquals(palette.locked, BrushPalette.restore(saved, true).locked);
+        palette.appendAutomatic(draft, stock, false, faces);
+        assertEquals(List.of(DARK, LIGHT), draft.mix);
+        palette.clearStop(draft, 0, stock, false, faces);
+        assertEquals(Map.of(0, LIGHT), palette.locked);
+        assertEquals(List.of(LIGHT), draft.mix);
+        palette.clearStop(draft, 0, stock, false, faces);
         assertTrue(palette.locked.isEmpty());
-        assertEquals(java.util.Collections.nCopies(5, DARK), draft.mix);
+        assertEquals(List.of(LIGHT), draft.mix);
     }
 
     @Test void everyPatternPreservesTheWorkingColorsAndLayoutSeedUntilShuffled() {

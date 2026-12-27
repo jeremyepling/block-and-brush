@@ -369,7 +369,7 @@ final class BrushScreen extends Screen {
 
     private void clearStop(int slot) {
         change(() -> palette.clearStop(draft, slot, available(), preview.creative(), swatches));
-        if (editingStops) target(targetSlot);
+        if (editingStops) target(Math.min(targetSlot, palette.colors.size() - 1));
     }
 
     private void workingRow(GuiGraphicsExtractor g) {
@@ -605,7 +605,7 @@ final class BrushScreen extends Screen {
     }
 
     private String colorTarget() {
-        return targetSlot < 0 || targetSlot == palette.colors.size() ? colorBase() : palette.colors.get(targetSlot);
+        return targetSlot < 0 || targetSlot >= palette.colors.size() ? colorBase() : palette.colors.get(targetSlot);
     }
 
     int selectedColorSlot() { return colors().selectedSlot(); }
@@ -628,7 +628,7 @@ final class BrushScreen extends Screen {
         if (!jump) browser.selectVisible(id);
         if (editingStops) {
             if (!id.equals(palette.locked.get(targetSlot)) || palette.pick().forFace(id) != color)
-                change(() -> palette.setStop(draft, targetSlot, id, color, available(), preview.creative(), swatches));
+                change(() -> targetSlot = palette.setStop(draft, targetSlot, id, color, available(), preview.creative(), swatches));
         } else if (palette.changesSlot(targetSlot, id, color)) {
             change(() -> palette.paintSlot(draft, targetSlot, id, color));
         }

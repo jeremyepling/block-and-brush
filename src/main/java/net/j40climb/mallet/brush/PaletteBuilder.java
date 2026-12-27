@@ -59,7 +59,26 @@ public final class PaletteBuilder {
 
         fillGradient(ramp, 0, steps - 1, candidates(start, available, creative, faces),
                 new Controls(colorShift, seed, faces, style), range, curve);
-        return List.of(ramp);
+        var pins = new HashSet<>(locked.keySet());
+        pins.add(0);
+        if (end != null) pins.add(steps - 1);
+        return compact(ramp, pins);
+    }
+
+    // Automatic slots never compete with a pin or use a second face of a
+    // material already in the row. Explicitly repeated pins remain intentional.
+    private static List<String> compact(String[] ramp, Set<Integer> pins) {
+        var occupied = new HashSet<String>();
+        for (int slot : pins) {
+            if (slot >= 0 && slot < ramp.length && ramp[slot] != null)
+                occupied.add(Pigments.swatch(ramp[slot]));
+        }
+        var colors = new ArrayList<String>();
+        for (int slot = 0; slot < ramp.length; slot++) {
+            var id = ramp[slot];
+            if (id != null && (pins.contains(slot) || occupied.add(Pigments.swatch(id)))) colors.add(id);
+        }
+        return List.copyOf(colors);
     }
 
     /** Interpolate between stops and rank the companions outside them once per shuffle. */
@@ -88,20 +107,32 @@ public final class PaletteBuilder {
             int leftSlots = first == last ? size - 1 : first;
             Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed, right == null ? leftSlots : 0);
             Iterator<String> after = right == null ? before : right.choices(seed, size - last - 1);
+            var occupied = new HashSet<String>();
+            for (String id : ramp) if (id != null) occupied.add(Pigments.swatch(id));
             for (int distance = 1; first >= distance || last + distance < size; distance++) {
-                if (first >= distance) ramp[first - distance] = before.hasNext() ? before.next() : from;
-                if (last + distance < size) ramp[last + distance] = after.hasNext() ? after.next() : to;
+                if (first >= distance) ramp[first - distance] = nextUnused(before, occupied);
+                if (last + distance < size) ramp[last + distance] = nextUnused(after, occupied);
             }
-            return List.of(ramp);
+            return compact(ramp, stops.keySet());
         };
+    }
+
+    private static String nextUnused(Iterator<String> choices, Set<String> occupied) {
+        while (choices.hasNext()) {
+            String id = choices.next();
+            if (occupied.add(Pigments.swatch(id))) return id;
+        }
+        return null;
     }
 
     private static void fillGradient(String[] ramp, int first, int last, List<String> candidates,
                                      Controls controls, int range, Curve curve) {
         var faces = controls.faces;
         var used = new HashSet<Integer>();
+        var occupied = new HashSet<String>();
         for (String id : ramp) if (id != null) {
             used.add(controls.style.matchingTone(id, faces).rgb());
+            occupied.add(Pigments.swatch(id));
         }
 
         int left = first;
@@ -118,7 +149,7 @@ public final class PaletteBuilder {
                 int direction = from.l() > .55 ? -1 : 1;
                 double target = from.l() + direction * span;
                 Tone aim = new Tone(0, target, from.a(), from.b());
-                ramp[right] = controls.closest(candidates, used, aim, ramp[left], ramp[left], 0, 1);
+                ramp[right] = controls.closest(candidates, used, occupied, aim, ramp[left], ramp[left], 0, 1);
             }
             Tone to = controls.style.matchingTone(ramp[right], faces);
             // Fill from the lighter end so swapping the anchors reverses the same choices.
@@ -133,7 +164,7 @@ public final class PaletteBuilder {
                 if (curve == Curve.FAST) t = step == 1 ? 1 - (1 - t) * (1 - t) : t * t;
                 Tone aim = new Tone(0, from.l() + t * (to.l() - from.l()),
                         from.a() + t * (to.a() - from.a()), from.b() + t * (to.b() - from.b()));
-                ramp[i] = controls.closest(candidates, used, aim, ramp[i - step], step == 1 ? ramp[right] : ramp[left],
+                ramp[i] = controls.closest(candidates, used, occupied, aim, ramp[i - step], step == 1 ? ramp[right] : ramp[left],
                         Math.min(from.l(), to.l()), Math.max(from.l(), to.l()));
             }
             // Sparse inventories can put the closest matches out of order. Project onto the
@@ -197,12 +228,10 @@ public final class PaletteBuilder {
             var options = choices(seed, slots);
             var colors = new ArrayList<String>();
             colors.add(anchor);
-            int lastPin = locked.isEmpty() ? 0 : Collections.max(locked.keySet());
             for (int i = 1; i < steps; i++) {
                 if (locked.containsKey(i)) colors.add(locked.get(i));
                 else if (options.hasNext()) colors.add(options.next());
-                else if (i < lastPin) colors.add(anchor);
-                else break;
+
             }
             return List.copyOf(colors);
         }
@@ -234,7 +263,7 @@ public final class PaletteBuilder {
     }
 
     private record Controls(int colorShift, int seed, Pigments.Faces faces, Style style) {
-        String closest(List<String> options, Set<Integer> used, Tone aim, String previous, String endpoint,
+        String closest(List<String> options, Set<Integer> used, Set<String> occupied, Tone aim, String previous, String endpoint,
                        double darkest, double lightest) {
             var closest = new ColorMatch.Best(seed, .065);
             double shift = colorShift == 2 ? .04 : colorShift * .012;
@@ -243,7 +272,7 @@ public final class PaletteBuilder {
             boolean neutral = Math.hypot(aim.a(), aim.b()) < .025;
             for (String id : options) {
                 Tone c = style.matchingTone(id, faces);
-                if (used.contains(c.rgb())) continue;
+                if (used.contains(c.rgb()) || occupied.contains(Pigments.swatch(id))) continue;
                 double tint = ColorMatch.tint(c, aim);
                 double cost = Math.hypot(c.l() - aim.l(), tint - shift);
                 // Keep interior shades between the anchors when stock permits. A sparse
@@ -263,9 +292,10 @@ public final class PaletteBuilder {
                 }
                 closest.consider(id, c, cost);
             }
-            // Once stock runs out, extend the neighboring shade rather than moving a lock.
+            // Keep a valid interpolation reference until compact() removes exhausted slots.
             String best = closest.orElse(previous);
             used.add(style.matchingTone(best, faces).rgb());
+            occupied.add(Pigments.swatch(best));
             return best;
         }
     }

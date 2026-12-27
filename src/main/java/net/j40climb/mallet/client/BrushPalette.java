@@ -59,7 +59,7 @@ final class BrushPalette {
     }
 
     private void adopt(List<String> next) {
-        // A pin identifies one material in one slot, including when sparse stock repeats it.
+        // Only explicitly chosen duplicates can carry multiple pins.
         locked.entrySet().removeIf(pin -> pin.getKey() >= next.size()
                 || !pin.getValue().equals(next.get(pin.getKey())));
         colors = List.copyOf(next);
@@ -89,15 +89,17 @@ final class BrushPalette {
     }
 
     /** The upper row edits stops and regenerates every automatic slot at the displayed size. */
-    void setStop(BrushDraft draft, int index, String id, BrushColor color,
+    int setStop(BrushDraft draft, int index, String id, BrushColor color,
                  Set<String> available, boolean creative, Pigments.Faces faces) {
-        if (index < 0 || index > colors.size() || index >= BrushSettings.MAX_MIX) return;
+        if (index < 0 || index > colors.size() || index >= BrushSettings.MAX_MIX) return index;
         int size = Math.max(colors.size(), index + 1);
         if (size > colors.size()) steps = size;
         locked.put(index, id);
         if (index == 0 || locked.size() == 1) start = id;
         pick = new BrushColor.Pick(id, color);
+        int earlier = (int) locked.keySet().stream().filter(slot -> slot < index).count();
         regenerateStops(draft, size, available, creative, faces);
+        return locked.keySet().stream().sorted().skip(earlier).findFirst().orElseThrow();
     }
 
     void clearStop(BrushDraft draft, int index, Set<String> available, boolean creative, Pigments.Faces faces) {
@@ -138,7 +140,9 @@ final class BrushPalette {
         var measured = pick().matching(faces);
         var pool = PaletteBuilder.blend(base, occupied, available, creative, measured, style);
         var next = new ArrayList<>(colors);
-        next.add(pool.nextCompanion(seed));
+        String companion = pool.nextCompanion(seed);
+        if (colors.stream().anyMatch(id -> Pigments.swatch(id).equals(Pigments.swatch(companion)))) return;
+        next.add(companion);
         steps = next.size();
         choose(draft, seed, next);
     }
@@ -279,6 +283,18 @@ final class BrushPalette {
 
     void choose(BrushDraft draft, int nextSeed, List<String> next) {
         seed = nextSeed;
+        if (locked.entrySet().stream().anyMatch(pin -> pin.getKey() >= next.size()
+                || !pin.getValue().equals(next.get(pin.getKey())))) {
+            // The generator compacts missing slots and never draws a pinned item.
+            // Remap pins by occurrence so two explicit identical pins survive.
+            var pins = new java.util.TreeMap<>(locked);
+            locked.clear();
+            int index = 0;
+            for (String id : pins.values()) {
+                while (index < next.size() && !id.equals(next.get(index))) index++;
+                if (index < next.size()) locked.put(index++, id);
+            }
+        }
         adopt(next);
         draft.colors(colors);
     }

@@ -11,10 +11,12 @@ final class PaletteMatches {
     private record Group(Tone tone, double cost, List<String> faces) {}
 
     private final List<Group> groups;
+    private final List<Group> nearby;
     private final List<Group> accents;
 
-    private PaletteMatches(List<Group> groups, List<Group> accents) {
+    private PaletteMatches(List<Group> groups, List<Group> nearby, List<Group> accents) {
         this.groups = groups;
+        this.nearby = nearby;
         this.accents = accents;
     }
 
@@ -28,6 +30,7 @@ final class PaletteMatches {
         boolean needsAccent = style == Style.VALUE && pins.stream().noneMatch(pin ->
                 ColorMatch.tint(base, style.matchingTone(pin, faces)) >= .045);
         var ranked = new ArrayList<Candidate>();
+        var nearby = new ArrayList<Candidate>();
         var accents = new ArrayList<Candidate>();
         double chroma = Math.hypot(base.a(), base.b());
         for (String id : candidates) {
@@ -43,7 +46,7 @@ final class PaletteMatches {
             // Compare the whole face: an isolated dark or bright patch can otherwise
             // make a busy block look like a close match for a uniform surface.
             double lightness = Math.abs(color.l() - base.l());
-            if (lightness > .06) continue;
+            if (lightness > .09) continue;
             var detail = faces.texture(id);
             if (!detail.quiet()) continue;
             double variation = detail.distance(Texture.NONE);
@@ -51,17 +54,18 @@ final class PaletteMatches {
             double saturation = Math.hypot(color.a(), color.b());
             // As both faces approach gray, favor shared tint and grain over exact lightness.
             double neutral = Math.max(0, 1 - Math.max(chroma, saturation) / .05);
-            if (lightness <= .03 * (1 + neutral) && tint <= .035 && saturation <= chroma + .02
+            if (tint <= .035 && saturation <= chroma + .02
                     && PaletteBuilder.blends(base, color)) {
                 double fit = Math.hypot(tint * (1 + neutral), lightness * (1 - .8 * neutral));
-                ranked.add(new Candidate(id, color, fit + .4 * variation + .35 * neutral * detail.distance(texture)));
+                var pool = lightness <= .03 * (1 + neutral) ? ranked : nearby;
+                pool.add(new Candidate(id, color, fit + .4 * variation + .35 * neutral * detail.distance(texture)));
             } else if (needsAccent && lightness <= .03 && tint >= .045
                     && saturation <= Math.max(.07, chroma + .02)) {
                 accents.add(new Candidate(id, color, lightness + .25 * variation
                         + .15 * detail.distance(texture) - .45 * Math.min(.085, tint)));
             }
         }
-        return new PaletteMatches(group(ranked, style == Style.NATURAL ? 20 : 16), group(accents, 8));
+        return new PaletteMatches(group(ranked, style == Style.NATURAL ? 20 : 16), group(nearby, 16), group(accents, 8));
     }
 
     private static List<Group> group(List<Candidate> ranked, int limit) {
@@ -82,20 +86,23 @@ final class PaletteMatches {
     }
 
     List<List<String>> pool() {
-        return groups.stream().map(group -> List.copyOf(group.faces)).toList();
+        return java.util.stream.Stream.concat(groups.stream(), nearby.stream()).map(group -> List.copyOf(group.faces)).toList();
     }
 
     Iterator<String> choices(int seed, String anchor, Collection<String> pins, int slots) {
         var options = new ArrayList<>(groups);
         var random = new SplittableRandom(seed);
         if (seed != 0) Collections.shuffle(options, random);
+        // Widen only after exhausting the closer shades. Keep both orders
+        // deterministic so Subtle and Value share the very same companions.
+        options.addAll(nearby);
+        if (seed != 0) Collections.shuffle(options.subList(groups.size(), options.size()), random);
         // Retain every orientation as a possible draw, but offer a different
         // block before spending two automatic slots on faces of the same item.
         var seen = new HashSet<String>();
         seen.add(Pigments.swatch(anchor));
         for (String pin : pins) seen.add(Pigments.swatch(pin));
         var unique = new ArrayList<String>();
-        var alternatives = new ArrayList<String>();
         for (var group : options) {
             int start = seed == 0 ? 0 : random.nextInt(group.faces.size());
             String chosen = group.faces.get(start);
@@ -107,10 +114,8 @@ final class PaletteMatches {
                 }
             }
             if (seen.add(Pigments.swatch(chosen))) unique.add(chosen);
-            else alternatives.add(chosen);
             if (unique.size() == BrushSettings.MAX_MIX) break;
         }
-        unique.addAll(alternatives);
         // Use exactly the Subtle draw, then replace its last requested companion.
         // Keep the quiet row intact when no different material can supply an accent.
         if (slots > 0 && !accents.isEmpty()) {

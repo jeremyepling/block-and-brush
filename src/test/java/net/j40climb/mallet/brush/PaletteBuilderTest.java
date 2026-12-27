@@ -23,7 +23,7 @@ class PaletteBuilderTest {
         }
         var pinned = generate(anchor, null, 7, 2, Map.of(2, START), Set.of(anchor), false,
                 1, 1, Pigments.CATALOG_FACES, Scheme.BLEND);
-        assertEquals(START, pinned.get(2));
+        assertEquals(List.of(anchor, START), pinned);
         assertEquals(Set.of(START, anchor), Set.copyOf(pinned));
     }
 
@@ -88,6 +88,7 @@ class PaletteBuilderTest {
     @Test void stockLimitsOnlySuggestedMaterialsAndShortagesKeepLocksInPlace() {
         var stock = Set.of("minecraft:stone", "minecraft:diamond_block", "minecraft:smithing_table");
         var ramp = generate(START, END, 7, 0, Map.of(3, "minecraft:diorite"), stock, false);
+        assertEquals(6, ramp.size());
         assertEquals("minecraft:diorite", ramp.get(3));
         assertEquals(Set.of(START, END, "minecraft:diorite", "minecraft:stone", "minecraft:diamond_block", "minecraft:smithing_table"), Set.copyOf(ramp));
         assertEquals(ramp, generate(START, END, 7, 0, Map.of(3, "minecraft:diorite"), stock, true));
@@ -194,7 +195,7 @@ class PaletteBuilderTest {
         }
     }
 
-    @Test void extraOrientationsRemainAvailableAfterDistinctMaterials() {
+    @Test void extraOrientationsRemainAvailableAcrossRollsButNeverShareARow() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
                 return List.of("base", "tile", "grain");
@@ -212,8 +213,8 @@ class PaletteBuilderTest {
             var seen = new HashSet<String>();
             for (int seed = 0; seed < 24; seed++) {
                 var row = blend.roll(4, seed);
-                assertEquals(4, row.size());
-                assertEquals(3, row.subList(0, 3).stream().map(Pigments::swatch).distinct().count());
+                assertEquals(3, row.size());
+                assertEquals(3, row.stream().map(Pigments::swatch).distinct().count());
                 seen.addAll(row);
             }
             assertEquals(Set.of("base", "tile", "tile[axis=z]", "grain"), seen);

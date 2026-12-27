@@ -281,7 +281,7 @@ final class PalettePlaytest {
                         "The plain Palette heading still opens Edit");
                 require(editor.selectedSaved() == -1 && editor.savedCount() == 0
                         && editor.workingColors().equals(opening.settings().paletteStrip())
-                        && new HashSet<>(editor.workingColors()).size() == 5, "Wrong opening Blend palette");
+                        && editor.workingColors().stream().map(Pigments::swatch).distinct().count() == 5, "Wrong opening Blend palette");
                 return true;
             });
             patternStrip();
@@ -323,7 +323,7 @@ final class PalettePlaytest {
             boolean generated = java.util.stream.IntStream.rangeClosed(1, 16).anyMatch(seed -> live.equals(
                     PaletteBuilder.generate(from, to, 7, seed, Map.of(0, from, 6, to), Set.of(), true,
                             1, 1, faces, PaletteBuilder.Scheme.GRADIENT)));
-            require(settings.tuning().ordered() && generated && new HashSet<>(live).size() == 7
+            require(settings.tuning().ordered() && generated && live.stream().map(Pigments::swatch).distinct().count() == 7
                     && live.getFirst().equals(from) && live.getLast().equals(to)
                     && settings.equals(preview.settings().withColors(live)), "Wrong live Gradient settings: " + settings);
             expected.addAll(live);
@@ -2296,6 +2296,7 @@ final class PalettePlaytest {
 
     private static void logCompanionPools(BrushPreview preview) {
         var source = new SwatchFace(preview, false);
+        checkSparseCompanions(source);
         for (String name : List.of("stone", "calcite", "oak_planks", "pink_wool", "red_wool", "blue_wool")) {
             String anchor = "minecraft:" + name;
             var faces = BrushColor.MAIN.forPalette(source, anchor);
@@ -2319,6 +2320,15 @@ final class PalettePlaytest {
                 require(first.size() == 5 && first.getFirst().equals(anchor), "Wrong first Subtle stone palette: " + first);
             }
         }
+    }
+
+    private static void checkSparseCompanions(SwatchFace source) {
+        String stone = "minecraft:stone", andesite = "minecraft:andesite", calcite = "minecraft:calcite";
+        var faces = BrushColor.MAIN.forPalette(source, stone);
+        var sparse = PaletteBuilder.anchored(5, Map.of(0, stone), Set.of(stone, andesite), false, faces).apply(0);
+        require(sparse.equals(List.of(stone, andesite)), "Sparse automatic palette must use each stocked material once: " + sparse);
+        var stops = PaletteBuilder.anchored(5, Map.of(1, stone, 4, calcite), Set.of(stone, calcite), false, faces).apply(0);
+        require(stops.equals(List.of(stone, calcite)), "Compacting empty slots must preserve both pins in order: " + stops);
     }
 
 
@@ -2945,7 +2955,8 @@ final class PalettePlaytest {
                 var reference = baseline[0];
                 var colors = editor.workingColors();
                 checkAutomaticPins(editor, 5, 1);
-                require(editor.paletteStyle() == style && oak.equals(colors.getFirst()) && strips.add(List.copyOf(colors)),
+                require(editor.paletteStyle() == style && oak.equals(colors.getFirst())
+                        && colors.stream().map(Pigments::swatch).distinct().count() == 5 && strips.add(List.copyOf(colors)),
                         "Expected a distinct " + style + " palette around Oak Planks: " + colors);
                 require(editor.paletteSeed() == reference.paletteSeed()
                         && preview.settings().equals(reference.preview().settings().withColors(colors))
@@ -2958,22 +2969,26 @@ final class PalettePlaytest {
                 if (style != PaletteBuilder.Style.VALUE) checkStylePool(oak, colors, faces, style);
                 if (style != PaletteBuilder.Style.NATURAL) {
                     var anchor = faces.averageTone(oak);
-                    for (String color : colors)
-                        require(Math.abs(anchor.l() - faces.averageTone(color).l()) <= .03 + 1e-9,
-                                style + " swatch outside ±.03 OKLab lightness of Oak Planks: " + color);
+                    for (String color : colors.subList(1, colors.size())) {
+                        var texture = faces.texture(color);
+                        require(Math.abs(anchor.l() - faces.averageTone(color).l()) <= .09 + 1e-9,
+                                style + " companion outside ±.09 OKLab lightness of Oak Planks: " + color);
+                        require(texture.chroma() <= .02 && texture.lightness() <= .09 && texture.edges() <= .11,
+                                style + " companion exceeds the quiet texture limits: " + color);
+                    }
                     if (style == PaletteBuilder.Style.VALUE) {
                         value[0] = preview;
                     } else {
                         subtle[0] = preview;
                         var valueColors = value[0].settings().paletteStrip();
-                        var changed = java.util.stream.IntStream.range(1, colors.size())
-                                .filter(slot -> !colors.get(slot).equals(valueColors.get(slot))).toArray();
-                        require(changed.length == 1, "Value should replace exactly one automatic companion: " + valueColors + " vs " + colors);
-                        String accentId = valueColors.get(changed[0]);
+                        require(colors.subList(0, 4).equals(valueColors.subList(0, 4)),
+                                "Value should retain Subtle's first four swatches: " + valueColors + " vs " + colors);
+                        String accentId = valueColors.getLast();
                         var accent = faces.averageTone(accentId);
                         require(colors.stream().map(Pigments::swatch).noneMatch(Pigments.swatch(accentId)::equals)
+                                && Math.abs(accent.l() - anchor.l()) <= .03 + 1e-9
                                 && Math.hypot(accent.a() - anchor.a(), accent.b() - anchor.b()) >= .045 - 1e-9,
-                                "Value's accent lacks distinct material or tint contrast: " + accentId);
+                                "Value's final accent needs a distinct material and tint at the same lightness: " + accentId);
                     }
                 }
                 LogUtils.getLogger().info("Palette style {} anchor {} paletteSeed {} layoutSeed {} swatches {}",
@@ -3060,16 +3075,29 @@ final class PalettePlaytest {
         int available = Math.min(colors.size(), 1 + materialShades.size());
         long distinct = colors.stream().map(Pigments::swatch).distinct().count();
         require(distinct == available, style + " used " + distinct + " of " + available + " available materials: " + colors);
-        require(colors.stream().limit(available).map(Pigments::swatch).distinct().count() == available,
-                style + " repeated a material before using its eligible distinct materials: " + colors);
         var usedShades = new HashSet<Integer>();
         for (String face : colors.subList(1, colors.size())) {
-            if (face.equals(anchor)) continue;
             Integer shade = shades.get(face);
             require(shade != null && usedShades.add(shade), style + " used an unavailable or duplicate shade: " + colors);
         }
-        require(usedShades.size() == Math.min(colors.size() - 1, pool.size()),
-                style + " repeated the anchor before its eligible shades ran out: " + colors);
+        if (style == PaletteBuilder.Style.SUBTLE) {
+            var base = faces.averageTone(anchor);
+            var close = pool.stream().map(group -> group.stream()
+                    .filter(face -> withinCloseLightness(base, faces.averageTone(face))).toList()).toList();
+            var closeShades = new HashMap<String, Integer>();
+            for (int shade = 0; shade < close.size(); shade++)
+                matchStyleShade(close, shade, anchor, closeShades, new HashSet<>());
+            int closeSlots = Math.min(colors.size() - 1, closeShades.size());
+            for (int slot = 1; slot < colors.size(); slot++)
+                require(withinCloseLightness(base, faces.averageTone(colors.get(slot))) == (slot <= closeSlots),
+                        "Subtle must fill closer lightness matches before widening the range: " + colors);
+        }
+    }
+
+    private static boolean withinCloseLightness(Pigments.Tone base, Pigments.Tone other) {
+        double chroma = Math.max(Math.hypot(base.a(), base.b()), Math.hypot(other.a(), other.b()));
+        double neutral = Math.max(0, 1 - chroma / .05);
+        return Math.abs(base.l() - other.l()) <= .03 * (1 + neutral);
     }
 
     private static boolean matchStyleShade(List<List<String>> pool, int shade, String anchor,
@@ -3217,7 +3245,7 @@ final class PalettePlaytest {
         var faces = new SwatchFace(next);
         var base = faces.tone(pink);
         var row = next.settings().paletteStrip();
-        require(row.size() >= 2 && row.getFirst().equals(pink) && new HashSet<>(row).size() == row.size(),
+        require(row.size() >= 2 && row.getFirst().equals(pink) && row.stream().map(Pigments::swatch).distinct().count() == row.size(),
                 "Unexpected pink Blend " + row);
         for (String id : row) {
             require(chromaticCompanion(base, candidateTone(faces, id)),
