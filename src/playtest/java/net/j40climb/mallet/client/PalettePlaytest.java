@@ -3731,7 +3731,9 @@ final class PalettePlaytest {
         var source = new SwatchFace(preview, BrushClient.preferences().transparent());
         return new Pigments.Faces() {
             @Override public Pigments.Tone tone(String id) { return candidateTone(source, id); }
+            @Override public Pigments.Tone averageTone(String id) { return source.averageTone(id); }
             @Override public double contrast(String id) { return source.contrast(id); }
+            @Override public Pigments.Texture texture(String id) { return source.texture(id); }
             @Override public boolean included(String id) { return source.included(id); }
             @Override public boolean supported(String id) { return source.supported(id); }
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
