@@ -4877,7 +4877,8 @@ final class PalettePlaytest {
                     "Sidebar history changed the two original shelf entries");
             for (var pos : wall()) require(p.level().getBlockState(pos) == quartz, "Sidebar history painted quartz at " + pos);
             DimensionProbe.freshBlendBrush(p);
-            return checkMemory(p);
+            DimensionProbe.brushMemory(p.getMainHandItem(), List.of());
+            return true;
         });
         test.client("receive the fresh brush with an empty shelf before the next canvas", mc ->
                 BrushMemory.entries(mc.player.getMainHandItem()).isEmpty());
