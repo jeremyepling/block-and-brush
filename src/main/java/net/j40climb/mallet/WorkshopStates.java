@@ -204,15 +204,44 @@ public final class WorkshopStates {
         return null;
     }
 
+    /** Bind unqualified rotations to the same first cell that supplies the sidebar sprite. */
+    record SwatchOrigin(String source, Direction face) {
+        Map<String, BlockState> orientations(List<String> mix) {
+            var resolved = new HashMap<String, BlockState>();
+            for (var id : mix) {
+                if (!rotations(id).isEmpty()) resolved.put(id, swatchState(source, id, face));
+            }
+            return resolved;
+        }
+
+        BlockState paint(String before, String choice, Direction normal, BlockState displayed) {
+            // Explicit rotations already encode their face. Shapes and connections retain local properties.
+            if (displayed == null) return swatchState(before, choice, normal);
+            if (!isLog(displayed)) return displayed;
+            var axis = BlockStateProperties.AXIS;
+            var preferred = displayed.getValue(axis);
+            if (preferred == face.getAxis()) return displayed.setValue(axis, normal.getAxis());
+
+            // Preserve a receiving log's axis only if it already shows side grain here.
+            var existing = decode(before);
+            if (isLog(existing) && existing.getValue(axis) != normal.getAxis())
+                return displayed.setValue(axis, existing.getValue(axis));
+            return sideGrain(displayed, normal);
+        }
+    }
+
+    private static BlockState sideGrain(BlockState log, Direction face) {
+        if (log.getValue(BlockStateProperties.AXIS) != face.getAxis()) return log;
+        return log.setValue(BlockStateProperties.AXIS, face.getAxis().isVertical() ? Direction.Axis.X : Direction.Axis.Y);
+    }
+
     /** Resolve the same legal state for the swatch, hover preview and committed stroke. */
     static BlockState paintedState(BlockState source, Block block, Direction face, String choice) {
         if (choice.indexOf('[') >= 0) {
             var rotated = rotations(Plan.item(choice)).get(choice);
             if (rotated == null || !rotated.is(block)) throw new IllegalArgumentException("Invalid paint orientation");
             // A saved side-grain swatch can be reused on a surface with a different normal.
-            if (isLog(rotated) && rotated.getValue(BlockStateProperties.AXIS) == face.getAxis())
-                return rotated.setValue(BlockStateProperties.AXIS, face.getAxis().isVertical() ? Direction.Axis.X : Direction.Axis.Y);
-            return rotated;
+            return isLog(rotated) ? sideGrain(rotated, face) : rotated;
         }
         // Mushroom faces are connections, never copy unrelated directional flags from a fence.
         if (block instanceof HugeMushroomBlock) return block.defaultBlockState();

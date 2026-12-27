@@ -11,8 +11,10 @@ param(
     [switch]$SketchbookOnly,
     [switch]$CameraOnly,
     [switch]$PaletteOnly,
+    [switch]$WallSampleOnly,
     [switch]$PaletteBenchOnly,
     [switch]$SurfaceWalls,
+    [switch]$LogGrainOnly,
     [switch]$WeatherWalls,
     [Alias('WashOnly')][switch]$MaterialPreviewOnly,
     [Alias('Wash4K')][switch]$MaterialPreview4K,
@@ -26,13 +28,14 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($env:MINECRAFT_PLAYTEST_INPUT -ne 'hidden' -or $env:JAVA_TOOL_OPTIONS -notmatch 'mouse\.jar=hidden') {
     throw 'Run through workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient with the hidden mouse guard.'
 }
-if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$BoxOnly.IsPresent + [int]$SketchbookOnly.IsPresent + [int]$CameraOnly.IsPresent + [int]$Ecosystem.IsPresent + [int]$MaterialPreviewOnly.IsPresent + [int]$PaletteOnly.IsPresent + [int]$PaletteBenchOnly.IsPresent + [int]$SurfaceWalls.IsPresent + [int]$WeatherWalls.IsPresent -gt 1) {
-    throw 'Choose only one of -TravelOnly, -ControlsOnly, -BoxOnly, -SketchbookOnly, -CameraOnly, -PaletteOnly, -PaletteBenchOnly, -SurfaceWalls, -WeatherWalls, -MaterialPreviewOnly or -Ecosystem.'
+if ([int]$TravelOnly.IsPresent + [int]$ControlsOnly.IsPresent + [int]$BoxOnly.IsPresent + [int]$SketchbookOnly.IsPresent + [int]$CameraOnly.IsPresent + [int]$Ecosystem.IsPresent + [int]$MaterialPreviewOnly.IsPresent + [int]$PaletteOnly.IsPresent + [int]$WallSampleOnly.IsPresent + [int]$PaletteBenchOnly.IsPresent + [int]$SurfaceWalls.IsPresent + [int]$LogGrainOnly.IsPresent + [int]$WeatherWalls.IsPresent -gt 1) {
+    throw 'Choose only one of -TravelOnly, -ControlsOnly, -BoxOnly, -SketchbookOnly, -CameraOnly, -PaletteOnly, -WallSampleOnly, -PaletteBenchOnly, -SurfaceWalls, -LogGrainOnly, -WeatherWalls, -MaterialPreviewOnly or -Ecosystem.'
 }
 if ($Shaders -and (!$MaterialPreviewOnly -or $SodiumJar)) { throw '-Shaders requires -MaterialPreviewOnly and supplies its own Sodium jar.' }
 if ($MaterialPreview4K -and !$MaterialPreviewOnly) { throw '-MaterialPreview4K requires -MaterialPreviewOnly.' }
 if ($SodiumJar -and $Loader -ne 'NeoForge') { throw '-SodiumJar requires NeoForge.' }
-if ($ModJars.Count -and !$Ecosystem) { throw '-ModJars requires -Ecosystem.' }
+if ($ModJars.Count -and !$Ecosystem -and !$LogGrainOnly) { throw '-ModJars requires -Ecosystem or -LogGrainOnly.' }
+if ($LogGrainOnly -and @($ModJars.Keys | Where-Object { $_ -ne 'florafauna' }).Count) { throw '-LogGrainOnly accepts only a florafauna jar override.' }
 
 $checkout = Split-Path $PSScriptRoot -Parent
 $id = [guid]::NewGuid().ToString('N')
@@ -44,14 +47,35 @@ New-Item -ItemType Directory -Path $game | Out-Null
 if ($ControlsOnly) { New-Item -ItemType File -Path (Join-Path $game 'controls-only') | Out-Null }
 if ($CameraOnly) { New-Item -ItemType File -Path (Join-Path $game 'camera-only') | Out-Null }
 if ($PaletteOnly) { New-Item -ItemType File -Path (Join-Path $game 'palette-only') | Out-Null }
+if ($WallSampleOnly) { New-Item -ItemType File -Path (Join-Path $game 'wall-sample-only') | Out-Null }
 if ($PaletteBenchOnly) { New-Item -ItemType File -Path (Join-Path $game 'palette-bench-only') | Out-Null }
 if ($SurfaceWalls) { New-Item -ItemType File -Path (Join-Path $game 'surface-walls') | Out-Null }
+if ($LogGrainOnly) { New-Item -ItemType File -Path (Join-Path $game 'log-grain-only') | Out-Null }
 if ($WeatherWalls) { New-Item -ItemType File -Path (Join-Path $game 'weather-walls') | Out-Null }
 if ($BoxOnly) { New-Item -ItemType File -Path (Join-Path $game 'box-only') | Out-Null }
 if ($SketchbookOnly) { New-Item -ItemType File -Path (Join-Path $game 'sketchbook-only') | Out-Null }
 if ($MaterialPreviewOnly) { New-Item -ItemType File -Path (Join-Path $game 'material-preview-only') | Out-Null }
 if ($MaterialPreview4K) { New-Item -ItemType File -Path (Join-Path $game 'material-preview-4k') | Out-Null }
-if ($SodiumJar -or $Ecosystem -or $Shaders) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
+if ($SodiumJar -or $Ecosystem -or $Shaders -or $LogGrainOnly) { $mods = New-Item -ItemType Directory -Path (Join-Path $game 'mods') }
+if ($LogGrainOnly) {
+    $jars = if ($ModJars.ContainsKey('florafauna')) {
+        Get-Item -LiteralPath $ModJars['florafauna']
+    } elseif (Test-Path -LiteralPath $ModsDir) {
+        Get-ChildItem -LiteralPath $ModsDir -File -Filter "florafauna-$Target-$Loader-*.jar"
+    }
+    if (@($jars).Count -gt 1 -or ($jars -and ($jars.PSIsContainer -or $jars.Extension -ne '.jar'))) {
+        throw 'Expected one FloraFauna jar. Check -ModsDir or pass -ModJars @{ florafauna = <path> }.'
+    }
+    if ($jars) {
+        $copy = Copy-Item -LiteralPath $jars.FullName -Destination $mods.FullName -PassThru
+        $hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA512).Hash
+        "$hash  $($copy.Name)" | Set-Content -LiteralPath (Join-Path $game 'mods.sha512')
+        New-Item -ItemType File -Path (Join-Path $game 'log-grain-florafauna') | Out-Null
+        Write-Host "Testing log grain with $($jars.FullName)"
+    } else {
+        Write-Host 'No local FloraFauna jar found. Testing log grain with vanilla stripped birch.'
+    }
+}
 if ($Shaders) {
     $profileRoot = Split-Path -Parent $ModsDir
     $irisConfig = Join-Path $profileRoot 'config/iris.properties'
@@ -152,6 +176,9 @@ try {
     if ($PaletteOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Palette Builder complete' -Quiet)) {
         throw "Missing Palette Builder assertions in $log"
     }
+    if ($WallSampleOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Wall sampling complete' -Quiet)) {
+        throw "Missing wall sampling assertions in $log"
+    }
     if ($PaletteBenchOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Palette Bench complete' -Quiet)) {
         throw "Missing Palette Bench assertions in $log"
     }
@@ -176,10 +203,16 @@ try {
     if ($SurfaceWalls -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Surface walls complete' -Quiet)) {
         throw "Missing Surface walls assertions in $log"
     }
+    if ($LogGrainOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Log grain complete' -Quiet)) {
+        throw "Missing log grain assertions in $log"
+    }
+    if (($LogGrainOnly -or $WallSampleOnly) -and !(Select-String -LiteralPath $log -SimpleMatch 'Minecraft playtest: all sound muted' -Quiet)) {
+        throw "Missing muted audio confirmation in $log"
+    }
     if ($WeatherWalls -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Weather walls complete' -Quiet)) {
         throw "Missing Weather walls assertions in $log"
     }
-    $full = !$PaletteOnly -and !$PaletteBenchOnly -and !$SurfaceWalls -and !$WeatherWalls -and !$MaterialPreviewOnly -and !$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !$BoxOnly -and !$SketchbookOnly -and !$CameraOnly
+    $full = !$PaletteOnly -and !$WallSampleOnly -and !$PaletteBenchOnly -and !$SurfaceWalls -and !$LogGrainOnly -and !$WeatherWalls -and !$MaterialPreviewOnly -and !$Ecosystem -and !$TravelOnly -and !$ControlsOnly -and !$BoxOnly -and !$SketchbookOnly -and !$CameraOnly
     if ($SketchbookOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Sketchbook scenario restored every block and Survival material' -Quiet)) {
         throw "Missing Sketchbook block and Survival material assertions in $log"
     }
@@ -208,6 +241,6 @@ try {
         Write-Host "Loaded $($loaded.Line.Trim()) from $($jar.Name)"
     }
     $cases = @(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: ')
-    $scenario = if ($PaletteOnly) { 'Palette Builder' } elseif ($PaletteBenchOnly) { 'Palette Bench' } elseif ($SurfaceWalls) { 'Surface walls' } elseif ($WeatherWalls) { 'Weather walls' } elseif ($MaterialPreviewOnly) { 'material preview' } elseif ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($CameraOnly) { 'camera' } elseif ($BoxOnly) { 'box' } elseif ($SketchbookOnly) { 'sketchbook' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
+    $scenario = if ($PaletteOnly) { 'Palette Builder' } elseif ($WallSampleOnly) { 'wall sampling' } elseif ($PaletteBenchOnly) { 'Palette Bench' } elseif ($SurfaceWalls) { 'Surface walls' } elseif ($LogGrainOnly) { 'log grain' } elseif ($WeatherWalls) { 'Weather walls' } elseif ($MaterialPreviewOnly) { 'material preview' } elseif ($TravelOnly) { 'travel' } elseif ($ControlsOnly) { 'controls' } elseif ($CameraOnly) { 'camera' } elseif ($BoxOnly) { 'box' } elseif ($SketchbookOnly) { 'sketchbook' } elseif ($Ecosystem) { 'ecosystem' } else { 'studio' }
     Write-Host "Brush Studio passed $scenario ($Target $Loader, $($cases.Count) checkpoints). See $log"
 } finally { Pop-Location }

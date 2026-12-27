@@ -149,6 +149,8 @@ public final class BrushClient {
         boundStack = client.player.getMainHandItem();
         owner = context;
         level = client.level;
+        // A newly sampled J selection starts its own per-icon drafts. Reopening sends no loaded preset.
+        if (preview.open() && preview.loaded() != null) paletteRows = new BrushRows();
         locked = preview;
         revision.offer(preview.id());
         BrushTerrain.show(level, locked);
@@ -185,9 +187,8 @@ public final class BrushClient {
         while (edit.consumeClick()) {
             if (MalletWheelInput.screen(client) == null && brush(context)) {
                 if (busySelecting() || locked == null && WorkshopTarget.boxSelection()) continue;
-                if (locked == null) target(client, "open");
-                else {
-                    BrushNetwork.send("edit", locked.id(), null,beginRequest(client));
+                if (WorkshopTarget.boxSelection() || !target(client, "open")) {
+                    if (locked != null) BrushNetwork.send("edit", locked.id(), null, beginRequest(client));
                 }
             }
         }
@@ -280,7 +281,7 @@ public final class BrushClient {
         }
     }
 
-    private static void target(Minecraft client, String action) {
+    private static boolean target(Minecraft client, String action) {
         long id = locked != null && owner.equals(MalletWheelInput.Context.capture(client.player)) ? locked.id() : 0;
         var hit = ToolTarget.pick(client.player);
         if (hit != null) {
@@ -301,6 +302,8 @@ public final class BrushClient {
                 level = client.level;
             } else if (action.equals("box_finish")) id = boxTicket;
             BrushNetwork.target(action, id, hit.getBlockPos(), hit.getDirection(),ticket);
+            return true;
         }
+        return false;
     }
 }

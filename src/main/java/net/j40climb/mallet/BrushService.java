@@ -193,12 +193,6 @@ final class BrushService {
             restore(player,request.ticket());
             return;
         }
-        // An existing selection owns the editor even if the crosshair has moved to another face or air.
-        if (request.action().equals("open") && active != null && active.selection != null
-                && active.brush == player.getMainHandItem()) {
-            handle(player,new Request("edit",request.id(),null,null,null,request.ticket()));
-            return;
-        }
         if (request.action().equals("open") && request.target() == null) {
             restore(player,request.ticket());
             return;
@@ -212,6 +206,12 @@ final class BrushService {
         }
         if (request.action().equals("hover") || request.action().equals("box_hover")) {
             hover(player,request);
+            return;
+        }
+        // A late edit from the previous wall must not clear or change its replacement.
+        if (active != null && active.selection != null && request.id() > 0 && request.id() < active.start
+                && !request.action().equals("box_finish")) {
+            if (request.ticket() != 0) restore(player,request.ticket());
             return;
         }
         if (request.target() != null) {
@@ -246,7 +246,7 @@ final class BrushService {
             BrushNetwork.preview(player,preview,request.ticket());
         } catch (IllegalStateException | IllegalArgumentException error) {
             // A failed pick (for example an unsupported sample) must not discard the selected surfaces.
-            if (Set.of("sample","toggle","box_start","box_finish").contains(request.action())) restore(player,request.ticket());
+            if (Set.of("sample","toggle","open","box_start","box_finish").contains(request.action())) restore(player,request.ticket());
             else {
                 leaveLevel(player);
                 BrushNetwork.preview(player,null,request.ticket());
@@ -293,9 +293,21 @@ final class BrushService {
             throw new IllegalStateException("Hold a Paintbrush to paint");
         // A slot or game-mode change can precede the next player tick.
         boolean suggestion = request.action().equals("suggest") || request.action().equals("suggest_open");
-        if (suggestion || request.action().equals("box_start") || request.action().equals("box_finish")) tick(player);
+        if (suggestion || request.action().equals("open") || request.action().equals("box_start") || request.action().equals("box_finish")) tick(player);
         ServerLevel level = player.level();
         Session s = SESSIONS.get(player);
+        if (request.action().equals("open") && request.target() != null && s != null && s.selection != null) {
+            if (request.id() != s.revision || s.corner != null) return s.latest;
+            var hit = request.target();
+            if (s.boxes || s.selection.cells().containsKey(new Point(hit.getX(),hit.getY(),hit.getZ())))
+                return new BrushService(player,level,tool,s).preview(true);
+
+            // Scan first. An unsupported target leaves the old selection intact.
+            var next = new Session(level,player.getMainHandItem());
+            var preview = new BrushService(player,level,tool,next).run(request);
+            SESSIONS.put(player,next);
+            return preview;
+        }
         if (request.action().equals("delete_mix") || request.action().equals("undo_delete")) {
             if (s == null || s.selection == null || s.binding == null || !s.binding.valid(player,s.revision))
                 return null;
@@ -333,7 +345,7 @@ final class BrushService {
         if (request.target() != null) {
             if (!Set.of("sample","click","toggle","open","box_start","box_finish").contains(action))
                 throw new IllegalStateException("Invalid aim");
-            if ((action.equals("click") || action.equals("open")) && session.selection != null)
+            if (action.equals("click") && session.selection != null)
                 return preview(true);
             return select(request,action.equals("box_finish") ? corner : null);
         }
@@ -536,19 +548,28 @@ final class BrushService {
         return new Draft(session.settings,session.automaticMix).edit(next,player.isCreative(),remix);
     }
 
+    // The sidebar and the stroke must use the same reference, even if Runoff filters out this cell.
+    private WorkshopStates.SwatchOrigin swatchOrigin() {
+        var selection = session.selection;
+        var first = selection.cells().entrySet().iterator().next();
+        return new WorkshopStates.SwatchOrigin(first.getValue().block(), direction(selection.normals().get(first.getKey())));
+    }
+
     private Plan plan(BrushSettings settings) {
         var selection = session.selection;
         validate(settings);
         selection.checkReach(p -> ToolTarget.nearby(player,pos(p)));
         selection.check(this::read);
         if (settings.runoff()) selection = selection.filtered(this::opaque);
-        var colors = Patterns.changes(selection.cells(),selection.normals(),settings,this::solid,this::opaque);
+        var origin = swatchOrigin();
+        var oriented = origin.orientations(settings.mix());
+        var colors = Patterns.changes(selection.cells(),selection.normals(),settings,this::solid,this::opaque,oriented.keySet());
         var proposed = new LinkedHashMap<Point,String>();
         for (var entry : colors.entrySet()) {
             var point = entry.getKey();
             String before = selection.cells().get(point).block(), color = entry.getValue();
             var face = direction(selection.normals().get(point));
-            String after = WorkshopStates.encode(WorkshopStates.swatchState(before,color,face));
+            String after = WorkshopStates.encode(origin.paint(before, color, face, oriented.get(color)));
             if (!before.equals(after)) proposed.put(point,after);
         }
         return Planner.paint(settings.mode(),selection.cells(),proposed).map(Plan::roofsOnly).orElse(null);
@@ -613,13 +634,12 @@ final class BrushService {
         session.revision = ++sequence;
         if (quote.retryable() != null) session.offers.offer(session.revision,quote.retryable());
         session.binding = PreviewBinding.capture(player,session.revision);
-        var selection = session.selection;
-        var anchor = selection.cells().entrySet().iterator().next();
+        var origin = swatchOrigin();
         if (initializeSample && loaded == null) loaded = BrushPreset.sampled(session.settings, session.automaticMix);
         session.latest = new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
-                direction(selection.normals().get(anchor.getKey())), anchor.getValue().block(),support,session.requestPalette,loaded,session.deletions.available());
+                origin.face(),origin.source(),support,session.requestPalette,loaded,session.deletions.available());
         // Even an identical client mix needs only one request per automatic draft.
         session.requestPalette = false;
         return session.latest;

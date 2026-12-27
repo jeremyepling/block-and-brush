@@ -44,6 +44,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -75,6 +76,11 @@ final class PalettePlaytest {
 
     PalettePlaytest(BrushPlaytest test) {
         this.test = test;
+    }
+
+    void wallSampleOnly() {
+        freshSelectionSampling();
+        test.client("Wall sampling complete", mc -> screen(mc) == null && BrushClient.selection() == null);
     }
 
     void steps() {
@@ -2275,23 +2281,27 @@ final class PalettePlaytest {
         var wallA = new BlockPos(32, 156, 14);
         var wallB = wallA.east(10);
         var wallC = wallB.east(10);
+        var wallD = wallC.east(10);
         String calcite = "minecraft:calcite", cyan = "minecraft:cyan_concrete";
         var sampled = List.of("minecraft:magenta_concrete", "minecraft:blue_concrete", "minecraft:lime_concrete");
+        var destination = List.of("minecraft:orange_concrete", "minecraft:red_concrete", "minecraft:black_concrete");
         var brush = new ItemStack[1];
+        var otherSlot = new ItemStack[1];
         var original = new BrushPreview[1];
         var outlined = new BrushPreview[1];
         var sidebar = new BrushScreen[1];
-        test.server("build three separate surfaces and equip one brush for the entire sampling sequence", p -> {
+        test.server("build separate surfaces and equip one brush for the entire sampling sequence", p -> {
+            p.setGameMode(GameType.CREATIVE);
+            p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            otherSlot[0] = p.getInventory().getItem(8);
+            p.getInventory().setItem(8, new ItemStack(Items.STICK));
             DimensionProbe.freshBlendBrush(p);
             brush[0] = p.getMainHandItem();
             for (var pos : sampleWall(wallA)) p.level().setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-            for (var pos : sampleWall(wallB)) {
-                int x = pos.getX() - wallB.getX();
-                int index = x < 0 || x > 2 ? 0 : x < 2 ? 1 : 2;
-                p.level().setBlock(pos, WorkshopStates.decode(sampled.get(index)), Block.UPDATE_CLIENTS);
-            }
+            for (var pos : sampleWall(wallB)) p.level().setBlock(pos, sampleWallBlock(wallB, sampled, pos), Block.UPDATE_CLIENTS);
             for (var pos : sampleWall(wallC)) p.level().setBlock(pos, WorkshopStates.decode("minecraft:yellow_concrete"), Block.UPDATE_CLIENTS);
-            for (BlockPos center : List.of(wallA, wallB, wallC))
+            for (var pos : sampleWall(wallD)) p.level().setBlock(pos, sampleWallBlock(wallD, destination, pos), Block.UPDATE_CLIENTS);
+            for (BlockPos center : List.of(wallA, wallB, wallC, wallD))
                 p.level().setBlock(new BlockPos(center.getX(), 154, 8), BACKDROP, Block.UPDATE_CLIENTS);
             return aimAtSampleWall(p, wallA);
         });
@@ -2394,13 +2404,182 @@ final class PalettePlaytest {
             return true;
         });
         test.cancelPreview("leave the expanded sampling case without painting either added wall");
-        test.server("remove the three disposable sampling surfaces", p -> {
-            for (BlockPos center : List.of(wallA, wallB, wallC)) {
+        continueWallSampling(wallB, sampled, wallD, destination, wallC, () -> brush[0], cyan);
+        test.server("remove the disposable sampling surfaces", p -> {
+            p.getInventory().setItem(8, otherSlot[0]);
+            p.inventoryMenu.broadcastChanges();
+            for (BlockPos center : List.of(wallA, wallB, wallC, wallD)) {
                 for (var pos : sampleWall(center)) p.level().setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 p.level().setBlock(new BlockPos(center.getX(), 154, 8), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
             return PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 155, -4.5, 0);
         });
+    }
+
+    private void continueWallSampling(BlockPos initial, List<String> initialColors, BlockPos destination, List<String> destinationColors,
+                                      BlockPos matching, Supplier<ItemStack> brush, String changedColor) {
+        var destinationOutline = new HashSet<WorkshopTarget.Line>();
+        var freshDestination = new BrushSettings[1];
+        var edited = new BrushPreview[1];
+        test.server("after cancel, keep the brush and take aim at the disjoint destination", p -> {
+            DimensionProbe.brushCleared(p);
+            require(p.getMainHandItem() == brush.get(), "Cancel switched the brush");
+            return aimAtSampleWall(p, destination);
+        });
+        test.client("the destination is aimed at with no previous selection after cancel", mc -> aimedAtSampleWall(mc, destination)
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+        test.openEditor();
+        test.client("J samples the destination afresh after cancel", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (WorkshopTarget.lines().isEmpty()) return false;
+            assertSampledWall(editor, destination, destinationColors);
+            destinationOutline.addAll(WorkshopTarget.lines());
+            freshDestination[0] = editor.preview().settings();
+            return true;
+        });
+
+        test.minimize();
+        test.select(8);
+        test.client("switching to the stick clears the active selection and preview", mc -> mc.player.getMainHandItem().is(Items.STICK)
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+        test.server("aim back at the first mixed wall while the brush is put away", p -> {
+            require(p.getMainHandItem().is(Items.STICK), "Expected the stick in the other hotbar slot");
+            return aimAtSampleWall(p, initial);
+        });
+        test.select(0);
+        test.server("switching back recovers the exact brush", p -> {
+            require(p.getMainHandItem() == brush.get(), "Swapping slots replaced the brush");
+            return true;
+        });
+        test.client("aim back at the first mixed wall with no stale preview", mc -> aimedAtSampleWall(mc, initial)
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+        test.openEditor();
+        test.client("J samples the first mixed wall after switching slots", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            assertSampledWall(editor, initial, initialColors);
+            preview = editor.preview();
+            return true;
+        });
+        clearAutomaticPin(0);
+        revision("leave the sampled base unpinned", next -> samePreview(preview, next));
+        pinMaterial(1, changedColor);
+        pattern("random");
+        test.client("save the edited Random draft as the reopening control", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            checkAutomaticPins(editor, 3, 1 << 1);
+            require(editor.workingColors().get(1).equals(changedColor), "The edited draft did not keep the chosen swatch");
+            edited[0] = editor.preview();
+            return true;
+        });
+        test.minimize();
+        test.client("keep aiming inside the existing selection", mc -> aimedAtSampleWall(mc, initial));
+        test.openEditor();
+        verifyReopenedDraft("J on the existing selection reopens the unchanged draft", edited);
+        test.minimize();
+        test.server("look into the sky without cancelling the existing selection", p ->
+                PlaytestWorld.teleport(p, PlaytestWorld.level(p), initial.getX() + .5, 155, 8.5, -65));
+        test.client("the brush ray misses while the edited selection remains active", mc -> ToolTarget.pick(mc.player) == null
+                && BrushClient.selection() != null);
+        test.openEditor();
+        verifyReopenedDraft("J while aimed at sky reopens the unchanged draft", edited);
+        test.minimize();
+
+        test.server("aim at the disjoint wall with the same brush and without cancelling", p -> {
+            require(p.getMainHandItem() == brush.get(), "Moving to the disjoint wall replaced the brush");
+            return aimAtSampleWall(p, destination);
+        });
+        test.client("the old draft is still active immediately before J on the disjoint wall", mc -> {
+            if (!aimedAtSampleWall(mc, destination)) return false;
+            require(BrushClient.selection() != null && !WorkshopTarget.boxSelection()
+                    && WorkshopTarget.selectedCount() == 35, "The setup cleared or changed the original Surface selection");
+            samePreview(edited[0], BrushClient.selection());
+            return true;
+        });
+        test.openEditor();
+        test.client("J on the disjoint wall replaces the old selection and samples only its live colors", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            assertSampledWall(editor, destination, destinationColors);
+            require(destinationOutline.equals(new HashSet<>(WorkshopTarget.lines())), "The locked outline is not exactly the destination wall");
+            var settings = editor.preview().settings();
+            var fresh = freshDestination[0];
+            require(settings.mode().equals(fresh.mode()) && settings.pattern().equals(fresh.pattern())
+                    && settings.size() == fresh.size() && settings.reach() == fresh.reach()
+                    && settings.tuning().equals(fresh.tuning()), "The transferred draft differs from a fresh selection after cancel");
+            preview = editor.preview();
+            return true;
+        });
+        pattern("random");
+        test.client("switching patterns on the destination does not resurrect the old Random row", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            assertSampledWall(editor, destination, destinationColors);
+            require(destinationOutline.equals(new HashSet<>(WorkshopTarget.lines())), "Switching patterns changed the destination outline");
+            return true;
+        });
+        test.server("moving the preview left both authoritative mixed walls untouched", p -> {
+            for (var pos : sampleWall(initial))
+                require(p.level().getBlockState(pos) == sampleWallBlock(initial, initialColors, pos), "The old wall changed at " + pos);
+            for (var pos : sampleWall(destination))
+                require(p.level().getBlockState(pos) == sampleWallBlock(destination, destinationColors, pos), "The destination wall changed at " + pos);
+            return true;
+        });
+
+        pinMaterial(1, changedColor);
+        test.minimize();
+        test.server("set up a disjoint wall with exactly the same starting colors", p -> {
+            require(p.getMainHandItem() == brush.get(), "Setting up the matching wall switched the brush");
+            for (var pos : sampleWall(matching))
+                p.level().setBlock(pos, sampleWallBlock(matching, destinationColors, pos), Block.UPDATE_CLIENTS);
+            return aimAtSampleWall(p, matching);
+        });
+        test.client("aim at the identical wall with the edited original still locked", mc -> {
+            if (!aimedAtSampleWall(mc, matching)
+                    || mc.level.getBlockState(matching) != sampleWallBlock(matching, destinationColors, matching)) return false;
+            require(BrushClient.selection() != null && BrushClient.selection().settings().paletteStrip().get(1).equals(changedColor),
+                    "The setup discarded the edited draft before J");
+            return true;
+        });
+        test.openEditor();
+        test.client("J also replaces the selected wall when the new wall has identical colors", mc -> {
+            assertSampledWall((BrushScreen) screen(mc), matching, destinationColors);
+            int offset = matching.getX() - destination.getX();
+            var actual = WorkshopTarget.lines();
+            require(actual.size() == destinationOutline.size() && destinationOutline.stream().allMatch(expected -> actual.stream()
+                    .anyMatch(line -> Math.abs(line.x1() - expected.x1() - offset) < 1e-8
+                            && Math.abs(line.x2() - expected.x2() - offset) < 1e-8
+                            && line.y1() == expected.y1() && line.y2() == expected.y2()
+                            && line.z1() == expected.z1() && line.z2() == expected.z2() && line.color() == expected.color())),
+                    "Identical wall colors retained the old outline");
+            return true;
+        });
+        test.cancelPreview("cancel the matching wall selection without painting");
+    }
+
+    private void verifyReopenedDraft(String name, BrushPreview[] edited) {
+        test.client(name, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            samePreview(edited[0], editor.preview());
+            require(WorkshopTarget.selectedCount() == 35 && editor.workingColors().equals(edited[0].settings().paletteStrip()),
+                    "Reopening changed the original selection or live colors");
+            checkAutomaticPins(editor, 3, 1 << 1);
+            return true;
+        });
+    }
+
+    private static void assertSampledWall(BrushScreen editor, BlockPos center, List<String> colors) {
+        var opened = editor.preview();
+        require(opened.source().equals(colors.get(1)) && opened.face() == Direction.NORTH && WorkshopTarget.selectedCount() == 35,
+                "Wrong source or selection when sampling the wall at " + center + ": " + opened.source());
+        require(editor.workingColors().equals(colors) && opened.settings().paletteStrip().equals(colors),
+                "Wrong live sampled colors at " + center + ": " + editor.workingColors());
+        checkAutomaticPins(editor, colors.size(), 1);
+        var points = new HashSet<Point>();
+        for (var pos : sampleWall(center)) points.add(point(pos));
+        require(!opened.blocks().isEmpty() && points.containsAll(opened.blocks().keySet()), "Preview does not stay on the sampled wall at " + center);
+    }
+
+    private static BlockState sampleWallBlock(BlockPos center, List<String> colors, BlockPos pos) {
+        int x = pos.getX() - center.getX();
+        return WorkshopStates.decode(colors.get(x < 0 || x > 2 ? 0 : x < 2 ? 1 : 2));
     }
 
     private static Iterable<BlockPos> sampleWall(BlockPos center) {

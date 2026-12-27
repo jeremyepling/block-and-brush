@@ -83,12 +83,20 @@ public final class BrushPlaytest {
             new PalettePlaytest(this).steps();
             return;
         }
+        if (Files.exists(game.resolve("wall-sample-only"))) {
+            new PalettePlaytest(this).wallSampleOnly();
+            return;
+        }
         if (Files.exists(game.resolve("palette-bench-only"))) {
             new PalettePlaytest(this).benchmarkOnly();
             return;
         }
         if (Files.exists(game.resolve("surface-walls"))) {
             new SurfaceWallsPlaytest(this).steps();
+            return;
+        }
+        if (Files.exists(game.resolve("log-grain-only"))) {
+            new LogGrainPlaytest(this, Files.exists(game.resolve("log-grain-florafauna"))).steps();
             return;
         }
         if (Files.exists(game.resolve("weather-walls"))) {

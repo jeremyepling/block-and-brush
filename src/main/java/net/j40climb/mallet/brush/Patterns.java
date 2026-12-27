@@ -19,14 +19,14 @@ public final class Patterns {
                                           Predicate<Point> opaque) {
         var result = new LinkedHashMap<Point,String>();
         cells.forEach((point, cell) -> result.put(point, cell.block()));
-        result.putAll(changes(cells, normals, settings, solid, opaque));
+        result.putAll(changes(cells, normals, settings, solid, opaque, Set.of()));
         return result;
     }
 
     /** Only paint choices may reach the rotation resolver. Untouched world states can carry unrelated properties. */
     public static Map<Point,String> changes(Map<Point,Cell> cells, Map<Point,Point> normals,
                                             BrushSettings settings, Predicate<Point> solid,
-                                            Predicate<Point> opaque) {
+                                            Predicate<Point> opaque, Set<String> oriented) {
         String pattern = switch (settings.mode()) {
             case "single", "paint" -> "flat";
             case "gradient" -> settings.pattern().equals("horizontal") ? "horizontal" : "vertical";
@@ -160,7 +160,8 @@ public final class Patterns {
                     }
                 }
             }
-            if (!source.equals(color)) result.put(p,color);
+            // A swatch can require a rotation even when the material already matches.
+            if (!source.equals(color) || oriented.contains(color)) result.put(p,color);
         }
         return result;
     }

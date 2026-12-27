@@ -37,12 +37,22 @@ class PatternsTest {
         String cap = "minecraft:brown_mushroom_block";
         var cells = Map.of(existing, new Cell(cap + "[east=false]", null), stone, new Cell(BASE, null));
         var brush = BrushSettings.defaults("paint", List.of(cap), 0);
-        assertEquals(Map.of(stone, cap), Patterns.changes(cells, Map.of(), brush, p -> false, p -> true));
+        assertEquals(Map.of(stone, cap), Patterns.changes(cells, Map.of(), brush, p -> false, p -> true, Set.of()));
         // The resolver still needs an explicit axis even when a saved side swatch matches the encoded source.
         String log = "minecraft:oak_log[axis=y]";
         var side = BrushSettings.defaults("paint", List.of(log), 0);
         assertEquals(Map.of(existing, log), Patterns.changes(Map.of(existing, new Cell(log, null)),
-                Map.of(existing, UP), side, p -> false, p -> true));
+                Map.of(existing, UP), side, p -> false, p -> true, Set.of()));
+    }
+
+    @Test void sampledLogMustReachTheFaceResolverEvenWhenTheItemMatches() {
+        String log = "florafauna:stripped_driftwood_log";
+        var side = new Point(0,0,0);
+        var rings = new Point(1,0,0);
+        var cells = Map.of(side, new Cell(log, null), rings, new Cell(log + "[axis=z]", null));
+        var brush = BrushSettings.defaults("paint", List.of(log), 0);
+        assertEquals(Map.of(side, log, rings, log),
+                Patterns.changes(cells, Map.of(), brush, p -> false, p -> true, Set.of(log)));
     }
 
     private static BrushSettings smooth(String pattern, long seed) {
