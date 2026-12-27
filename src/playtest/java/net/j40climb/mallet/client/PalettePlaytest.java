@@ -3050,15 +3050,40 @@ final class PalettePlaytest {
     private static void checkStylePool(String anchor, List<String> colors, SwatchFace faces, PaletteBuilder.Style style) {
         var pool = PaletteBuilder.blend(anchor, Map.of(0, anchor), Set.of(), true,
                 BrushColor.MAIN.forPalette(faces, anchor), style).pool();
-        var eligible = new HashSet<String>();
-        pool.forEach(bucket -> bucket.stream().map(Pigments::swatch).forEach(eligible::add));
-        eligible.remove(anchor);
+        var shades = new HashMap<String, Integer>();
+        var materialShades = new HashMap<String, Integer>();
+        for (int shade = 0; shade < pool.size(); shade++) {
+            for (String face : pool.get(shade)) shades.put(face, shade);
+            matchStyleShade(pool, shade, anchor, materialShades, new HashSet<>());
+        }
+        // One shade can offer several materials, and one material can recur in several shades.
+        int available = Math.min(colors.size(), 1 + materialShades.size());
         long distinct = colors.stream().map(Pigments::swatch).distinct().count();
-        int available = Math.min(colors.size(), 1 + Math.min(pool.size(), eligible.size()));
         require(distinct == available, style + " used " + distinct + " of " + available + " available materials: " + colors);
-        eligible.add(anchor);
-        require(colors.stream().map(Pigments::swatch).allMatch(eligible::contains),
-                style + " used a material from outside its eligible pool: " + colors);
+        require(colors.stream().limit(available).map(Pigments::swatch).distinct().count() == available,
+                style + " repeated a material before using its eligible distinct materials: " + colors);
+        var usedShades = new HashSet<Integer>();
+        for (String face : colors.subList(1, colors.size())) {
+            if (face.equals(anchor)) continue;
+            Integer shade = shades.get(face);
+            require(shade != null && usedShades.add(shade), style + " used an unavailable or duplicate shade: " + colors);
+        }
+        require(usedShades.size() == Math.min(colors.size() - 1, pool.size()),
+                style + " repeated the anchor before its eligible shades ran out: " + colors);
+    }
+
+    private static boolean matchStyleShade(List<List<String>> pool, int shade, String anchor,
+                                           Map<String, Integer> materialShades, Set<String> tried) {
+        for (String face : pool.get(shade)) {
+            String item = Pigments.swatch(face);
+            if (item.equals(anchor) || !tried.add(item)) continue;
+            Integer previous = materialShades.get(item);
+            if (previous == null || matchStyleShade(pool, previous, anchor, materialShades, tried)) {
+                materialShades.put(item, shade);
+                return true;
+            }
+        }
+        return false;
     }
 
     private void nextPaletteStyle(PaletteBuilder.Style expected) {
