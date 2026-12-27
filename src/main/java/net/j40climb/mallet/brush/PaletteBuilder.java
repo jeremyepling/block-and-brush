@@ -11,11 +11,45 @@ public final class PaletteBuilder {
     /** Relationship between colors, independent of how the stroke places them. */
     public enum Scheme { BLEND, GRADIENT }
     public enum Style {
-        NATURAL, VALUE, SUBTLE;
+        // Append new values only. Network controls encode the ordinal.
+        NATURAL, VALUE, SUBTLE, DARK, DEEP, LIGHT, MOSS, EARTH;
 
         public static final Style DEFAULT = SUBTLE;
 
-        public Style next() { return values()[(ordinal() + 1) % values().length]; }
+        public static List<Style> options(String pattern) {
+            return switch (pattern) {
+                case "vertical", "horizontal" -> List.of(DARK, LIGHT, VALUE);
+                case "shadow" -> List.of(DARK, DEEP);
+                case "ground" -> List.of(MOSS, EARTH);
+                case "runoff" -> List.of(DARK, LIGHT, MOSS);
+                default -> List.of(DEFAULT, NATURAL, VALUE);
+            };
+        }
+
+        public static Style initial(String pattern) { return options(pattern).getFirst(); }
+
+        public Style next(String pattern) {
+            var choices = options(pattern);
+            return choices.get((choices.indexOf(this) + 1) % choices.size());
+        }
+
+        public boolean directional() {
+            return this != NATURAL && this != VALUE && this != SUBTLE;
+        }
+
+        // A target in color space, never a required material. The anchor can be
+        // a biome-tinted or resource-pack face, and inventory may be sparse.
+        Tone target(Tone from) {
+            double light = from.l();
+            return switch (this) {
+                case MOSS -> new Tone(0, Math.clamp(light - .12, .38, .56), -.075, .085);
+                case EARTH -> new Tone(0, Math.clamp(light - .18, .31, .50), .035, .065);
+                case DARK, DEEP, LIGHT -> new Tone(0,
+                        Math.clamp(light + (this == LIGHT ? .23 : this == DEEP ? -.36 : -.21), 0, 1),
+                        from.a() * .8, from.b() * .8);
+                default -> throw new IllegalStateException("No automatic endpoint for " + this);
+            };
+        }
 
         Tone matchingTone(String id, Pigments.Faces faces) {
             var average = this == NATURAL ? null : faces.averageTone(id);
@@ -97,7 +131,15 @@ public final class PaletteBuilder {
         var template = new String[size];
         stops.forEach((slot, id) -> template[slot] = id);
         String from = template[first], to = template[last];
-        var inside = last - first + 1 > stops.size() ? candidates(from, available, creative, faces, style) : List.<String>of();
+        var inside = style.directional() || last - first + 1 > stops.size() ? candidates(from, available, creative, faces, style) : List.<String>of();
+        if (style.directional()) return seed -> {
+            var ramp = template.clone();
+            var controls = new Controls(0, seed, faces, style);
+            if (first != last) fillGradient(ramp, first, last, inside, controls, 1, Curve.SMOOTH);
+            controls.extend(ramp, last, size - 1, inside);
+            controls.extend(ramp, first, 0, inside);
+            return compact(ramp, stops.keySet(), faces);
+        };
         var left = first > 0 || first == last ? blend(from, stops, available, creative, faces, style) : null;
         var right = last < size - 1 && last != first ? blend(to, stops, available, creative, faces, style) : null;
         return seed -> {
@@ -254,6 +296,46 @@ public final class PaletteBuilder {
     }
 
     private record Controls(int colorShift, int seed, Pigments.Faces faces, Style style) {
+        // Walk out from a pin. Project onto the requested path so scarce stock
+        // can shorten a ramp but cannot reverse a shadow or a highlight.
+        void extend(String[] ramp, int start, int end, List<String> options) {
+            if (start == end) return;
+            Tone base = style.matchingTone(ramp[start], faces);
+            Tone target = style.target(base);
+            double dl = target.l() - base.l(), da = target.a() - base.a(), db = target.b() - base.b();
+            double span = ColorMatch.squared(target, base);
+            if (span < .0001) return;
+            var occupied = new HashSet<Object>();
+            for (String id : ramp) if (id != null) occupied.add(faces.textureKey(id));
+            int step = Integer.signum(end - start);
+            double progress = 0;
+            boolean shade = style != Style.MOSS && style != Style.EARTH;
+            double previous = base.l();
+            for (int i = start + step; i != end + step; i += step) {
+                double amount = (double) (i - start) / (end - start);
+                var aim = new Tone(0, base.l() + amount * dl, base.a() + amount * da, base.b() + amount * db);
+                var best = new ColorMatch.Best(seed, .05);
+                for (String id : options) {
+                    if (occupied.contains(faces.textureKey(id))) continue;
+                    Tone c = style.matchingTone(id, faces);
+                    double along = (c.l() - base.l()) * dl + (c.a() - base.a()) * da + (c.b() - base.b()) * db;
+                    if (along <= progress || along > span * 1.35 || shade && (c.l() - previous) * dl <= 0) continue;
+                    var detail = faces.texture(id);
+                    double tint = ColorMatch.tint(c, aim);
+                    if (tint > .065 || !detail.quiet(c)) continue;
+                    best.consider(id, c, Math.hypot(c.l() - aim.l(), tint * 1.6)
+                            + .2 * detail.distance(Pigments.Texture.NONE) + .1 * detail.motif());
+                }
+                String next = best.orElse(null);
+                if (next == null) break;
+                ramp[i] = next;
+                occupied.add(faces.textureKey(next));
+                Tone c = style.matchingTone(next, faces);
+                previous = c.l();
+                progress = (c.l() - base.l()) * dl + (c.a() - base.a()) * da + (c.b() - base.b()) * db;
+            }
+        }
+
         String closest(List<String> options, Set<Integer> used, Set<Object> occupied, Tone aim, String previous, String endpoint,
                        double darkest, double lightest) {
             var closest = new ColorMatch.Best(seed, .065);

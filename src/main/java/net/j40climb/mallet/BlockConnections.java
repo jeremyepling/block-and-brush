@@ -14,8 +14,10 @@ final class BlockConnections {
     private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST,
             Direction.SOUTH, Direction.WEST, Direction.UP);
 
+    private static final List<Direction> ALL_SIDES = List.of(Direction.values());
+
     static boolean connector(BlockState state) {
-        return state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock
+        return state.getBlock() instanceof HugeMushroomBlock || state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock
                 || state.getBlock() instanceof IronBarsBlock || state.getBlock() instanceof FenceGateBlock;
     }
 
@@ -23,7 +25,7 @@ final class BlockConnections {
         if (connector(after) || connector(level.getBlockState(p))) return true;
         for (var side : SIDES)
             if (connector(level.getBlockState(p.relative(side.getOpposite())))) return true;
-        return false;
+        return level.getBlockState(p.above()).getBlock() instanceof HugeMushroomBlock;
     }
 
     private static BlockState read(ServerLevel level, Map<BlockPos,Change> edits, BlockPos p) {
@@ -78,6 +80,7 @@ final class BlockConnections {
                 if (!state.canSurvive(level,p) || support != null && edits.containsKey(p.relative(support)))
                     throw blocked(p,"Keep the attachment supported at " + p);
             }
+            if (read(level, edits, p.above()).getBlock() instanceof HugeMushroomBlock) pending.add(p.above());
             for (var side : SIDES) {
                 var q = p.relative(side.getOpposite());
                 if (connector(read(level,edits,q))) pending.add(q);
@@ -89,7 +92,7 @@ final class BlockConnections {
             var original = read(level,edits,p);
             if (!original.getFluidState().isEmpty()) throw blocked(p,"Waterlogged connection at " + p);
             var state = original;
-            for (var side : SIDES) {
+            for (var side : original.getBlock() instanceof HugeMushroomBlock ? ALL_SIDES : SIDES) {
                 var q = p.relative(side);
                 var neighbor = read(level,edits,q);
                 //? if >=26.1 {

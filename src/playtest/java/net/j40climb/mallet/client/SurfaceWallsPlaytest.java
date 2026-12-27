@@ -29,17 +29,23 @@ import net.minecraft.world.level.block.Blocks;
 final class SurfaceWallsPlaytest {
     private static final List<String> SOURCES = List.of("mud_bricks", "stone", "end_stone", "warped_wart_block",
             "polished_tuff", "brown_wool", "oxidized_copper", "smooth_quartz", "cut_copper", "tuff", "gravel", "polished_deepslate");
-    private static final BlockPos CENTER = new BlockPos(7, 156, 14);
-    private static final int HALF_WIDTH = 15, HALF_HEIGHT = 8;
+    static final BlockPos CENTER = new BlockPos(7, 156, 14);
+    static final int HALF_WIDTH = 15, HALF_HEIGHT = 8;
     private static final int CELLS = (2 * HALF_WIDTH + 1) * (2 * HALF_HEIGHT + 1);
-    private static final int WIDTH = 1920, HEIGHT = 1080;
-    private static final long LAYOUT_SEED = 54822;
+    static final int WIDTH = 1920, HEIGHT = 1080;
+    static final long LAYOUT_SEED = 54822;
 
     private final BrushPlaytest test;
 
     SurfaceWallsPlaytest(BrushPlaytest test) { this.test = test; }
 
     void steps() {
+        prepareGallery(test);
+        for (int i = 0; i < SOURCES.size(); i++) sample(i + 1, SOURCES.get(i));
+        test.client("Surface walls complete", mc -> screen(mc) == null && BrushClient.selection() == null);
+    }
+
+    static void prepareGallery(BrushPlaytest test) {
         test.server("prepare the supported surface gallery in daylight", p -> {
             var level = PlaytestWorld.level(p);
             p.setGameMode(GameType.CREATIVE);
@@ -62,8 +68,6 @@ final class SurfaceWallsPlaytest {
             PlaytestFrame.resize(mc, WIDTH, HEIGHT);
             return true;
         });
-        for (int i = 0; i < SOURCES.size(); i++) sample(i + 1, SOURCES.get(i));
-        test.client("Surface walls complete", mc -> screen(mc) == null && BrushClient.selection() == null);
     }
 
     private void sample(int index, String name) {
@@ -152,7 +156,7 @@ final class SurfaceWallsPlaytest {
         test.frame(capture, image -> image.getWidth() == WIDTH && image.getHeight() == HEIGHT);
     }
 
-    private static Iterable<BlockPos> wall() {
+    static Iterable<BlockPos> wall() {
         return BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT, 0),
                 CENTER.offset(HALF_WIDTH, HALF_HEIGHT, 0));
     }

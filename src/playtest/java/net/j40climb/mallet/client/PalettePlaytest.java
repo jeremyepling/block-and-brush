@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.j40climb.mallet.BrushMemory;
+import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
@@ -290,11 +291,11 @@ final class PalettePlaytest {
         var expected = first ? stone : new ArrayList<String>(7);
         canvas(name);
         if (first) {
-            test.client("the fresh Creative brush opens on Subtle Blend with four swatches", mc -> {
+            test.client("the fresh Creative brush opens on its supported Subtle Blend", mc -> {
                 require(Component.translatable("brush.block_and_brush.pattern").getString().equals("Pattern")
                         && Component.translatable("brush.block_and_brush.palette").getString().equals("Palette"),
                         "Expected singular Pattern and Palette headers");
-                require(opening.settings().pattern().equals("blend") && opening.settings().mix().size() == 4
+                require(opening.settings().pattern().equals("blend") && opening.settings().mix().size() <= BrushSettings.DEFAULT_MIX_SIZE
                         && ((BrushScreen) screen(mc)).paletteStyle() == PaletteBuilder.Style.SUBTLE,
                         "Wrong opening brush: " + opening.settings());
                 return true;
@@ -322,12 +323,14 @@ final class PalettePlaytest {
             editControls();
             searchControls();
         }
-        pattern("vertical");
         // Each freshly opened surface starts with its own sampled palette.
         if (first) {
             test.emptySwatch("click an empty slot beyond the end of the working strip", 8);
-            test.frame("palette-empty-swatch-editor", image -> BrushPlaytest.subpage(image)
-                    && BrushPlaytest.mint(image, 77, 56) && BrushPlaytest.gray(image, 86, 56, 0x39));
+            test.frame("palette-empty-swatch-editor", image -> {
+                int center = BrushPlaytest.cellCenter(opening.settings().paletteStrip().size());
+                return BrushPlaytest.subpage(image) && BrushPlaytest.mint(image, center - 9, 56)
+                        && BrushPlaytest.gray(image, center, 56, 0x39);
+            });
             test.back("cancel the empty swatch without adding a color");
             unchangedPreview();
         }
@@ -350,6 +353,7 @@ final class PalettePlaytest {
             require(editor.pinned(0) && editor.pinned(6) && !editor.pinned(5), "Removal lost or moved a pin");
             return true;
         });
+        pattern("vertical");
         test.click("regenerate the unpinned interior between the two endpoints", SHUFFLE_X, SHUFFLE_Y);
         revision("receive the exact live Gradient stops for " + name, next -> {
             var settings = next.settings();
@@ -357,7 +361,7 @@ final class PalettePlaytest {
             var faces = gradientFaces(next);
             boolean generated = java.util.stream.IntStream.rangeClosed(1, 16).anyMatch(seed -> live.equals(
                     PaletteBuilder.generate(from, to, 7, seed, Map.of(0, from, 6, to), Set.of(), true,
-                            1, 1, faces, PaletteBuilder.Scheme.GRADIENT, PaletteBuilder.Style.SUBTLE, PaletteBuilder.Curve.SMOOTH)));
+                            1, 1, faces, PaletteBuilder.Scheme.GRADIENT, PaletteBuilder.Style.DARK, PaletteBuilder.Curve.SMOOTH)));
             require(settings.tuning().ordered() && generated && live.size() >= 2 && live.size() <= 7
                     && (!first || live.size() == 7) && distinctVisibleTextures(live, faces) == live.size()
                     && live.getFirst().equals(from) && live.getLast().equals(to)
@@ -365,6 +369,7 @@ final class PalettePlaytest {
             expected.addAll(live);
         });
         if (first) {
+            for (int slot = 1; slot < 6; slot++) setPalettePin(slot, true);
             pattern("patches");
             test.click("star the original Patches palette", BrushPlaytest.SAVE_X, BrushPlaytest.SAVED_Y);
             revision("save Patches without editing the preview", next -> {
@@ -377,6 +382,7 @@ final class PalettePlaytest {
         }
         pattern("vertical");
         if (first) {
+            for (int slot = 1; slot < 6; slot++) setPalettePin(slot, false);
             captureSidebar();
             checkHistory();
         }
@@ -894,14 +900,15 @@ final class PalettePlaytest {
             test.pattern(name);
             revision("select " + name + " from the pattern strip", next -> {
                 drafts.push(preview);
-                require(selected(next.settings(), name) && next.settings().seed() == opening.settings().seed()
-                        && next.settings().paletteStrip().equals(opening.settings().paletteStrip()),
-                        "Wrong pattern, colors or seed from " + name + ": " + next.settings());
+                require(selected(next.settings(), name) && next.settings().seed() == opening.settings().seed(),
+                        "Wrong pattern or seed from " + name + ": " + next.settings());
                 verifyTerrain(next);
             });
             test.client("keep the sampled pin when selecting " + name, mc -> {
                 var editor = (BrushScreen) screen(mc);
-                checkAutomaticPins(editor, opening.settings().paletteStrip().size(), 1);
+                checkAutomaticPins(editor, editor.workingColors().size(), 1);
+                require(editor.workingColors().getFirst().equals(opening.settings().paletteStrip().getFirst()),
+                        "Pattern lost the original sampled pin");
                 PlaytestInput.move(mc, 300, 150);
                 return true;
             });
@@ -940,20 +947,35 @@ final class PalettePlaytest {
 
     private void pattern(String pattern) {
         test.client("choose " + pattern + " unless already active", mc -> {
-            if (selected(preview.settings(), pattern)) return true;
             var editor = (BrushScreen) screen(mc);
+            if (selected(preview.settings(), pattern)) return true;
             int x = BrushPlaytest.cellCenter(BrushPlaytest.PATTERNS.indexOf(pattern));
             return PlaytestInput.click(editor, x * editor.scale(), 51 * editor.scale());
         });
-        test.client("switch to " + pattern + " without changing colors or seed", mc -> {
-            var next = ((BrushScreen) screen(mc)).preview();
+        test.client("receive the " + pattern + " pattern and its matching palette", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var next = editor.preview();
             if (!selected(next.settings(), pattern)) return false;
             var settings = next.settings();
-            require(settings.mix().equals(preview.settings().mix()) && settings.seed() == preview.settings().seed(),
-                    "Pattern changed the palette or seed: " + settings);
+            require(editor.workingColors().equals(settings.paletteStrip()), "Pattern desynchronized its palette: " + settings);
             preview = next;
             return true;
         });
+    }
+
+    private void setPalettePin(int slot, boolean wanted) {
+        test.swatch("target manually controlled swatch " + slot, slot);
+        test.client((wanted ? "pin " : "unpin ") + "working swatch " + slot, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            return editor.pinned(slot) == wanted || PlaytestInput.click(editor, BrushPlaytest.cellCenter(slot) * editor.scale(),
+                    56 * editor.scale());
+        });
+        test.client("verify explicit pin state without changing the preview", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.pinned(slot) == wanted && editor.preview().equals(preview), "Wrong explicit pin adjustment");
+            return true;
+        });
+        test.back("return to the controlled palette");
     }
 
     private void clearFeedback() {
@@ -1019,6 +1041,7 @@ final class PalettePlaytest {
         revision("restore the Patches layout, settings and all preview cells", next -> samePreview(patches, next));
         unpainted("Changing patterns and Previous");
         pattern("vertical");
+        for (int slot = 1; slot < 6; slot++) setPalettePin(slot, false);
         test.editPalette();
         var gradients = new ArrayDeque<BrushPreview>();
         for (boolean thumbnail : List.of(false, true)) {
@@ -1053,8 +1076,8 @@ final class PalettePlaytest {
         for (int slot = 0; slot < stoneFaces.length; slot++) {
             int left = 6 + 18 * slot;
             for (int i = 0; i < 256; i++) {
-                // The pin badges can cover the upper-right corner of either endpoint.
-                if ((slot == 0 || slot == 6) && i % 16 >= 9 && i / 16 < 7) continue;
+                // The saved Patches reference explicitly pins all seven swatches.
+                if (i % 16 >= 9 && i / 16 < 7) continue;
                 int x = (int) ((left + i % 16 + .5) * scale);
                 int y = (int) ((centerY - 8 + i / 16 + .5) * scale);
                 if ((PlaytestFrame.pixel(image, x, y) & 0xffffff) != (stoneFaces[slot][i] & 0xffffff)) return false;
@@ -1805,26 +1828,36 @@ final class PalettePlaytest {
     }
 
     private void prepareFiveSwatchMagentaFixture(PaletteBuilder.Style style) {
-        test.client("verify the original four-swatch Subtle opening before extending the fixture", mc -> {
+        test.client("verify the original sampled Subtle opening before configuring fixed slots", mc -> {
             var editor = (BrushScreen) screen(mc);
             preview = editor.preview();
             require(editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
                     && editor.workingColors().getFirst().equals("minecraft:magenta_concrete"), "Wrong starting palette for fixture extension");
-            checkAutomaticPins(editor, 4, 1);
+            checkAutomaticPins(editor, editor.workingColors().size(), 1);
             return true;
         });
         if (style == PaletteBuilder.Style.NATURAL) {
             nextPaletteStyle(style);
-        } else {
-            appendMaterial(4, "minecraft:polished_diorite");
-            test.swatch("target the added fifth swatch to leave it unpinned", 4);
-            test.click("unpin the added fifth swatch", BrushPlaytest.cellCenter(4), 56);
-            test.back("return from the fifth swatch editor");
         }
+        var expected = new ArrayList<String>();
+        test.client("fill the fixed-width editing fixture when the opening has fewer than five choices", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            expected.addAll(editor.workingColors());
+            for (String id : List.of("minecraft:polished_diorite", "minecraft:blackstone", "minecraft:smooth_sandstone", "minecraft:cyan_wool")) {
+                if (expected.size() >= 5) break;
+                if (!expected.contains(id)) expected.add(id);
+            }
+            if (!expected.equals(editor.workingColors())) BrushNetwork.send("update", preview.id(),
+                    preview.settings().withColors(expected), BrushClient.editorRequest(mc));
+            return true;
+        });
         test.client("keep the sampled pin and prepare four editable swatches", mc -> {
             var editor = (BrushScreen) screen(mc);
+            if (!editor.workingColors().equals(expected)) return false;
             checkAutomaticPins(editor, 5, 1);
-            require(editor.paletteStyle() == style && editor.preview().equals(preview), "Fixture extension changed the style or pin");
+            require(editor.paletteStyle() == style && editor.preview().settings().equals(preview.settings().withColors(expected)),
+                    "Fixture extension changed the style or placement");
+            preview = editor.preview();
             return true;
         });
     }
@@ -2038,7 +2071,6 @@ final class PalettePlaytest {
 
     private void comparePatternShuffles(String first, String last) {
         var baseline = new BrushPreview[1];
-        var shuffled = new ArrayList<String>();
         test.client("record the Blend with the lighter stop last", mc -> {
             var editor = (BrushScreen) screen(mc);
             checkAutomaticPins(editor, 1 | 1 << 4);
@@ -2048,22 +2080,23 @@ final class PalettePlaytest {
         for (String pattern : List.of("blend", "ground", "runoff", "flat")) {
             if (!pattern.equals("blend")) pattern(pattern);
             var before = new BrushPreview[1];
-            test.client("switch to " + pattern + " without changing the lighter final stop", mc -> {
+            var shuffled = new ArrayList<String>();
+            test.client("switch to " + pattern + " with both explicit endpoints", mc -> {
                 var editor = (BrushScreen) screen(mc);
                 before[0] = preview;
-                require(preview.settings().paletteStrip().equals(baseline[0].settings().paletteStrip())
-                        && preview.settings().seed() == baseline[0].settings().seed(), "Pattern changed the palette or placement seed");
-                checkAutomaticPins(editor, 1 | 1 << 4);
+                var colors = editor.workingColors();
+                require(colors.getFirst().equals(first) && colors.getLast().equals(last)
+                        && preview.settings().seed() == baseline[0].settings().seed(), "Pattern changed the endpoints or placement seed");
+                checkAutomaticPins(editor, colors.size(), 1 | 1 << (colors.size() - 1));
                 return true;
             });
             test.click("shuffle the same pins in " + pattern, SHUFFLE_X, SHUFFLE_Y);
-            revision("the same generator state produces the same swatches in " + pattern, next -> {
+            revision("shuffle automatic companions within " + pattern + " while leaving pins and placement intact", next -> {
                 var colors = next.settings().paletteStrip();
-                require(colors.size() == 5 && colors.getFirst().equals(first) && colors.getLast().equals(last)
+                require(colors.getFirst().equals(first) && colors.getLast().equals(last)
                         && !colors.equals(before[0].settings().paletteStrip())
-                        && next.settings().equals(before[0].settings().withColors(colors)), "Pattern changed the shuffled treatment");
-                if (shuffled.isEmpty()) shuffled.addAll(colors);
-                else require(shuffled.equals(colors), "Shuffling in " + pattern + " produced a different palette: " + colors);
+                        && next.settings().equals(before[0].settings().withColors(colors)), "Shuffle changed the pattern or its pins");
+                shuffled.addAll(colors);
                 if (pattern.equals("flat")) {
                     var material = choiceStates(next, colors).getFirst();
                     for (var pos : wall()) require(proposed(next, pos) == material, "Solid did not use the first swatch at " + pos);
@@ -2090,8 +2123,11 @@ final class PalettePlaytest {
                 revision("restore the identical generator input", next -> samePreview(before[0], next));
             }
             if (!pattern.equals("blend")) {
-                test.undoPattern("return to the anchored Blend");
-                revision("restore the same Blend baseline", next -> samePreview(baseline[0], next));
+                pattern("blend");
+                test.client("return to the exact anchored Blend baseline", mc -> {
+                    samePreview(baseline[0], preview);
+                    return true;
+                });
             }
         }
     }
@@ -3010,7 +3046,7 @@ final class PalettePlaytest {
             require(editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
                     && preview.settings().pattern().equals("blend") && WorkshopTarget.selectedCount() == CELLS,
                     "Wrong starting style or wall selection");
-            checkAutomaticPins(editor, 4, 1);
+            checkAutomaticPins(editor, editor.workingColors().size(), 1);
             return true;
         });
         prepareFiveSwatchMagentaFixture(PaletteBuilder.Style.SUBTLE);
@@ -3691,7 +3727,7 @@ final class PalettePlaytest {
 
     private static boolean logOrStem(String id) {
         String item = Pigments.swatch(id);
-        return item.endsWith("_log") || item.endsWith("_stem");
+        return (item.endsWith("_log") || item.endsWith("_stem")) && !item.equals("minecraft:mushroom_stem");
     }
 
     private static String timberSide(String item, Direction.Axis axis) {
@@ -4935,6 +4971,7 @@ final class PalettePlaytest {
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
+        for (int slot = 0; slot < DRIPS.size(); slot++) setPalettePin(slot, true);
         test.pattern("runoff");
         revision("Runoff starts only beneath the sixteen window columns", next -> {
             original = next;
@@ -5008,6 +5045,7 @@ final class PalettePlaytest {
             PlaytestInput.move(mc, 300, 150);
             return true;
         });
+        for (int slot = 0; slot < strip.size(); slot++) setPalettePin(slot, true);
         test.pattern("ground");
         revision("Ground paints each floating bottom within its own four-block band", next -> {
             require(next.settings().pattern().equals("ground") && next.settings().reach() == 4

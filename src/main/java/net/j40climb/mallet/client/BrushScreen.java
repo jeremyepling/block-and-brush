@@ -289,11 +289,19 @@ final class BrushScreen extends Screen {
             var tile = cell(goal.ordinal(), BrushLayout.PATTERN_TOP);
             boolean active = current == goal;
             boolean hover = square(tile, active || awaiting > 0 ? null :
-                    () -> change(Section.PATTERN, () -> draft.pattern(goal)), null);
+                    () -> switchPattern(goal), null);
             if (active || hover) fillSquare(g, tile, active ? ACCENT : TEXT);
             goal.draw(g, tile.iconX(), tile.iconY());
             if (hover) tip = label(goal.labelKey());
         }
+    }
+
+    private void switchPattern(BrushPattern goal) {
+        var next = rows.switchTo(goal, draft, palette, available(), preview.creative(), swatches);
+        history.switchPattern(draft, palette, goal);
+        draft = new BrushDraft(next.settings());
+        palette = next.palette();
+        update();
     }
 
     private void undo(GuiGraphicsExtractor g, int top, Section section) {
@@ -308,6 +316,11 @@ final class BrushScreen extends Screen {
         int styleLeft = EDGE + 43;
         int styleWidth = command(top, SHUFFLE_SLOT).x() - styleLeft - 2;
         text(g, fit(label("palette"), styleLeft - EDGE - 2), EDGE, top + 5, TEXT);
+        if (BrushPattern.of(draft) != BrushPattern.SOLID) styleButton(g, top, styleLeft, styleWidth);
+        paletteCommands(g, top);
+    }
+
+    private void styleButton(GuiGraphicsExtractor g, int top, int styleLeft, int styleWidth) {
         String key = "style_" + palette.style.name().toLowerCase(Locale.ROOT);
         boolean hover = region(styleLeft, top, styleWidth, TILE,
                 awaiting == 0 && !emptyInventory() ? this::cycleStyle : null);
@@ -317,6 +330,9 @@ final class BrushScreen extends Screen {
         }
         text(g, fit(label(key), styleWidth - 12), styleLeft + 2, top + 5, hover ? TEXT : ACCENT);
         BrushIcon.RIGHT.draw(g, styleLeft + styleWidth - 5, top + TILE / 2, QUIET);
+    }
+
+    private void paletteCommands(GuiGraphicsExtractor g, int top) {
         boolean canRoll = !emptyInventory() && BrushLayout.canShuffleColors(palette);
         if (icon(g, command(top, SHUFFLE_SLOT), BrushIcon.SHUFFLE, awaiting == 0 && canRoll ? this::shuffleColors : null))
             tip = label(canRoll ? "shuffle_palette" : emptyInventory() ? "palette_empty" : "no_free_shades");

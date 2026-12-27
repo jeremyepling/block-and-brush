@@ -143,7 +143,7 @@ public final class WorkshopStates {
                 || block == Blocks.ICE || block == Blocks.BUDDING_AMETHYST) return false;
         // A partial collision box need not contain extra items or data. Include decorations
         // and their orientations, checking support at the destination before committing.
-        return block instanceof RedStoneOreBlock || block instanceof CandleBlock || block instanceof SnowLayerBlock
+        return block instanceof HugeMushroomBlock || block instanceof RedStoneOreBlock || block instanceof CandleBlock || block instanceof SnowLayerBlock
                 || block == Blocks.GRASS_BLOCK || block == Blocks.PODZOL || block == Blocks.MYCELIUM
                 || state.getProperties().stream().allMatch(key -> key == BlockStateProperties.WATERLOGGED
                         || key == BlockStateProperties.HANGING || key == BlockStateProperties.FACING
@@ -214,6 +214,8 @@ public final class WorkshopStates {
                 return rotated.setValue(BlockStateProperties.AXIS, face.getAxis().isVertical() ? Direction.Axis.X : Direction.Axis.Y);
             return rotated;
         }
+        // Mushroom faces are connections, never copy unrelated directional flags from a fence.
+        if (block instanceof HugeMushroomBlock) return block.defaultBlockState();
         var painted = shell(block.defaultBlockState()) ? shellState(block.withPropertiesOf(source)) : block.withPropertiesOf(source);
         if (block instanceof LeavesBlock) return painted.setValue(LeavesBlock.PERSISTENT, true);
         if (isLog(painted) && !isLog(source)) {

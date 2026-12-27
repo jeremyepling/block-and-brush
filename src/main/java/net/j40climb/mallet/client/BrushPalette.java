@@ -34,6 +34,7 @@ final class BrushPalette {
 
     BrushPalette(BrushDraft draft, String source) {
         this(draft.ordered ? draft.mix.getFirst() : source);
+        style = PaletteBuilder.Style.initial(draft.pattern);
         sync(draft);
     }
 
@@ -138,6 +139,14 @@ final class BrushPalette {
         var occupied = new HashMap<Integer, String>();
         for (int i = 0; i < colors.size(); i++) occupied.put(i, colors.get(i));
         var measured = pick().matching(faces);
+        if (style.directional()) {
+            var row = PaletteBuilder.anchored(colors.size() + 1, occupied, available, creative, measured, style).apply(seed);
+            if (row.size() > colors.size()) {
+                steps = row.size();
+                choose(draft, seed, row);
+            }
+            return;
+        }
         var pool = PaletteBuilder.blend(base, occupied, available, creative, measured, style);
         var next = new ArrayList<>(colors);
         String companion = pool.nextCompanion(seed);
@@ -222,9 +231,13 @@ final class BrushPalette {
     // Explicitly shortened palettes, individual paint choices and pins keep their shape.
     // With no pins, use the starting color without turning it into a permanent pin.
     void cycleStyle(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
-        style = style.next();
+        style = style.next(draft.pattern);
+        adapt(draft, available, creative, faces);
+    }
+
+    void adapt(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
         int count = colors.size();
-        if (locked.size() == 1 && steps >= BrushSettings.DEFAULT_MIX_SIZE && draft.mode.equals("texture"))
+        if (locked.size() == 1 && steps >= BrushSettings.DEFAULT_MIX_SIZE && !draft.mode.equals("paint"))
             count = Math.max(count, steps);
         if (count <= locked.size() || count == 1) return;
         var stops = locked.isEmpty() ? Map.of(0, start) : locked;
@@ -281,7 +294,8 @@ final class BrushPalette {
     }
 
     private IntFunction<List<String>> generator(int count, Set<String> available, boolean creative, Pigments.Faces faces) {
-        if (!locked.isEmpty()) return PaletteBuilder.anchored(count, locked, available, creative, faces, style);
+        if (!locked.isEmpty() || style.directional())
+            return PaletteBuilder.anchored(count, locked.isEmpty() ? Map.of(0, start) : locked, available, creative, faces, style);
         var blend = PaletteBuilder.blend(start, locked, available, creative, faces, style);
         return attempt -> blend.roll(count, attempt);
     }

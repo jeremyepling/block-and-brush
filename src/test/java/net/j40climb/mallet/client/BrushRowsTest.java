@@ -14,6 +14,20 @@ class BrushRowsTest {
     private final BrushPalette palette = new BrushPalette(draft);
     private final BrushRows rows = new BrushRows();
 
+    @Test void switchingPatternsScopesPaletteUndoAndRestoresPlacement() {
+        var history = new BrushHistory();
+        history.begin(draft, palette);
+        history.remember(BrushHistory.Section.PALETTE, draft, palette);
+        palette.paintSlot(draft, 1, "minecraft:tuff", BrushColor.MAIN);
+        var expected = draft.settings();
+        history.switchPattern(draft, palette, BrushPattern.SHADOW);
+        draft.pattern(BrushPattern.SHADOW);
+        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE));
+        var restored = history.previous(BrushHistory.Section.PATTERN, draft, palette);
+        assertEquals(expected, restored.settings());
+        assertTrue(history.hasPrevious(BrushHistory.Section.PALETTE));
+    }
+
     @Test void temporarilyPinnedFirstSlotPreservesAnAccentOnTheUnderlyingBase() {
         String ore = "minecraft:nether_gold_ore";
         draft.pattern(BrushPattern.GRADIENT);

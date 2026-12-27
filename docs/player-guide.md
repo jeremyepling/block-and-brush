@@ -129,7 +129,7 @@ The current clipboard clears on travel between dimensions or leaving the world. 
 
 ## Paintbrush
 
-A fresh Paintbrush starts in **Texture** with **Blend**. Solid, Patches, Random, Blend and gradients cover every targeted block. Ground, Shadow and Runoff affect just the parts of the surface exposed to each effect. Choose **Paint** for a solid fill.
+A fresh Paintbrush starts in **Texture** with **Blend**. Solid, Patches, Random, Blend and gradients cover every targeted block. Overgrown, Shadow and Runoff affect just the parts of the surface exposed to each effect. Choose **Paint** for a solid fill.
 
 In **Surface**, **left-click** to preview a surface immediately. Purple marks the selection, honey shows what you can add and red marks blocked cells. **Right-click** to apply one complete preview. With nothing selected, right-click starts a preview. **Esc** in the world cancels.
 
@@ -139,7 +139,7 @@ The brush selects connected surfaces automatically. Exposed faces may touch at e
 
 Every fresh selection samples the current build, including when you aim at a wall and press **J**. **Paint** starts with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. The sampled block starts pinned in the first square. On a mixed wall this is the most common block. If you change blocks by hand, the next selection reads the new materials.
 
-Switching modes with the wheel keeps a separate draft for each mode during your stroke. Changing the pattern in the sidebar keeps the current colors. Cancelling discards the current selection. Use the star next to **Saved** to keep a look on the brush for another build.
+Switching modes with the wheel keeps a separate draft for each mode during your stroke. A new pattern keeps your pins and can suggest different automatic shades. Returning to a pattern brings back its colors and layout, even after closing and reopening **J**. Cancelling discards the current selection. Use the star next to **Saved** to keep a look on the brush for another build.
 
 Choose **Sample** on the wheel to pick a block. Automatic palettes start at five steps for any wall size. Use the lower swatch row to change the palette size. Adding or removing surfaces keeps the palette. Choose **Texture** to preview a palette right away. **Paint** starts with a solid color and uses only the first swatch until you choose a different pattern.
 
@@ -147,9 +147,22 @@ The brush uses the exact block you choose. Painting stairs with stone replaces t
 
 ### Try a palette on the wall
 
-Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Ground, Runoff, Solid or Random. Under **Palette**, the upper row shows how the brush picks blocks. **A** means automatic. Click an **A** and pick a block to generate related shades on both sides. Pick a second block in the upper row to create a gradient between them. Try calcite in the first square and tuff in the fifth. The three middle squares stay automatic. Right-click a chosen block in this row to return it to automatic. Right-click an **A** to remove that slot, or a blank square to add an automatic slot. Left-click a blank square to pick a new block.
+Press **J** and hover over the eight **Pattern** icons for their names. Choose Blend, Patches, Gradient, Shadow, Overgrown, Runoff, Solid or Random. Under **Palette**, the upper row shows how the brush picks blocks. **A** means automatic. Click an **A** and pick a block to generate related shades on both sides. Pick a second block in the upper row to create a gradient between them. Try calcite in the first square and tuff in the fifth. The three middle squares stay automatic. Right-click a chosen block in this row to return it to automatic. Right-click an **A** to remove that slot, or a blank square to add an automatic slot. Left-click a blank square to pick a new block.
 
-Click **Subtle** beside **Palette** to cycle through three ways to fill the automatic squares. **Natural** matches color and texture. **Value** adds one different hue of similar brightness to a **Subtle** palette when available. **Subtle** is the default for a fresh wall. It favors varied grain, avoids strong flecks and allows more tint variation at similar brightness. Subtle and Value leave containers and redstone mechanisms out of automatic suggestions. You can still pick them by hand. Pin one block to compare all three. Each new shade takes the other swatches into account. A middle shade can connect lighter and darker blocks, and the palette stays short if it runs out of distinct textures. Pin two to keep the gradient between them. **Palette Undo** restores your last style and swatches while keeping the current pattern and noise. The star saves the style with the rest of the look.
+Click the style beside **Palette** to change the automatic squares. The first option is the default for each pattern.
+
+| Pattern | Palette styles |
+| --- | --- |
+| Blend, Patches, Random | Subtle, Natural, Value |
+| Gradient | Dark, Light, Value |
+| Shadow | Dark, Deep |
+| Overgrown | Moss, Earth |
+| Runoff | Dark, Light, Moss |
+| Solid | Uses the first swatch |
+
+**Dark** and **Light** shade the surface in opposite directions. **Deep** makes a stronger shadow. **Moss** leans toward green and **Earth** toward warm brown. Pin your own end block to control the transition instead.
+
+ **Natural** matches color and texture. **Value** adds one different hue of similar brightness to a **Subtle** palette when available. **Subtle** is the default for a fresh wall. It favors varied grain, avoids strong flecks and allows more tint variation at similar brightness. Subtle and Value leave containers and redstone mechanisms out of automatic suggestions. You can still pick them by hand. Pin one block to compare all three. Each new shade takes the other swatches into account. A middle shade can connect lighter and darker blocks, and the palette stays short if it runs out of distinct textures. Pin two to keep the gradient between them. **Palette Undo** restores your last style and swatches while keeping the current pattern and noise. The star saves the style with the rest of the look.
 
 The lower row shows the blocks that go on the wall. Click one to change just that swatch and pin it. Click any empty square in this row to add a pinned block at the end, up to nine blocks. Right-click a swatch to remove it. Later swatches and pins shift left. You always keep at least one block.
 
@@ -181,7 +194,7 @@ The [palette exclusions](palette-exclusions.md) report lists blocks omitted from
 
 - For each full block, the picker shows each distinct texture that can face the first selected surface matching your target. For example, choosing the end of a quartz pillar on a wall turns it toward the wall face. A fixed block only offers the face visible there. Looking away keeps the selection. Automatic palettes turn logs and stems to show side grain. Pick a log manually to show the rings on a new block. Repainting an existing log or stem manually keeps its axis. Wood shows bark. Hover for the exact item name. Smithing tables show their underside on ceilings and are available for manual painting. In Survival the browser uses available inventory.
 - Blend with Noise on gives the first swatch the most space. Put the strongest accents toward the end. Solid uses the first swatch. Random scatters colors block by block. Patches gives the first swatch the most space. Gradient follows the order of the palette from top to bottom.
-- Ground starts at the lowest selected block in each wall column, even on floating walls. On roofs it starts at the eaves. Shadow extends down from overhangs. Runoff draws streaks below ledges and across the entire sill of a framed opening. Empty windows, glass, panes and scaffolding stay intact. Streaks vary in length.
+- Overgrown starts at the lowest selected block in each wall column, even on floating walls. On roofs it starts at the eaves. Shadow extends down from overhangs. Runoff draws streaks below ledges and across the entire sill of a framed opening. Empty windows, glass, panes and scaffolding stay intact. Streaks vary in length.
 - Open **All saved** to see up to 12 palettes on this brush, newest first. Hover over a row to check the pattern and noise seed. A question mark marks an unavailable block.
 - Click a row to load its blocks, pins, pattern and noise and return to the sidebar. The Palette and Pattern Undo buttons still work independently. Older saves without pin information start unpinned.
 - Click **×** on the right to delete a palette immediately. Hover to reveal it on long rows. Your wall preview stays in place. Use **Undo palette deletion** in Saved or All saved to put the row back. You can undo several deletions in reverse order until you save a new palette or end the selection.

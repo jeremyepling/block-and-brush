@@ -19,7 +19,7 @@ public record BrushPreset(BrushSettings settings, Controls controls) {
     public static BrushPreset sampled(BrushSettings settings) {
         var strip = settings.paletteStrip();
         return new BrushPreset(settings, new Controls(strip.getFirst(), BrushColor.Pick.AUTO,
-                Math.max(BrushSettings.DEFAULT_MIX_SIZE, strip.size()), 0, PaletteBuilder.Scheme.BLEND, 1, PaletteBuilder.Style.DEFAULT));
+                Math.max(BrushSettings.DEFAULT_MIX_SIZE, strip.size()), 0, PaletteBuilder.Scheme.BLEND, 1, PaletteBuilder.Style.initial(settings.pattern())));
     }
 
     // Pin bits refer to the displayed strip, including repeated blocks. Inventory and

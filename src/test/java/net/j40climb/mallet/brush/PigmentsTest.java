@@ -171,7 +171,9 @@ class PigmentsTest {
         assertEquals(remixed, remixed.resample(true));
 
         var sparse = treatment.withMix(List.of("minecraft:amethyst_block"));
-        assertEquals(sparse.withColors(PaletteBuilder.automatic("minecraft:amethyst_block", 5, true)), sparse.resample(true));
+        var dark = PaletteBuilder.anchored(5, java.util.Map.of(0, "minecraft:amethyst_block"), Set.of(),
+                true, Pigments.CATALOG_FACES, PaletteBuilder.Style.DARK).apply(0);
+        assertEquals(sparse.withColors(dark), sparse.resample(true));
     }
 
     @Test void everySurvivalMaterialCanAnchorFiveDistinctColors() {

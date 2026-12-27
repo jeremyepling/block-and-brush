@@ -29,9 +29,10 @@ class StrokePalettesTest {
         var remixed = built.edit(gradient,true,true);
         assertTrue(remixed.automatic());
         assertTrue(remixed.settings().tuning().ordered());
-        assertEquals(BrushSettings.defaults("texture", List.of(RED), 8).resample(true).mix(), remixed.settings().mix());
+        assertEquals(BrushSettings.defaults("gradient", List.of(RED), 8).resample(true).mix(), remixed.settings().mix());
         var sample = new StrokePalettes().resolve(built.settings(),WHITE,wall(20),true);
-        assertEquals(PaletteBuilder.automatic(WHITE,5,true),sample.settings().mix());
+        assertEquals(BrushSettings.defaults("gradient", List.of(WHITE), 8).resample(true).mix(), sample.settings().mix());
+        assertTrue(Pigments.lightness(sample.settings().mix().getLast()) < Pigments.lightness(WHITE) - .15);
         assertTrue(sample.settings().tuning().ordered());
     }
 

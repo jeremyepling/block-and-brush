@@ -28,7 +28,8 @@ record PaletteAffinity(Tone tone, Texture texture) {
         // At similar brightness a subtle hue change can carry the variation.
         // Keep both the neutral guard and the whole-row span in withinSpan.
         double allowance = .015 * Math.max(0, 1 - light / .06);
-        return light <= .09 && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma())) + allowance;
+        double related = Math.max(0, 1 - quietTint(other) / .035);
+        return light <= .09 + .035 * related && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma())) + allowance;
     }
 
     // Split squared tint distance into change in chroma and the remaining
@@ -49,7 +50,9 @@ record PaletteAffinity(Tone tone, Texture texture) {
         if (natural) return Math.hypot(ColorMatch.distance(tone, other.tone), grain) + symbols;
         // Near gray, hue angle is unstable. Prioritize tint and allow a little more lightness range.
         double neutral = Math.max(0, 1 - Math.max(chroma(), other.chroma()) / .05);
-        return Math.hypot(quietTint(other) * 1.3, lightness(other) * (1 - .5 * neutral))
+        double hue = quietTint(other);
+        double related = Math.max(0, 1 - hue / .035);
+        return Math.hypot(hue * 1.3, lightness(other) * (1 - .5 * Math.max(neutral, related)))
                 + symbols + .35 * grain + .08 * (texture.distance(Texture.NONE) + other.texture.distance(Texture.NONE));
     }
 

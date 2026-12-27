@@ -14,7 +14,7 @@ final class SurfacePalette {
         double grain = Math.hypot(first.distance(other), first.structure(other));
         if (natural) return Math.max(0, 1 - grain / .042);
         double sameGrain = Math.max(0, 1 - grain / .02);
-        double sameShade = Math.max(0, 1 - ColorMatch.distance(a.tone(), b.tone()) / .018);
+        double sameShade = Math.max(0, 1 - ColorMatch.distance(a.tone(), b.tone()) / .032);
         return .3 * sameGrain + .7 * sameShade;
     }
 
@@ -36,7 +36,8 @@ final class SurfacePalette {
                 double hue = natural ? ColorMatch.tint(current.tone(), other.tone())
                         : current.quietTint(other) * (1 - .5 * Math.max(0, 1 - value / .06));
                 tint += weight * hue;
-                light += weight * value;
+                // A small lightness step gives two similar tints distinct roles on the wall.
+                light += weight * (natural ? value : Math.abs(value - .034));
                 double structure = detail.structure(other.texture());
                 grain += weight * Math.hypot(detail.distance(other.texture()), natural ? structure : .35 * structure);
                 nearest = Math.max(nearest, redundancy(current, other, natural));

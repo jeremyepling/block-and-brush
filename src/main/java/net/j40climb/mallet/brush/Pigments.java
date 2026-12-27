@@ -209,6 +209,10 @@ public final class Pigments {
         add("red_concrete_powder", 0xa93633);
         add("white_concrete_powder", 0xe2e4e4);
         add("yellow_concrete_powder", 0xe9c739);
+        // Exterior sprites. The interior is a connection state, not a placeable rotation.
+        add("brown_mushroom_block", 0x957051);
+        add("red_mushroom_block", 0xc93937);
+        add("mushroom_stem", 0xcbc5ba);
         add("smithing_table", 0x3f292c);
         // Representative foliage colors. Actual tints depend on biome and resource pack.
         add("oak_leaves", 0x48812c);
@@ -343,7 +347,7 @@ public final class Pigments {
     }
 
     public static boolean log(String id) {
-        return id.endsWith("_log") || id.endsWith("_stem");
+        return id.endsWith("_log") || id.endsWith("_stem") && !id.substring(id.indexOf(':') + 1).equals("mushroom_stem");
     }
 
     public static String sideGrain(String item, boolean horizontalSurface) {

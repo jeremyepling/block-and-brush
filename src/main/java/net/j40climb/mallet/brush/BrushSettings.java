@@ -133,8 +133,8 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
     /** The client can supply the active resource pack's faces for the very first stroke. */
     public BrushSettings automaticPalette(boolean creative, Set<String> available, Pigments.Faces faces) {
-        return withColors(PaletteBuilder.blend(mix.getFirst(), Map.of(), available, creative, faces, PaletteBuilder.Style.DEFAULT)
-                .roll(DEFAULT_MIX_SIZE, 0));
+        return withColors(PaletteBuilder.anchored(DEFAULT_MIX_SIZE, Map.of(0, mix.getFirst()), available,
+                creative, faces, PaletteBuilder.Style.initial(pattern)).apply(0));
     }
 
     public boolean samePalette(BrushSettings other) {

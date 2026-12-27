@@ -31,7 +31,7 @@ The Mallet remembers roofs you build with it. Swap a hip roof for a gable or str
 
 Aim a fresh **Paintbrush** at the blank side wall and press **J**. On a plain wall, **Subtle** keeps your starting block and looks for four companions with similar colors and gentle texture changes. **Blend** gives the first block the most space, so a stone wall still looks like stone. On a mixed wall, the brush samples the blocks already there.
 
-Try the two shuffle buttons while watching the wall. **Palette** changes the unpinned blocks. **Pattern** moves the same blocks around. Pin a second block in the upper row to fill the **A** slots between them with a gradient. For a mossy foundation, include moss in your palette and choose **Ground**.
+Try the two shuffle buttons while watching the wall. **Palette** changes the unpinned blocks. **Pattern** moves the same blocks around. Pin a second block in the upper row to fill the **A** slots between them with a gradient. Choose **Overgrown** for a mossy foundation, then click **Moss** beside **Palette** to try **Earth** instead. Try **Shadow** under a ledge or **Runoff** below a window. Switch back to compare your earlier choices on the same selection.
 
 [Try the Paintbrush controls](docs/player-guide.md#try-a-palette-on-the-wall) · [How the brush chooses blocks](COLOR.md#automatic-generation-and-placement)
 

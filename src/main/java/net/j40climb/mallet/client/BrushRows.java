@@ -1,11 +1,16 @@
 package net.j40climb.mallet.client;
 
+import java.util.EnumMap;
+import java.util.Set;
+import net.j40climb.mallet.brush.PaletteBuilder;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.client.BrushHistory.Snapshot;
 
 /** A selection owns its working copy and optional comparison. The brush owns all saved entries. */
 final class BrushRows {
+    private final EnumMap<BrushPattern, Snapshot> patterns = new EnumMap<>(BrushPattern.class);
     private Snapshot working;
     private BrushPreset comparison;
 
@@ -29,13 +34,33 @@ final class BrushRows {
     BrushPalette load(BrushPreset preset, boolean inventory) {
         var palette = BrushPalette.restore(preset, inventory);
         comparison = null;
-        working = new Snapshot(preset.settings(), palette.copy());
+        remember(new BrushDraft(preset.settings()), palette);
         return palette;
     }
 
     void remember(BrushDraft draft, BrushPalette palette) {
         comparison = null;
         working = new Snapshot(draft, palette);
+        patterns.put(BrushPattern.of(draft), working);
+    }
+
+    // One draft per icon, scoped to this selection. A new pattern inherits pins.
+    // Returning to a pattern restores its own material and layout shuffles.
+    Snapshot switchTo(BrushPattern goal, BrushDraft current, BrushPalette palette,
+                      Set<String> available, boolean creative, Pigments.Faces faces) {
+        var prior = patterns.get(goal);
+        if (prior != null) return prior.copy();
+        var draft = new BrushDraft(current.settings());
+        draft.pattern(goal);
+        var next = palette.copy();
+        var choices = PaletteBuilder.Style.options(goal.pattern);
+        if (goal != BrushPattern.SOLID && (!choices.equals(PaletteBuilder.Style.options(current.pattern))
+                || !choices.contains(next.style))) {
+            next.style = choices.getFirst();
+            if (next.prepareMatches(available, creative, faces))
+                next.adapt(draft, available, creative, faces);
+        }
+        return new Snapshot(draft.settings(), next);
     }
 
     Snapshot compare(BrushPreset entry, boolean inventory) {
