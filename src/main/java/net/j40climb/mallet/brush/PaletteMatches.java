@@ -10,11 +10,13 @@ final class PaletteMatches {
     private record Candidate(String id, Tone tone, double cost) {}
     private record Group(Tone tone, double cost, List<String> faces) {}
 
+    private final Pigments.Faces faces;
     private final List<Group> groups;
     private final List<Group> nearby;
     private final List<Group> accents;
 
-    private PaletteMatches(List<Group> groups, List<Group> nearby, List<Group> accents) {
+    private PaletteMatches(Pigments.Faces faces, List<Group> groups, List<Group> nearby, List<Group> accents) {
+        this.faces = faces;
         this.groups = groups;
         this.nearby = nearby;
         this.accents = accents;
@@ -65,7 +67,7 @@ final class PaletteMatches {
                         + .15 * detail.distance(texture) - .45 * Math.min(.085, tint)));
             }
         }
-        return new PaletteMatches(group(ranked, style == Style.NATURAL ? 20 : 16), group(nearby, 16), group(accents, 8));
+        return new PaletteMatches(faces, group(ranked, style == Style.NATURAL ? 20 : 16), group(nearby, 16), group(accents, 8));
     }
 
     private static List<Group> group(List<Candidate> ranked, int limit) {
@@ -97,34 +99,34 @@ final class PaletteMatches {
         // deterministic so Subtle and Value share the very same companions.
         options.addAll(nearby);
         if (seed != 0) Collections.shuffle(options.subList(groups.size(), options.size()), random);
-        // Retain every orientation as a possible draw, but offer a different
-        // block before spending two automatic slots on faces of the same item.
-        var seen = new HashSet<String>();
-        seen.add(Pigments.swatch(anchor));
-        for (String pin : pins) seen.add(Pigments.swatch(pin));
+        // Rotations and even different items can display the same sprite.
+        // Distinct faces of the same block are independent choices.
+        var seen = new HashSet<Object>();
+        seen.add(faces.textureKey(anchor));
+        for (String pin : pins) seen.add(faces.textureKey(pin));
         var unique = new ArrayList<String>();
         for (var group : options) {
             int start = seed == 0 ? 0 : random.nextInt(group.faces.size());
             String chosen = group.faces.get(start);
             for (int offset = 0; offset < group.faces.size(); offset++) {
                 var face = group.faces.get((start + offset) % group.faces.size());
-                if (!seen.contains(Pigments.swatch(face))) {
+                if (!seen.contains(faces.textureKey(face))) {
                     chosen = face;
                     break;
                 }
             }
-            if (seen.add(Pigments.swatch(chosen))) unique.add(chosen);
+            if (seen.add(faces.textureKey(chosen))) unique.add(chosen);
             if (unique.size() == BrushSettings.MAX_MIX) break;
         }
         // Use exactly the Subtle draw, then replace its last requested companion.
-        // Keep the quiet row intact when no different material can supply an accent.
+        // Keep the quiet row intact when no different texture can supply an accent.
         if (slots > 0 && !accents.isEmpty()) {
             int index = Math.min(slots - 1, unique.size());
             int start = seed == 0 ? 0 : random.nextInt(accents.size());
             for (int i = 0; i < accents.size(); i++) {
                 var group = accents.get((start + i) % accents.size());
                 for (String id : group.faces) {
-                    if (seen.contains(Pigments.swatch(id))) continue;
+                    if (seen.contains(faces.textureKey(id))) continue;
                     unique.add(index, id);
                     return unique.iterator();
                 }

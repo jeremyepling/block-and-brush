@@ -35,6 +35,15 @@ import net.minecraft.client.renderer.RenderPipelines;
 /** One editor's swatches. A resource reload supplies new model identities and fresh sprites. */
 final class SwatchFace implements Pigments.Faces {
     private record Face(TextureAtlasSprite sprite, int tintIndex) {}
+    private record VisibleTexture(TextureAtlasSprite sprite, int tint) {}
+    private final Map<String, VisibleTexture> textures = new HashMap<>();
+
+    @Override public Object textureKey(String id) {
+        return textures.computeIfAbsent(id, choice -> {
+            var visible = face(choice);
+            return new VisibleTexture(visible.sprite(), tint(choice, visible));
+        });
+    }
     private final Direction target;
     private final BrushPreview.Support support;
     private final boolean transparentBlocks;
@@ -136,10 +145,10 @@ final class SwatchFace implements Pigments.Faces {
         var rotations = WorkshopStates.rotations(item);
         if (rotations.isEmpty()) return List.of(item);
         // The same sprite can be visible in several orientations. Prefer the current choice.
-        var unique = new LinkedHashMap<TextureAtlasSprite, String>();
-        if (rotations.containsKey(sample)) unique.put(faceSprite(sample), sample);
-        unique.putIfAbsent(faceSprite(item), item);
-        for (String key : rotations.keySet()) unique.putIfAbsent(faceSprite(key), key);
+        var unique = new LinkedHashMap<Object, String>();
+        if (rotations.containsKey(sample)) unique.put(textureKey(sample), sample);
+        unique.putIfAbsent(textureKey(item), item);
+        for (String key : rotations.keySet()) unique.putIfAbsent(textureKey(key), key);
         return List.copyOf(unique.values());
     }
 

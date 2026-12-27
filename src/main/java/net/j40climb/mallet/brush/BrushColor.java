@@ -54,6 +54,8 @@ public enum BrushColor {
                 return source.automaticVariants(item, sample);
             }
 
+            @Override public Object textureKey(String id) { return source.textureKey(id); }
+
             @Override public Pigments.Texture texture(String id) { return source.texture(id); }
 
             @Override public Tone averageTone(String id) {

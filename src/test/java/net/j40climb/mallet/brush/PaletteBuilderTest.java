@@ -195,16 +195,19 @@ class PaletteBuilderTest {
         }
     }
 
-    @Test void extraOrientationsRemainAvailableAcrossRollsButNeverShareARow() {
+    @Test void differentFacesCanShareTheRowButRotationsOfTheSameTextureCannot() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
                 return List.of("base", "tile", "grain");
             }
             @Override public List<String> variants(String item, String sample) {
-                return item.equals("tile") ? List.of(item, "tile[axis=z]") : List.of(item);
+                return item.equals("tile") ? List.of(item, "tile[axis=z]", "tile[axis=x]") : List.of(item);
+            }
+            @Override public Object textureKey(String id) {
+                return id.equals("tile[axis=x]") ? "tile" : id;
             }
             @Override public Pigments.Tone tone(String id) {
-                int step = List.of("base", "tile", "tile[axis=z]", "grain").indexOf(id);
+                int step = List.of("base", "tile", "tile[axis=z]", "grain", "tile[axis=x]").indexOf(id);
                 return new Pigments.Tone(step, .5 + .005 * step, 0, 0);
             }
         };
@@ -212,10 +215,11 @@ class PaletteBuilderTest {
             var blend = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, style);
             var seen = new HashSet<String>();
             for (int seed = 0; seed < 24; seed++) {
-                var row = blend.roll(4, seed);
-                assertEquals(3, row.size());
+                var row = blend.roll(5, seed);
+                assertEquals(4, row.size());
+                assertEquals(4, row.stream().map(faces::textureKey).distinct().count());
                 assertEquals(3, row.stream().map(Pigments::swatch).distinct().count());
-                seen.addAll(row);
+                row.stream().map(id -> faces.textureKey(id).toString()).forEach(seen::add);
             }
             assertEquals(Set.of("base", "tile", "tile[axis=z]", "grain"), seen);
         }
@@ -276,6 +280,8 @@ class PaletteBuilderTest {
             assertEquals(List.of(side), PaletteBuilder.neighbors(START, available, false, faces));
             assertEquals(log, Pigments.swatch(side));
             assertEquals(faces.tone(wood), faces.tone(side));
+            assertEquals(faces.textureKey(wood), faces.textureKey(side));
+            assertNotEquals(faces.textureKey(log), faces.textureKey(side));
             assertNotEquals(faces.tone(log), faces.tone(side));
         }
     }

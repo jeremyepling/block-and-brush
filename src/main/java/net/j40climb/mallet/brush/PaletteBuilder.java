@@ -62,21 +62,20 @@ public final class PaletteBuilder {
         var pins = new HashSet<>(locked.keySet());
         pins.add(0);
         if (end != null) pins.add(steps - 1);
-        return compact(ramp, pins);
+        return compact(ramp, pins, faces);
     }
 
-    // Automatic slots never compete with a pin or use a second face of a
-    // material already in the row. Explicitly repeated pins remain intentional.
-    private static List<String> compact(String[] ramp, Set<Integer> pins) {
-        var occupied = new HashSet<String>();
+    // Automatic slots cannot reuse a visible texture. Explicit pins retain their order.
+    private static List<String> compact(String[] ramp, Set<Integer> pins, Pigments.Faces faces) {
+        var occupied = new HashSet<Object>();
         for (int slot : pins) {
             if (slot >= 0 && slot < ramp.length && ramp[slot] != null)
-                occupied.add(Pigments.swatch(ramp[slot]));
+                occupied.add(faces.textureKey(ramp[slot]));
         }
         var colors = new ArrayList<String>();
         for (int slot = 0; slot < ramp.length; slot++) {
             var id = ramp[slot];
-            if (id != null && (pins.contains(slot) || occupied.add(Pigments.swatch(id)))) colors.add(id);
+            if (id != null && (pins.contains(slot) || occupied.add(faces.textureKey(id)))) colors.add(id);
         }
         return List.copyOf(colors);
     }
@@ -107,20 +106,20 @@ public final class PaletteBuilder {
             int leftSlots = first == last ? size - 1 : first;
             Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed, right == null ? leftSlots : 0);
             Iterator<String> after = right == null ? before : right.choices(seed, size - last - 1);
-            var occupied = new HashSet<String>();
-            for (String id : ramp) if (id != null) occupied.add(Pigments.swatch(id));
+            var occupied = new HashSet<Object>();
+            for (String id : ramp) if (id != null) occupied.add(faces.textureKey(id));
             for (int distance = 1; first >= distance || last + distance < size; distance++) {
-                if (first >= distance) ramp[first - distance] = nextUnused(before, occupied);
-                if (last + distance < size) ramp[last + distance] = nextUnused(after, occupied);
+                if (first >= distance) ramp[first - distance] = nextUnused(before, occupied, faces);
+                if (last + distance < size) ramp[last + distance] = nextUnused(after, occupied, faces);
             }
-            return compact(ramp, stops.keySet());
+            return compact(ramp, stops.keySet(), faces);
         };
     }
 
-    private static String nextUnused(Iterator<String> choices, Set<String> occupied) {
+    private static String nextUnused(Iterator<String> choices, Set<Object> occupied, Pigments.Faces faces) {
         while (choices.hasNext()) {
             String id = choices.next();
-            if (occupied.add(Pigments.swatch(id))) return id;
+            if (occupied.add(faces.textureKey(id))) return id;
         }
         return null;
     }
@@ -129,10 +128,10 @@ public final class PaletteBuilder {
                                      Controls controls, int range, Curve curve) {
         var faces = controls.faces;
         var used = new HashSet<Integer>();
-        var occupied = new HashSet<String>();
+        var occupied = new HashSet<Object>();
         for (String id : ramp) if (id != null) {
             used.add(controls.style.matchingTone(id, faces).rgb());
-            occupied.add(Pigments.swatch(id));
+            occupied.add(faces.textureKey(id));
         }
 
         int left = first;
@@ -263,7 +262,7 @@ public final class PaletteBuilder {
     }
 
     private record Controls(int colorShift, int seed, Pigments.Faces faces, Style style) {
-        String closest(List<String> options, Set<Integer> used, Set<String> occupied, Tone aim, String previous, String endpoint,
+        String closest(List<String> options, Set<Integer> used, Set<Object> occupied, Tone aim, String previous, String endpoint,
                        double darkest, double lightest) {
             var closest = new ColorMatch.Best(seed, .065);
             double shift = colorShift == 2 ? .04 : colorShift * .012;
@@ -272,7 +271,7 @@ public final class PaletteBuilder {
             boolean neutral = Math.hypot(aim.a(), aim.b()) < .025;
             for (String id : options) {
                 Tone c = style.matchingTone(id, faces);
-                if (used.contains(c.rgb()) || occupied.contains(Pigments.swatch(id))) continue;
+                if (used.contains(c.rgb()) || occupied.contains(faces.textureKey(id))) continue;
                 double tint = ColorMatch.tint(c, aim);
                 double cost = Math.hypot(c.l() - aim.l(), tint - shift);
                 // Keep interior shades between the anchors when stock permits. A sparse
@@ -295,7 +294,7 @@ public final class PaletteBuilder {
             // Keep a valid interpolation reference until compact() removes exhausted slots.
             String best = closest.orElse(previous);
             used.add(style.matchingTone(best, faces).rgb());
-            occupied.add(Pigments.swatch(best));
+            occupied.add(faces.textureKey(best));
             return best;
         }
     }

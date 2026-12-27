@@ -484,6 +484,8 @@ public final class Pigments {
         default boolean visibleAverage(String choice) { return true; }
         // RMS contrast of the visible face, normalized to the typical range of block sprites.
         default double contrast(String choice) { return 0; }
+        // A client with loaded models uses the displayed sprite and tint.
+        default Object textureKey(String choice) { return choice; }
         default Texture texture(String choice) { return Texture.NONE; }
         default Tone averageTone(String choice) { return tone(choice); }
         default Tone tone(String choice) { return TONES.get(base(choice)); }
@@ -492,6 +494,13 @@ public final class Pigments {
     static final Faces CATALOG_FACES = new Faces() {
         @Override public List<String> automaticVariants(String item, String sample) {
             return log(item) ? List.of(sideGrain(item, false)) : variants(item, sample);
+        }
+
+        @Override public Object textureKey(String choice) {
+            String id = swatch(choice);
+            if (!choice.contains("[axis=") || !LOG_SIDES.containsKey(id)) return choice;
+            return id.endsWith("_log") ? id.substring(0, id.length() - 4) + "_wood"
+                    : id.substring(0, id.length() - 5) + "_hyphae";
         }
 
         @Override public Tone tone(String choice) {

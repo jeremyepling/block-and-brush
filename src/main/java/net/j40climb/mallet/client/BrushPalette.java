@@ -141,7 +141,7 @@ final class BrushPalette {
         var pool = PaletteBuilder.blend(base, occupied, available, creative, measured, style);
         var next = new ArrayList<>(colors);
         String companion = pool.nextCompanion(seed);
-        if (colors.stream().anyMatch(id -> Pigments.swatch(id).equals(Pigments.swatch(companion)))) return;
+        if (colors.stream().anyMatch(id -> measured.textureKey(id).equals(measured.textureKey(companion)))) return;
         next.add(companion);
         steps = next.size();
         choose(draft, seed, next);
