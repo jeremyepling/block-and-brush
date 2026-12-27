@@ -103,7 +103,8 @@ final class WeatherWallsPlaytest {
             for (var pos : preview.blocks().keySet()) {
                 var cell = new BlockPos(pos.x(), pos.y(), pos.z());
                 require(cell.getZ() == CENTER.getZ() && Math.abs(cell.getX() - CENTER.getX()) <= HALF_WIDTH
-                        && Math.abs(cell.getY() - CENTER.getY()) <= HALF_HEIGHT && original(family, STONE, cell).is(Blocks.STONE),
+                        && Math.abs(cell.getY() - CENTER.getY()) <= HALF_HEIGHT && selectable(family, cell)
+                        && original(family, STONE, cell).is(Blocks.STONE),
                         "Weathering reached outside the original stone surface at " + pos);
                 if (family == RUNOFF)
                     require(runoffRegion(pos, preview.settings().reach()), "Runoff reached outside the selected stone sill columns at " + pos);
@@ -161,11 +162,13 @@ final class WeatherWallsPlaytest {
             return true;
         });
         test.openEditor();
+        var expected = new HashSet<BlockPos>();
+        for (var pos : wall()) if (selectable(wall, pos)) expected.add(pos.immutable());
         test.client("read the actual sampled " + source + " selection", mc -> {
             var editor = (BrushScreen) screen(mc);
             var opened = editor.preview();
             if (opened.requestPalette() || !opened.equals(BrushClient.selection()) || WorkshopTarget.selectedCount() == 0) return false;
-            int expectedCells = (2 * HALF_WIDTH + 1) * (2 * HALF_HEIGHT + 1) - (wall == RUNOFF ? 2 * 3 * 3 : 0);
+            int expectedCells = expected.size();
             boolean expectedFallingSupport = wall != RUNOFF;
             require(opened.source().equals(source) && opened.face() == Direction.NORTH
                     && opened.support().supportsFalling() == expectedFallingSupport && WorkshopTarget.selectedCount() == expectedCells,
@@ -176,6 +179,10 @@ final class WeatherWallsPlaytest {
                     && snapshot(editor).pins().equals(Map.of(0, source)), "Fresh weathering did not start from the ordinary sampled Blend");
             preview = opened;
             if (fresh) BrushNetwork.send("update", opened.id(), withSeed(opened.settings()), BrushClient.editorRequest(mc));
+            return true;
+        });
+        test.server("verify the exact front-face selection on the server", p -> {
+            DimensionProbe.checkSelection(p, expected);
             return true;
         });
         if (fresh) {
@@ -389,6 +396,13 @@ final class WeatherWallsPlaytest {
     private static boolean openingCell(Family family, BlockPos pos) {
         int y = pos.getY() - CENTER.getY();
         return family == RUNOFF && Math.abs(Math.abs(pos.getX() - CENTER.getX()) - 8) <= 1 && y >= 2 && y <= 4;
+    }
+
+    private static boolean selectable(Family family, BlockPos pos) {
+        // The projecting lip hides one 25-cell strip on the same wall plane.
+        boolean behindLip = family == SHADOW && pos.getY() == CENTER.getY() + 5
+                && Math.abs(pos.getX() - CENTER.getX()) <= 12;
+        return !behindLip && !openingCell(family, pos);
     }
 
     private static BlockState original(Family family, String source, BlockPos pos) {

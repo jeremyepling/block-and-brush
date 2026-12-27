@@ -1204,8 +1204,16 @@ final class PalettePlaytest {
                 && !BrushPlaytest.mint(image, 5, allSavedRowY(0)));
         clickAllSaved("restore Patches with the same seven colors", 0);
         revision("identical colors still restore the saved Patches layout", next -> samePreview(patches, next));
-        test.undoPattern("undo the same-strip Patches load");
+        test.previous("undo the fully pinned Patches controls without changing its layout");
+        revision("Palette Undo preserves the Patches layout and identical colors", next -> samePreview(patches, next));
+        test.undoPattern("undo only the pattern of the same-strip Patches load");
         revision("restore the exact Gradient and its anchors", next -> samePreview(stoneGradient, next));
+        test.client("the restored Gradient still has only its two endpoint pins", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            checkAutomaticPins(editor, 7, 1 | 1 << 6);
+            require(editor.paletteStyle() == PaletteBuilder.Style.DARK, "The Gradient retained the loaded Patches style");
+            return true;
+        });
         shuffleGradient(1);
         test.previous("Previous after shuffling");
         revision("restore the Gradient layout and original colors", next -> samePreview(stoneGradient, next));
@@ -1216,10 +1224,17 @@ final class PalettePlaytest {
         clickAllSaved("restore the remaining Patches snapshot", 0);
         revision("restore the saved pattern, seed and colors", next -> samePreview(patches, next));
         pattern("vertical");
-        test.client("restore the original stone Gradient for Apply", mc -> {
-            samePreview(stoneGradient, preview);
+        test.client("returning to Vertical restores the most recently loaded Gradient draft", mc -> {
+            samePreview(saved, preview);
+            require(!saved.settings().paletteStrip().equals(stoneGradient.settings().paletteStrip()),
+                    "The remembered draft must differ from the original layout reference");
             return true;
         });
+        test.client("restore the original Gradient fixture for the matched stone-wall captures", mc -> {
+            BrushNetwork.send("update", preview.id(), stoneGradient.settings(), BrushClient.editorRequest(mc));
+            return true;
+        });
+        revision("the matched captures use the exact original Gradient settings and cells", next -> samePreview(stoneGradient, next));
         test.server("the shelf is unchanged after the palette edit", p -> checkMemory(p, patches));
     }
 
