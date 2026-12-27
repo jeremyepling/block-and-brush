@@ -53,6 +53,16 @@ class WeatherPaletteTest {
         }
     }
 
+    @Test void explicitEndpointsOverrideEveryAutomaticWeatherTarget() {
+        var pins = Map.of(0, "minecraft:birch_planks", 6, "minecraft:dark_oak_wood");
+        var normal = PaletteBuilder.anchored(7, pins, Set.of(), true, Pigments.CATALOG_FACES, Style.SUBTLE);
+        for (Style style : Style.values()) {
+            if (!style.directional()) continue;
+            var weather = PaletteBuilder.anchored(7, pins, Set.of(), true, Pigments.CATALOG_FACES, style);
+            for (int seed = 0; seed <= 16; seed++) assertEquals(normal.apply(seed), weather.apply(seed));
+        }
+    }
+
     @Test void mushroomExteriorsAreOrdinarySwatches() {
         for (String name : List.of("brown_mushroom_block", "red_mushroom_block", "mushroom_stem")) {
             String id = "minecraft:" + name;

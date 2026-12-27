@@ -132,20 +132,21 @@ public final class PaletteBuilder {
         stops.forEach((slot, id) -> template[slot] = id);
         String from = template[first], to = template[last];
         var inside = style.directional() || last - first + 1 > stops.size() ? candidates(from, available, creative, faces, style) : List.<String>of();
-        if (style.directional()) return seed -> {
-            var ramp = template.clone();
-            var controls = new Controls(0, seed, faces, style);
-            if (first != last) fillGradient(ramp, first, last, inside, controls, 1, Curve.SMOOTH);
-            controls.extend(ramp, last, size - 1, inside);
-            controls.extend(ramp, first, 0, inside);
-            return compact(ramp, stops.keySet(), faces);
-        };
-        var left = first > 0 || first == last ? blend(from, stops, available, creative, faces, style) : null;
-        var right = last < size - 1 && last != first ? blend(to, stops, available, creative, faces, style) : null;
+        var left = !style.directional() && (first > 0 || first == last)
+                ? blend(from, stops, available, creative, faces, style) : null;
+        var right = !style.directional() && last < size - 1 && last != first
+                ? blend(to, stops, available, creative, faces, style) : null;
         return seed -> {
             var ramp = template.clone();
-            if (first != last)
-                fillGradient(ramp, first, last, inside, new Controls(1, seed, faces, style), 1, Curve.SMOOTH);
+            // A second pin replaces the automatic target. Interpolate the same
+            // interior in every quiet style, regardless of the selected pattern.
+            var controls = new Controls(1, seed, faces, style);
+            if (first != last) fillGradient(ramp, first, last, inside, controls, 1, Curve.SMOOTH);
+            if (style.directional()) {
+                controls.extend(ramp, last, size - 1, inside);
+                controls.extend(ramp, first, 0, inside);
+                return compact(ramp, stops.keySet(), faces);
+            }
             // A single stop uses one pool for both sides, so its neighbors do not mirror each other.
             int leftSlots = first == last ? size - 1 : first;
             Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed, right == null ? leftSlots : 0);
