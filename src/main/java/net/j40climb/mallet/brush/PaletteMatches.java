@@ -79,21 +79,13 @@ final class PaletteMatches {
     private double fit(PaletteAffinity option, List<PaletteAffinity> row) {
         double closest = Double.POSITIVE_INFINITY;
         double total = 0;
-        int neighbors = 0;
         for (var member : row) {
             if (!option.withinSpan(member, natural)) return Double.POSITIVE_INFINITY;
             double distance = option.distance(member, natural);
-            if (natural || option.adjacent(member)) {
-                closest = Math.min(closest, distance);
-                neighbors++;
-            }
+            if (natural || option.adjacent(member)) closest = Math.min(closest, distance);
             total += distance;
         }
-        // Express missing links in units of one direct shade step. Rescale all
-        // three terms together so a single anchor keeps its former Shuffle odds.
-        double missing = (row.size() - neighbors) / (double) row.size();
-        return (.40 * closest + .35 * total / row.size()
-                + .25 * PaletteAffinity.DIRECT_LIGHTNESS * missing) / .75;
+        return .55 * closest + .45 * total / row.size();
     }
 
     private String unused(Group group, Set<Object> seen, SplittableRandom random) {
