@@ -183,6 +183,18 @@ class PatternsTest {
         }
     }
 
+    @Test void blendKeepsTheFirstSwatchDominantAndTheLayoutStableWhenExtending() {
+        var colors = List.of(BASE, DARK, LIGHT, "minecraft:stone", "minecraft:andesite");
+        var settings = new BrushSettings("texture", "blend", colors, false, 100, 3, 4, 53, Tuning.DEFAULT);
+        var result = paint(wall(180, 120), settings);
+        var shares = List.of(.45, .25, .15, .10, .05);
+        for (int i = 0; i < colors.size(); i++)
+            assertEquals(shares.get(i), Collections.frequency(result.values(), colors.get(i)) / (double)result.size(), .035);
+        paint(wall(24, 24), settings).forEach((p, id) -> assertEquals(id, result.get(p)));
+        assertTrue(transitions(result) < transitions(paint(wall(180, 120),
+                settings("random", colors, 100, false, 53))) * .8);
+    }
+
     @Test void blendClustersMoreThanRandomAndUsesEveryShade() {
         var cells = wall(64, 32);
         var mix = Pigments.mix(BASE, Set.of());

@@ -6,6 +6,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SwatchSampleTest {
+    @Test void grainDirectionRotatesAndFineLinesHaveSmallerScale() {
+        var broad = SwatchSample.measure(16, 16, (x, y) -> x < 8 ? 0xff555555 : 0xff999999);
+        var rotated = SwatchSample.measure(16, 16, (x, y) -> y < 8 ? 0xff555555 : 0xff999999);
+        var fine = SwatchSample.measure(16, 16, (x, y) -> (x & 1) == 0 ? 0xff555555 : 0xff999999);
+        var enlarged = SwatchSample.measure(64, 64, (x, y) -> x < 32 ? 0xff555555 : 0xff999999);
+        assertEquals(1, broad.direction(), 1e-9);
+        assertEquals(-1, rotated.direction(), 1e-9);
+        assertEquals(broad.scale(), rotated.scale(), 1e-9);
+        assertEquals(broad.scale(), enlarged.scale(), 1e-9);
+        assertTrue(fine.scale() < broad.scale());
+    }
+
     @Test void readsEveryPixelOnceIncludingAnOutlierBeyondTheFirstFrame() {
         int width = 128, height = 256;
         boolean[] seen = new boolean[width * height];

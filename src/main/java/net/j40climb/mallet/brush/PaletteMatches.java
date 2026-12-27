@@ -97,17 +97,15 @@ final class PaletteMatches {
         return null;
     }
 
-    Iterator<String> choices(int seed, String anchor, Collection<String> pins, int slots) {
-        var random = seed == 0 ? null : new SplittableRandom(seed);
+    private record Draw(List<String> colors, List<PaletteAffinity> row, Set<Object> seen) {}
+
+    private Draw draw(String anchor, Collection<String> pins, int limit, SplittableRandom random, boolean diversify) {
         var remaining = new ArrayList<>(groups);
         var row = new ArrayList<>(references);
         var seen = new HashSet<Object>();
         seen.add(faces.textureKey(anchor));
         for (String pin : pins) seen.add(faces.textureKey(pin));
         var unique = new ArrayList<String>();
-        // Two ends can compete for a texture already used inside the gradient.
-        // Keep alternates for that case only.
-        int limit = pins.stream().anyMatch(pin -> !anchor.equals(pin)) ? BrushSettings.MAX_MIX : slots;
         while (!remaining.isEmpty() && unique.size() < limit) {
             double best = Double.POSITIVE_INFINITY;
             int index = -1;
@@ -117,6 +115,12 @@ final class PaletteMatches {
                 // An exponential race weights draws by exp(-cost / temperature).
                 // A fixed jitter window made some eligible reverse matches impossible.
                 if (!Double.isFinite(score)) continue;
+                if (diversify) {
+                    double repeated = 0;
+                    for (var member : row)
+                        repeated = Math.max(repeated, SurfacePalette.redundancy(option.profile, member));
+                    score += .045 * repeated;
+                }
                 if (random != null) score += (natural ? .045 : .025) * Math.log(random.nextExponential());
                 if (score < best) {
                     best = score;
@@ -130,6 +134,34 @@ final class PaletteMatches {
             row.add(group.profile);
             unique.add(id);
         }
+        return new Draw(unique, row, seen);
+    }
+
+    Iterator<String> choices(int seed, String anchor, Collection<String> pins, int slots) {
+        // Multiple pins have their own interpolation and can compete for the same
+        // remaining texture at either end. Keep alternates for that case.
+        boolean multiple = pins.stream().anyMatch(pin -> !anchor.equals(pin));
+        int limit = multiple ? BrushSettings.MAX_MIX : slots;
+        var random = seed == 0 ? null : new SplittableRandom(seed);
+        var best = draw(anchor, pins, limit, random, false);
+        if (!multiple && slots >= 3 && groups.size() >= 3) {
+            // Always include the reciprocal nearest-neighbor result. Compare it
+            // to a bounded set of complete alternatives without rescanning sprites.
+            var alternatives = new SplittableRandom(seed);
+            double cost = SurfacePalette.cost(best.row, natural);
+            int trials = seed == 0 ? 12 : 2;
+            for (int i = 0; i < trials; i++) {
+                var next = draw(anchor, pins, limit, seed == 0 && i == 0 ? null : alternatives.split(), true);
+                if (next.colors.size() < best.colors.size()) continue;
+                double candidate = SurfacePalette.cost(next.row, natural);
+                if (next.colors.size() > best.colors.size() || candidate < cost) {
+                    best = next;
+                    cost = candidate;
+                }
+            }
+        }
+        var unique = best.colors;
+        var seen = best.seen;
         // Value keeps the matching Subtle prefix and changes one outer slot.
         if (slots > 0 && !accents.isEmpty()) {
             int index = Math.min(slots - 1, unique.size());

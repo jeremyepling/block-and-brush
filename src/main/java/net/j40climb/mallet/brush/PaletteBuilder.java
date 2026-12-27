@@ -13,6 +13,8 @@ public final class PaletteBuilder {
     public enum Style {
         NATURAL, VALUE, SUBTLE;
 
+        public static final Style DEFAULT = SUBTLE;
+
         public Style next() { return values()[(ordinal() + 1) % values().length]; }
 
         Tone matchingTone(String id, Pigments.Faces faces) {
@@ -24,7 +26,7 @@ public final class PaletteBuilder {
 
     /** Start the server preview without requiring access to client textures. */
     public static List<String> automatic(String start, int steps, boolean creative) {
-        return blend(start, Map.of(), Set.of(), creative, Pigments.CATALOG_FACES).roll(steps, 0);
+        return blend(start, Map.of(), Set.of(), creative, Pigments.CATALOG_FACES, Style.DEFAULT).roll(steps, 0);
     }
 
     public static List<String> generate(String start, String end, int steps, int seed,

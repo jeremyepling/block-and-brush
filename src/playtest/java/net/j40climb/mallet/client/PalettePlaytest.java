@@ -324,7 +324,7 @@ final class PalettePlaytest {
             var faces = gradientFaces(next);
             boolean generated = java.util.stream.IntStream.rangeClosed(1, 16).anyMatch(seed -> live.equals(
                     PaletteBuilder.generate(from, to, 7, seed, Map.of(0, from, 6, to), Set.of(), true,
-                            1, 1, faces, PaletteBuilder.Scheme.GRADIENT)));
+                            1, 1, faces, PaletteBuilder.Scheme.GRADIENT, PaletteBuilder.Style.SUBTLE, PaletteBuilder.Curve.SMOOTH)));
             require(settings.tuning().ordered() && generated && distinctVisibleTextures(live, faces) == 7
                     && live.getFirst().equals(from) && live.getLast().equals(to)
                     && settings.equals(preview.settings().withColors(live)), "Wrong live Gradient settings: " + settings);
@@ -2446,7 +2446,7 @@ final class PalettePlaytest {
             require(editor.paletteSize() == 5 && editor.pinned(0) && editor.pinned(1)
                     && !editor.pinned(2) && !editor.pinned(3) && !editor.pinned(4), "Unexpected first lock controls");
             firstControls[0] = new BrushPreset.Controls(editor.colorBase(), BrushColor.Pick.AUTO,
-                    5, 0, PaletteBuilder.Scheme.BLEND, 1 | 1 << 1);
+                    5, 0, PaletteBuilder.Scheme.BLEND, 1 | 1 << 1, PaletteBuilder.Style.SUBTLE);
             return true;
         });
         saveCurrent(locks);
@@ -2925,10 +2925,9 @@ final class PalettePlaytest {
 
     private void paletteStyles() {
         String oak = "minecraft:oak_planks";
-        var styleOrder = List.of(PaletteBuilder.Style.NATURAL, PaletteBuilder.Style.VALUE, PaletteBuilder.Style.SUBTLE);
-        var names = List.of("natural", "value", "subtle");
+        var styleOrder = List.of(PaletteBuilder.Style.SUBTLE, PaletteBuilder.Style.NATURAL, PaletteBuilder.Style.VALUE);
+        var names = List.of("subtle", "natural", "value");
         var baseline = new StyleBaseline[1];
-        var value = new BrushPreview[1];
         var subtle = new BrushPreview[1];
         var strips = new HashSet<List<String>>();
         test.server("equip an unused brush for the palette style comparison", p -> {
@@ -2942,10 +2941,10 @@ final class PalettePlaytest {
                     && BrushMemory.entries(mc.player.getMainHandItem()).isEmpty();
         });
         test.openEditor();
-        test.client("the fresh five-slot Blend defaults to Natural", mc -> {
+        test.client("the fresh Blend defaults to Subtle", mc -> {
             var editor = (BrushScreen) screen(mc);
             preview = editor.preview();
-            require(editor.paletteStyle() == PaletteBuilder.Style.NATURAL
+            require(editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
                     && preview.settings().pattern().equals("blend") && WorkshopTarget.selectedCount() == CELLS,
                     "Wrong starting style or wall selection");
             checkAutomaticPins(editor, 5, 1);
@@ -2989,19 +2988,16 @@ final class PalettePlaytest {
                                 style + " companion exceeds the quiet texture limits: " + color);
                     }
                     if (style == PaletteBuilder.Style.VALUE) {
-                        value[0] = preview;
-                    } else {
-                        subtle[0] = preview;
-                        var valueColors = value[0].settings().paletteStrip();
-                        require(colors.subList(0, 4).equals(valueColors.subList(0, 4)),
-                                "Value should retain Subtle's first four swatches: " + valueColors + " vs " + colors);
-                        String accentId = valueColors.getLast();
+                        var subtleColors = subtle[0].settings().paletteStrip();
+                        require(colors.subList(0, 4).equals(subtleColors.subList(0, 4)),
+                                "Value should retain Subtle's first four swatches: " + colors + " vs " + subtleColors);
+                        String accentId = colors.getLast();
                         var accent = faces.averageTone(accentId);
-                        require(colors.stream().map(faces::textureKey).noneMatch(faces.textureKey(accentId)::equals)
+                        require(subtleColors.stream().map(faces::textureKey).noneMatch(faces.textureKey(accentId)::equals)
                                 && Math.abs(accent.l() - anchor.l()) <= .03 + 1e-9
                                 && Math.hypot(accent.a() - anchor.a(), accent.b() - anchor.b()) >= .045 - 1e-9,
                                 "Value's final accent needs a distinct texture and tint at the same lightness: " + accentId);
-                    }
+                    } else subtle[0] = preview;
                 }
                 LogUtils.getLogger().info("Palette style {} anchor {} paletteSeed {} layoutSeed {} swatches {}",
                         style, oak, editor.paletteSeed(), preview.settings().seed(), String.join(",", colors));
@@ -3011,13 +3007,14 @@ final class PalettePlaytest {
             });
             test.frame("palette-style-" + names.get(i), PalettePlaytest::styleFrame);
         }
-        nextPaletteStyle(PaletteBuilder.Style.NATURAL);
-        test.client("cycling all three choices restores the exact Natural preview", mc -> {
+        nextPaletteStyle(PaletteBuilder.Style.SUBTLE);
+        test.client("cycling all three choices restores the exact opening Subtle preview", mc -> {
             var editor = (BrushScreen) screen(mc);
             samePreview(baseline[0].preview(), editor.preview());
             require(editor.paletteSeed() == baseline[0].paletteSeed(), "Style cycle advanced the palette seed");
             return true;
         });
+        nextPaletteStyle(PaletteBuilder.Style.NATURAL);
         test.click("shuffle the Natural placement after the three style captures", SHUFFLE_X, PATTERN_Y);
         revision("the placement seed changes independently of Natural colors", next -> {
             var before = preview.settings();
@@ -3134,7 +3131,7 @@ final class PalettePlaytest {
     private static void automaticBlend(BrushPreview shown, String anchor, boolean distinguishCatalog) {
         var faces = new SwatchFace(shown, BrushClient.preferences().transparent());
         var expected = PaletteBuilder.blend(anchor, Map.of(), Set.of(), shown.creative(),
-                BrushColor.MAIN.forPalette(faces, anchor), PaletteBuilder.Style.NATURAL).roll(5, 0);
+                BrushColor.MAIN.forPalette(faces, anchor), PaletteBuilder.Style.SUBTLE).roll(5, 0);
         if (distinguishCatalog) {
             var catalog = BrushSettings.defaults("texture", List.of(anchor), 0).automaticPalette(true).mix();
             require(!expected.equals(catalog), "The wall no longer distinguishes client colors from " + catalog);
@@ -3204,6 +3201,7 @@ final class PalettePlaytest {
             var editor = (BrushScreen) screen(mc);
             var selected = preview.settings().paletteStrip();
             require(preview.settings().pattern().equals("blend")
+                    && editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
                     && editor.pinned(0) && pink.equals(editor.colorBase())
                     && pink.equals(preview.source()) && editor.selectedSaved() == -1 && editor.workingColors().equals(selected)
                     && editor.paletteSize() == 5 && selected.size() == 5,
@@ -3237,15 +3235,11 @@ final class PalettePlaytest {
 
     private static void checkPink(BrushPreview next) {
         String pink = "minecraft:pink_wool";
-        var faces = new SwatchFace(next);
-        var base = faces.tone(pink);
+        var faces = new SwatchFace(next, BrushClient.preferences().transparent());
         var row = next.settings().paletteStrip();
         require(row.size() >= 2 && row.getFirst().equals(pink) && distinctVisibleTextures(row, faces) == row.size(),
                 "Unexpected pink Blend " + row);
-        for (String id : row) {
-            require(chromaticCompanion(base, candidateTone(faces, id)),
-                    "Pink wool drifted to " + id + ": " + row);
-        }
+        checkStylePool(pink, row, faces, PaletteBuilder.Style.SUBTLE);
     }
 
     private static boolean chromaticCompanion(Pigments.Tone anchor, Pigments.Tone candidate) {
@@ -3756,12 +3750,12 @@ final class PalettePlaytest {
                     "Failed to refresh the active Pink Wool strip: " + mix);
             verifyTerrain(next);
         });
-        test.client("the regenerated Natural strip uses the current transparency filter", mc -> {
+        test.client("the regenerated Subtle strip uses the current transparency filter", mc -> {
             var editor = (BrushScreen) screen(mc);
             String anchor = "minecraft:pink_wool";
             var faces = BrushColor.MAIN.forPalette(new SwatchFace(preview, enabled), anchor);
             var expected = PaletteBuilder.anchored(5, Map.of(0, anchor), Set.of(), true, faces,
-                    PaletteBuilder.Style.NATURAL).apply(editor.paletteSeed());
+                    PaletteBuilder.Style.SUBTLE).apply(editor.paletteSeed());
             require(preview.settings().paletteStrip().equals(expected), "Wrong regenerated Pink Wool strip: " + preview.settings().mix());
             return true;
         });
@@ -3772,7 +3766,7 @@ final class PalettePlaytest {
         test.client("check the Pink Wool working strip with Transparent blocks " + enabled, mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.transparentBlocks() == enabled && BrushClient.preferences().transparent() == enabled
-                    && editor.selectedSaved() == -1 && editor.savedCount() == 0 && editor.paletteStyle() == PaletteBuilder.Style.NATURAL
+                    && editor.selectedSaved() == -1 && editor.savedCount() == 0 && editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
                     && editor.workingColors().equals(preview.settings().paletteStrip()), "Wrong active strip after filtering");
             checkAutomaticPins(editor, 5, 1);
             var faces = new SwatchFace(preview, true);
@@ -3789,6 +3783,7 @@ final class PalettePlaytest {
     }
 
     private void colorPage() {
+        nextPaletteStyle(PaletteBuilder.Style.NATURAL);
         openColor("open Color with the base block");
         unchangedPreview();
         var map = new ColorMap();

@@ -107,9 +107,17 @@ public final class Patterns {
             } else {
                 double value = smooth ? 0 : field(p, seed + 1, settings.size());
                 if (pattern.equals("blend")) {
-                    // Dither only near neighboring shade boundaries.
-                    value += (random(p, seed + 2) - .5) * .42 / shades.size();
-                    color = tone(shades, value);
+                    // Keep each band coherent across adjoining selections. A little
+                    // boundary noise softens transitions without scattering accents.
+                    value += (random(p, seed + 2) - .5) * .42 / mix.size();
+                    if (tuned) {
+                        value = Math.clamp(value, 0, 1);
+                        value += .5 * value * (1 - value) * (2 * value - 1);
+                        double primary = Math.max(.45, .75 - .06 * mix.size());
+                        color = weightedTone(mix, primary, value, mix.size() > 3);
+                    } else {
+                        color = tone(shades, value);
+                    }
                 } else {
                     var alternatives = !ordered && source.equals(mix.getFirst()) ? variations : shades;
                     if (alternatives.isEmpty()) continue;
@@ -172,10 +180,16 @@ public final class Patterns {
         // Lattice interpolation concentrates samples in the middle. Flatten that peak without
         // normalizing to this selection, so adding another face cannot move an existing patch.
         if (size > 1) value += .5 * value * (1 - value) * (2 * value - 1);
-        if (value * 100 < weight) return mix.getFirst();
-        // Divide the remaining weight in descending shares, e.g. 2:1 for two accent colors.
+        return weightedTone(mix, weight / 100.0, value, false);
+    }
+
+    // Patches uses descending shares. Blend gives the closest companion
+    // one extra share, yielding 45/25/15/10/5 for a five-color surface.
+    private static String weightedTone(List<String> mix, double primary, double value, boolean boostSecond) {
+        if (value < primary || mix.size() == 1 || primary >= 1) return mix.getFirst();
         int count = mix.size() - 1;
-        double accent = (value * 100 - weight) / (100 - weight) * count * (count + 1) / 2;
+        int bonus = boostSecond ? 1 : 0;
+        double accent = (value - primary) / (1 - primary) * (count * (count + 1) / 2 + bonus) - bonus;
         for (int i = 1; i < count; i++) {
             accent -= mix.size() - i;
             if (accent < 0) return mix.get(i);

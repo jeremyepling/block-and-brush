@@ -448,6 +448,18 @@ class BrushPaletteTest {
         assertEquals(LIGHT, solid.anchor(true));
     }
 
+    @Test void aShortFirstPaletteCanRecoverOnSwitchingToNatural() {
+        var settings = BrushSettings.defaults("texture", List.of("minecraft:amethyst_block"), 7).automaticPalette(true);
+        var draft = new BrushDraft(settings);
+        var palette = BrushPalette.restore(net.j40climb.mallet.brush.BrushPreset.sampled(settings), false);
+        assertEquals(PaletteBuilder.Style.SUBTLE, palette.style);
+        assertEquals(1, palette.colors.size());
+        palette.cycleStyle(draft, Set.of(), true, new Pigments.Faces() {});
+        assertEquals(PaletteBuilder.Style.NATURAL, palette.style);
+        assertEquals(5, palette.colors.size());
+        assertEquals(Map.of(0, "minecraft:amethyst_block"), palette.locked);
+    }
+
     @Test void solidShuffleChangesTheVisibleFaceUnlessPinned() {
         var faces = new Pigments.Faces() {};
         var draft = new BrushDraft(BrushSettings.defaults("paint", List.of(LIGHT), 15));

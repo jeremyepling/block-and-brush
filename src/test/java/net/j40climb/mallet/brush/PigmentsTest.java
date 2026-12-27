@@ -162,13 +162,16 @@ class PigmentsTest {
     }
 
     @Test void remixUsesFiveColorsAndKeepsPatternAndSeed() {
-        var sample = List.of("minecraft:amethyst_block");
+        var sample = List.of("minecraft:stone");
         var treatment = new BrushSettings("weather", "runoff", sample, true, 60, 4, 5, 8792, Tuning.DEFAULT);
         var remixed = treatment.resample(true);
         assertEquals(sample.getFirst(), remixed.mix().getFirst());
         assertEquals(5, remixed.mix().size());
         assertEquals(treatment.withColors(remixed.mix()), remixed);
         assertEquals(remixed, remixed.resample(true));
+
+        var sparse = treatment.withMix(List.of("minecraft:amethyst_block"));
+        assertEquals(sparse.withColors(PaletteBuilder.automatic("minecraft:amethyst_block", 5, true)), sparse.resample(true));
     }
 
     @Test void everySurvivalMaterialCanAnchorFiveDistinctColors() {

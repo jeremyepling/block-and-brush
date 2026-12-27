@@ -457,7 +457,11 @@ public final class Pigments {
     }
 
     /** Uncapped OKLab deviations and local contrast of one visible face. */
-    public record Texture(double lightness, double chroma, double edges) {
+    public record Texture(double lightness, double chroma, double edges, double direction, double scale) {
+        public Texture(double lightness, double chroma, double edges) {
+            this(lightness, chroma, edges, 0, 0);
+        }
+
         static final Texture NONE = new Texture(0, 0, 0);
 
         // Separate chromatic flecks from light/dark grain. A combined distance
@@ -467,6 +471,13 @@ public final class Pigments {
             // Brightness variance and abrupt edges still veto it independently.
             double limit = Math.min(.035, .018 + .24 * Math.hypot(color.a(), color.b()));
             return chroma <= limit && lightness <= .10 && edges <= .125;
+        }
+
+        // Distinct textures at the same contrast can have very different grain.
+        // Fade the structural signal on nearly flat faces.
+        double structure(Texture other) {
+            double strength = Math.min(1, Math.min(edges, other.edges) / .04);
+            return strength * Math.hypot(.045 * (direction - other.direction), .10 * (scale - other.scale));
         }
 
         double distance(Texture other) {

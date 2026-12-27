@@ -30,6 +30,18 @@ class PaletteAffinityTest {
         }
     };
 
+    @Test void aDistinctGrainCanImproveAnOtherwiseRepetitiveRow() {
+        var grain = new Texture(.05, .01, .06, .8, .6);
+        var other = new Texture(.05, .01, .06, -.8, .6);
+        var first = new PaletteAffinity(FACES.tone("gray"), grain);
+        var second = new PaletteAffinity(FACES.tone("middle"), grain);
+        var third = new PaletteAffinity(FACES.tone("light"), grain);
+        var varied = new PaletteAffinity(third.tone(), other);
+        assertTrue(SurfacePalette.cost(List.of(first, second, varied), false)
+                < SurfacePalette.cost(List.of(first, second, third), false));
+        assertEquals(Style.SUBTLE, Style.DEFAULT);
+    }
+
     @Test void pairScoresAndBoundariesAreIndependentOfDirection() {
         for (var a : FACES.materials(true, null)) for (var b : FACES.materials(true, null)) {
             var x = new PaletteAffinity(FACES.tone(a), new Texture(.03, .005, .07));

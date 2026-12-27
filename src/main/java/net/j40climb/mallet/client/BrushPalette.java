@@ -19,7 +19,7 @@ final class BrushPalette {
     int steps = BrushSettings.DEFAULT_MIX_SIZE, seed;
     // Retain the discriminator on old saved brushes for exact preset round trips only.
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.BLEND;
-    PaletteBuilder.Style style = PaletteBuilder.Style.NATURAL;
+    PaletteBuilder.Style style = PaletteBuilder.Style.DEFAULT;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
     boolean inventory;
@@ -218,13 +218,17 @@ final class BrushPalette {
         return Pigments.suggestible(id, creative) && faces.included(id);
     }
 
-    // A style change keeps the current slot count, explicit pins and both seeds.
+    // Retry a short automatic strip at the requested size when a wider style is chosen.
+    // Explicitly shortened palettes, individual paint choices and pins keep their shape.
     // With no pins, use the starting color without turning it into a permanent pin.
     void cycleStyle(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
         style = style.next();
-        if (!BrushLayout.canShuffleColors(this) || colors.size() == 1) return;
+        int count = colors.size();
+        if (locked.size() == 1 && steps >= BrushSettings.DEFAULT_MIX_SIZE && draft.mode.equals("texture"))
+            count = Math.max(count, steps);
+        if (count <= locked.size() || count == 1) return;
         var stops = locked.isEmpty() ? Map.of(0, start) : locked;
-        var roll = PaletteBuilder.anchored(colors.size(), stops, available, creative, pick().matching(faces), style);
+        var roll = PaletteBuilder.anchored(count, stops, available, creative, pick().matching(faces), style);
         choose(draft, seed, roll.apply(seed));
     }
 
@@ -235,7 +239,8 @@ final class BrushPalette {
         if (colors.size() == 1) {
             if (locked.containsKey(0)) return false;
             String base = colors.getFirst();
-            if (style != PaletteBuilder.Style.NATURAL) {
+            // A single paint color has no companions to match.
+            if (!draft.mode.equals("paint") && style != PaletteBuilder.Style.NATURAL) {
                 var pool = PaletteBuilder.blend(base, Map.of(), available, creative, faces, PaletteBuilder.Style.SUBTLE);
                 String next = pool.nextCompanion(seed + 1);
                 if (next.equals(base)) return false;
