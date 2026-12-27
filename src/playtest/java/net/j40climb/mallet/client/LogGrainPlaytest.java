@@ -47,7 +47,12 @@ final class LogGrainPlaytest {
 
     LogGrainPlaytest(BrushPlaytest test, boolean floraFauna) {
         this.test = test;
-        log = floraFauna ? DRIFTWOOD : VANILLA_LOG;
+        // The client is running and mod registration is complete when Brush Studio creates the fixture.
+        boolean hasDriftwood = BuiltInRegistries.BLOCK.getOptional(Identifier.parse(DRIFTWOOD)).isPresent();
+        log = hasDriftwood ? DRIFTWOOD : VANILLA_LOG;
+        if (floraFauna && !hasDriftwood)
+            LogUtils.getLogger().warn("Log grain: FloraFauna jar supplied but {} is not registered. Running the full grain case with {}.",
+                    DRIFTWOOD, VANILLA_LOG);
     }
 
     void steps() {

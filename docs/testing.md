@@ -24,7 +24,7 @@ Use `-SurfaceRecallOnly` to revisit a painted wall after painting another wall a
 
 Use `-PaletteShapesOnly` for the Stairs & slabs toggle, Survival matching, Shuffle, Edit block, preview and applied states on a wall. The case also runs in `-PaletteOnly`. Use `-BoxOnly` and `survival_material_freedom` for fresh Obstacle and switching to Manual.
 
-Use `-LogGrainOnly` for mixed log axes, bare and explicit swatches, and a five-slot Blend with Bone Block. The fixture uses Stripped Driftwood Log with a matching local FloraFauna jar or Stripped Birch Log without it. Use `-WallSampleOnly` for fresh samples after Apply, cancel, a hotbar change and J on another wall. Check that reopening over a selected block or sky and adding a surface retain the original draft.
+Use `-LogGrainOnly` for mixed log axes, bare and explicit swatches, and a five-slot Blend with Bone Block. The fixture uses Stripped Driftwood Log if registered and otherwise reports the Stripped Birch Log fallback. For the exact Driftwood case, pass a matching local FloraFauna build that includes it via `-ModJars` and verify `florafauna:stripped_driftwood_log` in the log. Use `-WallSampleOnly` for fresh samples after Apply, cancel, a hotbar change and J on another wall. Check that reopening over a selected block or sky and adding a surface retain the original draft.
 
 ### Survival Box and camera scenarios
 
