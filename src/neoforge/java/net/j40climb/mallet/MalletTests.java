@@ -894,15 +894,18 @@ public final class MalletTests {
                         && other.settings().equals(removed.settings()), "Removing the original surface resampled");
         test.change("cancel", removed, null);
 
-        // A manual replacement changes the mix even with the same painted red anchor and brush.
+        // Keep the painted red endpoint as evidence of the author's gradient across the manual edit.
         var endpoint = BREAK.above();
         helper.setBlock(BREAK, block(blue));
         helper.assertTrue(player.getOffhandItem().isEmpty(), "Expected the gradient to consume the only red wool");
         var recovered = test.aim("toggle", endpoint, Direction.SOUTH);
-        helper.assertTrue(recovered.settings().wheelMode().equals("texture")
-                        && recovered.settings().mix().equals(List.of(RED, blue))
+        helper.assertTrue(recovered.settings().equals(gradient) && !recovered.open()
+                        && recovered.blocks().isEmpty() && recovered.costs().isEmpty() && recovered.message().isEmpty()
                         && Set.copyOf(BrushService.outline(player)).equals(Set.of(helper.absolutePos(endpoint), helper.absolutePos(BREAK))),
-                "Expected the live red and blue face after replacing white: " + recovered);
+                "Expected the author's original gradient to reopen without repainting blue: " + recovered);
+        test.refuse(recovered, "Inspect the latest preview");
+        helper.assertBlockPresent(block(blue), BREAK);
+        helper.assertBlockPresent(RED_WOOL, endpoint);
         var loaded = test.change("load", recovered, preset);
         helper.assertTrue(loaded.settings().equals(preset), "Explicit Load lost the saved oak mix: " + loaded);
         test.change("cancel", loaded, null);
@@ -919,8 +922,10 @@ public final class MalletTests {
             equip(plot, guest, "paintbrush");
             var visitor = new BrushCase(plot, guest, ItemStack.EMPTY);
             var shared = visitor.aim("toggle", endpoint, Direction.SOUTH);
-            plot.assertTrue(shared.settings().wheelMode().equals("texture") && shared.settings().mix().equals(List.of(RED, blue)),
-                    "Guest did not see the same live palette: " + shared);
+            plot.assertTrue(shared.settings().wheelMode().equals("texture") && shared.settings().mix().equals(List.of(RED, blue))
+                            && shared.source().equals(RED) && !shared.open()
+                            && shared.loaded() != null && shared.loaded().controls().pinned(0),
+                    "Guest did not freshly sample the live red and blue palette: " + shared);
             visitor.change("cancel", shared, null);
         });
 
@@ -935,7 +940,8 @@ public final class MalletTests {
         helper.assertTrue(offer.creative() && offer.message().isEmpty() && offer.costs().equals(costs),
                 "Expected a valid Creative offer: " + offer);
         player.setGameMode(GameType.SURVIVAL);
-        test.refuse(offer, "Tool or game mode changed");
+        test.refuse(offer, "Select the surface again");
+        helper.assertTrue(BrushService.outline(player).isEmpty(), "The pre-tick guard retained the Creative selection");
         helper.assertBlockPresent(block(COBBLE), stone);
         helper.assertTrue(inventory.countItem(WHITE_WOOL.asItem()) == 1 && inventory.countItem(block(COBBLE).asItem()) == 0
                         && saved.equals(file.load()), "Rejected Creative offer changed stock or history");
@@ -1159,8 +1165,12 @@ public final class MalletTests {
         for (int x = 3; x <= 6; x++)
             test.aim("toggle", new BlockPos(x, 7 - Math.abs(x - 4), 2), Direction.UP);
         test.refuse(sample, "Inspect the latest preview");
-        test.aim("toggle", WALL, Direction.SOUTH);
-        var editor = test.aim("open", WALL, Direction.SOUTH);
+        var combined = test.aim("toggle", WALL, Direction.SOUTH);
+        var outline = Set.copyOf(BrushService.outline(player));
+        var stale = test.aim("open", WALL, Direction.SOUTH);
+        helper.assertTrue(stale.equals(combined) && !stale.open() && Set.copyOf(BrushService.outline(player)).equals(outline),
+                "Stale targeted J changed the active preview or selection");
+        var editor = test.aim("open", combined.id(), WALL, Direction.SOUTH);
         helper.assertTrue(editor.open() && BrushService.outline(player).size() == 45, "J replaced the selection");
         var multiple = test.change("update", editor, painted.settings());
         test.roundTrip(multiple, both, stock, Map.of(RED, 45, COBBLE, -45));
@@ -1313,7 +1323,11 @@ public final class MalletTests {
         }
 
         BrushPreview aim(String action, BlockPos pos, Direction face) {
-            return BrushService.dispatch(player, new Request(action, 0, null, helper.absolutePos(pos), face));
+            return aim(action, 0, pos, face);
+        }
+
+        BrushPreview aim(String action, long revision, BlockPos pos, Direction face) {
+            return BrushService.dispatch(player, new Request(action, revision, null, helper.absolutePos(pos), face));
         }
 
         BrushPreview change(String action, BrushPreview preview, BrushSettings settings) {
