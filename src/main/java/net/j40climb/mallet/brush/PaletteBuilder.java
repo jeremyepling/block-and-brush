@@ -176,19 +176,7 @@ public final class PaletteBuilder {
         }
     }
 
-    // OKLab hue is unreliable near gray. Bound tint directly there. On colored
-    // walls allow more lightness variation while bounding both hue angle and chroma change.
-    static boolean blends(Tone anchor, Tone other) {
-        double light = Math.abs(anchor.l() - other.l());
-        double base = Math.hypot(anchor.a(), anchor.b());
-        double chroma = Math.hypot(other.a(), other.b());
-        if (base < .025) return light <= .15 && chroma <= .048 && ColorMatch.tint(anchor, other) <= .045;
-        return light <= .20 && Math.abs(base - chroma) <= .095
-                && chroma >= Math.max(.025, .35 * base) && chroma <= 2.5 * base
-                && anchor.a() * other.a() + anchor.b() * other.b() >= base * chroma * Math.cos(Math.toRadians(42));
-    }
-
-    /** Rank once per set of suggestions. A sparse stock can shorten the strip, never widen its hue. */
+    /** Prepare the eligible range once, then choose each shade in the context of the row. */
     public static Blend blend(String anchor, Map<Integer,String> locked, Set<String> available,
                               boolean creative, Pigments.Faces faces) {
         return blend(anchor, locked, available, creative, faces, Style.NATURAL);
@@ -285,7 +273,7 @@ public final class PaletteBuilder {
                     cost += .25 * (detail.distance(texture) + detail.distance(other));
                 } else {
                     // A pinned gradient owns the hue path. Keep Value's one accent outside it.
-                    if (!detail.quiet()) continue;
+                    if (!detail.quiet(c)) continue;
                     cost += .4 * detail.distance(Pigments.Texture.NONE)
                             + 4 * Math.max(0, Math.abs(c.l() - aim.l()) - .03);
                 }

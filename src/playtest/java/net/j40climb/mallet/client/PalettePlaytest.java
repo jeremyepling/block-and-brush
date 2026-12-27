@@ -2973,9 +2973,9 @@ final class PalettePlaytest {
                     var anchor = faces.averageTone(oak);
                     for (String color : colors.subList(1, colors.size())) {
                         var texture = faces.texture(color);
-                        require(Math.abs(anchor.l() - faces.averageTone(color).l()) <= .09 + 1e-9,
-                                style + " companion outside ±.09 OKLab lightness of Oak Planks: " + color);
-                        require(texture.chroma() <= .02 && texture.lightness() <= .09 && texture.edges() <= .11,
+                        var tone = faces.averageTone(color);
+                        double chromaLimit = Math.min(.035, .018 + .24 * Math.hypot(tone.a(), tone.b()));
+                        require(texture.chroma() <= chromaLimit && texture.lightness() <= .10 && texture.edges() <= .125,
                                 style + " companion exceeds the quiet texture limits: " + color);
                     }
                     if (style == PaletteBuilder.Style.VALUE) {
@@ -3072,26 +3072,27 @@ final class PalettePlaytest {
             for (String face : pool.get(shade)) shades.put(face, shade);
         }
         var usedShades = new HashSet<Integer>();
-        var usedTextures = new HashSet<Object>();
-        usedTextures.add(faces.textureKey(anchor));
-        var base = faces.averageTone(anchor);
+        var prior = new ArrayList<Pigments.Tone>();
+        prior.add(faces.averageTone(anchor));
         for (String face : colors.subList(1, colors.size())) {
-            if (style == PaletteBuilder.Style.SUBTLE && !withinCloseLightness(base, faces.averageTone(face))) {
-                boolean closeAvailable = pool.stream().anyMatch(group -> !usedShades.contains(shades.get(group.getFirst()))
-                        && group.stream().anyMatch(candidate -> !usedTextures.contains(faces.textureKey(candidate))
-                        && withinCloseLightness(base, faces.averageTone(candidate))));
-                require(!closeAvailable, "Subtle widened the lightness range before exhausting closer shades: " + colors);
+            if (style == PaletteBuilder.Style.SUBTLE) {
+                var tone = faces.averageTone(face);
+                double chroma = Math.hypot(tone.a(), tone.b());
+                boolean adjacent = false;
+                for (var other : prior) {
+                    double lightness = Math.abs(tone.l() - other.l());
+                    double tint = Math.hypot(tone.a() - other.a(), tone.b() - other.b());
+                    double minChroma = Math.min(.1, Math.min(chroma, Math.hypot(other.a(), other.b())));
+                    require(lightness <= .18 + 1e-9 && tint <= .07 + 1e-9,
+                            "Subtle exceeded the total lightness or tint span: " + colors);
+                    adjacent |= lightness <= .09 + 1e-9 && tint <= .035 + .15 * minChroma + 1e-9;
+                }
+                require(adjacent, "Subtle added a swatch without a direct neighbor on the row: " + face + " in " + colors);
+                prior.add(tone);
             }
             Integer shade = shades.get(face);
             require(shade != null && usedShades.add(shade), style + " used an unavailable or duplicate shade: " + colors);
-            usedTextures.add(faces.textureKey(face));
         }
-    }
-
-    private static boolean withinCloseLightness(Pigments.Tone base, Pigments.Tone other) {
-        double chroma = Math.max(Math.hypot(base.a(), base.b()), Math.hypot(other.a(), other.b()));
-        double neutral = Math.max(0, 1 - chroma / .05);
-        return Math.abs(base.l() - other.l()) <= .03 * (1 + neutral);
     }
 
     private static long distinctVisibleTextures(List<String> colors, Pigments.Faces faces) {
@@ -3440,6 +3441,7 @@ final class PalettePlaytest {
         eligible.add(stone);
         var catalog = new TreeSet<>(eligible);
         var logger = LogUtils.getLogger();
+        var duplicates = new ArrayList<String>();
         int lastSeed = 32, runs = 0, missing = 0, cyan = 0, ores = 0;
         logger.info("PaletteBench\tBEGIN\tv1\tSUBTLE\t{}\t{}\topaque\t{}\t{}\t0\t{}", wall.face(), wall.creative(),
                 wall.support().supportsFalling(), wall.support().clearAbove(), lastSeed);
@@ -3461,6 +3463,8 @@ final class PalettePlaytest {
                     var strip = generate.apply(seed);
                     catalog.addAll(strip);
                     sequences.add(String.join(",", strip));
+                    if (distinctVisibleTextures(strip, faces) != strip.size())
+                        duplicates.add("set " + (set + 1) + ", " + item + ", seed " + seed + ": " + strip);
                     var flagged = new ArrayList<String>();
                     for (String face : strip.subList(1, strip.size())) {
                         String block = Pigments.swatch(face);
@@ -3485,6 +3489,23 @@ final class PalettePlaytest {
         for (String face : catalog) textures.computeIfAbsent(faces.textureKey(face), ignored -> new ArrayList<>()).add(face);
         for (var group : textures.values()) logger.info("PaletteBench\tTEXTURE\t{}\t{}", group.getFirst(), String.join(",", group));
         logger.info("PaletteBench\tEND\t{}\t{}\t{}\t{}\t{}", runs, missing, runs * (lastSeed + 1), cyan, ores);
+        require(cyan == 0 && ores == 0, "Subtle generated flagged companions: cyan glazed=" + cyan + ", ores=" + ores);
+        require(duplicates.isEmpty(), "Subtle generated duplicate visible textures: " + String.join("; ", duplicates));
+    }
+
+    private static void checkReciprocalSubtle(BrushPreview wall) {
+        var faces = new SwatchFace(wall, false);
+        for (var pair : List.of(List.of("minecraft:oxidized_copper", "minecraft:weathered_copper"),
+                List.of("minecraft:cobblestone", "minecraft:stone"))) {
+            var stock = Set.copyOf(pair);
+            for (var ordered : List.of(pair, pair.reversed())) {
+                String anchor = ordered.getFirst();
+                var matching = BrushColor.MAIN.forPalette(faces, anchor);
+                var strip = PaletteBuilder.anchored(2, Map.of(0, anchor), stock, wall.creative(), matching,
+                        PaletteBuilder.Style.SUBTLE).apply(0);
+                require(strip.equals(ordered), "Subtle did not match the supported pair from " + anchor + ": " + strip);
+            }
+        }
     }
 
     private static String benchmarkAnchor(String item, SwatchFace faces, Set<String> eligible) {
@@ -3536,6 +3557,7 @@ final class PalettePlaytest {
                 supportedFaces = picker;
                 checkModeSuggestions(anchor, faces);
                 benchmarkSubtle(preview);
+                checkReciprocalSubtle(preview);
             } else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
             var expected = new HashSet<>(picker);
             require(expected.remove(anchor), "Picker omitted the anchor " + anchor);

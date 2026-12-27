@@ -1,0 +1,87 @@
+package net.j40climb.mallet.brush;
+
+import java.util.*;
+import net.j40climb.mallet.brush.PaletteBuilder.Style;
+import net.j40climb.mallet.brush.Pigments.Texture;
+import net.j40climb.mallet.brush.Pigments.Tone;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PaletteAffinityTest {
+    private static final Pigments.Faces FACES = new Pigments.Faces() {
+        @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+            return List.of("gray", "warm", "step", "far", "drift", "cool", "light", "dark", "middle");
+        }
+
+        @Override public Tone tone(String id) {
+            return switch (id) {
+                case "gray" -> new Tone(1, .50, 0, 0);
+                case "warm" -> new Tone(2, .51, .032, 0);
+                case "step" -> new Tone(3, .58, 0, 0);
+                case "far" -> new Tone(4, .66, 0, 0);
+                case "drift" -> new Tone(5, .74, 0, 0);
+                case "cool" -> new Tone(6, .49, -.032, 0);
+                case "light" -> new Tone(7, .54, 0, 0);
+                case "dark" -> new Tone(8, .47, 0, 0);
+                case "middle" -> new Tone(9, .52, 0, 0);
+                default -> throw new AssertionError(id);
+            };
+        }
+    };
+
+    @Test void pairScoresAndBoundariesAreIndependentOfDirection() {
+        for (var a : FACES.materials(true, null)) for (var b : FACES.materials(true, null)) {
+            var x = new PaletteAffinity(FACES.tone(a), new Texture(.03, .005, .07));
+            var y = new PaletteAffinity(FACES.tone(b), new Texture(.07, .01, .09));
+            for (boolean natural : List.of(true, false)) {
+                assertEquals(x.withinSpan(y, natural), y.withinSpan(x, natural));
+                assertEquals(x.distance(y, natural), y.distance(x, natural), 1e-12);
+            }
+            assertEquals(x.adjacent(y), y.adjacent(x));
+            assertEquals(x.accent(y), y.accent(x));
+            assertEquals(x.accentCost(y), y.accentCost(x), 1e-12);
+        }
+        for (var style : Style.values()) {
+            var stock = Set.of("gray", "warm");
+            for (String pin : stock)
+                assertEquals(stock, Set.copyOf(PaletteBuilder.blend(pin, Map.of(), stock, false, FACES, style).roll(2, 0)));
+        }
+    }
+
+    @Test void intermediateShadeConnectsBothWaysAndCapsTheWholeSpan() {
+        for (String start : List.of("gray", "far")) {
+            var pair = Set.of("gray", "far");
+            var without = PaletteBuilder.blend(start, Map.of(), pair, false, FACES, Style.SUBTLE);
+            assertEquals(List.of(start), without.roll(4, 0));
+            var stock = Set.of("gray", "step", "far");
+            var linked = PaletteBuilder.blend(start, Map.of(), stock, false, FACES, Style.SUBTLE);
+            for (int seed = 0; seed < 32; seed++) {
+                var row = linked.roll(4, seed);
+                assertEquals(stock, Set.copyOf(row));
+                assertEquals("step", row.get(1));
+            }
+        }
+        var longer = PaletteBuilder.blend("gray", Map.of(), Set.of("gray", "step", "far", "drift"), false, FACES, Style.SUBTLE);
+        assertEquals(List.of("gray", "step", "far"), longer.roll(5, 0));
+    }
+
+    @Test void theFirstCompanionCanChangeWhichShadeComesNext() {
+        var stock = Set.of("gray", "middle", "light", "dark");
+        var blend = PaletteBuilder.blend("gray", Map.of(), stock, false, FACES, Style.SUBTLE);
+        assertEquals(List.of("gray", "middle", "light"), blend.roll(3, 0));
+        var noBridge = PaletteBuilder.blend("gray", Map.of(), Set.of("gray", "light", "dark"), false, FACES, Style.SUBTLE);
+        assertEquals(List.of("gray", "dark"), noBridge.roll(2, 0));
+    }
+
+    @Test void copperLikeGrainCanPassWhileEachTypeOfExcessVariationFailsAlone() {
+        var neutral = FACES.tone("gray");
+        var colored = new Tone(10, .65, -.067, .044);
+        assertTrue(new Texture(.055, .029, .058).quiet(colored));
+        assertTrue(new Texture(.099, .001, .121).quiet(neutral));
+        assertFalse(new Texture(.01, .022, .01).quiet(neutral));
+        assertFalse(new Texture(.01, .04, .01).quiet(colored));
+        assertFalse(new Texture(.101, .001, .01).quiet(colored));
+        assertFalse(new Texture(.01, .001, .126).quiet(colored));
+    }
+}

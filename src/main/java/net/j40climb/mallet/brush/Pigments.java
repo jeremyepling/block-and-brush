@@ -462,8 +462,11 @@ public final class Pigments {
 
         // Separate chromatic flecks from light/dark grain. A combined distance
         // alone lets a few saturated pixels hide in a low-contrast face.
-        boolean quiet() {
-            return chroma <= .02 && lightness <= .09 && edges <= .11;
+        boolean quiet(Tone color) {
+            // A saturated surface can carry more color grain than a gray one.
+            // Brightness variance and abrupt edges still veto it independently.
+            double limit = Math.min(.035, .018 + .24 * Math.hypot(color.a(), color.b()));
+            return chroma <= limit && lightness <= .10 && edges <= .125;
         }
 
         double distance(Texture other) {
