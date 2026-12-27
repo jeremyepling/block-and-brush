@@ -24,7 +24,7 @@ record PaletteAffinity(Tone tone, Texture texture) {
 
     // Within a valid span, a quiet shade still needs a direct neighbor on the row.
     boolean adjacent(PaletteAffinity other) {
-        return lightness(other) <= .09 && tint(other) <= .035 + .15 * Math.min(.10, Math.min(chroma(), other.chroma()));
+        return lightness(other) <= .09 && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma()));
     }
 
     double distance(PaletteAffinity other, boolean natural) {

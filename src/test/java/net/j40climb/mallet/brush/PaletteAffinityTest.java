@@ -74,6 +74,28 @@ class PaletteAffinityTest {
         assertEquals(List.of("gray", "dark"), noBridge.roll(2, 0));
     }
 
+    @Test void aCloseMatchDoesNotMakeAWiderEligibleMatchUnreachableOnShuffle() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("base", "near", "edge");
+            }
+            @Override public Tone tone(String id) {
+                return switch (id) {
+                    case "base" -> new Tone(1, .5, 0, 0);
+                    case "near" -> new Tone(2, .501, 0, 0);
+                    default -> new Tone(3, .58, .033, 0);
+                };
+            }
+            @Override public Texture texture(String id) {
+                return id.equals("edge") ? new Texture(.065, .01, .065) : Texture.NONE;
+            }
+        };
+        var blend = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, Style.SUBTLE);
+        assertEquals("near", blend.nextCompanion(0));
+        assertTrue(java.util.stream.IntStream.rangeClosed(1, 2048)
+                .anyMatch(seed -> blend.nextCompanion(seed).equals("edge")));
+    }
+
     @Test void copperLikeGrainCanPassWhileEachTypeOfExcessVariationFailsAlone() {
         var neutral = FACES.tone("gray");
         var colored = new Tone(10, .65, -.067, .044);

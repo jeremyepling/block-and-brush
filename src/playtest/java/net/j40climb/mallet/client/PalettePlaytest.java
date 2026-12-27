@@ -3085,7 +3085,7 @@ final class PalettePlaytest {
                     double minChroma = Math.min(.1, Math.min(chroma, Math.hypot(other.a(), other.b())));
                     require(lightness <= .18 + 1e-9 && tint <= .07 + 1e-9,
                             "Subtle exceeded the total lightness or tint span: " + colors);
-                    adjacent |= lightness <= .09 + 1e-9 && tint <= .035 + .15 * minChroma + 1e-9;
+                    adjacent |= lightness <= .09 + 1e-9 && tint <= .035 + .25 * minChroma + 1e-9;
                 }
                 require(adjacent, "Subtle added a swatch without a direct neighbor on the row: " + face + " in " + colors);
                 prior.add(tone);

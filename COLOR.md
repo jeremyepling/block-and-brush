@@ -100,7 +100,7 @@ New automatic palettes request five steps regardless of selection size. Blend ma
 
 `PaletteAffinity` compares two faces using the same measurements in either order. A pair of eligible textures has the same score and boundaries whichever one the player started with. Availability, manual pins and explicit accent roles can still differ. The two directions can rank differently among their other neighbors.
 
-`PaletteMatches` grows each automatic row one shade at a time. A candidate must fit the overall span with every member and have at least one direct neighbor. It scores 55% on the closest direct neighbor and 45% on its mean distance to the row. An unrelated pin on the far side of a gradient stays out of the local comparison. The first draw takes the lowest score. Shuffle adds a seeded offset per color at each step, with no fixed shortlist that could remove the reverse match.
+`PaletteMatches` grows each automatic row one shade at a time. A candidate must fit the overall span with every member and have at least one direct neighbor. It scores 55% on the closest direct neighbor and 45% on its mean distance to the row. An unrelated pin on the far side of a gradient stays out of the local comparison. The first draw takes the lowest score. Shuffle gives each eligible color a seeded draw weighted by `exp(-score / temperature)`. Natural uses 0.045 and quiet shades use 0.025. There is no fixed shortlist or maximum random offset that would exclude a valid reverse match.
 
 ### Automatic palette styles
 
@@ -108,7 +108,7 @@ Clicking the style beside Palette regenerates automatic slots with the current p
 
 - **Natural** is the default. Use Euclidean distance across color and texture. If either face has chroma below 0.025, limit the pair to 0.15 lightness, 0.045 tint distance and 0.048 maximum chroma. Otherwise allow up to 0.20 lightness, 42 degrees of hue and 0.095 chroma difference. The lower chroma must be at least 35% of the higher.
 - **Value** draws the same quiet companions as Subtle with the same seed. With one reference it replaces one outer automatic companion with a contrasting tint at least 0.045 away, within 0.03 lightness. No extra accent is needed when a contrasting pin already exists. When no eligible accent fits, keep the quiet draw.
-- **Subtle** requires a neighbor within 0.09 lightness and 0.035 tint plus 15% of the weaker chroma, up to 0.05 tint. Intermediates can bridge wider gaps. The whole row spans at most 0.18 lightness and 0.07 tint. When one face has chroma below 0.025, the other stays below or at 0.048. Near gray, tint and texture compatibility weigh more than lightness.
+- **Subtle** requires a neighbor within 0.09 lightness and 0.035 tint plus 25% of the weaker chroma, up to 0.06 tint. Intermediates can bridge wider gaps. The whole row spans at most 0.18 lightness and 0.07 tint. When one face has chroma below 0.025, the other stays below or at 0.048. Near gray, tint and texture compatibility weigh more than lightness.
 
 Both quiet styles check three independent per-face limits in OKLab. Chromatic deviation above `min(0.035, 0.018 + 0.24 × face chroma)`, lightness deviation above 0.10 or RMS neighbor contrast above 0.125 disqualifies an automatic candidate. Use the original measured pixels, including tint. These limits apply to accents and gradient candidates too. They leave explicit picks, saved swatches and the browser intact.
 

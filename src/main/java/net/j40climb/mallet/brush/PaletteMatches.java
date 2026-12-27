@@ -114,7 +114,10 @@ final class PaletteMatches {
             for (int i = 0; i < remaining.size(); i++) {
                 var option = remaining.get(i);
                 double score = fit(option.profile, row);
-                if (random != null) score += random.nextDouble(natural ? .16 : .095);
+                // An exponential race weights draws by exp(-cost / temperature).
+                // A fixed jitter window made some eligible reverse matches impossible.
+                if (!Double.isFinite(score)) continue;
+                if (random != null) score += (natural ? .045 : .025) * Math.log(random.nextExponential());
                 if (score < best) {
                     best = score;
                     index = i;
