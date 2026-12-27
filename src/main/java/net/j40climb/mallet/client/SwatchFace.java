@@ -123,7 +123,16 @@ final class SwatchFace implements Pigments.Faces {
         return support.allows(state(item).getBlock());
     }
 
+    @Override public List<String> automaticVariants(String item, String sample) {
+        if (Pigments.log(item)) {
+            String side = Pigments.sideGrain(item, target.getAxis().isVertical());
+            if (WorkshopStates.validSwatch(side)) return List.of(side);
+        }
+        return variants(item, sample);
+    }
+
     @Override public List<String> variants(String item, String sample) {
+        if (Pigments.log(item)) return List.of(item);
         var rotations = WorkshopStates.rotations(item);
         if (rotations.isEmpty()) return List.of(item);
         // The same sprite can be visible in several orientations. Prefer the current choice.

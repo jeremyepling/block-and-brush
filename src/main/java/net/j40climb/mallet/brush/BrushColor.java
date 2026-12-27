@@ -50,6 +50,10 @@ public enum BrushColor {
                 return source.variants(item, sample);
             }
 
+            @Override public List<String> automaticVariants(String item, String sample) {
+                return source.automaticVariants(item, sample);
+            }
+
             @Override public Pigments.Texture texture(String id) { return source.texture(id); }
 
             @Override public Tone averageTone(String id) {

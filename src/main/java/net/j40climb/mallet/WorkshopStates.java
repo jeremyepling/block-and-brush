@@ -3,6 +3,7 @@ package net.j40climb.mallet;
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.BrushPreset;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -100,7 +101,7 @@ public final class WorkshopStates {
                 register(state, !shaped && state == base ? id : exact);
                 if (state == base) STATES.put(exact,state);
                 BLOCKS.put(id, block);
-                if (rotatable && !ChiselMaterials.wood(id))
+                if (rotatable && (!Pigments.timber(id) || isLog(base)))
                     rotations.put(exact, state);
             }
             if (!rotations.isEmpty()) ROTATIONS.put(id, Collections.unmodifiableMap(rotations));
@@ -208,6 +209,9 @@ public final class WorkshopStates {
         if (choice.indexOf('[') >= 0) {
             var rotated = rotations(Plan.item(choice)).get(choice);
             if (rotated == null || !rotated.is(block)) throw new IllegalArgumentException("Invalid paint orientation");
+            // A saved side-grain swatch can be reused on a surface with a different normal.
+            if (isLog(rotated) && rotated.getValue(BlockStateProperties.AXIS) == face.getAxis())
+                return rotated.setValue(BlockStateProperties.AXIS, face.getAxis().isVertical() ? Direction.Axis.X : Direction.Axis.Y);
             return rotated;
         }
         var painted = shell(block.defaultBlockState()) ? shellState(block.withPropertiesOf(source)) : block.withPropertiesOf(source);
@@ -225,7 +229,7 @@ public final class WorkshopStates {
     private static boolean isLog(BlockState state) {
         if (!state.hasProperty(BlockStateProperties.AXIS)) return false;
         String path = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
-        return path.endsWith("_log") || path.endsWith("_stem");
+        return Pigments.log(path);
     }
 
     // Only orientation belongs to the new shell. Burning, open, occupied and triggered

@@ -547,7 +547,7 @@ final class BrushService {
         for (var entry : colors.entrySet()) {
             var point = entry.getKey();
             String before = selection.cells().get(point).block(), color = entry.getValue();
-            if (before.equals(color)) continue;
+            if (before.equals(color) && color.indexOf('[') < 0) continue;
             var face = direction(selection.normals().get(point));
             String after = WorkshopStates.encode(WorkshopStates.swatchState(before,color,face));
             if (!before.equals(after)) proposed.put(point,after);

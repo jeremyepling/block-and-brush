@@ -2945,9 +2945,8 @@ final class PalettePlaytest {
                 var reference = baseline[0];
                 var colors = editor.workingColors();
                 checkAutomaticPins(editor, 5, 1);
-                require(editor.paletteStyle() == style && oak.equals(colors.getFirst())
-                        && colors.stream().map(Pigments::swatch).distinct().count() == 5 && strips.add(List.copyOf(colors)),
-                        "Expected a distinct five-material " + style + " palette around Oak Planks: " + colors);
+                require(editor.paletteStyle() == style && oak.equals(colors.getFirst()) && strips.add(List.copyOf(colors)),
+                        "Expected a distinct " + style + " palette around Oak Planks: " + colors);
                 require(editor.paletteSeed() == reference.paletteSeed()
                         && preview.settings().equals(reference.preview().settings().withColors(colors))
                         && preview.face() == reference.preview().face() && preview.source().equals(reference.preview().source())
@@ -2955,23 +2954,26 @@ final class PalettePlaytest {
                         "Style changed the selection, noise, pattern or palette seed");
                 require(reference.eye().equals(mc.player.getEyePosition()) && reference.yaw() == mc.player.getYRot()
                         && reference.pitch() == mc.player.getXRot(), "Style comparison changed the camera");
+                var faces = new SwatchFace(preview, editor.transparentBlocks());
+                if (style != PaletteBuilder.Style.VALUE) checkStylePool(oak, colors, faces, style);
                 if (style != PaletteBuilder.Style.NATURAL) {
-                    var faces = new SwatchFace(preview, editor.transparentBlocks());
                     var anchor = faces.averageTone(oak);
                     for (String color : colors)
                         require(Math.abs(anchor.l() - faces.averageTone(color).l()) <= .03 + 1e-9,
                                 style + " swatch outside ±.03 OKLab lightness of Oak Planks: " + color);
                     if (style == PaletteBuilder.Style.VALUE) {
                         value[0] = preview;
-                        var accent = faces.averageTone(colors.getLast());
-                        require(Math.hypot(accent.a() - anchor.a(), accent.b() - anchor.b()) >= .045 - 1e-9,
-                                "Value's final companion lacks contrast with Oak Planks: " + colors.getLast());
                     } else {
                         subtle[0] = preview;
                         var valueColors = value[0].settings().paletteStrip();
-                        require(colors.subList(0, 4).equals(valueColors.subList(0, 4))
-                                && !Pigments.swatch(colors.getLast()).equals(Pigments.swatch(valueColors.getLast())),
-                                "Value should replace only Subtle's last automatic companion: " + valueColors + " vs " + colors);
+                        var changed = java.util.stream.IntStream.range(1, colors.size())
+                                .filter(slot -> !colors.get(slot).equals(valueColors.get(slot))).toArray();
+                        require(changed.length == 1, "Value should replace exactly one automatic companion: " + valueColors + " vs " + colors);
+                        String accentId = valueColors.get(changed[0]);
+                        var accent = faces.averageTone(accentId);
+                        require(colors.stream().map(Pigments::swatch).noneMatch(Pigments.swatch(accentId)::equals)
+                                && Math.hypot(accent.a() - anchor.a(), accent.b() - anchor.b()) >= .045 - 1e-9,
+                                "Value's accent lacks distinct material or tint contrast: " + accentId);
                     }
                 }
                 LogUtils.getLogger().info("Palette style {} anchor {} paletteSeed {} layoutSeed {} swatches {}",
@@ -3043,6 +3045,20 @@ final class PalettePlaytest {
         });
         test.cancelPreview("close the style comparison without painting the canvas");
         unpainted("Palette style comparison");
+    }
+
+    private static void checkStylePool(String anchor, List<String> colors, SwatchFace faces, PaletteBuilder.Style style) {
+        var pool = PaletteBuilder.blend(anchor, Map.of(0, anchor), Set.of(), true,
+                BrushColor.MAIN.forPalette(faces, anchor), style).pool();
+        var eligible = new HashSet<String>();
+        pool.forEach(bucket -> bucket.stream().map(Pigments::swatch).forEach(eligible::add));
+        eligible.remove(anchor);
+        long distinct = colors.stream().map(Pigments::swatch).distinct().count();
+        int available = Math.min(colors.size(), 1 + Math.min(pool.size(), eligible.size()));
+        require(distinct == available, style + " used " + distinct + " of " + available + " available materials: " + colors);
+        eligible.add(anchor);
+        require(colors.stream().map(Pigments::swatch).allMatch(eligible::contains),
+                style + " used a material from outside its eligible pool: " + colors);
     }
 
     private void nextPaletteStyle(PaletteBuilder.Style expected) {
@@ -3390,6 +3406,7 @@ final class PalettePlaytest {
                     && editor.colorGroup(DIRT_PATH) >= 0 && visible.contains(DIRT_PATH),
                     "Dirt Path must remain a manual choice on a wall without overhead clearance");
             for (String item : List.of("stripped_oak_log", "stripped_oak_wood", "oak_log", "oak_wood", "oak_leaves",
+                    "crimson_stem", "crimson_hyphae", "stripped_crimson_stem", "stripped_crimson_hyphae",
                     "gravel", "pink_concrete_powder", "diamond_ore", "glass", "sea_lantern", "glowstone",
                     "crafting_table", "smithing_table", "white_glazed_terracotta", "barrel", "furnace",
                     "dropper", "dispenser", "tnt", "redstone_block"))
@@ -3407,7 +3424,11 @@ final class PalettePlaytest {
             require(expected.remove(anchor), "Picker omitted the anchor " + anchor);
             require(expected.remove(DIRT_PATH), "Dirt Path missing from manual choices");
             if (!supported) expected.removeIf(PalettePlaytest::isFalling);
+            var logs = expected.stream().filter(PalettePlaytest::logOrStem).toList();
+            expected.removeAll(logs);
+            logs.stream().map(id -> timberSide(id, Direction.Axis.Y)).forEach(expected::add);
             var actual = PaletteBuilder.neighbors(anchor, Set.of(), true, faces);
+            checkTimberOptions(preview, faces, Direction.Axis.Y, visible, actual);
             String side = "minecraft:quartz_pillar", end = "minecraft:quartz_pillar[axis=z]";
             require(visible.containsAll(List.of(side, end)) && actual.containsAll(List.of(side, end)),
                     "Quartz pillar side and end must both be independent manual and automatic choices");
@@ -3422,6 +3443,37 @@ final class PalettePlaytest {
         });
         test.back("return without replacing Pink Wool");
         unchangedPreview();
+    }
+
+    private static boolean logOrStem(String id) {
+        String item = Pigments.swatch(id);
+        return item.endsWith("_log") || item.endsWith("_stem");
+    }
+
+    private static String timberSide(String item, Direction.Axis axis) {
+        return Pigments.swatch(item) + "[axis=" + axis.getSerializedName() + "]";
+    }
+
+    private static void checkTimberOptions(BrushPreview preview, SwatchFace faces, Direction.Axis axis,
+                                           Set<String> manual, List<String> automatic) {
+        require(automatic.stream().filter(PalettePlaytest::logOrStem).allMatch(id -> id.equals(timberSide(id, axis))),
+                "An automatic log or stem exposes its end on " + preview.face());
+        for (String prefix : List.of("minecraft:", "minecraft:stripped_")) {
+            for (String name : List.of("oak", "crimson")) {
+                String timber = prefix + name + (name.equals("oak") ? "_log" : "_stem");
+                String allBark = prefix + name + (name.equals("oak") ? "_wood" : "_hyphae");
+                String side = timberSide(timber, axis);
+                require(manual.containsAll(List.of(timber, allBark)) && !manual.contains(side)
+                        && automatic.containsAll(List.of(side, allBark)) && !automatic.contains(timber),
+                        "Manual rings or automatic sides missing for " + timber);
+                require(WorkshopStates.swatchState(preview.source(), timber, preview.face())
+                        .getValue(BlockStateProperties.AXIS) == preview.face().getAxis()
+                        && WorkshopStates.swatchState(preview.source(), side, preview.face())
+                        .getValue(BlockStateProperties.AXIS) == axis, "Timber orientation did not survive state resolution: " + side);
+                require(PaletteBuilder.neighbors(preview.source(), Set.of(timber), false, faces).equals(List.of(side)),
+                        "A stocked log must still supply its side without equivalent bark: " + timber);
+            }
+        }
     }
 
     private void inspectOakLeaves() {
@@ -3785,6 +3837,7 @@ final class PalettePlaytest {
                 return source.materials(creative, shape);
             }
             @Override public List<String> variants(String item, String sample) { return source.variants(item, sample); }
+            @Override public List<String> automaticVariants(String item, String sample) { return source.automaticVariants(item, sample); }
         };
     }
 
@@ -4804,6 +4857,11 @@ final class PalettePlaytest {
                         && preview.support().clearAbove() == clear && faces.supported(DIRT_PATH) == clear
                         && choices.contains(DIRT_PATH) == clear && choices.contains("minecraft:gravel")
                         && editor.colorGroup(DIRT_PATH) >= 0, "Wrong floor eligibility " + preview.support());
+                if (clear) {
+                    var manual = new HashSet<String>();
+                    for (int i = 0; i < editor.atlasRows() * COLUMNS; i++) manual.addAll(editor.colorMembers(i));
+                    checkTimberOptions(preview, faces, Direction.Axis.X, manual, choices);
+                }
                 return true;
             });
             test.back("leave manual choices untouched");
@@ -4837,9 +4895,9 @@ final class PalettePlaytest {
         var center = CENTER.north(8);
         var bottomLeft = center.offset(-3, -3, 0);
         var topRight = center.offset(3, 3, 0);
-        String start = "minecraft:calcite", end = "minecraft:black_concrete";
+        String start = "minecraft:calcite", end = "minecraft:black_concrete", log = "minecraft:stripped_oak_log";
         var stock = List.of(start, "minecraft:gravel", "minecraft:sand", "minecraft:gray_concrete_powder",
-                "minecraft:brown_concrete_powder", "minecraft:stripped_oak_wood", end);
+                "minecraft:brown_concrete_powder", log, end);
         var startingColors = List.of(start, "minecraft:quartz_block", "minecraft:smooth_stone",
                 "minecraft:gray_concrete", "minecraft:stone", "minecraft:tuff", end);
         var preset = BrushSettings.defaults("gradient", startingColors, 9421).withColors(startingColors);
@@ -4883,8 +4941,14 @@ final class PalettePlaytest {
         pinMaterial(6, "minecraft:sand");
         pinMaterial(6, end);
         test.click("shuffle the supported Survival Gradient from inventory", SHUFFLE_X, SHUFFLE_Y);
-        revision("the inventory-limited ramp uses gravel, sand, both powders and stripped wood", next ->
-                stockedRamp(next, stock, preset));
+        revision("the inventory-limited ramp uses gravel, sand, both powders and a side-facing stripped log", next -> {
+            stockedRamp(next, stock, preset);
+            require(next.face() == Direction.NORTH && next.settings().paletteStrip().contains(timberSide(log, Direction.Axis.Y)),
+                    "The working strip lost the generated wall orientation: " + next.settings().paletteStrip());
+            var planned = next.blocks().values().stream().filter(id -> Pigments.swatch(id).equals(log)).toList();
+            require(!planned.isEmpty() && planned.stream().allMatch(id -> WorkshopStates.decode(id)
+                    .getValue(BlockStateProperties.AXIS) == Direction.Axis.Y), "The actual preview plan lost the log side: " + planned);
+        });
         openColor("inspect the stocked inline browser");
         test.client("every Survival tile and group member has stock", mc -> {
             var editor = (BrushScreen) screen(mc);

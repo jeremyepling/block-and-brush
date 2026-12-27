@@ -32,7 +32,8 @@ class BrushPaletteTest {
         assertEquals(BrushPattern.BLEND, BrushPattern.of(draft));
         assertEquals(81, draft.seed);
         palette.clearStop(draft, 3, Set.of(), true, faces);
-        assertEquals(PaletteBuilder.generate(LIGHT, DARK, 5, 0, Map.of(), Set.of(), true),
+        assertEquals(PaletteBuilder.generate(LIGHT, DARK, 5, 0, Map.of(), Set.of(), true,
+                1, 1, faces, PaletteBuilder.Scheme.GRADIENT),
                 draft.mix.subList(1, 6));
         assertTrue(Pigments.lightness(draft.mix.getFirst()) > Pigments.lightness(draft.mix.getLast()));
         var entry = new net.j40climb.mallet.brush.BrushPreset(draft.settings(), palette.controls());

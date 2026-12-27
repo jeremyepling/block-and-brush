@@ -263,6 +263,22 @@ class PaletteBuilderTest {
         }
     }
 
+    @Test void automaticSideGrainUsesLogStockAndManualRingsStayAvailable() {
+        for (String species : List.of("oak", "stripped_oak", "warped", "stripped_crimson")) {
+            boolean nether = species.contains("warped") || species.contains("crimson");
+            String log = "minecraft:" + species + (nether ? "_stem" : "_log");
+            String wood = "minecraft:" + species + (nether ? "_hyphae" : "_wood");
+            var faces = Pigments.CATALOG_FACES;
+            var available = Set.of(log);
+            assertEquals(List.of(log), Pigments.suggestions(START, available, BrushSettings.Shape.FULL, false, faces));
+            String side = log + "[axis=y]";
+            assertEquals(List.of(side), PaletteBuilder.neighbors(START, available, false, faces));
+            assertEquals(log, Pigments.swatch(side));
+            assertEquals(faces.tone(wood), faces.tone(side));
+            assertNotEquals(faces.tone(log), faces.tone(side));
+        }
+    }
+
     @Test void theClosestVisibleColorWinsRegardlessOfMaterialName() {
         for (String path : List.of("stripped_oak_log", "stripped_oak_wood", "gravel", "smithing_table",
                 "bookshelf", "fletching_table", "white_glazed_terracotta", "dead_brain_coral_block", "diorite")) {
@@ -282,7 +298,7 @@ class PaletteBuilderTest {
                     faces, Scheme.GRADIENT).get(1));
         }
         String log = "minecraft:stripped_oak_log", wood = "minecraft:stripped_oak_wood";
-        assertEquals(Set.of(log, wood), Set.copyOf(PaletteBuilder.neighbors(START, Set.of(log, wood),
+        assertEquals(Set.of(log + "[axis=y]", wood), Set.copyOf(PaletteBuilder.neighbors(START, Set.of(log, wood),
                 true, Pigments.CATALOG_FACES)));
     }
 }

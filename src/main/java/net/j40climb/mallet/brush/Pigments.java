@@ -11,6 +11,7 @@ public final class Pigments {
 
     // Mean linear RGB of vanilla 26.1.2 side sprites, encoded as sRGB. Resource packs may differ.
     private static final Map<String, Tone> TONES = new LinkedHashMap<>();
+    private static final Map<String, Tone> LOG_SIDES = new HashMap<>();
     private static final Set<String> SURVIVAL;
     static {
         dyed("white", 0xeaeded, 0xcfd5d6, 0xd2b2a1);
@@ -277,6 +278,8 @@ public final class Pigments {
         add("stripped_" + log, strippedRings);
         add(wood, bark);
         add("stripped_" + wood, strippedBark);
+        LOG_SIDES.put("minecraft:" + log, Tone.of(bark));
+        LOG_SIDES.put("minecraft:stripped_" + log, Tone.of(strippedBark));
     }
 
     private static void add(String id, int rgb) {
@@ -339,9 +342,17 @@ public final class Pigments {
         return swatch(encoded).equals(sampleItem(encoded, creative));
     }
 
-    /** Logs and all-bark blocks intentionally have a single swatch each. */
+    public static boolean log(String id) {
+        return id.endsWith("_log") || id.endsWith("_stem");
+    }
+
+    public static String sideGrain(String item, boolean horizontalSurface) {
+        return item + (horizontalSurface ? "[axis=x]" : "[axis=y]");
+    }
+
+    /** Logs and all-bark blocks intentionally have a single manual swatch each. */
     public static boolean timber(String id) {
-        return id.endsWith("_log") || id.endsWith("_stem") || id.endsWith("_wood") || id.endsWith("_hyphae");
+        return log(id) || id.endsWith("_wood") || id.endsWith("_hyphae");
     }
 
     public static String base(String encoded) {
@@ -397,7 +408,8 @@ public final class Pigments {
 
     public static boolean paintable(String id, boolean creative) {
         if (id.indexOf('[') >= 0) {
-            if (!oriented(id) || shape(id) != Shape.FULL || timber(swatch(id))) return false;
+            if (!oriented(id) || shape(id) != Shape.FULL) return false;
+            if (timber(swatch(id)) && !(log(swatch(id)) && id.contains("[axis="))) return false;
             id = swatch(id);
         }
         return FAMILIES.containsKey(id) || TONES.containsKey(id);
@@ -465,6 +477,7 @@ public final class Pigments {
         default boolean included(String face) { return true; }
         default boolean supported(String item) { return true; }
         default List<String> variants(String item, String sample) { return List.of(item); }
+        default List<String> automaticVariants(String item, String sample) { return variants(item, sample); }
         // Additional browser matches never enter the list of automatic palette candidates.
         default List<Tone> components(String choice) { return List.of(); }
         default boolean dominant(String choice) { return !components(choice).isEmpty(); }
@@ -476,7 +489,16 @@ public final class Pigments {
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
 
-    static final Faces CATALOG_FACES = new Faces() {};
+    static final Faces CATALOG_FACES = new Faces() {
+        @Override public List<String> automaticVariants(String item, String sample) {
+            return log(item) ? List.of(sideGrain(item, false)) : variants(item, sample);
+        }
+
+        @Override public Tone tone(String choice) {
+            Tone side = choice.contains("[axis=") ? LOG_SIDES.get(swatch(choice)) : null;
+            return side == null ? Faces.super.tone(choice) : side;
+        }
+    };
 
     // Both browsers and generated palettes start from the same visible faces.
     // Only automatic placement needs a support check across the entire selection.
@@ -486,7 +508,8 @@ public final class Pigments {
         for (String item : faces.materials(creative, filter)) {
             if (!suggestible(item, creative) || !available.isEmpty() && !available.contains(item)) continue;
             if (automatic && !faces.supported(item)) continue;
-            for (String face : faces.variants(item, sample)) if (faces.included(face)) result.add(face);
+            var variants = automatic ? faces.automaticVariants(item, sample) : faces.variants(item, sample);
+            for (String face : variants) if (faces.included(face)) result.add(face);
         }
         return result;
     }
