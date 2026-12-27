@@ -20,6 +20,7 @@ import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.DimensionProbe;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder.Style;
@@ -238,6 +239,10 @@ final class WeatherWallsPlaytest {
         var away = new Draft[1];
         var sidebar = new BrushScreen[1];
         var brush = new ItemStack[1];
+        var savedBrush = new ItemStack[1];
+        var treatment = new BrushPreset[1];
+        int[] savedSlot = {-1};
+        long[] loadedRevision = {-1};
         opening(SHADOW, STONE, true);
         pattern(SHADOW, Style.DARK);
         style(Style.DEEP);
@@ -290,13 +295,22 @@ final class WeatherWallsPlaytest {
             return true;
         });
         test.server("the saved Deep treatment carries style and both pin controls", p -> {
-            var saved = BrushMemory.entries(p.getMainHandItem()).getFirst();
+            var held = p.getMainHandItem();
+            var entries = BrushMemory.entries(held);
+            require(held.is(brush[0].getItem()) && held.getCount() == brush[0].getCount() && entries.size() == 1,
+                    "Save changed the brush item or its shelf: " + entries);
+            var saved = entries.getFirst();
             var controls = saved.controls();
             require(saved.settings().equals(before[0].preview().settings()) && controls != null && controls.style() == Style.DEEP
                     && controls.pins() == 3 && controls.seed() == before[0].seed() && controls.steps() == before[0].steps(),
                     "The authoritative Deep save lost generator controls");
+            savedBrush[0] = held.copy();
+            treatment[0] = saved;
+            savedSlot[0] = PlaytestInput.slot(p);
             return true;
         });
+        test.client("receive the exact saved brush component in the original slot", mc ->
+                PlaytestInput.slot(mc.player) == savedSlot[0] && ItemStack.matches(savedBrush[0], mc.player.getMainHandItem()));
         pattern(GROUND, Style.EARTH);
         test.click("open the one-entry All saved page", 45, 187);
         test.click("load the Deep treatment directly from the saved row", 15, 55);
@@ -304,6 +318,7 @@ final class WeatherWallsPlaytest {
             var editor = (BrushScreen) screen(mc);
             if (editor.showingAllSaved() || editor.preview().id() == preview.id()) return false;
             sameDraft(before[0], snapshot(editor));
+            loadedRevision[0] = editor.preview().id();
             return true;
         });
         test.cancelPreview("finish the old selection before sampling a different wall");
@@ -311,14 +326,25 @@ final class WeatherWallsPlaytest {
         test.client("the same brush freshly samples Tuff without restoring the old Deep draft", mc -> {
             var editor = (BrushScreen) screen(mc);
             var fresh = snapshot(editor);
-            Style defaultStyle = switch (fresh.preview().settings().pattern()) {
-                case "shadow", "runoff", "vertical", "horizontal" -> Style.DARK;
-                case "ground" -> Style.MOSS;
-                default -> Style.SUBTLE;
-            };
-            require(mc.player.getMainHandItem() == brush[0] && editor.savedCount() == 1
-                    && fresh.pins().equals(Map.of(0, "minecraft:tuff")) && fresh.style() == defaultStyle
-                    && !fresh.preview().settings().paletteStrip().contains(SHADOW_PIN), "A new selection retained the old weathering draft");
+            var held = mc.player.getMainHandItem();
+            require(PlaytestInput.slot(mc.player) == savedSlot[0] && ItemStack.matches(savedBrush[0], held)
+                    && editor.savedCount() == 1 && BrushMemory.entries(held).equals(List.of(treatment[0])),
+                    "Fresh J changed the held brush or its exact saved Deep preset");
+            var settings = fresh.preview().settings();
+            Style defaultStyle = Style.initial(settings.pattern());
+            var strip = settings.paletteStrip();
+            require(fresh.preview().id() > loadedRevision[0] && fresh.pins().equals(Map.of(0, "minecraft:tuff"))
+                    && fresh.style() == defaultStyle && fresh.seed() == 0 && strip.getFirst().equals("minecraft:tuff")
+                    && !strip.contains(SHADOW_PIN) && !strip.contains(GROUND_PIN),
+                    "Wrong fresh Tuff draft: pattern=" + settings.pattern() + ", style=" + fresh.style() + " (expected "
+                            + defaultStyle + "), pins=" + fresh.pins() + ", seed=" + fresh.seed() + ", strip=" + strip
+                            + ", revision=" + fresh.preview().id() + " versus loaded " + loadedRevision[0]);
+            return true;
+        });
+        test.server("fresh Tuff selection kept the brush slot and exact authoritative saved treatment", p -> {
+            var held = p.getMainHandItem();
+            require(PlaytestInput.slot(p) == savedSlot[0] && ItemStack.matches(savedBrush[0], held)
+                    && BrushMemory.entries(held).equals(List.of(treatment[0])), "Fresh Tuff selection changed the saved brush server-side");
             return true;
         });
         test.cancelPreview("leave the fresh Tuff selection without painting");
@@ -350,28 +376,37 @@ final class WeatherWallsPlaytest {
         test.client("verify exact north-facing mushroom preview for " + id, mc -> {
             var next = ((BrushScreen) screen(mc)).preview();
             if (next.id() == preview.id()) return false;
-            require(next.blocks().size() == (2 * HALF_WIDTH + 1) * (2 * HALF_HEIGHT + 1)
-                    && next.blocks().values().stream().map(WorkshopStates::decode).allMatch(state -> mushroomFace(state, id)),
-                    "Solid did not generate the exterior mushroom face: " + id);
+            require(next.blocks().size() == (2 * HALF_WIDTH + 1) * (2 * HALF_HEIGHT + 1),
+                    "Solid did not cover the entire mushroom canvas: " + id);
+            for (var pos : wall()) {
+                String placed = next.blocks().get(new Point(pos.getX(), pos.getY(), pos.getZ()));
+                require(placed != null && mushroomFace(WorkshopStates.decode(placed), id, pos),
+                        "Wrong connected mushroom preview at " + pos + ": " + placed);
+            }
             preview = next;
             return true;
         });
         test.apply("place " + id + " through the real footer");
         test.server("all committed cells keep the exterior mushroom face for " + id, p -> {
             var level = PlaytestWorld.level(p);
-            for (var pos : wall()) if (!mushroomFace(level.getBlockState(pos), id)) return false;
+            for (var pos : wall()) if (!mushroomFace(level.getBlockState(pos), id, pos)) return false;
             return true;
         });
         test.client("receive the committed mushroom face and cleared selection", mc -> {
             if (BrushClient.selection() != null || BrushTerrain.current() != null) return false;
-            for (var pos : wall()) if (!mushroomFace(mc.level.getBlockState(pos), id)) return false;
+            for (var pos : wall()) if (!mushroomFace(mc.level.getBlockState(pos), id, pos)) return false;
             return true;
         });
     }
 
-    private static boolean mushroomFace(BlockState state, String id) {
-        return state.is(WorkshopStates.decode(id).getBlock()) && state.hasProperty(BlockStateProperties.NORTH)
-                && state.getValue(BlockStateProperties.NORTH);
+    private static boolean mushroomFace(BlockState state, String id, BlockPos pos) {
+        int x = pos.getX() - CENTER.getX(), y = pos.getY() - CENTER.getY();
+        return state.is(WorkshopStates.decode(id).getBlock()) && state.getValue(BlockStateProperties.NORTH)
+                && state.getValue(BlockStateProperties.SOUTH)
+                && state.getValue(BlockStateProperties.WEST) == (x == -HALF_WIDTH)
+                && state.getValue(BlockStateProperties.EAST) == (x == HALF_WIDTH)
+                && state.getValue(BlockStateProperties.DOWN) == (y == -HALF_HEIGHT)
+                && state.getValue(BlockStateProperties.UP) == (y == HALF_HEIGHT);
     }
 
     private static Draft snapshot(BrushScreen editor) {
