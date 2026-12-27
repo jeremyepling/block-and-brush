@@ -13,6 +13,7 @@ import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.edit.Plan.Cell;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -150,7 +151,7 @@ class BrushUpgradeTest {
         assertEquals(List.of(second), BrushMemory.entries(data));
         assertTrue(history.undo(data));
         assertEquals(List.of(second, first), BrushMemory.entries(data));
-        assertEquals(42, data.getIntOr("unrelated", 0));
+        assertEquals(IntTag.valueOf(42), data.get("unrelated"));
         assertFalse(history.available());
         assertFalse(history.undo(data));
 

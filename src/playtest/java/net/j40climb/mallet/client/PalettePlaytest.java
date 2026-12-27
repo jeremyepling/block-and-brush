@@ -2267,7 +2267,7 @@ final class PalettePlaytest {
                 for (var pos : sampleWall(center)) p.level().setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 p.level().setBlock(new BlockPos(center.getX(), 154, 8), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
-            return PlaytestWorld.teleport(p, p.level(), 7.5, 155, -4.5, 0);
+            return PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 155, -4.5, 0);
         });
     }
 
@@ -2276,7 +2276,7 @@ final class PalettePlaytest {
     }
 
     private static boolean aimAtSampleWall(ServerPlayer player, BlockPos center) {
-        return PlaytestWorld.teleport(player, player.level(), center.getX() + .5, 155, 8.5, 0);
+        return PlaytestWorld.teleport(player, PlaytestWorld.level(player), center.getX() + .5, 155, 8.5, 0);
     }
 
     private static boolean aimedAtSampleWall(Minecraft mc, BlockPos center) {
