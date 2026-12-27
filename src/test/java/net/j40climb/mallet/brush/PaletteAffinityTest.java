@@ -42,6 +42,16 @@ class PaletteAffinityTest {
         assertEquals(Style.SUBTLE, Style.DEFAULT);
     }
 
+    @Test void closeCompanionsCannotOutvoteTheSampledWall() {
+        var wall = new PaletteAffinity(FACES.tone("gray"), Texture.NONE);
+        var near = new PaletteAffinity(FACES.tone("middle"), Texture.NONE);
+        var far = new PaletteAffinity(FACES.tone("step"), Texture.NONE);
+        var last = new PaletteAffinity(new Tone(10, .50, .001, 0), Texture.NONE);
+        // Nearly identical transition lengths, different second swatch.
+        assertTrue(SurfacePalette.cost(List.of(wall, near, far, last), false)
+                < SurfacePalette.cost(List.of(wall, far, near, last), false));
+    }
+
     @Test void pairScoresAndBoundariesAreIndependentOfDirection() {
         for (var a : FACES.materials(true, null)) for (var b : FACES.materials(true, null)) {
             var x = new PaletteAffinity(FACES.tone(a), new Texture(.03, .005, .07));

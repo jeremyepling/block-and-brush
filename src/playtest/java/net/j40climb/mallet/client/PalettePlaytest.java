@@ -1783,17 +1783,20 @@ final class PalettePlaytest {
             checkAutomaticPins(editor, 4, 1);
             return true;
         });
-        if (style == PaletteBuilder.Style.NATURAL) nextPaletteStyle(style);
-        appendMaterial(4, "minecraft:polished_diorite");
-        test.swatch("target the added fifth swatch to leave it unpinned", 4);
-        test.click("unpin the added fifth swatch", BrushPlaytest.cellCenter(4), 56);
+        if (style == PaletteBuilder.Style.NATURAL) {
+            nextPaletteStyle(style);
+        } else {
+            appendMaterial(4, "minecraft:polished_diorite");
+            test.swatch("target the added fifth swatch to leave it unpinned", 4);
+            test.click("unpin the added fifth swatch", BrushPlaytest.cellCenter(4), 56);
+            test.back("return from the fifth swatch editor");
+        }
         test.client("keep the sampled pin and prepare four editable swatches", mc -> {
             var editor = (BrushScreen) screen(mc);
             checkAutomaticPins(editor, 5, 1);
             require(editor.paletteStyle() == style && editor.preview().equals(preview), "Fixture extension changed the style or pin");
             return true;
         });
-        test.back("return from the fifth swatch editor");
     }
 
     private void automaticAnchors() {
@@ -3235,7 +3238,7 @@ final class PalettePlaytest {
                     && editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
                     && editor.pinned(0) && pink.equals(editor.colorBase())
                     && pink.equals(preview.source()) && editor.selectedSaved() == -1 && editor.workingColors().equals(selected)
-                    && editor.paletteSize() == selected.size() && selected.size() <= BrushSettings.DEFAULT_MIX_SIZE,
+                    && editor.paletteSize() == BrushSettings.DEFAULT_MIX_SIZE && selected.size() <= editor.paletteSize(),
                     "Wrong fresh Pink Wool selection " + selected);
             checkPink(preview);
             var states = choiceStates(preview, selected);
