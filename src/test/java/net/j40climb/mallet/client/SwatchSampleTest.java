@@ -6,6 +6,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SwatchSampleTest {
+    @Test void atlasFrameMismatchUsesSourceExtentAndKeepsValidAnimationSeams() {
+        java.util.function.IntBinaryOperator strip = (x, y) -> y < 4 ? 0xff000000 : 0xffffffff;
+        var expected = SwatchSample.measure(6, 8, 6, 4, strip);
+        assertEquals(0, expected.edgeContrast());
+        assertEquals(48, expected.pixelCount());
+        assertEquals(expected, SwatchSample.measure(6, 8, 4, 4, strip));
+        assertEquals(expected, SwatchSample.measure(6, 8, 16, 4, strip));
+        assertEquals(expected, SwatchSample.measure(6, 8, 0, 4, strip));
+
+        java.util.function.IntBinaryOperator horizontal = (x, y) -> strip.applyAsInt(y, x);
+        assertEquals(SwatchSample.measure(8, 6, 4, 6, horizontal),
+                new SwatchSample.Histogram().add(8, 6, 4, 4, horizontal, 0xffffff, 1).finish());
+        assertEquals(SwatchSample.measure(6, 8, strip), SwatchSample.measure(6, 8, 16, 16, strip));
+    }
+
     @Test void centeredDesignSurvivesScalingAndFrameChangesButTrimAndGrainDoNotCount() {
         java.util.function.IntBinaryOperator design = (x, y) ->
                 Math.max(Math.abs(x * 2 - 15), Math.abs(y * 2 - 15)) == 7 ? 0xff555555 : 0xff999999;

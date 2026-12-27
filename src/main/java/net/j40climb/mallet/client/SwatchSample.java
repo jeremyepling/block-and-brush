@@ -49,8 +49,11 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         Histogram add(int width, int height, int frameWidth, int frameHeight,
                       IntBinaryOperator argb, int tint, double probability) {
             if (probability <= 0) return this;
-            if (frameWidth <= 0 || frameHeight <= 0 || width % frameWidth != 0 || height % frameHeight != 0)
-                throw new IllegalArgumentException("Invalid sprite frame dimensions");
+            if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid sprite image dimensions");
+            // A modded sprite's logical size may not tile its backing image.
+            // Keep animation boundaries on each axis where they still fit.
+            if (frameWidth <= 0 || width % frameWidth != 0) frameWidth = width;
+            if (frameHeight <= 0 || height % frameHeight != 0) frameHeight = height;
             long area = (long) width * height;
             pixels += area;
             // Accumulate alpha as integers before normalizing to avoid rounding on repeated pixels.
