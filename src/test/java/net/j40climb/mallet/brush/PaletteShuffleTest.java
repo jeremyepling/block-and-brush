@@ -70,6 +70,36 @@ class PaletteShuffleTest {
         });
     }
 
+    @Test void connectingToBothPinsCanOutweighOneCloserNeighbor() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("edge", "middle");
+            }
+            @Override public Tone tone(String id) {
+                return switch (id) {
+                    case "base" -> new Tone(1, .50, 0, 0);
+                    case "other" -> new Tone(2, .58, 0, 0);
+                    case "edge" -> new Tone(3, .48, 0, 0);
+                    case "middle" -> new Tone(4, .54, 0, 0);
+                    default -> throw new AssertionError(id);
+                };
+            }
+        };
+        var single = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, Style.SUBTLE);
+        assertEquals("edge", single.nextCompanion(0));
+        var pair = PaletteBuilder.blend("base", Map.of(1, "other"), Set.of(), true, faces, Style.SUBTLE);
+        assertEquals("middle", pair.nextCompanion(0));
+        // The edge has distances .01 and .05, and connects to only the base.
+        // The midpoint has distance .02 to each pin and connects to both.
+        double edgeCost = (.40 * .01 + .35 * .03 + .25 * .09 / 2) / .75;
+        double chance = 1 / (1 + Math.exp((edgeCost - .02) / .025));
+        int count = 0;
+        for (int seed = 1; seed <= DRAWS; seed++) {
+            if (pair.nextCompanion(seed).equals("edge")) count++;
+        }
+        checkShare("edge with one of two links", count, DRAWS, chance);
+    }
+
     @Test void aDistantShadeHasOddsOnlyAfterItsBridgeWasChosen() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {

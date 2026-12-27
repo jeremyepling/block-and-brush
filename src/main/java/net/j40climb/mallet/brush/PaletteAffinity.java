@@ -5,6 +5,8 @@ import net.j40climb.mallet.brush.Pigments.Tone;
 
 /** Unordered face comparisons. Stock, visible textures and explicit pins belong to the caller. */
 record PaletteAffinity(Tone tone, Texture texture) {
+    static final double DIRECT_LIGHTNESS = .09;
+
     private double chroma() { return Math.hypot(tone.a(), tone.b()); }
 
     private double lightness(PaletteAffinity other) { return Math.abs(tone.l() - other.tone.l()); }
@@ -24,7 +26,7 @@ record PaletteAffinity(Tone tone, Texture texture) {
 
     // Within a valid span, a quiet shade still needs a direct neighbor on the row.
     boolean adjacent(PaletteAffinity other) {
-        return lightness(other) <= .09 && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma()));
+        return lightness(other) <= DIRECT_LIGHTNESS && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma()));
     }
 
     double distance(PaletteAffinity other, boolean natural) {
