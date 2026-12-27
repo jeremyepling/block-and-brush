@@ -29,11 +29,12 @@ record PaletteAffinity(Tone tone, Texture texture) {
 
     double distance(PaletteAffinity other, boolean natural) {
         double grain = texture.distance(other.texture);
-        if (natural) return Math.hypot(ColorMatch.distance(tone, other.tone), grain);
+        double symbols = .07 * (texture.motif() + other.texture.motif());
+        if (natural) return Math.hypot(ColorMatch.distance(tone, other.tone), grain) + symbols;
         // Near gray, hue angle is unstable. Prioritize tint and allow a little more lightness range.
         double neutral = Math.max(0, 1 - Math.max(chroma(), other.chroma()) / .05);
         return Math.hypot(tint(other) * (1.3 + neutral), lightness(other) * (1 - .5 * neutral))
-                + .35 * grain + .08 * (texture.distance(Texture.NONE) + other.texture.distance(Texture.NONE));
+                + symbols + .35 * grain + .08 * (texture.distance(Texture.NONE) + other.texture.distance(Texture.NONE));
     }
 
     boolean accent(PaletteAffinity other) {

@@ -34,7 +34,7 @@ final class SurfacePalette {
             jumps += ColorMatch.distance(current.tone(), row.get(i - 1).tone());
             // Give a conspicuous texture less space in the high-coverage slots.
             double contrast = Math.max(detail.chroma() / .025, Math.max(detail.lightness() / .085, detail.edges() / .10));
-            distractions += Math.max(0, contrast - .7) * (n - i) * 2 / n;
+            distractions += (Math.max(0, contrast - .7) + 2.5 * detail.motif()) * (n - i) * 2 / n;
         }
         double pairs = n * (n - 1) / 2.0;
         double cohesion = .35 * tint / (natural ? .12 : .07) + .20 * light / (natural ? .25 : .18)

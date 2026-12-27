@@ -6,6 +6,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SwatchSampleTest {
+    @Test void centeredDesignSurvivesScalingAndFrameChangesButTrimAndGrainDoNotCount() {
+        java.util.function.IntBinaryOperator design = (x, y) ->
+                Math.max(Math.abs(x * 2 - 15), Math.abs(y * 2 - 15)) == 7 ? 0xff555555 : 0xff999999;
+        var face = SwatchSample.measure(16, 16, design);
+        var frames = SwatchSample.measure(32, 64, 32, 32, (x, y) -> design.applyAsInt(x / 2, y % 32 / 2));
+        assertTrue(face.motif() > .95);
+        assertEquals(face.motif(), frames.motif(), 1e-9);
+        assertEquals(0, SwatchSample.measure(16, 16, (x, y) ->
+                x == 0 || y == 0 || x == 15 || y == 15 ? 0xff555555 : 0xff999999).motif());
+        assertEquals(0, SwatchSample.measure(16, 16, (x, y) -> x < 8 ? 0xff555555 : 0xff999999).motif());
+    }
+
     @Test void grainDirectionRotatesAndFineLinesHaveSmallerScale() {
         var broad = SwatchSample.measure(16, 16, (x, y) -> x < 8 ? 0xff555555 : 0xff999999);
         var rotated = SwatchSample.measure(16, 16, (x, y) -> y < 8 ? 0xff555555 : 0xff999999);

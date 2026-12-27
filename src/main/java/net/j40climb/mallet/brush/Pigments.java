@@ -457,7 +457,10 @@ public final class Pigments {
     }
 
     /** Uncapped OKLab deviations and local contrast of one visible face. */
-    public record Texture(double lightness, double chroma, double edges, double direction, double scale) {
+    public record Texture(double lightness, double chroma, double edges, double direction, double scale, double motif) {
+        public Texture(double lightness, double chroma, double edges, double direction, double scale) {
+            this(lightness, chroma, edges, direction, scale, 0);
+        }
         public Texture(double lightness, double chroma, double edges) {
             this(lightness, chroma, edges, 0, 0);
         }

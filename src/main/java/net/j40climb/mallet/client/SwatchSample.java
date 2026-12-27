@@ -11,10 +11,10 @@ import static net.j40climb.mallet.brush.ColorMatch.squared;
 /** Alpha-weighted OKLab measurements over every source pixel. Edges stay inside each frame. */
 public record SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
                            Tone average, boolean visibleAverage, boolean transparent, boolean dominant,
-                           double edgeContrast, double direction, double scale) {
+                           double edgeContrast, double direction, double scale, double motif) {
     SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components,
                  Tone average, boolean visibleAverage, boolean transparent) {
-        this(pixelCount, colorVariance, lightnessVariance, components, average, visibleAverage, transparent, false, 0, 0, 0);
+        this(pixelCount, colorVariance, lightnessVariance, components, average, visibleAverage, transparent, false, 0, 0, 0, 0);
     }
 
     SwatchSample(long pixelCount, double colorVariance, double lightnessVariance, List<Tone> components, Tone average) {
@@ -38,7 +38,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
     static final class Histogram {
         private final Int2DoubleOpenHashMap counts = new Int2DoubleOpenHashMap();
         private final Int2ObjectOpenHashMap<Tone> tones = new Int2ObjectOpenHashMap<>();
-        private double edgeSquares, edgeWeight, across, down;
+        private double edgeSquares, edgeWeight, across, down, motifs, probabilitySum;
         private long pixels;
         private boolean transparent;
 
@@ -59,6 +59,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             // Normalize each variant by its possible pairs, independent of sprite resolution.
             long pairs = 2 * area - area / frameWidth - area / frameHeight;
             double pairWeight = pairs == 0 ? 0 : probability / pairs;
+            var design = new SwatchMotif();
             var row = new Tone[width];
             var opacity = new int[width];
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
@@ -79,6 +80,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
                     tone = Tone.of(rgb);
                     tones.put(rgb, tone);
                 }
+                design.add(x, y, frameWidth, frameHeight, tone.l(), alpha);
                 if (x % frameWidth != 0 && opacity[x - 1] > 0)
                     edge(tone, row[x - 1], pairWeight * Math.min(alpha, opacity[x - 1]), frameWidth, true);
                 if (y % frameHeight != 0 && opacity[x] > 0)
@@ -86,6 +88,8 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
                 row[x] = tone;
                 opacity[x] = alpha;
             }
+            motifs += probability * design.finish();
+            probabilitySum += probability;
             for (var entry : weights.int2DoubleEntrySet()) {
                 double weight = probability * entry.getDoubleValue() / area;
                 if (weights == counts) entry.setValue(weight);
@@ -110,13 +114,14 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
             double rms = edgeWeight == 0 ? 0 : Math.sqrt(edgeSquares / edgeWeight);
             double direction = across + down == 0 ? 0 : (across - down) / (across + down);
             double frequency = edgeWeight == 0 ? 0 : (across + down) / edgeWeight;
-            return analyze(counts, tones, pixels, transparent, rms, direction, frequency);
+            return analyze(counts, tones, pixels, transparent, rms, direction, frequency,
+                    probabilitySum == 0 ? 0 : motifs / probabilitySum);
         }
     }
 
     private static SwatchSample analyze(Int2DoubleOpenHashMap counts, Int2ObjectOpenHashMap<Tone> tones,
                                         long pixels, boolean transparent, double edgeContrast,
-                                        double direction, double frequency) {
+                                        double direction, double frequency, double motif) {
         if (counts.isEmpty()) return new SwatchSample(pixels, 0, 0, List.of(), null, true, transparent);
         var total = new Cluster();
         int[] keys = counts.keySet().toIntArray();
@@ -154,7 +159,7 @@ public record SwatchSample(long pixelCount, double colorVariance, double lightne
         double variance = (lightness + color) / weight;
         double scale = frequency == 0 || variance == 0 ? 0 : 1 / (1 + frequency / (2 * variance));
         return new SwatchSample(pixels, color / weight, lightness / weight, parts, average,
-                parts.isEmpty() || near >= .12 * weight, transparent, split.dominant(), edgeContrast, direction, scale);
+                parts.isEmpty() || near >= .12 * weight, transparent, split.dominant(), edgeContrast, direction, scale, motif);
     }
 
     private record Split(List<Tone> colors, boolean dominant) {

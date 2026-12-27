@@ -167,7 +167,7 @@ final class SwatchFace implements Pigments.Faces {
     @Override public Pigments.Texture texture(String id) {
         var sample = measured(id);
         return new Pigments.Texture(Math.sqrt(sample.lightnessVariance()), Math.sqrt(sample.colorVariance()),
-                sample.edgeContrast(), sample.direction(), sample.scale());
+                sample.edgeContrast(), sample.direction(), sample.scale(), sample.motif());
     }
 
     @Override public double contrast(String id) { return measured(id).contrast(); }
