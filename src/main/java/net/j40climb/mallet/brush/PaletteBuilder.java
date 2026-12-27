@@ -183,7 +183,7 @@ public final class PaletteBuilder {
 
         public List<List<String>> pool() { return matches.pool(); }
 
-        private Iterator<String> choices(int seed) { return matches.choices(seed); }
+        private Iterator<String> choices(int seed) { return matches.choices(seed, anchor, locked.values()); }
 
         public String nextCompanion(int seed) {
             var next = choices(seed);

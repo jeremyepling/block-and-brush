@@ -68,12 +68,34 @@ final class PaletteMatches {
         return groups.stream().map(group -> List.copyOf(group.faces)).toList();
     }
 
-    Iterator<String> choices(int seed) {
+    Iterator<String> choices(int seed, String anchor, Collection<String> pins) {
         var options = new ArrayList<>(groups);
         var random = new SplittableRandom(seed);
         if (valueAnchor != null) options = diverseTints(options, seed);
         else if (seed != 0) Collections.shuffle(options, random);
-        return options.stream().map(group -> group.faces.get(seed == 0 ? 0 : random.nextInt(group.faces.size()))).iterator();
+        // Retain every orientation as a possible draw, but offer a different
+        // block before spending two automatic slots on faces of the same item.
+        var seen = new HashSet<String>();
+        seen.add(Pigments.swatch(anchor));
+        for (String pin : pins) seen.add(Pigments.swatch(pin));
+        var unique = new ArrayList<String>();
+        var alternatives = new ArrayList<String>();
+        for (var group : options) {
+            int start = seed == 0 ? 0 : random.nextInt(group.faces.size());
+            String chosen = group.faces.get(start);
+            for (int offset = 0; offset < group.faces.size(); offset++) {
+                var face = group.faces.get((start + offset) % group.faces.size());
+                if (!seen.contains(Pigments.swatch(face))) {
+                    chosen = face;
+                    break;
+                }
+            }
+            if (seen.add(Pigments.swatch(chosen))) unique.add(chosen);
+            else alternatives.add(chosen);
+            if (unique.size() == BrushSettings.MAX_MIX) break;
+        }
+        unique.addAll(alternatives);
+        return unique.iterator();
     }
 
     // Reward a new tint only up to a moderate separation. Pure saturation should

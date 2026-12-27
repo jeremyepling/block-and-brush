@@ -176,6 +176,32 @@ class PaletteBuilderTest {
         assertEquals(List.of("base", "moss", "grain"), stock.roll(5, 0));
     }
 
+    @Test void extraOrientationsRemainAvailableAfterDistinctMaterials() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("base", "tile", "grain");
+            }
+            @Override public List<String> variants(String item, String sample) {
+                return item.equals("tile") ? List.of(item, "tile[axis=z]") : List.of(item);
+            }
+            @Override public Pigments.Tone tone(String id) {
+                int step = List.of("base", "tile", "tile[axis=z]", "grain").indexOf(id);
+                return new Pigments.Tone(step, .5 + .005 * step, 0, 0);
+            }
+        };
+        for (var style : PaletteBuilder.Style.values()) {
+            var blend = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, style);
+            var seen = new HashSet<String>();
+            for (int seed = 0; seed < 24; seed++) {
+                var row = blend.roll(4, seed);
+                assertEquals(4, row.size());
+                assertEquals(3, row.subList(0, 3).stream().map(Pigments::swatch).distinct().count());
+                seen.addAll(row);
+            }
+            assertEquals(Set.of("base", "tile", "tile[axis=z]", "grain"), seen);
+        }
+    }
+
     @Test void shuffleCanReachEveryBlockWithTheSameColorWithoutRepeatingTheShade() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
