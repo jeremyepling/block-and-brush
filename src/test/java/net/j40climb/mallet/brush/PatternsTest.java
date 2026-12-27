@@ -320,6 +320,33 @@ class PatternsTest {
         }
     }
 
+    @Test void noisyLedgeShadowsHaveAContinuousCoreAndAnUnevenSeededEdge() {
+        var cells = wall(65, 8);
+        Predicate<Point> ledge = p -> p.y() == 8 && p.z() == -1 && Math.abs(p.x()) <= 30;
+        var silhouettes = new HashSet<Map<Point, String>>();
+        for (int seed = 0; seed < 8; seed++) {
+            // A single paint color isolates the shadow footprint from dither.
+            var brush = new BrushSettings("weather", "shadow", List.of(DARK), false, 100, 3, 4, seed);
+            var painted = Patterns.paint(cells, Map.of(), brush, ledge);
+            assertEquals(painted, Patterns.paint(cells.reversed(), Map.of(), brush, ledge));
+            var depths = new HashSet<Integer>();
+            for (int x = -32; x <= 32; x++) {
+                int depth = 0;
+                for (int d = 1; d <= 8; d++) {
+                    if (painted.get(new Point(x, 8 - d, 0)).equals(DARK)) assertEquals(++depth, d);
+                }
+                if (Math.abs(x) > 30) assertEquals(0, depth);
+                else {
+                    assertTrue(depth >= 2 && depth <= 4);
+                    depths.add(depth);
+                }
+            }
+            assertTrue(depths.size() > 1);
+            silhouettes.add(painted);
+        }
+        assertEquals(8, silhouettes.size());
+    }
+
     @Test void framedOpeningStartsANewStreakWhileShadowFallsPastIt() {
         var cells = wall(11, 6);
         cells.remove(new Point(-3, 4, 0));

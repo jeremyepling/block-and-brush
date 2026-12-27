@@ -134,7 +134,10 @@ public final class Patterns {
                         } else if (pattern.equals("runoff")) {
                             // Let the full ramp show at the sill and fade down each streak.
                             value = .74 * (1 - influence) + .26 * value;
-                        } else value = .55 * value + .45 * (1 - influence);
+                        } else {
+                            // Shade is darkest at the ledge and softens toward the edge.
+                            value = .25 * value + .75 * (1 - influence);
+                        }
                     }
                     color = tone(alternatives, value);
                 }
@@ -249,7 +252,13 @@ public final class Patterns {
                 Point lip = outside.offset(0, d, 0);
                 if (solid.test(lip)) {
                     double influence = 1 - (d - 1.0) / reach;
-                    if (smooth || pattern.equals("shadow")) return influence;
+                    if (smooth) return influence;
+                    if (pattern.equals("shadow")) {
+                        // One sample at the ledge gives adjacent columns a shared,
+                        // uneven edge without detached spots farther down the wall.
+                        int depth = Math.min(reach, (int) Math.round(reach * (.55 + .60 * field(lip, seed, 3))));
+                        return d <= depth ? 1 - (d - 1.0) / depth : 0;
+                    }
                     boolean edge = !solid.test(lip.offset(face.z(), 0, -face.x()))
                             || !solid.test(lip.offset(-face.z(), 0, face.x()));
                     // Long unbroken projections occasionally drip between their edges.

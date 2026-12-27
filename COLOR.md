@@ -154,7 +154,7 @@ With several pins, `PaletteBuilder.anchored` interpolates the gaps in OKLab. Nat
 
 ### Placing the chosen faces
 
-Gradient offers Dark, Light and Value. Shadow offers Dark and Deep. Overgrown (stored as `ground`) offers Moss and Earth. Runoff offers Dark, Light and Moss. Solid hides the style button. Placement reads the resulting ordered strip, so a manually chosen endpoint always wins.
+Gradient offers Dark, Light and Value. Shadow offers Dark and Deep. With Noise on, one world-space noise sample per ledge column sets the local depth within the configured reach. Each column shades from the ledge to that edge. Noise off keeps the full reach. Overgrown (stored as `ground`) offers Moss and Earth. Runoff offers Dark, Light and Moss. Solid hides the style button. Placement reads the resulting ordered strip, so a manually chosen endpoint always wins.
 
 A fresh mixed wall uses the `SAMPLED` scheme. Its measured order survives pattern switches until a palette edit or shuffle. Only the first slot is pinned. A uniform wall starts with an automatic palette.
 

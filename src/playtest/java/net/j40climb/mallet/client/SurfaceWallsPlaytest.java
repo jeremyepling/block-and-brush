@@ -24,6 +24,11 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+//? if >=26.1 {
+import net.minecraft.world.level.gamerules.GameRules;
+//?} else {
+/*import net.minecraft.world.level.GameRules;
+*///?}
 
 /** Matched captures of the actual fresh Texture brush across supported source walls. */
 final class SurfaceWallsPlaytest {
@@ -52,6 +57,12 @@ final class SurfaceWallsPlaytest {
             p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
             PlaytestWorld.freezeTimeAndWeather(p);
+            // Preserve the exact applied palette while the camera settles, including unwaxed copper.
+            //? if >=26.1 {
+            level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, 0, level.getServer());
+            //?} else {
+            /*level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(0, level.getServer());
+            *///?}
             var background = WorkshopStates.decode("minecraft:gray_concrete");
             for (var pos : BlockPos.betweenClosed(CENTER.offset(-19, -11, 1), CENTER.offset(19, 11, 1)))
                 level.setBlock(pos, background, Block.UPDATE_CLIENTS);
@@ -131,15 +142,26 @@ final class SurfaceWallsPlaytest {
             }
             return PlaytestInput.click(editor, 123 * editor.scale(), (editor.panelHeight() - 13) * editor.scale());
         });
+        test.client("receive the completed Apply for " + name, mc -> screen(mc) == null
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+        test.server("verify the committed " + name + " wall against its preview", p -> {
+            DimensionProbe.brushCleared(p);
+            requireAppliedWall(PlaytestWorld.level(p), source, fixed[0]);
+            return true;
+        });
         int[] settled = {0};
+        int[] mismatched = {0};
         test.client("wait for the committed " + name + " wall to render", mc -> {
-            if (screen(mc) != null || BrushClient.selection() != null || BrushTerrain.current() != null
-                    || !matches(mc.level, source, fixed[0])) return false;
+            String mismatch = firstMismatch(mc.level, source, fixed[0]);
+            if (mismatch != null) {
+                if (++mismatched[0] == 20) LogUtils.getLogger().warn("Surface {} is still waiting for {}", source, mismatch);
+                return false;
+            }
             PlaytestFrame.hideGui(mc, true);
             return ++settled[0] >= 20;
         });
         test.server("verify and count all " + name + " wall cells", p -> {
-            require(matches(PlaytestWorld.level(p), source, fixed[0]), "The authoritative wall doesn't match its applied plan");
+            requireAppliedWall(PlaytestWorld.level(p), source, fixed[0]);
             DimensionProbe.brushCleared(p);
             var counts = new TreeMap<String, Integer>();
             for (var pos : wall()) counts.merge(choice(source, fixed[0], pos), 1, Integer::sum);
@@ -166,7 +188,20 @@ final class SurfaceWallsPlaytest {
     }
 
     private static boolean matches(Level level, String source, BrushPreview preview) {
-        for (var pos : wall()) if (level.getBlockState(pos) != WorkshopStates.decode(choice(source, preview, pos))) return false;
-        return true;
+        return firstMismatch(level, source, preview) == null;
+    }
+
+    private static void requireAppliedWall(Level level, String source, BrushPreview preview) {
+        String mismatch = firstMismatch(level, source, preview);
+        require(mismatch == null, "The authoritative " + source + " wall differs from its applied plan: " + mismatch);
+    }
+
+    private static String firstMismatch(Level level, String source, BrushPreview preview) {
+        for (var pos : wall()) {
+            var actual = level.getBlockState(pos);
+            var expected = WorkshopStates.decode(choice(source, preview, pos));
+            if (actual != expected) return pos.toShortString() + " expected " + expected + ", got " + actual;
+        }
+        return null;
     }
 }

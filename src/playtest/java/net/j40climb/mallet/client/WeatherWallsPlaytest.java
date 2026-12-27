@@ -42,6 +42,7 @@ final class WeatherWallsPlaytest {
     private static final BlockState GRAY = WorkshopStates.decode("minecraft:gray_concrete");
     private static final BlockState FRAME = WorkshopStates.decode("minecraft:polished_andesite");
     private static final BlockState RECESS = WorkshopStates.decode("minecraft:black_concrete");
+    private static final int LIP_HALF_WIDTH = 12, LIP_Y = 5, SHADOW_REACH = 4;
 
     private record Family(String pattern, String capture, List<Style> styles) {}
     private record Draft(BrushPreview preview, Style style, int seed, int steps, Map<Integer, String> pins) {}
@@ -118,6 +119,7 @@ final class WeatherWallsPlaytest {
                     require(runoffRegion(pos, preview.settings().reach()), "Runoff reached outside the selected stone sill columns at " + pos);
             }
             if (family == RUNOFF) checkRunoffStreaks(preview);
+            if (family == SHADOW) checkShadowEdge(preview);
             return true;
         });
         test.apply("apply " + filename + " through the real footer");
@@ -140,6 +142,26 @@ final class WeatherWallsPlaytest {
         test.client("settle the wall with empty hands for " + filename, mc -> mc.player.getMainHandItem().isEmpty()
                 && mc.player.getOffhandItem().isEmpty() && ++settled[0] >= 20);
         test.frame(filename, image -> image.getWidth() == SurfaceWallsPlaytest.WIDTH && image.getHeight() == SurfaceWallsPlaytest.HEIGHT);
+    }
+
+    private static void checkShadowEdge(BrushPreview preview) {
+        require(!preview.settings().tuning().smooth(), "Expected noisy Shadow");
+        var depths = new ArrayList<Integer>();
+        int spared = 0;
+        for (int x = -LIP_HALF_WIDTH; x <= LIP_HALF_WIDTH; x++) {
+            var shade = new Point(CENTER.getX() + x, CENTER.getY() + LIP_Y, CENTER.getZ());
+            require(preview.blocks().containsKey(shade.offset(0, -1, 0)),
+                    "Shadow left a gap directly beneath the ledge at column " + x);
+            int lowest = SHADOW_REACH;
+            while (!preview.blocks().containsKey(shade.offset(0, -lowest, 0))) lowest--;
+            depths.add(lowest);
+            if (lowest < SHADOW_REACH) spared++;
+        }
+        require(spared >= 3 && new HashSet<>(depths).size() > 1,
+                "Expected a varied Shadow edge with at least three untouched cells in the lowest row, got depths " + depths);
+        for (var pos : preview.blocks().keySet()) {
+            require(shadowRegion(pos), "Shadow spilled beyond the ledge's four-block band at " + pos);
+        }
     }
 
     private static void checkRunoffStreaks(BrushPreview preview) {
@@ -171,8 +193,8 @@ final class WeatherWallsPlaytest {
                 level.setBlock(pos.north(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 level.setBlock(pos.north(2), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
-            if (wall == SHADOW) for (int x = -12; x <= 12; x++) for (int z = -2; z <= 0; z++) {
-                if (z < 0) level.setBlock(CENTER.offset(x, 5, z), FRAME, Block.UPDATE_CLIENTS);
+            if (wall == SHADOW) for (int x = -LIP_HALF_WIDTH; x <= LIP_HALF_WIDTH; x++) for (int depth = 1; depth <= 2; depth++) {
+                level.setBlock(CENTER.offset(x, LIP_Y, -depth), FRAME, Block.UPDATE_CLIENTS);
             }
             if (fresh) DimensionProbe.freshBlendBrush(p);
             return true;
@@ -457,8 +479,8 @@ final class WeatherWallsPlaytest {
 
     private static boolean selectable(Family family, BlockPos pos) {
         // The projecting lip hides one 25-cell strip on the same wall plane.
-        boolean behindLip = family == SHADOW && pos.getY() == CENTER.getY() + 5
-                && Math.abs(pos.getX() - CENTER.getX()) <= 12;
+        boolean behindLip = family == SHADOW && pos.getY() == CENTER.getY() + LIP_Y
+                && Math.abs(pos.getX() - CENTER.getX()) <= LIP_HALF_WIDTH;
         return !behindLip && !openingCell(family, pos);
     }
 
@@ -474,8 +496,8 @@ final class WeatherWallsPlaytest {
             if (level.getBlockState(pos) != expected
                     || level.getBlockState(pos.south()) != (openingCell(family, pos) ? RECESS : GRAY)) return false;
         }
-        if (family == SHADOW) for (int x = -12; x <= 12; x++) for (int depth = 1; depth <= 2; depth++) {
-            if (level.getBlockState(CENTER.offset(x, 5, -depth)) != FRAME) return false;
+        if (family == SHADOW) for (int x = -LIP_HALF_WIDTH; x <= LIP_HALF_WIDTH; x++) for (int depth = 1; depth <= 2; depth++) {
+            if (level.getBlockState(CENTER.offset(x, LIP_Y, -depth)) != FRAME) return false;
         }
         return true;
     }
@@ -486,9 +508,15 @@ final class WeatherWallsPlaytest {
         return Math.abs(Math.abs(x) - 8) <= 1 && y <= 1 && y > 1 - reach;
     }
 
+    private static boolean shadowRegion(Point pos) {
+        int depth = CENTER.getY() + LIP_Y - pos.y();
+        return pos.z() == CENTER.getZ() && Math.abs(pos.x() - CENTER.getX()) <= LIP_HALF_WIDTH
+                && depth >= 1 && depth <= SHADOW_REACH;
+    }
+
     private static boolean weatherRegion(Family family, Point pos) {
         int x = pos.x() - CENTER.getX(), y = pos.y() - CENTER.getY();
-        if (family == SHADOW) return Math.abs(x) <= 12 && y >= 0 && y < 5;
+        if (family == SHADOW) return shadowRegion(pos);
         if (family == GROUND) return y == -HALF_HEIGHT;
         if (family == RUNOFF) return runoffRegion(pos, 6);
         return Math.abs(x) <= HALF_WIDTH && pos.z() == CENTER.getZ();
