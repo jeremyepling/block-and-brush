@@ -54,7 +54,8 @@ public final class BrushPlaytest {
     private static final Identifier BRUSH = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "paintbrush");
     private static final String RED = "minecraft:red_wool", WHITE = "minecraft:white_wool", BLUE = "minecraft:blue_wool";
     static final BlockPos AIM = new BlockPos(7, 102, 4);
-    static final int SHUFFLE_X = 127, NOISE_TOGGLE_X = 145, SAVE_X = 163;
+    static final int PALETTE_SHUFFLE_X = 109, PATTERN_SHUFFLE_X = 127, SHAPES_X = 127;
+    static final int NOISE_TOGGLE_X = 145, SAVE_X = 163;
     static final int SHUFFLE_Y = 77, PATTERN_Y = 32, SAVED_Y = 150;
     static final int WORKING_Y = BrushLayout.WORKING_TOP + BrushLayout.TILE / 2;
     static final int AUTOMATIC_Y = 101, TRANSPARENT_X = 145;
@@ -81,6 +82,10 @@ public final class BrushPlaytest {
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
         if (Files.exists(game.resolve("palette-only"))) {
             new PalettePlaytest(this).steps();
+            return;
+        }
+        if (Files.exists(game.resolve("palette-shapes-only"))) {
+            new PalettePlaytest(this).paletteShapesOnly();
             return;
         }
         if (Files.exists(game.resolve("wall-sample-only"))) {

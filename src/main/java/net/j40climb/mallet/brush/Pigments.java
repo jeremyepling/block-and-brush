@@ -403,6 +403,16 @@ public final class Pigments {
         return filter == Shape.ALL || (filter == Shape.FULL ? paletteShape(encoded) : shape(encoded)) == filter;
     }
 
+    /** Optional broader pool for the editor and automatic matching. Other shape families stay separate. */
+    public static boolean matches(String encoded, Shape filter, boolean stairsAndSlabs) {
+        if (stairsAndSlabs && fullOrStepped(filter)) return fullOrStepped(paletteShape(encoded));
+        return matches(encoded, filter);
+    }
+
+    private static boolean fullOrStepped(Shape shape) {
+        return shape == Shape.FULL || shape == Shape.STAIRS || shape == Shape.SLAB;
+    }
+
     private static final java.util.regex.Pattern ORIENTED = java.util.regex.Pattern.compile(
             "[a-z0-9_.-]+:[a-z0-9_./-]+\\[(?:axis=[xyz]|facing=north|facing=south|facing=east|facing=west|facing=up|facing=down|orientation=[a-z]+_[a-z]+)\\]");
 

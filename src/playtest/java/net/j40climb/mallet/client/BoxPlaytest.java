@@ -10,9 +10,11 @@ import java.util.Set;
 import net.j40climb.mallet.BrushMemory;
 import net.j40climb.mallet.BrushNetwork;
 import net.j40climb.mallet.DimensionProbe;
+import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.client.MalletControls.ExtrudeSetting;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
@@ -173,11 +175,30 @@ final class BoxPlaytest {
                 : WorkshopTarget.previewReady() && WorkshopTarget.preview().vertices().equals(List.of(FIRST)));
         attack(scene, scene.outline ? LAST.south() : LAST, scene.outline ? Direction.NORTH : Direction.EAST, false);
         if (scene.extrude) {
-            test.client("Extrude locked the nine outermost cells at three depths, scroll down once", mc -> {
+            test.client("fresh Obstacle Extrude locks nine cells and hides Distance", mc -> {
                 if (!WorkshopTarget.previewReady() || WorkshopTarget.preview().selected().isEmpty()) return false;
-                var selected = Set.copyOf(WorkshopTarget.preview().selected());
+                var ghost = WorkshopTarget.preview();
+                var cycle = WorkshopTarget.extrusion();
+                var selected = Set.copyOf(ghost.selected());
                 require(selected.size() == 9 && scene.changes.keySet().stream().allMatch(p -> selected.contains(p.south()))
-                        && WorkshopTarget.preview().height() == 0, "Wrong Extrude selection " + selected);
+                        && ghost.height() == 0, "Wrong Extrude selection " + selected);
+                require(ghost.stop() == ExtrudeStop.OBSTACLE && cycle != null && cycle.stop() == ExtrudeStop.OBSTACLE
+                        && cycle.active() == ExtrudeSetting.STOP && !cycle.options().contains(ExtrudeSetting.DISTANCE),
+                        "Expected Obstacle on the active Stop control without Distance");
+                return ReachPlaytest.scroll(mc, -1, 0);
+            });
+            test.client("Manual restores Distance and middle-click cycles to it", mc -> {
+                if (!WorkshopTarget.previewReady() || WorkshopTarget.preview().stop() != ExtrudeStop.MANUAL) return false;
+                var cycle = WorkshopTarget.extrusion();
+                require(cycle != null && cycle.active() == ExtrudeSetting.STOP
+                        && cycle.options().contains(ExtrudeSetting.DISTANCE), "Expected Distance under Manual");
+                KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+                KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+                return true;
+            });
+            test.client("scroll Manual Distance down one notch", mc -> {
+                var cycle = WorkshopTarget.extrusion();
+                if (cycle == null || cycle.active() != ExtrudeSetting.DISTANCE) return false;
                 return ReachPlaytest.scroll(mc, -1, 0);
             });
         }

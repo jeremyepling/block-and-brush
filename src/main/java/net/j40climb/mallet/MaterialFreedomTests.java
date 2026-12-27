@@ -373,10 +373,10 @@ final class MaterialFreedomTests {
 
         ToolItem.setMode(player, "extrude");
         var hover = offer(CENTER);
-        helper.assertTrue(Set.copyOf(hover.candidate()).equals(wall),
-                "Extrude missed part of the mixed face: " + hover);
+        helper.assertTrue(hover.stop() == ExtrudeStop.OBSTACLE && Set.copyOf(hover.candidate()).equals(wall),
+                "Expected a fresh Obstacle Extrude over the mixed face: " + hover);
         action(Action.SELECT);
-        var full = offer(CENTER, new Step("height", 1));
+        var full = offer(CENTER, new Step("stop", ExtrudeStop.MANUAL.choice()), new Step("height", 1));
         helper.assertTrue(full.message().isEmpty() && Set.copyOf(full.selected()).equals(wall)
                         && full.costs().equals(Map.of(STONE, 8, LOG, 1)), "Incorrect mixed Extrude: " + full);
         var result = MalletService.click(player, helper.absolutePos(CENTER), Direction.SOUTH);
@@ -446,7 +446,8 @@ final class MaterialFreedomTests {
         action(Action.POINT);
         var end = offer(FRONT, Direction.WEST, true);
         var outer = BOX.stream().filter(p -> !p.equals(CENTER.east())).map(helper::absolutePos).collect(Collectors.toSet());
-        helper.assertTrue(Set.copyOf(end.candidate()).equals(outer), "Expected only the outer six blocks: " + end);
+        helper.assertTrue(end.stop() == ExtrudeStop.OBSTACLE && Set.copyOf(end.candidate()).equals(outer),
+                "Expected a fresh Obstacle Box over the outer six blocks: " + end);
         action(Action.SELECT);
         player.lookAt(Anchor.EYES, player.getEyePosition().add(0, 10, 0));
         // The shared GameTest plot has a barrier ceiling. Open only the block above the player.
@@ -461,7 +462,7 @@ final class MaterialFreedomTests {
             helper.assertTrue(ToolTarget.pick(player) == null, "Expected sky after second corner");
             long pin = id;
             MalletService.packet(player, new BrushPackets.Adjust(++id, helper.absolutePos(FRONT), Direction.WEST,
-                    List.of(new Step("height", 1)), pin, true));
+                    List.of(new Step("stop", ExtrudeStop.MANUAL.choice()), new Step("height", 1)), pin, true));
             action(Action.DISPLAY);
             action(Action.BUILD);
         } finally {

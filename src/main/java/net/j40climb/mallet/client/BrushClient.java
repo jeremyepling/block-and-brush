@@ -110,7 +110,7 @@ public final class BrushClient {
         if (reply == BrushRequests.Reply.ACCEPT && preview != null && preview.requestPalette()
                 && brush(context) && client.level != null && !requests.pending()
                 && WorkshopStates.validSwatch(preview.settings().mix().getFirst())) {
-            var faces = BrushColor.Pick.AUTO.matching(new SwatchFace(preview, preferences().transparent()));
+            var faces = BrushColor.Pick.AUTO.matching(new SwatchFace(preview, preferences()));
             var proposal = preview.settings().automaticPalette(preview.creative(), Set.of(), faces);
             if (!proposal.equals(preview.settings())) {
                 BrushNetwork.send(preview.open() ? "suggest_open" : "suggest", preview.id(), proposal, beginRequest(client));

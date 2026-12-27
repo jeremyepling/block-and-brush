@@ -7,6 +7,7 @@ import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
+import net.j40climb.mallet.brush.BrushSettings.Shape;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -416,11 +417,35 @@ class BrushPaletteTest {
     @Test void transparentPreferenceIsOffByDefaultAndSurvivesRestart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
         var preferences = new BrushPreferences(dir);
         assertFalse(preferences.transparent());
-        preferences.toggleTransparent();
+        preferences.toggle(BrushPreferences.Filter.TRANSPARENT);
         var reopened = new BrushPreferences(dir);
         assertTrue(reopened.transparent());
-        reopened.toggleTransparent();
+        reopened.toggle(BrushPreferences.Filter.TRANSPARENT);
         assertFalse(new BrushPreferences(dir).transparent());
+    }
+
+    @Test void steppedPaletteMatchingOnlyBroadensFullBlocksStairsAndSlabs() {
+        for (var id : List.of("minecraft:stone_stairs", "minecraft:stone_slab")) {
+            assertFalse(Pigments.matches(id, Shape.FULL, false));
+            assertTrue(Pigments.matches(id, Shape.FULL, true));
+            assertTrue(Pigments.matches("minecraft:stone", Pigments.shape(id), true));
+            assertFalse(Pigments.matches(id, Shape.WALL, true));
+        }
+        assertFalse(Pigments.matches("minecraft:cobblestone_wall", Shape.FULL, true));
+    }
+
+    @Test void stairsAndSlabsAreOptInAndPersistSeparatelyFromTransparency(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        var first = new BrushPreferences(dir);
+        assertFalse(first.stairsAndSlabs());
+        first.toggle(BrushPreferences.Filter.STAIRS_AND_SLABS);
+        var next = new BrushPreferences(dir);
+        assertTrue(next.stairsAndSlabs());
+        assertFalse(next.transparent());
+        next.toggle(BrushPreferences.Filter.TRANSPARENT);
+        next.toggle(BrushPreferences.Filter.STAIRS_AND_SLABS);
+        var last = new BrushPreferences(dir);
+        assertFalse(last.stairsAndSlabs());
+        assertTrue(last.transparent());
     }
 
     @Test void transparentOnlyStockKeepsThePreviewAndSolidCanOfferItsOnlyReplacement() {

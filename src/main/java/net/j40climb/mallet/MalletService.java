@@ -54,7 +54,7 @@ final class MalletService {
         Map<Point,Cell> effective = Map.of();
         FillStrip strip;
         int rows;
-        ExtrudeStop stop = ExtrudeStop.MANUAL;
+        ExtrudeStop stop = ExtrudeStop.DEFAULT;
         List<BlockPos> selectedPositions = List.of();
         int height;
         ItemStack selectionTool;
@@ -91,7 +91,7 @@ final class MalletService {
             selected = effective = Map.of();
             strip = null;
             rows = 0;
-            stop = ExtrudeStop.MANUAL;
+            stop = ExtrudeStop.DEFAULT;
             selectedPositions = List.of();
             height = 0;
             selectionTool = null;

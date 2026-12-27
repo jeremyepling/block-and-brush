@@ -34,7 +34,7 @@ import net.minecraft.network.chat.Component;
 final class BrushScreen extends Screen {
     private static final int EDGE = BrushLayout.EDGE, WIDTH = BrushLayout.WIDTH - EDGE * 2, RIGHT = EDGE + WIDTH;
     // Both header toolbars count slots from the right, including hidden controls.
-    private static final int SHUFFLE_SLOT = 2, TOGGLE_SLOT = 1, UNDO_SLOT = 0;
+    private static final int PALETTE_SHUFFLE = 3, SHAPES_SLOT = 2, SHUFFLE_SLOT = 2, TOGGLE_SLOT = 1, UNDO_SLOT = 0;
     private static final int PANEL = 0xff202020, LINE = 0xff474747, FACE = 0xff393939, HOVER = 0xff525252;
     private static final int ACCENT = 0xff8de3cc;
     private static final int TEXT = 0xfff5f5f5, QUIET = 0xffbcbcbc, RED = 0xffff9898;
@@ -96,7 +96,7 @@ final class BrushScreen extends Screen {
         }
         preview = next;
         if (swatches == null || !swatches.matches(next)) {
-            swatches = new SwatchFace(next, transparentBlocks());
+            swatches = new SwatchFace(next, BrushClient.preferences());
             browser = null;
         }
         if (next.creative() && materialsOpen) back();
@@ -316,8 +316,8 @@ final class BrushScreen extends Screen {
 
     private void paletteHeader(GuiGraphicsExtractor g) {
         int top = BrushLayout.PALETTE_HEADER;
-        int styleLeft = EDGE + 43;
-        int styleWidth = command(top, SHUFFLE_SLOT).x() - styleLeft - 2;
+        int styleLeft = EDGE + 41;
+        int styleWidth = command(top, PALETTE_SHUFFLE).x() - styleLeft - 2;
         text(g, fit(label("palette"), styleLeft - EDGE - 2), EDGE, top + 5, TEXT);
         if (BrushPattern.of(draft) != BrushPattern.SOLID) styleButton(g, top, styleLeft, styleWidth);
         paletteCommands(g, top);
@@ -337,14 +337,19 @@ final class BrushScreen extends Screen {
 
     private void paletteCommands(GuiGraphicsExtractor g, int top) {
         boolean canRoll = !emptyInventory() && BrushLayout.canShuffleColors(palette);
-        if (icon(g, command(top, SHUFFLE_SLOT), BrushIcon.SHUFFLE, awaiting == 0 && canRoll ? this::shuffleColors : null))
+        if (icon(g, command(top, PALETTE_SHUFFLE), BrushIcon.SHUFFLE, awaiting == 0 && canRoll ? this::shuffleColors : null))
             tip = label(canRoll ? "shuffle_palette" : emptyInventory() ? "palette_empty" : "no_free_shades");
-        var filter = command(top, TOGGLE_SLOT);
-        boolean enabled = transparentBlocks();
-        if (icon(g, filter, BrushIcon.TRANSPARENT, awaiting == 0 ? this::toggleTransparent : null,
-                enabled ? ACCENT : 0))
-            tip = label(enabled ? "transparent_on" : "transparent_off") + "\n" + label("transparent_hint");
+        paletteFilter(g, command(top, SHAPES_SLOT), BrushIcon.STAIRS, BrushPreferences.Filter.STAIRS_AND_SLABS,
+                stairsAndSlabs(), "shapes");
+        paletteFilter(g, command(top, TOGGLE_SLOT), BrushIcon.TRANSPARENT, BrushPreferences.Filter.TRANSPARENT,
+                transparentBlocks(), "transparent");
         undo(g, top, Section.PALETTE);
+    }
+
+    private void paletteFilter(GuiGraphicsExtractor g, Square button, BrushIcon glyph, BrushPreferences.Filter filter,
+                               boolean enabled, String key) {
+        if (icon(g, button, glyph, awaiting == 0 ? () -> toggleFilter(filter) : null, enabled ? ACCENT : 0))
+            tip = label(key + (enabled ? "_on" : "_off")) + "\n" + label(key + "_hint");
     }
 
     private void slotBackground(GuiGraphicsExtractor g, Square tile, boolean hover) {
@@ -601,9 +606,11 @@ final class BrushScreen extends Screen {
 
     boolean transparentBlocks() { return BrushClient.preferences().transparent(); }
 
-    private void toggleTransparent() {
-        BrushClient.preferences().toggleTransparent();
-        swatches = new SwatchFace(preview, transparentBlocks());
+    boolean stairsAndSlabs() { return BrushClient.preferences().stairsAndSlabs(); }
+
+    private void toggleFilter(BrushPreferences.Filter filter) {
+        BrushClient.preferences().toggle(filter);
+        swatches = new SwatchFace(preview, BrushClient.preferences());
         browser = null;
         if (rows.comparing() || emptyInventory()) return;
         var next = palette.copy();
@@ -839,7 +846,7 @@ final class BrushScreen extends Screen {
         windowActive = active;
         if (!swatches.current()) {
             hits.clear();
-            swatches = new SwatchFace(preview, transparentBlocks());
+            swatches = new SwatchFace(preview, BrushClient.preferences());
             browser = null;
         }
     }

@@ -8,6 +8,8 @@ import net.minecraft.world.phys.AABB;
 public enum ExtrudeStop {
     MANUAL, OBSTACLE, PLAYER;
 
+    public static final ExtrudeStop DEFAULT = OBSTACLE;
+
     // Absolute network choices are one-based and independent of declaration order.
     private static final List<ExtrudeStop> CHOICES = List.of(MANUAL, OBSTACLE, PLAYER);
 

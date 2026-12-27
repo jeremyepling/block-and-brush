@@ -3,7 +3,8 @@ package net.j40climb.mallet.client;
 import static net.j40climb.mallet.client.BrushPlaytest.NOISE_TOGGLE_X;
 import static net.j40climb.mallet.client.BrushPlaytest.PATTERN_Y;
 import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_Y;
-import static net.j40climb.mallet.client.BrushPlaytest.SHUFFLE_X;
+import static net.j40climb.mallet.client.BrushPlaytest.PALETTE_SHUFFLE_X;
+import static net.j40climb.mallet.client.BrushPlaytest.PATTERN_SHUFFLE_X;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
@@ -39,6 +40,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,8 +54,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.HugeMushroomBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.phys.Vec3;
 
 /** Build blank and windowed canvases, then drive the real picker, pattern strip and Apply. */
@@ -81,6 +88,11 @@ final class PalettePlaytest {
     void wallSampleOnly() {
         freshSelectionSampling();
         test.client("Wall sampling complete", mc -> screen(mc) == null && BrushClient.selection() == null);
+    }
+
+    void paletteShapesOnly() {
+        shapePalette();
+        test.client("Palette shapes complete", mc -> screen(mc) == null && BrushClient.selection() == null);
     }
 
     void steps() {
@@ -116,6 +128,7 @@ final class PalettePlaytest {
         test.server("open barrel rollback, exact tool and vanilla spills, powered lamp and inert golem replay", barrel::advance);
         stockedPalette();
         test.client("reload resources and verify fresh block sprite metadata", atlas::reload);
+        shapePalette();
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
     }
 
@@ -376,7 +389,7 @@ final class PalettePlaytest {
                     "Removal lost a pinned endpoint or changed the active Gradient draft");
             return true;
         });
-        test.click("regenerate the unpinned interior between the two endpoints", SHUFFLE_X, SHUFFLE_Y);
+        test.click("regenerate the unpinned interior between the two endpoints", PALETTE_SHUFFLE_X, SHUFFLE_Y);
         revision("receive the exact live Gradient stops for " + name, next -> {
             var settings = next.settings();
             var live = settings.mix();
@@ -427,8 +440,8 @@ final class PalettePlaytest {
     private static boolean sameShuffleIcons(NativeImage image) {
         int ink = 0;
         for (int y = -4; y < 4; y++) for (int x = -4; x < 4; x++) {
-            int palette = sidebarPixel(image, SHUFFLE_X + x, SHUFFLE_Y + y);
-            if (palette != sidebarPixel(image, SHUFFLE_X + x, PATTERN_Y + y)) return false;
+            int palette = sidebarPixel(image, PALETTE_SHUFFLE_X + x, SHUFFLE_Y + y);
+            if (palette != sidebarPixel(image, PATTERN_SHUFFLE_X + x, PATTERN_Y + y)) return false;
             if (palette == 0xf5f5f5) ink++;
         }
         return ink > 5;
@@ -449,9 +462,10 @@ final class PalettePlaytest {
     }
 
     private void previewSlotHover() {
-        hoverPalettePoint("hover only Shuffle", SHUFFLE_X, SHUFFLE_Y);
+        hoverPalettePoint("hover only Shuffle", PALETTE_SHUFFLE_X, SHUFFLE_Y);
         test.frame("palette-opening-shuffle-hover", image -> BrushPlaytest.home(image)
-                && BrushPlaytest.gray(image, 119, 77, 0x52) && BrushPlaytest.gray(image, 137, 77, 0x20)
+                && BrushPlaytest.gray(image, PALETTE_SHUFFLE_X - 8, SHUFFLE_Y, 0x52)
+                && BrushPlaytest.gray(image, PALETTE_SHUFFLE_X + 10, SHUFFLE_Y, 0x20)
                 && tooltip(image, SHUFFLE_Y));
         hoverPalettePoint("hover an occupied swatch that can be removed", BrushPlaytest.cellCenter(2), BrushPlaytest.WORKING_Y);
         test.frame("palette-working-swatch-remove-hover", image -> BrushPlaytest.home(image)
@@ -938,13 +952,13 @@ final class PalettePlaytest {
                 boolean solid = name.equals("flat");
                 test.frame(solid ? "palette-solid-home" : "palette-random-pattern-commands",
                         image -> BrushPlaytest.home(image) && blankPatternCommand(image, NOISE_TOGGLE_X)
-                                && (solid ? blankPatternCommand(image, SHUFFLE_X) : sameShuffleIcons(image)));
+                                && (solid ? blankPatternCommand(image, PATTERN_SHUFFLE_X) : sameShuffleIcons(image)));
                 test.client(name + " rejects unavailable Pattern commands", mc -> {
                     var editor = (BrushScreen) screen(mc);
                     double y = PATTERN_Y * editor.scale();
                     require(!PlaytestInput.click(editor, NOISE_TOGGLE_X * editor.scale(), y),
                             name + " accepted a Noise toggle");
-                    if (solid) require(!PlaytestInput.click(editor, SHUFFLE_X * editor.scale(), y),
+                    if (solid) require(!PlaytestInput.click(editor, PATTERN_SHUFFLE_X * editor.scale(), y),
                             "Solid accepted Pattern Shuffle");
                     require(editor.preview().equals(preview), "An unavailable command changed the preview");
                     return true;
@@ -1173,7 +1187,7 @@ final class PalettePlaytest {
         int y = SHUFFLE_Y;
         test.client("hover Shuffle palette", mc -> {
             var editor = (BrushScreen) screen(mc);
-            PlaytestInput.move(mc, SHUFFLE_X * editor.scale(), y * editor.scale());
+            PlaytestInput.move(mc, PALETTE_SHUFFLE_X * editor.scale(), y * editor.scale());
             return true;
         });
         test.frame("palette-shuffle-working", image -> BrushPlaytest.home(image) && tooltip(image, y));
@@ -1402,7 +1416,7 @@ final class PalettePlaytest {
 
     private void shuffleGradient(int index) {
         test.frame("palette-gradient-before-shuffle-" + index, BrushPlaytest::home);
-        test.click("shuffle the Gradient colors " + index, SHUFFLE_X, SHUFFLE_Y);
+        test.click("shuffle the Gradient colors " + index, PALETTE_SHUFFLE_X, SHUFFLE_Y);
         revision("shuffle preserves the layout settings and both anchors", next -> {
             var mix = next.settings().mix();
             require(!mix.equals(preview.settings().mix()) && !mix.equals(stone) && mix.size() == 7
@@ -1702,7 +1716,7 @@ final class PalettePlaytest {
             require(PIN.equals(pins.get(1)), "Missing the interior pin before shuffling");
             return true;
         });
-        test.click("shuffle only the working palette", SHUFFLE_X, SHUFFLE_Y);
+        test.click("shuffle only the working palette", PALETTE_SHUFFLE_X, SHUFFLE_Y);
         revision("shuffling changes automatic swatches while preserving the treatment and placement seed", next -> {
             var colors = next.settings().paletteStrip();
             var before = preview.settings().paletteStrip();
@@ -2121,7 +2135,7 @@ final class PalettePlaytest {
                 checkAutomaticPins(editor, colors.size(), 1 | 1 << (colors.size() - 1));
                 return true;
             });
-            test.click("shuffle the same pins in " + pattern, SHUFFLE_X, SHUFFLE_Y);
+            test.click("shuffle the same pins in " + pattern, PALETTE_SHUFFLE_X, SHUFFLE_Y);
             revision("shuffle automatic companions within " + pattern + " while leaving pins and placement intact", next -> {
                 var colors = next.settings().paletteStrip();
                 require(colors.getFirst().equals(first) && colors.getLast().equals(last)
@@ -2136,7 +2150,7 @@ final class PalettePlaytest {
                 verifyTerrain(next);
             });
             if (pattern.equals("ground")) {
-                test.click("change only the noise after the Ground shuffle", SHUFFLE_X, PATTERN_Y);
+                test.click("change only the noise after the Ground shuffle", PATTERN_SHUFFLE_X, PATTERN_Y);
                 revision("Ground noise changes the placement seed without changing its palette", next -> {
                     require(next.settings().seed() != preview.settings().seed()
                             && next.settings().paletteStrip().equals(shuffled) && next.settings().pattern().equals("ground"),
@@ -2230,7 +2244,7 @@ final class PalettePlaytest {
             verifyTerrain(next);
         });
         test.frame("palette-patches-noise-off", image -> patchesNoiseFrame(image, false));
-        test.click("shuffle the patch layout with Noise off", SHUFFLE_X, PATTERN_Y);
+        test.click("shuffle the patch layout with Noise off", PATTERN_SHUFFLE_X, PATTERN_Y);
         revision("shuffle moves the patches while Noise remains off", next -> {
             var before = smooth[0].settings();
             var expected = new BrushSettings(before.mode(), before.pattern(), before.mix(), before.darker(), before.intensity(),
@@ -2859,7 +2873,7 @@ final class PalettePlaytest {
     }
 
     private void shuffleSavedNoise() {
-        test.click("shuffle the current layout only", SHUFFLE_X, PATTERN_Y);
+        test.click("shuffle the current layout only", PATTERN_SHUFFLE_X, PATTERN_Y);
         revision("noise changes only the seed and actual placement", next -> {
             var prior = preview.settings();
             var expected = new BrushSettings(prior.mode(), prior.pattern(), prior.mix(), prior.darker(), prior.intensity(),
@@ -2919,7 +2933,7 @@ final class PalettePlaytest {
         });
         test.previous("undo the reference shuffle");
         revision("recover snapshot A", next -> samePreview(snapshots.getFirst(), next));
-        test.click("change only the noise before saving B", SHUFFLE_X, PATTERN_Y);
+        test.click("change only the noise before saving B", PATTERN_SHUFFLE_X, PATTERN_Y);
         revision("B differs in noise but has the same visible strip", next -> {
             require(next.settings().mix().equals(preview.settings().mix())
                     && next.settings().seed() != preview.settings().seed() && !next.blocks().equals(preview.blocks()),
@@ -3251,7 +3265,7 @@ final class PalettePlaytest {
             return true;
         });
         nextPaletteStyle(PaletteBuilder.Style.NATURAL);
-        test.click("shuffle the Natural placement after the three style captures", SHUFFLE_X, PATTERN_Y);
+        test.click("shuffle the Natural placement after the three style captures", PATTERN_SHUFFLE_X, PATTERN_Y);
         revision("the placement seed changes independently of Natural colors", next -> {
             var before = preview.settings();
             var expected = new BrushSettings(before.mode(), before.pattern(), before.mix(), before.darker(), before.intensity(),
@@ -3532,7 +3546,7 @@ final class PalettePlaytest {
             automatic[0] = preview;
             return true;
         });
-        test.click("shuffle Pink Wool without adding support", SHUFFLE_X, SHUFFLE_Y);
+        test.click("shuffle Pink Wool without adding support", PALETTE_SHUFFLE_X, SHUFFLE_Y);
         revision("the generated alternative is actionable over the same air", next -> {
             require(!next.settings().mix().equals(preview.settings().mix())
                     && next.settings().equals(preview.settings().withMix(next.settings().mix())), "Shuffle changed the layout");
@@ -3937,6 +3951,173 @@ final class PalettePlaytest {
             require(enabled ? eligible.containsAll(List.of("minecraft:glass", "minecraft:oak_leaves"))
                     : eligible.stream().noneMatch(PalettePlaytest::transparent), "Wrong eligible automatic candidates");
             PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+    }
+
+    private void shapePalette() {
+        var center = CENTER.east(28);
+        String stone = "minecraft:stone";
+        String stairs = "minecraft:cobblestone_stairs", slab = "minecraft:smooth_stone_slab";
+        var stock = Set.of(stone, stairs, slab, "minecraft:andesite", "minecraft:polished_andesite");
+        prepareShapeWall(center, stock);
+        test.client("fresh Palette leaves stairs and slabs disabled", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var next = editor.preview();
+            require(!editor.stairsAndSlabs() && next.face() == Direction.NORTH && next.source().equals(stone)
+                    && !next.creative() && next.stock().keySet().containsAll(stock)
+                    && editor.workingColors().stream().noneMatch(PalettePlaytest::stairOrSlab),
+                    "Wrong fresh Shapes preference, palette or Survival stock: " + next);
+            checkShapeMatches(editor, stock, stairs, slab, false);
+            preview = next;
+            return true;
+        });
+        shapeSearch(stairs, false, false);
+        shapeSearch(slab, false, false);
+        nextPaletteStyle(PaletteBuilder.Style.NATURAL);
+        test.click("enable Stairs and slabs in the Palette toolbar", BrushPlaytest.SHAPES_X, SHUFFLE_Y);
+        revision("regenerate the active palette after enabling Shapes", next -> {
+            require(next.settings().seed() == preview.settings().seed(), "The Shapes toggle changed placement noise");
+            verifyTerrain(next);
+        });
+        var paletteSeed = new int[1];
+        test.client("both stocked shapes are eligible automatic matches when Shapes is enabled", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            checkShapeMatches(editor, stock, stairs, slab, true);
+            paletteSeed[0] = editor.paletteSeed();
+            return true;
+        });
+        test.click("shuffle the palette with Stairs and slabs enabled", PALETTE_SHUFFLE_X, SHUFFLE_Y);
+        revision("Shuffle keeps both stocked shapes available without changing placement controls", next -> {
+            var colors = next.settings().paletteStrip();
+            require(colors.containsAll(List.of(stairs, slab)) && stock.containsAll(colors)
+                    && next.settings().equals(preview.settings().withColors(colors)), "Wrong shuffled Shapes palette: " + colors);
+            verifyTerrain(next);
+        });
+        test.client("the Shapes shuffle changed only the palette seed", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.paletteSeed() != paletteSeed[0] && editor.stairsAndSlabs(), "The Palette Shuffle did not reroll materials");
+            PlaytestInput.move(mc, 300, 150);
+            return true;
+        });
+        test.frame("palette-shapes-enabled-preview", image -> BrushPlaytest.home(image) && !preview.blocks().isEmpty());
+        shapeSearch(slab, true, false);
+        var stairState = registeredBlock(stairs).defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH)
+                .setValue(StairBlock.HALF, Half.BOTTOM).setValue(StairBlock.SHAPE, StairsShape.STRAIGHT);
+        applyShape(center, "stairs", stairs, stairState);
+
+        prepareShapeWall(center, stock);
+        test.client("Shapes remains enabled on a fresh brush and selection", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.stairsAndSlabs() && new BrushPreferences(mc.gameDirectory.toPath()).stairsAndSlabs(),
+                    "The Shapes preference was lost across selections or was not saved");
+            preview = editor.preview();
+            return true;
+        });
+        var slabState = registeredBlock(slab).defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
+        applyShape(center, "slab", slab, slabState);
+
+        prepareShapeWall(center, stock);
+        test.click("restore the default Shapes preference", BrushPlaytest.SHAPES_X, SHUFFLE_Y);
+        test.client("disabled Shapes excludes stairs and slabs again", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (editor.stairsAndSlabs() || editor.workingColors().stream().anyMatch(PalettePlaytest::stairOrSlab)) return false;
+            require(!new BrushPreferences(mc.gameDirectory.toPath()).stairsAndSlabs(), "The disabled Shapes preference was not saved");
+            checkShapeMatches(editor, stock, stairs, slab, false);
+            return true;
+        });
+        test.cancelPreview("leave the restored Shapes preference without painting again");
+    }
+
+    private void prepareShapeWall(BlockPos center, Set<String> stock) {
+        test.select(0);
+        test.server("prepare a fresh north-facing stone wall and controlled Survival stock", p -> {
+            var level = PlaytestWorld.level(p);
+            var brush = p.getMainHandItem();
+            p.setGameMode(GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            p.setItemInHand(InteractionHand.MAIN_HAND, brush);
+            int slot = 9;
+            for (String item : stock.stream().sorted().toList())
+                p.getInventory().setItem(slot++, new ItemStack(registeredBlock(item).asItem(), 64));
+            DimensionProbe.freshBlendBrush(p);
+            for (var pos : sampleWall(center)) level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            level.setBlock(new BlockPos(center.getX(), 154, 8), BACKDROP, Block.UPDATE_CLIENTS);
+            return aimAtSampleWall(p, center);
+        });
+        test.client("receive the stone wall and aim at its north face", mc -> {
+            if (!aimedAtSampleWall(mc, center) || mc.gameMode.getPlayerMode() != GameType.SURVIVAL) return false;
+            for (var pos : sampleWall(center))
+                if (!mc.level.getBlockState(pos).is(Blocks.STONE)) return false;
+            return true;
+        });
+        test.openEditor();
+    }
+
+    private static Block registeredBlock(String id) {
+        return BuiltInRegistries.BLOCK.getOptional(Identifier.parse(id)).orElseThrow();
+    }
+
+    private static boolean stairOrSlab(String id) {
+        var shape = Pigments.shape(id);
+        return shape == BrushSettings.Shape.STAIRS || shape == BrushSettings.Shape.SLAB;
+    }
+
+    private static void checkShapeMatches(BrushScreen editor, Set<String> stock, String stairs, String slab, boolean enabled) {
+        var faces = new SwatchFace(editor.preview(), editor.transparentBlocks(), editor.stairsAndSlabs());
+        var matches = PaletteBuilder.neighbors("minecraft:stone", stock, false, faces);
+        require(editor.stairsAndSlabs() == enabled && matches.contains(stairs) == enabled && matches.contains(slab) == enabled
+                && matches.contains("minecraft:polished_andesite"), "Wrong automatic stock with Shapes=" + enabled + ": " + matches);
+    }
+
+    private void shapeSearch(String id, boolean visible, boolean choose) {
+        String query = Identifier.parse(id).getPath().replace('_', ' ');
+        test.swatch("open Edit block for " + query, 0);
+        test.click("focus the Shape search field", 40, 78);
+        test.client("search Edit block for " + query, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            typeSearch(editor, query);
+            require(editor.searchText().equals(query), "Incomplete Shape search: " + editor.searchText());
+            return true;
+        });
+        test.client("check the Shape search result for " + id, mc -> {
+            var editor = (BrushScreen) screen(mc);
+            for (int i = 0; i < searchSlots(editor); i++) {
+                if (!id.equals(editor.searchResult(i))) continue;
+                require(visible, id + " was visible with Shapes disabled");
+                return !choose || clickColor(editor, i);
+            }
+            require(!visible, id + " was absent with Shapes enabled");
+            return true;
+        });
+        if (choose) revision("receive the selected " + id + " swatch", next ->
+                require(next.settings().paletteStrip().getFirst().equals(id), "Wrong chosen Shape: " + next.settings().paletteStrip()));
+        test.back("return from the Shape search to the Palette toolbar");
+    }
+
+    private void applyShape(BlockPos center, String query, String choice, BlockState expected) {
+        pattern("flat");
+        shapeSearch(choice, true, true);
+        test.client("every proposed " + query + " state has the correct north-wall orientation", mc -> {
+            require(WorkshopTarget.selectedCount() == 35 && preview.blocks().size() == 35 && preview.blocked().isEmpty(),
+                    "Expected all 35 payable cells in the Shape preview: " + preview);
+            for (var pos : sampleWall(center)) {
+                var planned = WorkshopStates.decode(preview.blocks().get(point(pos)));
+                require(planned == expected, "Wrong " + query + " preview at " + pos + ": " + planned);
+            }
+            verifyTerrain(preview);
+            return true;
+        });
+        test.apply("Apply the " + query + " shape to the stone wall");
+        test.client("receive the completed " + query + " stroke", mc -> screen(mc) == null
+                && BrushClient.selection() == null && BrushTerrain.current() == null);
+        test.server("verify every committed " + query + " orientation and Survival exchange", p -> {
+            var level = PlaytestWorld.level(p);
+            DimensionProbe.brushCleared(p);
+            for (var pos : sampleWall(center))
+                require(level.getBlockState(pos) == expected, "Wrong committed " + query + " state at " + pos + ": " + level.getBlockState(pos));
+            require(p.getInventory().countItem(expected.getBlock().asItem()) == 29
+                    && p.getInventory().countItem(Blocks.STONE.asItem()) == 99, "Shape Apply did not exchange exactly 35 blocks");
             return true;
         });
     }
@@ -4743,7 +4924,7 @@ final class PalettePlaytest {
         }
 
         void shuffleRed() {
-            test.click("shuffle the red ore working palette", SHUFFLE_X, SHUFFLE_Y);
+            test.click("shuffle the red ore working palette", PALETTE_SHUFFLE_X, SHUFFLE_Y);
             revision("the new palette follows the ore dominant color with the same noise", next -> {
                 var mix = next.settings().mix();
                 var matches = new HashSet<>(mix);
@@ -5297,7 +5478,7 @@ final class PalettePlaytest {
         pinMaterial(0, start);
         pinMaterial(6, "minecraft:sand");
         pinMaterial(6, end);
-        test.click("shuffle the supported Survival Gradient from inventory", SHUFFLE_X, SHUFFLE_Y);
+        test.click("shuffle the supported Survival Gradient from inventory", PALETTE_SHUFFLE_X, SHUFFLE_Y);
         revision("the inventory-limited ramp uses gravel, sand, both powders and a side-facing stripped log", next -> {
             stockedRamp(next, stock, preset);
             require(next.face() == Direction.NORTH && next.settings().paletteStrip().contains(timberSide(log, Direction.Axis.Y)),

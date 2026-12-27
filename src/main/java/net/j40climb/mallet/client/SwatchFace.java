@@ -49,7 +49,7 @@ final class SwatchFace implements Pigments.Faces {
     }
     private final Direction target;
     private final BrushPreview.Support support;
-    private final boolean transparentBlocks;
+    private final boolean transparentBlocks, stairsAndSlabs;
     //? if >=26.1 {
     private final Object models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
     private final Map<BlockStateModel, Map<Face, Double>> sprites = new IdentityHashMap<>();
@@ -83,6 +83,15 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     SwatchFace(BrushPreview preview, boolean transparentBlocks) {
+        this(preview, transparentBlocks, false);
+    }
+
+    SwatchFace(BrushPreview preview, BrushPreferences preferences) {
+        this(preview, preferences.transparent(), preferences.stairsAndSlabs());
+    }
+
+    SwatchFace(BrushPreview preview, boolean transparentBlocks, boolean stairsAndSlabs) {
+        this.stairsAndSlabs = stairsAndSlabs;
         this.transparentBlocks = transparentBlocks;
         target = preview.face();
         support = preview.support();
@@ -127,7 +136,7 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
-        return WorkshopStates.materials().stream().filter(id -> Pigments.matches(id,filter)).toList();
+        return WorkshopStates.materials().stream().filter(id -> Pigments.matches(id, filter, stairsAndSlabs)).toList();
     }
 
     @Override public boolean included(String id) {

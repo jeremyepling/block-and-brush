@@ -20,6 +20,8 @@ Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. Check 
 
 Run the same guarded script separately with `-WeatherWalls` for Deep Shadow through the Paint wheel round trip and exact weather placement, `-SurfaceWalls` for the twelve first suggestions, and `-PaletteBenchOnly` for the longer distribution check. Compare matching seeds and palette sizes. For the Survival mushroom exchange, filter the server GameTest to `block_and_brush:survival_material_freedom`. See [palette checks](../COLOR.md#regression-checks).
 
+Use `-PaletteShapesOnly` for the Stairs & slabs toggle, Survival matching, Shuffle, Edit block, preview and applied states on a wall. The case also runs in `-PaletteOnly`. Use `-BoxOnly` and `survival_material_freedom` for fresh Obstacle and switching to Manual.
+
 Use `-LogGrainOnly` for mixed log axes, bare and explicit swatches, and a five-slot Blend with Bone Block. The fixture uses Stripped Driftwood Log with a matching local FloraFauna jar or Stripped Birch Log without it. Use `-WallSampleOnly` for fresh samples after Apply, cancel, a hotbar change and J on another wall. Check that reopening over a selected block or sky and adding a surface retain the original draft.
 
 ### Survival Box and camera scenarios

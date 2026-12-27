@@ -658,7 +658,7 @@ public final class MalletTests {
         player.lookAt(Anchor.EYES, player.getEyePosition().add(0, 10, 0));
         helper.assertTrue(ToolTarget.pick(player) == null, "Expected unobstructed sky");
         MalletService.packet(player, new BrushPackets.Adjust(6, hit, Direction.UP,
-                List.of(new BrushPackets.Step("height", 1)), 5));
+                List.of(new BrushPackets.Step("stop", ExtrudeStop.MANUAL.choice()), new BrushPackets.Step("height", 1)), 5));
         helper.assertTrue(MalletService.accept(player, 6), "No fixed Extrude preview in open sky");
         checkFill(helper, player, reserve, false, Blocks.STONE);
 
@@ -695,7 +695,7 @@ public final class MalletTests {
         // Supply the server ray directly. The embedded player has no client to receive a ghost packet.
         var hover = MalletService.offer(player, id, hit, Direction.UP, List.of(), ray.getLocation());
         var sources = Set.of(hit.west(), hit, hit.east());
-        helper.assertTrue(hover.selected().isEmpty() && Set.copyOf(hover.candidate()).equals(sources)
+        helper.assertTrue(hover.stop() == ExtrudeStop.OBSTACLE && hover.selected().isEmpty() && Set.copyOf(hover.candidate()).equals(sources)
                         && MalletService.accept(player, id), "Expected a fresh Extrude selection: " + hover);
         MalletService.packet(player, new BrushPackets.Seen(id, BrushPackets.Action.SELECT));
         var preview = MalletService.preview(player, hit, Direction.UP, "stop", 2);

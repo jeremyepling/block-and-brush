@@ -243,6 +243,13 @@ public final class WorkshopStates {
             // A saved side-grain swatch can be reused on a surface with a different normal.
             return isLog(rotated) ? sideGrain(rotated, face) : rotated;
         }
+        // The high half of a stair is on its FACING side. Put the lower tread toward open air.
+        if (block instanceof StairBlock && !(source.getBlock() instanceof StairBlock)) {
+            var stair = block.defaultBlockState();
+            return face.getAxis().isVertical() ? stair : stair.setValue(StairBlock.FACING, face.getOpposite());
+        }
+        if (block instanceof SlabBlock && !(source.getBlock() instanceof SlabBlock))
+            return block.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
         // Mushroom faces are connections, never copy unrelated directional flags from a fence.
         if (block instanceof HugeMushroomBlock) return block.defaultBlockState();
         var painted = shell(block.defaultBlockState()) ? shellState(block.withPropertiesOf(source)) : block.withPropertiesOf(source);

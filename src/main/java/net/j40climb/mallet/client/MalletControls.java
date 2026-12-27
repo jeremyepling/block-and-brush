@@ -213,9 +213,9 @@ final class MalletControls {
         private static final List<Direction> FACES = List.of(Direction.UP, Direction.DOWN, Direction.EAST,
                 Direction.WEST, Direction.SOUTH, Direction.NORTH);
         private static final List<ExtrudeStop> STOPS = ExtrudeStop.choices();
-        private ExtrudeStop stop = ExtrudeStop.MANUAL;
+        private ExtrudeStop stop = ExtrudeStop.DEFAULT;
         private int maxRows;
-        private ExtrudeSetting active = ExtrudeSetting.DISTANCE;
+        private ExtrudeSetting active = ExtrudeSetting.STOP;
         private Integer plane;
 
         ExtrudeCycle(int candidates) {
