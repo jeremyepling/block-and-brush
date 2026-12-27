@@ -293,7 +293,22 @@ final class WeatherWallsPlaytest {
         pin(SHADOW_PIN);
         test.client("remember Deep Shadow before leaving the active selection", mc -> {
             brush[0] = mc.player.getMainHandItem();
-            before[0] = snapshot((BrushScreen) screen(mc));
+            sidebar[0] = (BrushScreen) screen(mc);
+            before[0] = snapshot(sidebar[0]);
+            return true;
+        });
+        test.minimize();
+        var wheel = new ControlsPlaytest(test);
+        wheel.chooseBrushMode("paint");
+        wheel.chooseBrushMode("texture");
+        test.openEditor();
+        test.client("the wheel round-trip restores the exact Deep Shadow in a new editor", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            if (editor.preview().requestPalette()) return false;
+            require(editor != sidebar[0] && ItemStack.matches(brush[0], mc.player.getMainHandItem()),
+                    "The wheel round-trip did not reopen the same held brush");
+            sameDraft(before[0], snapshot(editor));
+            preview = editor.preview();
             return true;
         });
         pattern(GROUND, Style.MOSS);

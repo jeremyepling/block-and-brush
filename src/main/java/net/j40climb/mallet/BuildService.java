@@ -95,7 +95,12 @@ public final class BuildService {
 
         public Plan resolveConnections(Plan plan) {
             var resolved = BlockConnections.resolve(this,plan.changes());
-            return resolved.equals(plan.changes()) ? plan : new Plan(plan.operation(),resolved);
+            if (resolved.equals(plan.changes())) return plan;
+            // Joining a painted face to its neighbors can restore its original state.
+            // Move deliberately retains identical cells as replay guards.
+            if (!plan.operation().equals("move"))
+                resolved = resolved.stream().filter(c -> !c.before().equals(c.after())).toList();
+            return new Plan(plan.operation(), resolved);
         }
 
         public void validateReach(Plan plan) {
@@ -142,6 +147,8 @@ public final class BuildService {
             if (after.hasProperty(TrapDoorBlock.POWERED)
                     && after.getValue(TrapDoorBlock.POWERED) != level.hasNeighborSignal(p))
                 throw new IllegalStateException("Redstone power differs at " + p);
+            // Mushroom connections only hide shared faces. They never alter support.
+            if (before.getBlock() == after.getBlock() && before.getBlock() instanceof HugeMushroomBlock) return;
             boolean sameGeometry = !before.isAir() && !after.isAir()
                     && WorkshopStates.kind(before.getBlock()) == WorkshopStates.kind(after.getBlock())
                     && (before.getBlock() instanceof FenceBlock) == (after.getBlock() instanceof FenceBlock)

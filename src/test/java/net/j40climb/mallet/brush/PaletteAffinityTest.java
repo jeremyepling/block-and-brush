@@ -9,18 +9,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PaletteAffinityTest {
-    @Test void distinctGrainCanReplaceOneRedundantShadeButNeverARequiredBridge() {
-        var base = new PaletteAffinity(new Tone(1, .5, 0, 0), Texture.NONE);
-        var same = new PaletteAffinity(new Tone(2, .504, 0, 0), Texture.NONE);
-        var far = new PaletteAffinity(new Tone(3, .628, 0, 0), Texture.NONE);
-        var grain = new PaletteAffinity(new Tone(4, .53, 0, 0), new Texture(.04, .01, .05, -.6, .54));
-        var flat = new PaletteAffinity(grain.tone(), Texture.NONE);
-        assertEquals(1, SurfacePalette.repeatedShade(List.of(base, same, grain)));
-        assertTrue(far.adjacent(same));
-        assertFalse(far.adjacent(base));
-        assertEquals(-1, SurfacePalette.repeatedShade(List.of(base, same, far)));
-        assertEquals(-1, SurfacePalette.repeatedShade(List.of(base, grain)));
-        assertTrue(SurfacePalette.grainScore(grain, List.of(base)) > SurfacePalette.grainScore(flat, List.of(base)));
+    @Test void aSimilarHueCanCarryMoreLightnessVariationThanAnUnrelatedHue() {
+        var base = new PaletteAffinity(new Tone(1, .62, .09, .07), Texture.NONE);
+        var texture = new Texture(.04, .01, .05, -.6, .54);
+        var related = new PaletteAffinity(new Tone(2, .57, .087, .078), texture);
+        var yellow = new PaletteAffinity(new Tone(3, .64, .03, .078), texture);
+        assertTrue(SurfacePalette.grainFit(base, related) > SurfacePalette.grainFit(base, yellow));
+        assertTrue(SurfacePalette.cost(List.of(base, related), false)
+                < SurfacePalette.cost(List.of(base, yellow), false));
     }
 
     private static final Pigments.Faces FACES = new Pigments.Faces() {

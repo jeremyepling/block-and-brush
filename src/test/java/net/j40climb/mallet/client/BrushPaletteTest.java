@@ -32,8 +32,7 @@ class BrushPaletteTest {
         assertEquals(BrushPattern.BLEND, BrushPattern.of(draft));
         assertEquals(81, draft.seed);
         palette.clearStop(draft, 3, Set.of(), true, faces);
-        assertEquals(PaletteBuilder.generate(LIGHT, DARK, 5, 0, Map.of(), Set.of(), true,
-                1, 1, faces, PaletteBuilder.Scheme.GRADIENT),
+        assertEquals(PaletteBuilder.anchored(5, Map.of(0, LIGHT, 4, DARK), Set.of(), true, faces, palette.style).apply(0),
                 draft.mix.subList(1, 6));
         assertTrue(Pigments.lightness(draft.mix.getFirst()) > Pigments.lightness(draft.mix.getLast()));
         var entry = new net.j40climb.mallet.brush.BrushPreset(draft.settings(), palette.controls());
@@ -233,7 +232,7 @@ class BrushPaletteTest {
 
     @Test
     void adoptedAutomaticMixDoesNotRerollOnNavigationOrResizeOnShuffle() {
-        var automatic = PaletteBuilder.automatic(LIGHT, 5, true);
+        var automatic = BrushSettings.defaults("texture", List.of(LIGHT), 31).automaticPalette(true).mix();
         var draft = new BrushDraft(BrushSettings.defaults("texture", automatic, 31));
         draft.ordered = true;
         draft.reversed = true;
@@ -292,23 +291,23 @@ class BrushPaletteTest {
         var draft = new BrushDraft(original);
         var palette = new BrushPalette(draft);
         palette.toggle(0);
-        history.begin(draft, palette);
+        history.begin(draft.snapshot(palette));
         for (int i = 0; i < 70; i++) {
-            history.remember(BrushHistory.Section.PALETTE, draft, palette);
+            history.remember(BrushHistory.Section.PALETTE, draft.snapshot(palette));
             draft.seed++;
             palette.seed++;
         }
-        var opened = history.reset(draft, palette);
-        assertFalse(history.canReset());
+        var opened = history.reset(draft.snapshot(palette));
+        assertFalse(history.canReset(opened));
         assertEquals(original, opened.settings());
-        assertEquals(0, opened.palette().seed);
-        opened.palette().toggle(0);
-        var previous = history.previous(BrushHistory.Section.PALETTE, draft, palette);
+        assertEquals(0, opened.controls().seed());
+        BrushPalette.restore(opened, false).toggle(0);
+        var previous = history.previous(BrushHistory.Section.PALETTE, draft.snapshot(palette));
         assertEquals(draft.settings(), previous.settings());
-        assertEquals(70, previous.palette().seed);
-        assertEquals(LIGHT, history.reset(draft, palette).palette().locked.get(0));
-        history.begin(draft, palette);
-        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE));
+        assertEquals(70, previous.controls().seed());
+        assertEquals(LIGHT, BrushPalette.restore(history.reset(draft.snapshot(palette)), false).locked.get(0));
+        history.begin(draft.snapshot(palette));
+        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE, BrushPattern.of(draft)));
     }
 
     @Test
@@ -317,7 +316,7 @@ class BrushPaletteTest {
         var draft = new BrushDraft(BrushSettings.defaults("texture", List.of(LIGHT, DARK), 10));
         var initial = draft.settings();
         var palette = new BrushPalette(draft);
-        history.remember(BrushHistory.Section.PALETTE, draft, palette);
+        history.remember(BrushHistory.Section.PALETTE, draft.snapshot(palette));
         palette.steps = 7;
         palette.locked.put(6, DARK);
         palette.scheme = PaletteBuilder.Scheme.GRADIENT;
@@ -327,15 +326,15 @@ class BrushPaletteTest {
         palette.toggle(2);
         draft.seed++;
         var generated = draft.settings();
-        history.remember(BrushHistory.Section.PALETTE, draft, palette);
+        history.remember(BrushHistory.Section.PALETTE, draft.snapshot(palette));
         palette.toggle(2);
         palette.seed++;
         draft.seed++;
         palette.generate(draft, Set.of(), true, new Pigments.Faces() {});
-        var previous = history.previous(BrushHistory.Section.PALETTE, draft, palette);
+        var previous = history.previous(BrushHistory.Section.PALETTE, draft.snapshot(palette));
         assertEquals(draft.seed, previous.settings().seed());
         assertEquals(generated.mix(), previous.settings().mix());
-        var restored = previous.palette();
+        var restored = BrushPalette.restore(previous, palette.inventory);
         assertEquals(generated.mix(), restored.colors);
         assertEquals(restored.colors.get(2), restored.locked.get(2));
         assertEquals(7, restored.seed);
@@ -343,12 +342,12 @@ class BrushPaletteTest {
         assertEquals(DARK, restored.anchor(false));
         assertEquals(PaletteBuilder.Scheme.GRADIENT, restored.scheme);
         assertTrue(restored.inventory);
-        assertTrue(history.hasPrevious(BrushHistory.Section.PALETTE));
-        assertEquals(initial.mix(), history.previous(BrushHistory.Section.PALETTE, draft, palette).settings().mix());
-        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE));
-        history.remember(BrushHistory.Section.PALETTE, draft, palette);
-        history.begin(draft, palette);
-        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE));
+        assertTrue(history.hasPrevious(BrushHistory.Section.PALETTE, BrushPattern.of(draft)));
+        assertEquals(initial.mix(), history.previous(BrushHistory.Section.PALETTE, draft.snapshot(palette)).settings().mix());
+        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE, BrushPattern.of(draft)));
+        history.remember(BrushHistory.Section.PALETTE, draft.snapshot(palette));
+        history.begin(draft.snapshot(palette));
+        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE, BrushPattern.of(draft)));
     }
 
     @Test void onlyTheChosenAnchorCanMatchAnAccentAndItSurvivesHistoryAndReopening() {
@@ -371,12 +370,12 @@ class BrushPaletteTest {
         var palette = new BrushPalette(draft);
         palette.startWith(ore, BrushColor.ACCENT);
         var history = new BrushHistory();
-        history.remember(BrushHistory.Section.PALETTE, draft, palette);
+        history.remember(BrushHistory.Section.PALETTE, draft.snapshot(palette));
         var rows = new BrushRows();
-        rows.remember(draft, palette);
+        rows.remember(draft.snapshot(palette));
         palette.startWith(LIGHT, BrushColor.MAIN);
         assertEquals(BrushColor.MAIN, palette.pick().forFace(ore));
-        assertEquals(BrushColor.ACCENT, history.previous(BrushHistory.Section.PALETTE, draft, palette).palette().pick().forFace(ore));
+        assertEquals(BrushColor.ACCENT, history.previous(BrushHistory.Section.PALETTE, draft.snapshot(palette)).controls().pick().forFace(ore));
         var reopened = rows.reopen(draft, LIGHT, false);
         assertEquals(BrushColor.ACCENT, reopened.pick().forFace(ore));
         assertEquals(ore, reopened.anchor(true));
@@ -398,7 +397,7 @@ class BrushPaletteTest {
         fresh.paintSlot(draft, 1, ore, BrushColor.MAIN);
         assertEquals(ore, fresh.anchor(false));
         assertEquals(gold, fresh.pick().matching(faces).tone(ore));
-        rows.remember(draft, fresh);
+        rows.remember(draft.snapshot(fresh));
         var restored = rows.reopen(draft, LIGHT, false);
         assertEquals(ore, restored.anchor(false));
         assertEquals(ore, restored.locked.get(1));
@@ -408,7 +407,7 @@ class BrushPaletteTest {
         restored.paintSlot(draft, 2, DARK, BrushColor.MAIN);
         restored.paintSlot(draft, 3, LIGHT, BrushColor.MAIN);
         assertEquals(4, restored.steps);
-        restored = rows.compare(saved, false).palette();
+        restored = BrushPalette.restore(rows.compare(saved), false);
         assertEquals(2, restored.steps);
         assertEquals(ore, restored.anchor(false));
         assertEquals(gold, restored.pick().matching(faces).tone(ore));
@@ -508,19 +507,19 @@ class BrushPaletteTest {
         var palette = BrushPalette.restore(net.j40climb.mallet.brush.BrushPreset.sampled(original), false);
         var draft = new BrushDraft(original);
         var history = new BrushHistory();
-        history.begin(draft, palette);
+        history.begin(draft.snapshot(palette));
         draft.pattern(BrushPattern.RUNOFF);
         draft.smooth = true;
         draft.seed++;
         palette.paintSlot(draft, 1, "minecraft:stone", BrushColor.MAIN);
         var beforeReset = draft.settings();
-        var reset = history.reset(draft, palette);
-        var colors = history.previous(BrushHistory.Section.PALETTE, new BrushDraft(reset.settings()), reset.palette());
+        var reset = history.reset(draft.snapshot(palette));
+        var colors = history.previous(BrushHistory.Section.PALETTE, reset);
         assertEquals(original.withColors(beforeReset.mix()), colors.settings());
-        assertEquals(3, colors.palette().controls().pins());
-        var both = history.previous(BrushHistory.Section.PATTERN, new BrushDraft(colors.settings()), colors.palette());
+        assertEquals(3, colors.controls().pins());
+        var both = history.previous(BrushHistory.Section.PATTERN, colors);
         assertEquals(beforeReset, both.settings());
-        assertTrue(palette.sameControls(both.palette()));
+        assertEquals(palette.controls(), both.controls());
     }
 
     @Test void inlineColorEditsChangeOnlyTheirSlotEvenWhenAnotherPinHasThatColor() {

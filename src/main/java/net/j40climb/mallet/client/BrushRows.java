@@ -6,12 +6,11 @@ import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
-import net.j40climb.mallet.client.BrushHistory.Snapshot;
 
 /** A selection owns its working copy and optional comparison. The brush owns all saved entries. */
 final class BrushRows {
-    private final EnumMap<BrushPattern, Snapshot> patterns = new EnumMap<>(BrushPattern.class);
-    private Snapshot working;
+    private final EnumMap<BrushPattern, BrushPreset> patterns = new EnumMap<>(BrushPattern.class);
+    private BrushPattern working;
     private BrushPreset comparison;
 
     BrushPreset selected() { return comparison; }
@@ -20,36 +19,37 @@ final class BrushRows {
     // Only restore editor metadata if the wheel or server has not changed the treatment.
     BrushPalette reopen(BrushDraft draft, String source, boolean inventory) {
         if (comparing() && comparison.settings().equals(draft.settings())) return BrushPalette.restore(comparison, inventory);
-        if (working != null && working.settings().equals(draft.settings())) {
+        var cached = patterns.get(BrushPattern.of(draft));
+        if (cached != null && cached.settings().equals(draft.settings())) {
             comparison = null;
-            return working.palette().copy();
+            working = BrushPattern.of(draft);
+            return BrushPalette.restore(cached, inventory);
         }
         var palette = new BrushPalette(draft, source);
         palette.steps = Math.max(BrushSettings.DEFAULT_MIX_SIZE, palette.colors.size());
         palette.inventory = inventory;
-        remember(draft, palette);
+        remember(draft.snapshot(palette));
         return palette;
     }
 
     BrushPalette load(BrushPreset preset, boolean inventory) {
         var palette = BrushPalette.restore(preset, inventory);
-        comparison = null;
-        remember(new BrushDraft(preset.settings()), palette);
+        remember(preset);
         return palette;
     }
 
-    void remember(BrushDraft draft, BrushPalette palette) {
+    void remember(BrushPreset preset) {
         comparison = null;
-        working = new Snapshot(draft, palette);
-        patterns.put(BrushPattern.of(draft), working);
+        working = BrushDraft.icon(preset);
+        patterns.put(working, preset);
     }
 
     // One draft per icon, scoped to this selection. A new pattern inherits pins.
     // Returning to a pattern restores its own material and layout shuffles.
-    Snapshot switchTo(BrushPattern goal, BrushDraft current, BrushPalette palette,
+    BrushPreset switchTo(BrushPattern goal, BrushDraft current, BrushPalette palette,
                       Set<String> available, boolean creative, Pigments.Faces faces) {
         var prior = patterns.get(goal);
-        if (prior != null) return prior.copy();
+        if (prior != null) return prior;
         var draft = new BrushDraft(current.settings());
         draft.pattern(goal);
         var next = palette.copy();
@@ -60,11 +60,11 @@ final class BrushRows {
             if (next.scheme != PaletteBuilder.Scheme.SAMPLED && next.prepareMatches(available, creative, faces))
                 next.adapt(draft, available, creative, faces);
         }
-        return new Snapshot(draft.settings(), next);
+        return draft.snapshot(next);
     }
 
-    Snapshot compare(BrushPreset entry, boolean inventory) {
+    BrushPreset compare(BrushPreset entry) {
         comparison = entry.equals(comparison) ? null : entry;
-        return comparing() ? new Snapshot(entry.settings(), BrushPalette.restore(entry, inventory)) : working.copy();
+        return comparing() ? comparison : patterns.get(working);
     }
 }

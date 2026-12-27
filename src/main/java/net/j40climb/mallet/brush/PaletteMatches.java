@@ -10,6 +10,7 @@ final class PaletteMatches {
 
     private final Pigments.Faces faces;
     private final boolean natural;
+    private final boolean exploreGrain;
     private final List<PaletteAffinity> references;
     private final List<Group> groups;
     private final List<Group> accents;
@@ -20,6 +21,9 @@ final class PaletteMatches {
         this.natural = natural;
         this.references = references;
         this.groups = groups;
+        var anchor = references.getFirst().tone();
+        exploreGrain = !natural && groups.stream().anyMatch(group ->
+                ColorMatch.distance(group.profile.tone(), anchor) < SurfacePalette.SAME_SHADE);
         this.accents = accents;
     }
 
@@ -128,6 +132,10 @@ final class PaletteMatches {
                     for (var member : row)
                         repeated = Math.max(repeated, SurfacePalette.redundancy(option.profile, member, natural));
                     score += (natural ? .045 : .04) * repeated;
+                    // Explore a tonal grain accent in a low-coverage slot. The
+                    // same complete-row cost judges this and the plain draw.
+                    if (exploreGrain && unique.size() == limit - 1)
+                        score -= .25 * SurfacePalette.grainFit(row.getFirst(), option.profile);
                 }
                 if (random != null) score += (natural ? .045 : .025) * Math.log(random.nextExponential());
                 if (score < best) {
@@ -145,30 +153,11 @@ final class PaletteMatches {
         return new Draw(unique, row, seen);
     }
 
-    private void varyGrain(Draw draw, SplittableRandom random) {
-        int slot = SurfacePalette.repeatedShade(draw.row);
-        if (slot < 1) return;
-        var remaining = new ArrayList<>(draw.row);
-        remaining.remove(slot);
-        double best = .16;
-        Group choice = null;
-        for (var option : groups) {
-            double score = SurfacePalette.grainScore(option.profile, remaining);
-            if (score <= best || !Double.isFinite(fit(option.profile, remaining))) continue;
-            if (option.faces.stream().allMatch(id -> draw.seen.contains(faces.textureKey(id)))) continue;
-            choice = option;
-            best = score;
-        }
-        if (choice == null) return;
-        String next = unused(choice, draw.seen, random);
-        draw.colors.remove(slot - 1); // The anchor is only present in the profile list.
-        draw.colors.add(next);
-    }
-
     Iterator<String> choices(int seed, String anchor, Collection<String> pins, int slots) {
+        // Count pinned positions, including deliberate repeats of a single face.
         // Multiple pins have their own interpolation and can compete for the same
         // remaining texture at either end. Keep alternates for that case.
-        boolean multiple = pins.stream().anyMatch(pin -> !anchor.equals(pin));
+        boolean multiple = pins.size() > 1 || !pins.isEmpty() && !pins.contains(anchor);
         int limit = multiple ? BrushSettings.MAX_MIX : slots;
         var random = seed == 0 ? null : new SplittableRandom(seed);
         var best = draw(anchor, pins, limit, random, false, null);
@@ -205,10 +194,6 @@ final class PaletteMatches {
                 }
             }
         }
-        // A single automatic strip can spare one near-duplicate. Keep the
-        // original seeded draws available on Shuffle, including plain textures.
-        if (!multiple && !natural && best.colors.size() >= 3 && (seed == 0 || seed % 3 == 0))
-            varyGrain(best, random);
         var unique = best.colors;
         var seen = best.seen;
         // Value keeps the matching Subtle prefix and changes one outer slot.

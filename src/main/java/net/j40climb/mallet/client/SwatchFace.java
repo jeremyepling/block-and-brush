@@ -66,6 +66,9 @@ final class SwatchFace implements Pigments.Faces {
     private final String source;
     private final Map<String, BlockState> states = new HashMap<>();
     private final Map<String, SwatchSample> colors = new HashMap<>();
+    // A measured face can serve several orientations and shape aliases. Cache only
+    // texture facts, never inventory, allowed materials, or a previous roll.
+    private final Map<SwatchSample, Pigments.Texture> profiles = new IdentityHashMap<>();
 
     boolean current() {
         //? if >=26.1 {
@@ -180,9 +183,9 @@ final class SwatchFace implements Pigments.Faces {
     @Override public boolean visibleAverage(String id) { return measured(id).visibleAverage(); }
 
     @Override public Pigments.Texture texture(String id) {
-        var sample = measured(id);
-        return new Pigments.Texture(Math.sqrt(sample.lightnessVariance()), Math.sqrt(sample.colorVariance()),
-                sample.edgeContrast(), sample.direction(), sample.scale(), sample.motif());
+        return profiles.computeIfAbsent(measured(id), sample -> new Pigments.Texture(
+                Math.sqrt(sample.lightnessVariance()), Math.sqrt(sample.colorVariance()),
+                sample.edgeContrast(), sample.direction(), sample.scale(), sample.motif()));
     }
 
     @Override public double contrast(String id) { return measured(id).contrast(); }

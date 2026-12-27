@@ -56,51 +56,6 @@ public final class PaletteBuilder {
             return average != null ? average : tone(id, faces);
         }
     }
-    public enum Curve { SMOOTH, FAST }
-
-    /** Start the server preview without requiring access to client textures. */
-    public static List<String> automatic(String start, int steps, boolean creative) {
-        return blend(start, Map.of(), Set.of(), creative, Pigments.CATALOG_FACES, Style.DEFAULT).roll(steps, 0);
-    }
-
-    public static List<String> generate(String start, String end, int steps, int seed,
-                                         Map<Integer,String> locked, Set<String> available, boolean creative) {
-        return generate(start, end, steps, seed, locked, available, creative,
-                1, 1, Pigments.CATALOG_FACES, Scheme.GRADIENT);
-    }
-
-    /** Locks are zero-based. Stock limits suggestions, never the player's explicit swatches. */
-    public static List<String> generate(String start, String end, int steps, int seed,
-                                         Map<Integer,String> locked, Set<String> available, boolean creative,
-                                         int range, int colorShift, Pigments.Faces faces, Scheme scheme) {
-        return generate(start, end, steps, seed, locked, available, creative, range, colorShift, faces, scheme,
-                Style.NATURAL, Curve.SMOOTH);
-    }
-
-    public static List<String> generate(String start, String end, int steps, int seed,
-                                         Map<Integer,String> locked, Set<String> available, boolean creative,
-                                         int range, int colorShift, Pigments.Faces faces, Scheme scheme,
-                                         Style style, Curve curve) {
-        if (steps < 2 || steps > BrushSettings.MAX_MIX || !BrushSettings.Scale.LEVEL.accepts(range)
-                || !BrushSettings.Scale.LEVEL.accepts(colorShift))
-            throw new IllegalArgumentException("Invalid palette controls");
-
-        if (scheme != Scheme.GRADIENT)
-            return blend(start, locked, available, creative, faces, style).roll(steps, seed);
-
-        var ramp = new String[steps];
-        ramp[0] = start;
-        ramp[steps - 1] = end;
-        for (int i = 1; i < steps; i++) if (ramp[i] == null) ramp[i] = locked.get(i);
-
-        fillGradient(ramp, 0, steps - 1, candidates(start, available, creative, faces, style),
-                new Controls(colorShift, seed, faces, style), range, curve);
-        var pins = new HashSet<>(locked.keySet());
-        pins.add(0);
-        if (end != null) pins.add(steps - 1);
-        return compact(ramp, pins, faces);
-    }
-
     // Automatic slots cannot reuse a visible texture. Explicit pins retain their order.
     private static List<String> compact(String[] ramp, Set<Integer> pins, Pigments.Faces faces) {
         var occupied = new HashSet<Object>();
@@ -116,6 +71,11 @@ public final class PaletteBuilder {
         return List.copyOf(colors);
     }
 
+    public static IntFunction<List<String>> anchored(int size, Map<Integer, String> stops, Set<String> available,
+                                                     boolean creative) {
+        return anchored(size, stops, available, creative, Pigments.CATALOG_FACES);
+    }
+
     /** Interpolate between stops and rank the companions outside them once per shuffle. */
     public static IntFunction<List<String>> anchored(int size, Map<Integer, String> stops, Set<String> available,
                                                      boolean creative, Pigments.Faces faces) {
@@ -126,30 +86,31 @@ public final class PaletteBuilder {
                                                      boolean creative, Pigments.Faces faces, Style style) {
         if (size < 1 || size > BrushSettings.MAX_MIX || stops.isEmpty())
             throw new IllegalArgumentException("Invalid palette stops");
-        int first = Collections.min(stops.keySet()), last = Collections.max(stops.keySet());
+        var pins = Map.copyOf(stops);
+        int first = Collections.min(pins.keySet()), last = Collections.max(pins.keySet());
         if (first < 0 || last >= size) throw new IllegalArgumentException("Stop outside the palette");
         var template = new String[size];
-        stops.forEach((slot, id) -> template[slot] = id);
+        pins.forEach((slot, id) -> template[slot] = id);
         String from = template[first], to = template[last];
-        var inside = style.directional() || last - first + 1 > stops.size() ? candidates(from, available, creative, faces, style) : List.<String>of();
+        var inside = style.directional() || last - first + 1 > pins.size() ? candidates(from, available, creative, faces, style) : List.<String>of();
         var left = !style.directional() && (first > 0 || first == last)
-                ? blend(from, stops, available, creative, faces, style) : null;
+                ? blend(from, pins, available, creative, faces, style) : null;
         var right = !style.directional() && last < size - 1 && last != first
-                ? blend(to, stops, available, creative, faces, style) : null;
+                ? blend(to, pins, available, creative, faces, style) : null;
         return seed -> {
             var ramp = template.clone();
             // A second pin replaces the automatic target. Interpolate the same
             // interior in every quiet style, regardless of the selected pattern.
-            var controls = new Controls(1, seed, faces, style);
-            if (first != last) fillGradient(ramp, first, last, inside, controls, 1, Curve.SMOOTH);
+            var controls = new Controls(seed, faces, style);
+            if (first != last) fillGradient(ramp, first, last, inside, controls);
             if (style.directional()) {
                 controls.extend(ramp, last, size - 1, inside);
                 controls.extend(ramp, first, 0, inside);
-                return compact(ramp, stops.keySet(), faces);
+                return compact(ramp, pins.keySet(), faces);
             }
             // A single stop uses one pool for both sides, so its neighbors do not mirror each other.
             int leftSlots = first == last ? size - 1 : first;
-            Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed, right == null ? leftSlots : 0);
+            Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed, leftSlots);
             Iterator<String> after = right == null ? before : right.choices(seed, size - last - 1);
             var occupied = new HashSet<Object>();
             for (String id : ramp) if (id != null) occupied.add(faces.textureKey(id));
@@ -157,7 +118,7 @@ public final class PaletteBuilder {
                 if (first >= distance) ramp[first - distance] = nextUnused(before, occupied, faces);
                 if (last + distance < size) ramp[last + distance] = nextUnused(after, occupied, faces);
             }
-            return compact(ramp, stops.keySet(), faces);
+            return compact(ramp, pins.keySet(), faces);
         };
     }
 
@@ -170,7 +131,7 @@ public final class PaletteBuilder {
     }
 
     private static void fillGradient(String[] ramp, int first, int last, List<String> candidates,
-                                     Controls controls, int range, Curve curve) {
+                                     Controls controls) {
         var faces = controls.faces;
         var used = new HashSet<Integer>();
         var occupied = new HashSet<Object>();
@@ -182,19 +143,7 @@ public final class PaletteBuilder {
         int left = first;
         for (int right = first + 1; right <= last; right++) {
             if (ramp[right] == null && right < last) continue;
-            if (ramp[left].equals(ramp[right])) {
-                Arrays.fill(ramp, left + 1, right, ramp[left]);
-                left = right;
-                continue;
-            }
             Tone from = controls.style.matchingTone(ramp[left], faces);
-            if (ramp[right] == null) {
-                double span = .16 + .16 * range;
-                int direction = from.l() > .55 ? -1 : 1;
-                double target = from.l() + direction * span;
-                Tone aim = new Tone(0, target, from.a(), from.b());
-                ramp[right] = controls.closest(candidates, used, occupied, aim, ramp[left], ramp[left], 0, 1);
-            }
             Tone to = controls.style.matchingTone(ramp[right], faces);
             // Fill from the lighter end so swapping the anchors reverses the same choices.
             int step = from.l() >= to.l() ? 1 : -1;
@@ -202,10 +151,7 @@ public final class PaletteBuilder {
                 boolean accent = right - left >= 4 && (i == left + 1 || i == right - 1);
                 double t = (i - left) / (double) (right - left);
                 // Ease toward the anchors to give detailed textures room beside a similar shade.
-                double ease = (range - 1) * .7 + (accent && curve == Curve.SMOOTH ? 1 : 0);
-                t = Math.clamp(t + ease * t * (1 - t) * (2 * t - 1), 0, 1);
-                // Bias the ramp toward the darker end, including when the player reverses it.
-                if (curve == Curve.FAST) t = step == 1 ? 1 - (1 - t) * (1 - t) : t * t;
+                if (accent) t += t * (1 - t) * (2 * t - 1);
                 Tone aim = new Tone(0, from.l() + t * (to.l() - from.l()),
                         from.a() + t * (to.a() - from.a()), from.b() + t * (to.b() - from.b()));
                 ramp[i] = controls.closest(candidates, used, occupied, aim, ramp[i - step], step == 1 ? ramp[right] : ramp[left],
@@ -269,10 +215,6 @@ public final class PaletteBuilder {
         }
     }
 
-    public static double lightness(String id, Pigments.Faces faces) {
-        return tone(id, faces).l();
-    }
-
     private static Tone tone(String id, Pigments.Faces faces) {
         Tone visible = faces.tone(id);
         return visible != null ? visible : Tone.of(Pigments.rgb(id));
@@ -280,23 +222,30 @@ public final class PaletteBuilder {
 
     private static List<String> candidates(String start, Set<String> available, boolean creative,
                                            Pigments.Faces faces, Style style) {
-        return Pigments.candidates(start, available, Pigments.paletteShape(start), creative, faces, true,
-                item -> faces.allowAutomatic(item, style));
+        return Pigments.candidates(start, available, Pigments.paletteShape(start), creative, faces, style);
     }
 
     /** Rank eligible neighbors for nearby palettes and single-color strokes, closest first. */
     public static List<String> neighbors(String anchor, Set<String> available, boolean creative, Pigments.Faces faces) {
-        Tone base = tone(anchor, faces);
-        return Pigments.candidates(anchor, available, Pigments.paletteShape(anchor), creative, faces, true).stream()
+        return neighbors(anchor, available, creative, faces, Style.NATURAL);
+    }
+
+    public static List<String> neighbors(String anchor, Set<String> available, boolean creative,
+                                         Pigments.Faces faces, Style style) {
+        Tone base = style.matchingTone(anchor, faces);
+        return candidates(anchor, available, creative, faces, style).stream()
                 .filter(id -> !anchor.equals(id))
-                .sorted(Comparator.comparingDouble(id -> ColorMatch.squared(base, tone(id, faces)))).toList();
+                .sorted(Comparator.comparingDouble(id -> ColorMatch.squared(base, style.matchingTone(id, faces)))).toList();
     }
 
-    public static List<String> neighborhood(String anchor, List<String> sorted, Pigments.Faces faces, int needed) {
-        return ColorMatch.neighborhood(sorted, tone(anchor, faces), id -> tone(id, faces), needed);
+    public static List<String> neighborhood(String anchor, Set<String> available, boolean creative,
+                                            Pigments.Faces faces, Style style, int needed) {
+        var sorted = neighbors(anchor, available, creative, faces, style);
+        return ColorMatch.neighborhood(sorted, style.matchingTone(anchor, faces),
+                id -> style.matchingTone(id, faces), needed);
     }
 
-    private record Controls(int colorShift, int seed, Pigments.Faces faces, Style style) {
+    private record Controls(int seed, Pigments.Faces faces, Style style) {
         // Walk out from a pin. Project onto the requested path so scarce stock
         // can shorten a ramp but cannot reverse a shadow or a highlight.
         void extend(String[] ramp, int start, int end, List<String> options) {
@@ -345,7 +294,7 @@ public final class PaletteBuilder {
         String closest(List<String> options, Set<Integer> used, Set<Object> occupied, Tone aim, String previous, String endpoint,
                        double darkest, double lightest) {
             var closest = new ColorMatch.Best(seed, .065);
-            double shift = colorShift == 2 ? .04 : colorShift * .012;
+            double shift = .012;
             var texture = faces.texture(previous);
             var other = faces.texture(endpoint);
             boolean neutral = Math.hypot(aim.a(), aim.b()) < .025;

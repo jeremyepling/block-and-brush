@@ -1,52 +1,43 @@
 package net.j40climb.mallet.client;
 
 import java.util.ArrayDeque;
+import java.util.EnumMap;
+import java.util.Objects;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 
-/** Each section restores its own part of a preview. Locked looks and Reset capture both. */
+/** Editor-local history. Only explicit icon switches restore a whole treatment. */
 final class BrushHistory {
     private static final int LIMIT = 64;
     enum Section { PATTERN, PALETTE }
-    private record Entry(Snapshot snapshot, boolean switchPattern) {}
-    private final java.util.EnumMap<BrushPattern, ArrayDeque<Entry>> byPattern = new java.util.EnumMap<>(BrushPattern.class);
-    private ArrayDeque<Entry> palettes = new ArrayDeque<>();
+    private record Entry(BrushPreset before, long order, boolean switchPattern) {}
 
-    private void select(BrushPattern goal) {
-        palettes = byPattern.computeIfAbsent(goal, ignored -> new ArrayDeque<>());
-    }
+    private final EnumMap<BrushPattern, ArrayDeque<Entry>> palettes = new EnumMap<>(BrushPattern.class);
     private final ArrayDeque<Entry> patterns = new ArrayDeque<>();
+    private BrushPreset opening;
+    private long order;
 
-    private Snapshot opening;
-    private boolean justReset;
-
-    record Snapshot(BrushSettings settings, BrushPalette palette) {
-        Snapshot(BrushDraft draft, BrushPalette palette) {
-            this(draft.settings(), palette.copy());
-        }
-
-        Snapshot copy() { return new Snapshot(settings, palette.copy()); }
-    }
-
-    void begin(BrushDraft draft, BrushPalette palette) {
-        byPattern.clear();
-        select(BrushPattern.of(draft));
+    void begin(BrushPreset snapshot) {
+        palettes.clear();
         patterns.clear();
-        justReset = false;
-        opening = new Snapshot(draft, palette);
+        opening = snapshot;
     }
 
-    Snapshot reset(BrushDraft draft, BrushPalette palette) {
-        rememberChanges(draft, palette, opening);
-        justReset = true;
-        return opening.copy();
+    boolean canReset(BrushPreset current) {
+        return !opening.equals(current);
     }
 
-    void rememberChanges(BrushDraft draft, BrushPalette palette, Snapshot next) {
-        var current = new Snapshot(draft, palette);
-        select(BrushPattern.of(next.settings.mode(), next.settings.pattern()));
-        if (!current.palette.colors.equals(next.palette.colors) || !current.palette.sameControls(next.palette))
-            push(palettes, current);
-        if (!samePattern(current.settings, next.settings)) push(patterns, current);
+    BrushPreset reset(BrushPreset current) {
+        rememberChanges(current, opening);
+        return opening;
+    }
+
+    // A Load or Reset can change both sections. Give them the same place in the timeline.
+    void rememberChanges(BrushPreset current, BrushPreset next) {
+        var entry = new Entry(current, ++order, false);
+        if (!current.settings().paletteStrip().equals(next.settings().paletteStrip())
+                || !Objects.equals(current.controls(), next.controls())) push(paletteStack(BrushDraft.icon(next)), entry);
+        if (!samePattern(current.settings(), next.settings())) push(patterns, entry);
     }
 
     private static boolean samePattern(BrushSettings a, BrushSettings b) {
@@ -54,49 +45,56 @@ final class BrushHistory {
         return a.withColors(b.mix()).equals(b.withColors(b.mix()));
     }
 
-    private ArrayDeque<Entry> stack(Section section) {
-        return section == Section.PATTERN ? patterns : palettes;
+    private ArrayDeque<Entry> paletteStack(BrushPattern icon) {
+        return palettes.computeIfAbsent(icon, ignored -> new ArrayDeque<>());
     }
 
-    void remember(Section section, BrushDraft draft, BrushPalette palette) {
-        push(stack(section), new Snapshot(draft, palette));
+    private ArrayDeque<Entry> stack(Section section, BrushPattern icon) {
+        return section == Section.PATTERN ? patterns : paletteStack(icon);
     }
 
-    void switchPattern(BrushDraft draft, BrushPalette palette, BrushPattern goal) {
-        select(goal);
-        push(patterns, new Entry(new Snapshot(draft, palette), true));
+    void remember(Section section, BrushPreset current) {
+        push(stack(section, BrushDraft.icon(current)), new Entry(current, ++order, false));
     }
 
-    private void push(ArrayDeque<Entry> history, Snapshot snapshot) {
-        push(history, new Entry(snapshot, false));
+    void switchPattern(BrushPreset current) {
+        push(patterns, new Entry(current, ++order, true));
     }
 
-    private void push(ArrayDeque<Entry> history, Entry entry) {
-        justReset = false;
+    private static void push(ArrayDeque<Entry> history, Entry entry) {
         if (history.size() == LIMIT) history.removeFirst();
         history.addLast(entry);
     }
 
-    boolean hasPrevious(Section section) {
-        return !stack(section).isEmpty();
+    boolean hasPrevious(Section section, BrushPattern icon) {
+        return !stack(section, icon).isEmpty();
     }
 
-    boolean canReset() {
-        return (!patterns.isEmpty() || !palettes.isEmpty()) && !justReset;
-    }
+    BrushPreset previous(Section section, BrushPreset current) {
+        var icon = BrushDraft.icon(current);
+        var entry = stack(section, icon).removeLast();
+        var prior = entry.before;
+        if (entry.switchPattern) return prior;
 
-    Snapshot previous(Section section, BrushDraft draft, BrushPalette palette) {
-        justReset = false;
-        var entry = stack(section).removeLast();
-        var prior = entry.snapshot;
-        if (section == Section.PATTERN) select(BrushPattern.of(prior.settings.mode(), prior.settings.pattern()));
-        if (entry.switchPattern) return prior.copy();
-        var placement = section == Section.PATTERN ? prior.settings : draft.settings();
-        var colors = section == Section.PALETTE ? prior.palette : palette;
+        if (section == Section.PATTERN && icon != BrushDraft.icon(prior)) {
+            // The current swatches travel with a partial Undo. Move only the outstanding
+            // palette edits since Load/Reset, leaving older per-icon history in place.
+            var destination = paletteStack(BrushDraft.icon(prior));
+            var changes = paletteStack(icon).iterator();
+            while (changes.hasNext()) {
+                var change = changes.next();
+                if (change.order < entry.order) continue;
+                push(destination, change);
+                changes.remove();
+            }
+        }
+        var placement = section == Section.PATTERN ? prior.settings() : current.settings();
+        var colors = section == Section.PALETTE ? prior : current;
+        var strip = colors.settings().paletteStrip();
         // Honor exact legacy presets when restoring both original components.
-        var settings = placement.paletteStrip().equals(colors.colors) ? placement
-                : samePattern(placement, prior.settings) && prior.palette.colors.equals(colors.colors)
-                ? prior.settings : placement.withColors(colors.colors);
-        return new Snapshot(settings, colors.copy());
+        var settings = placement.paletteStrip().equals(strip) ? placement
+                : samePattern(placement, prior.settings()) && prior.settings().paletteStrip().equals(strip)
+                ? prior.settings() : placement.withColors(strip);
+        return new BrushPreset(settings, colors.controls());
     }
 }

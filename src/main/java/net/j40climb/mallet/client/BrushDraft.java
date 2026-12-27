@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 
@@ -35,6 +36,15 @@ final class BrushDraft {
     BrushSettings settings() {
         return new BrushSettings(mode, pattern, mix, false, intensity, size, reach, seed,
                 new BrushSettings.Tuning(weight, range, variation, reversed, ordered, smooth));
+    }
+
+    // Undo, selection drafts and saved rows all use the same immutable treatment.
+    BrushPreset snapshot(BrushPalette palette) {
+        return new BrushPreset(settings(), palette.controls());
+    }
+
+    static BrushPattern icon(BrushPreset preset) {
+        return BrushPattern.of(preset.settings().mode(), preset.settings().pattern());
     }
 
     void pattern(BrushPattern goal) {

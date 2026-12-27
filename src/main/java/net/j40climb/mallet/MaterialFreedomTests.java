@@ -56,6 +56,7 @@ final class MaterialFreedomTests {
             CENTER.west(), CENTER, CENTER.east(), FRONT);
     private static final String STONE = "minecraft:stone", ORE = "minecraft:diamond_ore";
     private static final String BRICKS = "minecraft:bricks";
+    private static final String BROWN_MUSHROOM = "minecraft:brown_mushroom_block";
     private static final int PAYMENT_BOX_SLOT = 12, PAYMENT_MAIN_SLOT = 35, PAYMENT_HOTBAR_SLOT = 4;
     //? if >=26.3 {
     /*private static final String LOG = "minecraft:stripped_poplar_log";
@@ -126,11 +127,20 @@ final class MaterialFreedomTests {
             var checkAttachments = test.protectAttachments();
             var checkCactus = test.protectCactus();
             helper.runAfterDelay(3, () -> {
-                try (fixture) {
+                try {
                     checkShelf.run();
                     checkCactus.run();
                     checkAttachments.run();
-                    helper.succeed();
+                    var checkMushrooms = test.repaintConnectedMushrooms();
+                    helper.runAfterDelay(1, () -> {
+                        try (fixture) {
+                            checkMushrooms.run();
+                            helper.succeed();
+                        }
+                    });
+                } catch (RuntimeException | Error failure) {
+                    fixture.close();
+                    throw failure;
                 }
             });
         } catch (RuntimeException | Error failure) {
@@ -1038,6 +1048,102 @@ final class MaterialFreedomTests {
             intact.run();
             change(blocked, "cancel");
         };
+    }
+
+    private Runnable repaintConnectedMushrooms() {
+        var middle = CENTER.south();
+        var cap = Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState();
+        helper.setBlock(middle.west(), cap.setValue(BlockStateProperties.EAST, false));
+        helper.setBlock(middle, cap.setValue(BlockStateProperties.WEST, false));
+        helper.setBlock(middle.east(), Blocks.STONE);
+        helper.setBlock(middle.above(), Blocks.AIR);
+        var inventory = player.getInventory();
+        helper.assertTrue(inventory.countItem(Blocks.BROWN_MUSHROOM_BLOCK.asItem()) == 0
+                        && inventory.add(new ItemStack(Blocks.BROWN_MUSHROOM_BLOCK, 3)),
+                "Could not set the three-cap Survival budget");
+
+        repaintMushroomRow(middle, true, Blocks.AIR.defaultBlockState());
+        replay(false);
+        // The single-cell control and attached case differ only in the torch above the collateral cap.
+        repaintMushroomRow(middle, false, Blocks.AIR.defaultBlockState());
+        replay(false);
+        helper.setBlock(middle.above(), Blocks.TORCH);
+        return repaintMushroomRow(middle, false, Blocks.TORCH.defaultBlockState());
+    }
+
+    private Runnable repaintMushroomRow(BlockPos middle, boolean wholeRow, BlockState attachment) {
+        var left = middle.west();
+        var right = middle.east();
+        var cap = Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState();
+        var leftJoined = cap.setValue(BlockStateProperties.EAST, false);
+        var rightJoined = cap.setValue(BlockStateProperties.WEST, false);
+        var bothJoined = rightJoined.setValue(BlockStateProperties.EAST, false);
+        var inventory = player.getInventory();
+        int stone = inventory.countItem(Blocks.STONE.asItem());
+        int torches = inventory.countItem(Blocks.TORCH.asItem());
+        String scenario = wholeRow ? "selected mushroom row" : attachment.isAir() ? "isolated stone target" : "torch on collateral cap";
+        Runnable original = () -> checkMushroomRow(middle, leftJoined, rightJoined, Blocks.STONE.defaultBlockState(),
+                attachment, 3, stone, torches, scenario);
+        Runnable painted = () -> checkMushroomRow(middle, leftJoined, bothJoined, rightJoined,
+                attachment, 2, stone + 1, torches, scenario);
+        original.run();
+
+        equip("paintbrush");
+        ToolItem.setMode(player, "paint");
+        long corner = startBrushBox(wholeRow ? left : right);
+        var selected = brushCorner("box_finish", corner, right, Direction.SOUTH);
+        var expectedSelection = wholeRow
+                ? Set.of(helper.absolutePos(left), helper.absolutePos(middle), helper.absolutePos(right))
+                : Set.of(helper.absolutePos(right));
+        helper.assertTrue(selected.preview() != null && Set.copyOf(selected.outline()).equals(expectedSelection),
+                scenario + ": expected exact selection, got " + selected);
+        var quote = paintWith(selected.preview(), BROWN_MUSHROOM);
+        helper.assertTrue(quote.message().isEmpty() && quote.blocked().isEmpty(),
+                scenario + ": repaint should be confirmable, got " + quote);
+        var middlePos = helper.absolutePos(middle);
+        var rightPos = helper.absolutePos(right);
+        helper.assertTrue(quote.blocks().equals(Map.of(
+                        new Point(middlePos.getX(), middlePos.getY(), middlePos.getZ()), WorkshopStates.encode(bothJoined),
+                        new Point(rightPos.getX(), rightPos.getY(), rightPos.getZ()), WorkshopStates.encode(rightJoined)))
+                        && quote.costs().equals(Map.of(BROWN_MUSHROOM, 1, STONE, -1)),
+                scenario + ": quote should show only the new cap and one state-only join, got " + quote);
+        original.run();
+
+        var journal = BuildService.journal(helper.getLevel());
+        var owner = player.getUUID();
+        var confirm = new Request("confirm", quote.id(), null, null, null);
+        BrushService.packet(player, new Request("seen", quote.id(), null, null, null));
+        BrushService.packet(player, confirm);
+        helper.assertTrue(BrushService.outline(player).isEmpty(), scenario + ": confirmation retained a selection");
+        painted.run();
+        var committed = journal.load().timelines().get(owner);
+        BrushService.packet(player, confirm);
+        painted.run();
+        helper.assertTrue(committed.equals(journal.load().timelines().get(owner)),
+                scenario + ": duplicate confirmation changed history");
+
+        replay(false);
+        original.run();
+        replay(true);
+        painted.run();
+        return painted;
+    }
+
+    private void checkMushroomRow(BlockPos middle, BlockState left, BlockState center, BlockState right,
+                                  BlockState attachment, int caps, int stone, int torches, String scenario) {
+        helper.assertTrue(helper.getBlockState(middle.west()) == left && helper.getBlockState(middle) == center
+                        && helper.getBlockState(middle.east()) == right && helper.getBlockState(middle.above()) == attachment,
+                scenario + ": wrong exact cap, stone or torch states");
+        var inventory = player.getInventory();
+        helper.assertTrue(inventory.countItem(Blocks.BROWN_MUSHROOM_BLOCK.asItem()) == caps
+                        && inventory.countItem(Blocks.STONE.asItem()) == stone
+                        && inventory.countItem(Blocks.TORCH.asItem()) == torches,
+                scenario + ": wrong mushroom, stone or torch balance");
+        var bounds = new AABB(helper.absolutePos(middle)).inflate(2);
+        helper.assertTrue(helper.getLevel().getEntitiesOfClass(ItemEntity.class, bounds).stream()
+                        .noneMatch(drop -> drop.getItem().is(Blocks.TORCH.asItem())
+                                || drop.getItem().is(Blocks.BROWN_MUSHROOM_BLOCK.asItem())),
+                scenario + ": dropped a mushroom or torch");
     }
 
     private void replay(boolean redo) {

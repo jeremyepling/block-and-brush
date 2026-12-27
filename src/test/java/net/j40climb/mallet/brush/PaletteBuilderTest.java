@@ -1,19 +1,21 @@
 package net.j40climb.mallet.brush;
 
 import java.util.*;
-import static net.j40climb.mallet.brush.PaletteBuilder.Scheme;
 import org.junit.jupiter.api.Test;
-import static net.j40climb.mallet.brush.PaletteBuilder.generate;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PaletteBuilderTest {
     private static final String START = "minecraft:calcite", END = "minecraft:tuff";
 
+    private static List<String> ramp(String first, String last, int size, int seed, boolean creative) {
+        return PaletteBuilder.anchored(size, Map.of(0, first, size - 1, last), Set.of(), creative,
+                Pigments.CATALOG_FACES).apply(seed);
+    }
+
     @Test void blendKeepsRelatedColorsAndExplicitPinsWithLimitedStock() {
         String anchor = "minecraft:stone";
         var start = Pigments.CATALOG_FACES.tone(anchor);
-        var choices = generate(anchor, END, 7, 1, Map.of(), Set.of(), true, 1, 1,
-                Pigments.CATALOG_FACES, Scheme.BLEND);
+        var choices = PaletteBuilder.anchored(7, Map.of(0, anchor), Set.of(), true, Pigments.CATALOG_FACES).apply(1);
         assertEquals(anchor, choices.getFirst());
         assertEquals(7, Set.copyOf(choices).size());
         for (String id : choices) {
@@ -21,8 +23,8 @@ class PaletteBuilderTest {
             assertTrue(Math.abs(start.l() - tone.l()) <= .15);
             assertTrue(Math.hypot(start.a() - tone.a(), start.b() - tone.b()) <= .045);
         }
-        var pinned = generate(anchor, null, 7, 2, Map.of(2, START), Set.of(anchor), false,
-                1, 1, Pigments.CATALOG_FACES, Scheme.BLEND);
+        var pinned = PaletteBuilder.anchored(7, Map.of(0, anchor, 2, START), Set.of(anchor), false,
+                Pigments.CATALOG_FACES).apply(2);
         assertEquals(List.of(anchor, START), pinned);
         assertEquals(Set.of(START, anchor), Set.copyOf(pinned));
     }
@@ -48,35 +50,35 @@ class PaletteBuilderTest {
 
     @Test void tonalRampIsReversibleAndCanBeRerolled() {
         for (boolean creative : List.of(false, true)) {
-            var expected = generate(START, END, 7, 0, Map.of(), Set.of(), creative);
+            var expected = ramp(START, END, 7, 0, creative);
             assertEquals(7, expected.stream().map(Pigments::rgb).distinct().count());
             assertEquals(START, expected.getFirst());
             assertEquals(END, expected.getLast());
-            assertEquals(expected.reversed(), generate(END, START, 7, 0, Map.of(), Set.of(), creative));
-            var variation = generate(START, END, 7, 1, Map.of(), Set.of(), creative);
+            assertEquals(expected.reversed(), ramp(END, START, 7, 0, creative));
+            var variation = ramp(START, END, 7, 1, creative);
             assertNotEquals(expected, variation);
-            assertEquals(variation, generate(START, END, 7, 1, Map.of(), Set.of(), creative));
+            assertEquals(variation, ramp(START, END, 7, 1, creative));
         }
     }
 
     @Test void coloredRampsSpendEveryAvailableSlotOnADistinctShade() {
         String first = "minecraft:light_blue_concrete", last = "minecraft:dark_prismarine";
         for (int steps = 2; steps <= 9; steps++) {
-            var ramp = generate(first, last, steps, 0, Map.of(), Set.of(), true);
+            var ramp = ramp(first, last, steps, 0, true);
             assertEquals(first, ramp.getFirst());
             assertEquals(last, ramp.getLast());
             assertEquals(steps, ramp.size());
             assertEquals(steps, ramp.stream().map(Pigments::rgb).distinct().count());
         }
-        assertThrows(IllegalArgumentException.class, () -> generate(first, last, 1, 0, Map.of(), Set.of(), true));
-        assertThrows(IllegalArgumentException.class, () -> generate(first, last, 10, 0, Map.of(), Set.of(), true));
+        assertThrows(IllegalArgumentException.class, () -> ramp(first, last, 1, 0, true));
+        assertThrows(IllegalArgumentException.class, () -> ramp(first, last, 10, 0, true));
     }
 
     @Test void lockedSwatchesKeepTheirExactOrientationAndConstrainBothSides() {
         String pillar = "minecraft:quartz_pillar[axis=z]", middle = "minecraft:basalt[axis=x]";
-        var locks = Map.of(3, middle, 6, START);
+        var locks = Map.of(0, pillar, 3, middle, 6, START);
         for (int seed : List.of(0, 1, 2)) {
-            var ramp = generate(pillar, null, 7, seed, locks, Set.of(), true);
+            var ramp = PaletteBuilder.anchored(7, locks, Set.of(), true, Pigments.CATALOG_FACES).apply(seed);
             assertEquals(pillar, ramp.getFirst());
             assertEquals(middle, ramp.get(3));
             assertEquals(START, ramp.getLast());
@@ -87,12 +89,14 @@ class PaletteBuilderTest {
 
     @Test void stockLimitsOnlySuggestedMaterialsAndShortagesKeepLocksInPlace() {
         var stock = Set.of("minecraft:stone", "minecraft:diamond_block", "minecraft:smithing_table");
-        var ramp = generate(START, END, 7, 0, Map.of(3, "minecraft:diorite"), stock, false);
+        var ramp = PaletteBuilder.anchored(7, Map.of(0, START, 3, "minecraft:diorite", 6, END),
+                stock, false, Pigments.CATALOG_FACES).apply(0);
         assertEquals(6, ramp.size());
         assertEquals("minecraft:diorite", ramp.get(3));
         assertEquals(Set.of(START, END, "minecraft:diorite", "minecraft:stone", "minecraft:diamond_block", "minecraft:smithing_table"), Set.copyOf(ramp));
-        assertEquals(ramp, generate(START, END, 7, 0, Map.of(3, "minecraft:diorite"), stock, true));
-        var stairs = generate("minecraft:oak_stairs", null, 9, 0, Map.of(), Set.of(), false);
+        assertEquals(ramp, PaletteBuilder.anchored(7, Map.of(0, START, 3, "minecraft:diorite", 6, END),
+                stock, true, Pigments.CATALOG_FACES).apply(0));
+        var stairs = PaletteBuilder.anchored(9, Map.of(0, "minecraft:oak_stairs"), Set.of(), false, Pigments.CATALOG_FACES).apply(0);
         assertTrue(stairs.stream().allMatch(id -> Pigments.shape(id) == BrushSettings.Shape.STAIRS));
     }
 
@@ -106,39 +110,31 @@ class PaletteBuilderTest {
                 return Pigments.Faces.super.tone(id);
             }
         };
-        assertEquals(Pigments.lightness(START), PaletteBuilder.lightness(tile, faces));
-        assertEquals(Pigments.lightness(END), PaletteBuilder.lightness(end, faces));
-        assertEquals(Pigments.Tone.of(0x123456).l(), PaletteBuilder.lightness(START, faces));
-        var fallback = generate(tile, end, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
-        var reference = generate(tile, END, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
+        assertEquals(Pigments.lightness(START), faces.tone(tile).l());
+        assertEquals(Pigments.lightness(END), faces.tone(end).l());
+        assertEquals(Pigments.Tone.of(0x123456).l(), faces.tone(START).l());
+        var fallback = PaletteBuilder.anchored(7, Map.of(0, tile, 6, end), Set.of(), true, faces).apply(0);
+        var reference = PaletteBuilder.anchored(7, Map.of(0, tile, 6, END), Set.of(), true, faces).apply(0);
         assertEquals(reference.subList(1, 6), fallback.subList(1, 6));
         assertEquals(tile, fallback.getFirst());
         assertEquals(end, fallback.getLast());
     }
 
-    @Test void automaticEndUsesRangeAndColorShiftChangesIntermediateChoices() {
-        var narrow = generate(START, null, 7, 0, Map.of(), Set.of(), true, 0, 1, Pigments.CATALOG_FACES, Scheme.GRADIENT);
-        var wide = generate(START, null, 7, 0, Map.of(), Set.of(), true, 2, 1, Pigments.CATALOG_FACES, Scheme.GRADIENT);
-        assertTrue(Pigments.lightness(narrow.getLast()) > Pigments.lightness(wide.getLast()) + .15);
-        var base = generate(START, END, 7, 0, Map.of(), Set.of(), true);
-        assertNotEquals(base, generate(START, END, 7, 0, Map.of(), Set.of(), true, 1, 2, Pigments.CATALOG_FACES, Scheme.GRADIENT));
+    @Test void repeatedPinsLeaveAutomaticSpaceOnBothSides() {
+        var generate = PaletteBuilder.anchored(5, Map.of(1, "minecraft:stone", 2, "minecraft:stone"),
+                Set.of(), true, Pigments.CATALOG_FACES, PaletteBuilder.Style.SUBTLE);
+        for (int seed = 0; seed < 32; seed++) {
+            var result = generate.apply(seed);
+            assertEquals(5, result.size());
+            assertEquals(List.of("minecraft:stone", "minecraft:stone"), result.subList(1, 3));
+            assertEquals(4, Set.copyOf(result).size());
+        }
     }
 
-    @Test void fastDarkeningPreservesBothEndsAndWorksInReverse() {
-        var faces = Pigments.CATALOG_FACES;
-        String light = "minecraft:white_concrete", dark = "minecraft:black_concrete";
-        var smooth = generate(light, dark, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
-        var fast = generate(light, dark, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT,
-                PaletteBuilder.Style.NATURAL, PaletteBuilder.Curve.FAST);
-        assertEquals(light, fast.getFirst());
-        assertEquals(dark, fast.getLast());
-        assertTrue(Pigments.lightness(fast.get(3)) + .10 < Pigments.lightness(smooth.get(3)));
-        var stone = generate("minecraft:smooth_stone", "minecraft:deepslate", 7, 0, Map.of(), Set.of(), true,
-                1, 1, faces, Scheme.GRADIENT, PaletteBuilder.Style.NATURAL, PaletteBuilder.Curve.FAST);
+    @Test void smoothRampsPreserveMonotonicLightness() {
+        var stone = ramp("minecraft:smooth_stone", "minecraft:deepslate", 7, 0, true);
         for (int i = 1; i < stone.size(); i++)
             assertTrue(Pigments.lightness(stone.get(i - 1)) >= Pigments.lightness(stone.get(i)), stone.toString());
-        assertEquals(fast.reversed(), generate(dark, light, 7, 0, Map.of(), Set.of(), true, 1, 1, faces,
-                Scheme.GRADIENT, PaletteBuilder.Style.NATURAL, PaletteBuilder.Curve.FAST));
     }
 
     @Test void stylesDistinguishEdgesQuietShadesAndSimilarValuesWithoutIgnoringStock() {
@@ -261,8 +257,8 @@ class PaletteBuilderTest {
         for (var style : PaletteBuilder.Style.values()) {
             var gradients = new HashSet<String>();
             for (int seed = 1; seed <= 32; seed++) {
-                gradients.add(generate(START, END, 3, seed, Map.of(), Set.of(), true, 1, 1,
-                        faces, Scheme.GRADIENT, style, PaletteBuilder.Curve.SMOOTH).get(1));
+                gradients.add(PaletteBuilder.anchored(3, Map.of(0, START, 2, END),
+                        Set.of(), true, faces, style).apply(seed).get(1));
             }
             assertEquals(Set.of("first", "second"), gradients);
         }
@@ -301,8 +297,8 @@ class PaletteBuilderTest {
                     return new Pigments.Tone(4, .51, 0, 0);
                 }
             };
-            assertEquals(exact, generate(START, END, 3, 0, Map.of(), Set.of(), true, 1, 0,
-                    faces, Scheme.GRADIENT).get(1));
+            assertEquals(exact, PaletteBuilder.anchored(3, Map.of(0, START, 2, END),
+                    Set.of(), true, faces).apply(0).get(1));
         }
         String log = "minecraft:stripped_oak_log", wood = "minecraft:stripped_oak_wood";
         assertEquals(Set.of(log + "[axis=y]", wood), Set.copyOf(PaletteBuilder.neighbors(START, Set.of(log, wood),

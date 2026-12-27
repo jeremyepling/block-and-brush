@@ -15,11 +15,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -52,7 +50,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.HugeMushroomBlock;
-import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -72,6 +69,8 @@ final class PalettePlaytest {
     private BrushPreview preview, original, stoneGradient, committed;
     private BrushPreview opening, patches, saved, kept;
     private long stoneSeed;
+
+    BrushPreview currentPreview() { return preview; }
     private Set<String> supportedFaces;
 
     PalettePlaytest(BrushPlaytest test) {
@@ -128,10 +127,10 @@ final class PalettePlaytest {
         });
         test.swatch("inspect manual availability before the PaletteBench rolls", 0);
         test.client("run PaletteBench on the supported opaque face catalog", mc -> {
-            checkManualMechanisms((BrushScreen) screen(mc));
-            benchmarkSubtle(preview, true);
-            checkReciprocalSubtle(preview);
-            logAnchorShuffles(preview);
+            PaletteBenchPlaytest.checkManualMechanisms((BrushScreen) screen(mc));
+            PaletteBenchPlaytest.benchmarkSubtle(preview, true);
+            PaletteBenchPlaytest.checkReciprocalSubtle(preview);
+            PaletteBenchPlaytest.logAnchorShuffles(preview);
             return true;
         });
         test.back("leave the PaletteBench picker intact");
@@ -277,7 +276,7 @@ final class PalettePlaytest {
     }
 
     // Consume only a fresh server answer. Reusing the previous frame could make Previous appear to work.
-    private void revision(String name, Consumer<BrushPreview> check) {
+    void revision(String name, Consumer<BrushPreview> check) {
         test.client(name, mc -> {
             var next = ((BrushScreen) screen(mc)).preview();
             if (next.id() == preview.id()) return false;
@@ -375,9 +374,9 @@ final class PalettePlaytest {
             var settings = next.settings();
             var live = settings.mix();
             var faces = gradientFaces(next);
-            boolean generated = java.util.stream.IntStream.rangeClosed(1, 16).anyMatch(seed -> live.equals(
-                    PaletteBuilder.generate(from, to, 7, seed, Map.of(0, from, 6, to), Set.of(), true,
-                            1, 1, faces, PaletteBuilder.Scheme.GRADIENT, PaletteBuilder.Style.DARK, PaletteBuilder.Curve.SMOOTH)));
+            var generate = PaletteBuilder.anchored(7, Map.of(0, from, 6, to), Set.of(), true, faces,
+                    PaletteBuilder.Style.DARK);
+            boolean generated = java.util.stream.IntStream.rangeClosed(1, 16).anyMatch(seed -> live.equals(generate.apply(seed)));
             require(settings.tuning().ordered() && generated && live.size() >= 2 && live.size() <= 7
                     && (!first || live.size() == 7) && distinctVisibleTextures(live, faces) == live.size()
                     && live.getFirst().equals(from) && live.getLast().equals(to)
@@ -1190,7 +1189,7 @@ final class PalettePlaytest {
         return text > 20;
     }
 
-    private static void samePreview(BrushPreview expected, BrushPreview actual) {
+    static void samePreview(BrushPreview expected, BrushPreview actual) {
         require(actual.settings().equals(expected.settings()) && actual.blocks().equals(expected.blocks()),
                 "Wrong restored preview: " + actual.settings());
         verifyTerrain(actual);
@@ -1241,25 +1240,17 @@ final class PalettePlaytest {
     }
 
     private void openPalettes() {
-        test.client("open All saved from the sidebar", mc -> {
-            var editor = (BrushScreen) screen(mc);
-            int y = allSavedY(editor.savedCount());
-            return PlaytestInput.click(editor, 45 * editor.scale(), y * editor.scale());
-        });
-        test.client("show the All saved page", mc ->
-                screen(mc) instanceof BrushScreen editor && editor.showingAllSaved());
+        PaletteHistoryPlaytest.openSaved(test);
     }
 
     private static int allSavedY(int count) { return savedRowY(Math.min(count, 4)); }
 
-    private static int allSavedRowY(int row) {
+    static int allSavedRowY(int row) {
         return BrushLayout.ALL_SAVED_TOP + row * BrushLayout.TILE + BrushLayout.TILE / 2;
     }
 
     private void clickAllSaved(String name, int row) {
-        test.click(name, 15, allSavedRowY(row));
-        test.client("loading the saved row returns directly to the working palette", mc ->
-                screen(mc) instanceof BrushScreen editor && !editor.showingAllSaved());
+        PaletteHistoryPlaytest.loadSaved(test, name, row);
     }
 
     private void loadFirstPalette(String action, Supplier<BrushSettings> settings) {
@@ -1273,7 +1264,7 @@ final class PalettePlaytest {
         });
     }
 
-    private static boolean savedOutline(NativeImage image, int top, int right) {
+    static boolean savedOutline(NativeImage image, int top, int right) {
         for (int x = 5; x <= right; x++) {
             if (!BrushPlaytest.mint(image, x, top) || !BrushPlaytest.mint(image, x, top + 17)) return false;
         }
@@ -1283,7 +1274,7 @@ final class PalettePlaytest {
         return !BrushPlaytest.mint(image, right + 1, top);
     }
 
-    private static boolean fullSavedOutline(NativeImage image, int row, int swatches) {
+    static boolean fullSavedOutline(NativeImage image, int row, int swatches) {
         int right = 4 + 18 * Math.min(9, swatches + 1);
         return BrushPlaytest.subpage(image) && BrushPlaytest.paintbrushHeader(image)
                 && savedOutline(image, allSavedRowY(row) - 9, right);
@@ -1523,8 +1514,8 @@ final class PalettePlaytest {
     }
 
     private static BrushSettings ramp(String start, String end, int seed) {
-        var colors = PaletteBuilder.generate("minecraft:" + start, "minecraft:" + end, 7,
-                0, Map.of(), Set.of(), true);
+        var colors = PaletteBuilder.anchored(7, Map.of(0, "minecraft:" + start, 6, "minecraft:" + end),
+                Set.of(), true).apply(0);
         return BrushSettings.defaults("gradient", colors, seed).withColors(colors);
     }
 
@@ -1761,7 +1752,7 @@ final class PalettePlaytest {
         revision("restore the edited two-pin copy", next -> samePreview(copy[0], next));
     }
 
-    private void hoverSavedRow(String action, int row, int x) {
+    void hoverSavedRow(String action, int row, int x) {
         test.client(action, mc -> {
             var editor = (BrushScreen) screen(mc);
             PlaytestInput.move(mc, x * editor.scale(), savedRowY(row) * editor.scale());
@@ -1769,11 +1760,11 @@ final class PalettePlaytest {
         });
     }
 
-    private static int savedRowY(int row) {
+    static int savedRowY(int row) {
         return savedRowTop(row) + BrushLayout.TILE / 2;
     }
 
-    private static int savedRowTop(int row) {
+    static int savedRowTop(int row) {
         return BrushLayout.SAVED_TOP + BrushLayout.TILE * row;
     }
 
@@ -1848,7 +1839,7 @@ final class PalettePlaytest {
         test.back("return home after selecting " + id);
     }
 
-    private static void checkAutomaticPins(BrushScreen editor, int mask) {
+    static void checkAutomaticPins(BrushScreen editor, int mask) {
         checkAutomaticPins(editor, 5, mask);
     }
 
@@ -2780,7 +2771,7 @@ final class PalettePlaytest {
                     "Wrong generator or pin controls saved on the brush: " + entries);
             return true;
         });
-        savedDeleteHistory(original);
+        new PaletteHistoryPlaytest(test).savedDeleteHistory(this, original);
         for (int row : List.of(2, 1)) {
             var before = new BrushPreview[1];
             test.cancelPreview("clear the selection before loading row " + row);
@@ -2832,80 +2823,6 @@ final class PalettePlaytest {
             });
         }
         test.cancelPreview("leave saved snapshot checks without applying");
-    }
-
-    private void savedDeleteHistory(ItemStack[] original) {
-        var expected = new ArrayList<BrushPreset>();
-        test.client("record exact identity for all three snapshots before deleting", mc -> {
-            var editor = (BrushScreen) screen(mc);
-            expected.addAll(BrushMemory.entries(original[0]));
-            require(expected.size() == 3 && expected.get(0).settings().equals(expected.get(1).settings())
-                    && !expected.get(0).controls().equals(expected.get(1).controls())
-                    && editor.pinned(0) && !editor.pinned(1), "Need two settings-identical entries and the active unpinned variant");
-            return true;
-        });
-        hoverSavedRow("reveal the Delete action on the settings-identical recent row", 1, 159);
-        test.click("delete the settings-identical row with the other pin mask from Home", 159, savedRowY(1));
-        revision("deleting the other mask leaves the active draft alone", next -> {
-            samePreview(preview, next);
-            expected.remove(1);
-        });
-        verifySavedEntries(expected, false, "deleting the other pin mask");
-        openPalettes();
-        test.click("delete a second snapshot in All saved", 159, allSavedRowY(1));
-        revision("the second delete also preserves the working snapshot", next -> {
-            samePreview(preview, next);
-            expected.remove(1);
-        });
-        verifySavedEntries(expected, true, "the second delete");
-        test.click("undo the second deletion in All saved", 163, 33);
-        revision("restore the second deleted snapshot first", next -> {
-            samePreview(preview, next);
-            expected.add(1, BrushMemory.entries(original[0]).get(2));
-        });
-        verifySavedEntries(expected, true, "the first Undo");
-        test.back("return to Home with the earlier deletion still available to Undo");
-        test.click("undo the earlier deletion from Home", 127, BrushPlaytest.SAVED_Y);
-        revision("restore the mask-specific snapshot at its original index", next -> {
-            samePreview(preview, next);
-            expected.add(1, BrushMemory.entries(original[0]).get(1));
-        });
-        verifySavedEntries(expected, false, "the second Undo");
-        test.client("a third Delete Undo is unavailable", mc -> {
-            var editor = (BrushScreen) screen(mc);
-            require(!editor.preview().canUndoDelete(), "The exhausted Delete history still reported an available Undo");
-            return true;
-        });
-        openPalettes();
-        test.frame("palette-saved-pin-identity", image -> fullSavedOutline(image, 0, 5)
-                && !BrushPlaytest.mint(image, 5, allSavedRowY(1)));
-        clickAllSaved("load the restored snapshot with the interior pin", 1);
-        revision("the restored row matches the live treatment but changes its pin controls", next -> samePreview(preview, next));
-        test.client("the loaded row has the exact alternate pin mask", mc -> {
-            checkAutomaticPins((BrushScreen) screen(mc), 3);
-            PlaytestInput.move(mc, 300, 150);
-            return true;
-        });
-        test.frame("palette-saved-pin-identity-loaded", image -> BrushPlaytest.home(image)
-                && savedOutline(image, savedRowTop(1), 171)
-                && !BrushPlaytest.mint(image, 5, savedRowY(0)));
-    }
-
-    private void verifySavedEntries(List<BrushPreset> entries, boolean allSaved, String action) {
-        test.server("verify saved order and exact presets after " + action, p -> {
-            require(BrushMemory.entries(p.getMainHandItem()).equals(entries) && matches(p.level(), null),
-                    "Saved history changed the wrong entry, controls, order, or canvas after " + action);
-            return true;
-        });
-        test.client("receive unchanged draft and the saved entries after " + action, mc -> {
-            if (!BrushMemory.entries(mc.player.getMainHandItem()).equals(entries)) return false;
-            var editor = (BrushScreen) screen(mc);
-            require(editor.showingAllSaved() == allSaved && editor.selectedSaved() == -1 && editor.savedCount() == entries.size(),
-                    "Saved history changed the page or entered comparison after " + action);
-            require(editor.preview().equals(preview), "Saved history changed the live preview after " + action);
-            checkAutomaticPins(editor, 1);
-            return true;
-        });
     }
 
     private void fiveColorGradient() {
@@ -3248,7 +3165,7 @@ final class PalettePlaytest {
         }
     }
 
-    private static long distinctVisibleTextures(List<String> colors, Pigments.Faces faces) {
+    static long distinctVisibleTextures(List<String> colors, Pigments.Faces faces) {
         return colors.stream().map(faces::textureKey).distinct().count();
     }
 
@@ -3562,7 +3479,10 @@ final class PalettePlaytest {
                 var automatic = PaletteBuilder.neighbors(anchor, stock, creative, faces);
                 for (var list : List.of(choices, automatic)) {
                     var expected = new HashSet<>(creative ? stocked : ordinary);
-                    if (list == automatic) expected.remove(DIRT_PATH);
+                    if (list == automatic) {
+                        expected.remove(DIRT_PATH);
+                        expected.removeIf(id -> id.startsWith("minecraft:infested_"));
+                    }
                     var items = new HashSet<String>();
                     for (var id : list) items.add(Pigments.swatch(id));
                     if (stock.isEmpty()) items.retainAll(stocked);
@@ -3572,162 +3492,6 @@ final class PalettePlaytest {
                 }
             }
         }
-    }
-
-    private static void benchmarkSubtle(BrushPreview wall, boolean reportSamples) {
-        // Order and slot counts match the twelve examples in palette-evaluation.md.
-        var examples = List.of(
-                "mud_bricks spruce_planks jungle_wood packed_mud stripped_spruce_log",
-                "stone andesite cobblestone gravel stone_bricks",
-                "end_stone stripped_birch_wood sand cut_sandstone birch_planks end_stone_bricks",
-                "warped_wart_block cyan_wool cyan_concrete stripped_warped_stem cyan_concrete_powder",
-                "polished_tuff stone_bricks andesite pale_moss_block stone light_gray_concrete_powder",
-                "brown_wool mud_bricks brown_mushroom_block spruce_planks packed_mud jungle_planks",
-                "oxidized_copper weathered_copper",
-                "smooth_quartz pale_oak_planks mushroom_stem stripped_pale_oak_wood",
-                "cut_copper waxed_exposed_copper polished_granite bricks exposed_cut_copper granite",
-                "tuff andesite stone gravel cobblestone",
-                "gravel poplar_wood dead_bubble_coral_block poplar_planks white_terracotta",
-                "polished_deepslate chiseled_deepslate deepslate_bricks cobbled_deepslate deepslate cracked_deepslate_bricks");
-        var faces = new SwatchFace(wall, false);
-        String stone = "minecraft:stone";
-        var eligible = new HashSet<>(PaletteBuilder.neighbors(stone, Set.of(), wall.creative(), faces));
-        eligible.add(stone);
-        var catalog = new TreeSet<>(eligible);
-        var logger = LogUtils.getLogger();
-        var duplicates = new ArrayList<String>();
-        var unsafe = new TreeSet<String>();
-        int lastSeed = 32, runs = 0, missing = 0, cyan = 0, ores = 0;
-        logger.info("PaletteBench\tBEGIN\tv1\tSUBTLE\t{}\t{}\topaque\t{}\t{}\t0\t{}", wall.face(), wall.creative(),
-                wall.support().supportsFalling(), wall.support().clearAbove(), lastSeed);
-        for (int set = 0; set < examples.size(); set++) {
-            var requested = Arrays.stream(examples.get(set).split(" ")).map(name -> "minecraft:" + name).toList();
-            logger.info("PaletteBench\tSET\t{}\t{}", set + 1, String.join(",", requested));
-            for (String item : requested) {
-                String anchor = benchmarkAnchor(item, faces, eligible);
-                if (anchor == null) {
-                    logger.info("PaletteBench\tMISSING\t{}\t{}", set + 1, item);
-                    missing++;
-                    continue;
-                }
-                var matching = BrushColor.MAIN.forPalette(faces, anchor);
-                var generate = PaletteBuilder.anchored(requested.size(), Map.of(0, anchor), Set.of(), wall.creative(),
-                        matching, PaletteBuilder.Style.SUBTLE);
-                var sequences = new ArrayList<String>(lastSeed + 1);
-                for (int seed = 0; seed <= lastSeed; seed++) {
-                    var strip = generate.apply(seed);
-                    catalog.addAll(strip);
-                    sequences.add(String.join(",", strip));
-                    if (distinctVisibleTextures(strip, faces) != strip.size())
-                        duplicates.add("set " + (set + 1) + ", " + item + ", seed " + seed + ": " + strip);
-                    var flagged = new ArrayList<String>();
-                    for (String face : strip.subList(1, strip.size())) {
-                        if (unsafeCompanion(WorkshopStates.swatchState(wall.source(), face, wall.face()))) unsafe.add(face);
-                        String block = Pigments.swatch(face);
-                        if (block.equals("minecraft:cyan_glazed_terracotta")) {
-                            cyan++;
-                            flagged.add(face);
-                        } else if (block.endsWith("_ore")) {
-                            ores++;
-                            flagged.add(face);
-                        }
-                    }
-                    if (!flagged.isEmpty()) logger.info("PaletteBench\tFLAG\t{}\t{}\t{}\t{}", set + 1, item, seed,
-                            String.join(",", flagged));
-                }
-                runs++;
-                logger.info("PaletteBench\tROLLS\t{}\t{}\t{}\t{}\t{}", set + 1, item, anchor, requested.size(),
-                        String.join(";", sequences));
-            }
-        }
-        // Use the first sorted face as a stable name for its sprite-and-tint equivalence class.
-        var textures = new LinkedHashMap<Object, List<String>>();
-        for (String face : catalog) textures.computeIfAbsent(faces.textureKey(face), ignored -> new ArrayList<>()).add(face);
-        for (var group : textures.values()) logger.info("PaletteBench\tTEXTURE\t{}\t{}", group.getFirst(), String.join(",", group));
-        logger.info("PaletteBench\tEND\t{}\t{}\t{}\t{}\t{}", runs, missing, runs * (lastSeed + 1), cyan, ores);
-        if (reportSamples) {
-            for (String id : new TreeSet<>(eligible)) {
-                if (!faces.allowAutomatic(Pigments.swatch(id), PaletteBuilder.Style.SUBTLE)) continue;
-                var tone = faces.averageTone(id);
-                var texture = faces.texture(id);
-                logger.info("PaletteSample\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", id, tone.rgb() & 0xffffff,
-                        texture.lightness(), texture.chroma(), texture.edges(), texture.direction(), texture.scale(), texture.motif());
-            }
-        }
-        require(cyan == 0 && ores == 0, "Subtle generated flagged companions: cyan glazed=" + cyan + ", ores=" + ores);
-        require(duplicates.isEmpty(), "Subtle generated duplicate visible textures: " + String.join("; ", duplicates));
-        require(unsafe.isEmpty(), "Subtle generated block entities, infested blocks or mechanisms: " + unsafe);
-        var stock = Set.of(stone, "minecraft:dispenser", "minecraft:crafter", "minecraft:infested_stone");
-        var matching = BrushColor.MAIN.forPalette(faces, stone);
-        var restricted = PaletteBuilder.anchored(4, Map.of(0, stone), stock, wall.creative(), matching,
-                PaletteBuilder.Style.SUBTLE).apply(0);
-        require(restricted.equals(List.of(stone)), "Subtle generated a mechanism or infested block in restricted stock: " + restricted);
-    }
-
-    private static boolean unsafeCompanion(BlockState state) {
-        return state.hasBlockEntity() || state.getBlock() instanceof InfestedBlock || state.isSignalSource()
-                || state.hasProperty(BlockStateProperties.TRIGGERED) || state.hasProperty(BlockStateProperties.POWERED)
-                || state.hasProperty(BlockStateProperties.LIT);
-    }
-
-    private static void checkManualMechanisms(BrushScreen editor) {
-        var items = new HashSet<String>();
-        for (int i = 0; i < editor.atlasRows() * COLUMNS; i++)
-            for (String choice : editor.colorMembers(i)) items.add(Pigments.swatch(choice));
-        require(items.containsAll(List.of("minecraft:dispenser", "minecraft:crafter", "minecraft:infested_stone",
-                "minecraft:redstone_block", "minecraft:redstone_lamp")), "The manual picker omitted a mechanism or infested block");
-    }
-
-    private static void checkReciprocalSubtle(BrushPreview wall) {
-        var faces = new SwatchFace(wall, false);
-        for (var pair : List.of(List.of("minecraft:oxidized_copper", "minecraft:weathered_copper"),
-                List.of("minecraft:cobblestone", "minecraft:stone"))) {
-            var stock = Set.copyOf(pair);
-            for (var ordered : List.of(pair, pair.reversed())) {
-                String anchor = ordered.getFirst();
-                var matching = BrushColor.MAIN.forPalette(faces, anchor);
-                var strip = PaletteBuilder.anchored(2, Map.of(0, anchor), stock, wall.creative(), matching,
-                        PaletteBuilder.Style.SUBTLE).apply(0);
-                require(strip.equals(ordered), "Subtle did not match the supported pair from " + anchor + ": " + strip);
-            }
-        }
-    }
-
-    private static void logAnchorShuffles(BrushPreview wall) {
-        var faces = new SwatchFace(wall, false);
-        String stone = "minecraft:stone";
-        var eligible = new HashSet<>(PaletteBuilder.neighbors(stone, Set.of(), wall.creative(), faces));
-        eligible.add(stone);
-        var logger = LogUtils.getLogger();
-        for (String name : List.of("copper_block", "cut_copper", "exposed_copper", "exposed_cut_copper", "smooth_quartz",
-                "jungle_planks", "jungle_log", "stripped_jungle_log", "pale_oak_planks", "stripped_pale_oak_log")) {
-            String requested = "minecraft:" + name;
-            String anchor = benchmarkAnchor(requested, faces, eligible);
-            if (anchor == null) {
-                logger.info("PaletteAnchor\tMISSING\t{}", requested);
-                continue;
-            }
-            var matching = BrushColor.MAIN.forPalette(faces, anchor);
-            for (var style : List.of(PaletteBuilder.Style.SUBTLE, PaletteBuilder.Style.NATURAL)) {
-                var generate = PaletteBuilder.anchored(BrushSettings.DEFAULT_MIX_SIZE, Map.of(0, anchor),
-                        Set.of(), wall.creative(), matching, style);
-                for (int seed = 0; seed <= 32; seed++) {
-                    logger.info("PaletteAnchor\t{}\t{}\t{}\t{}\t{}", style, requested, anchor, seed,
-                            String.join(",", generate.apply(seed)));
-                }
-            }
-        }
-    }
-
-    private static String benchmarkAnchor(String item, SwatchFace faces, Set<String> eligible) {
-        if (eligible.contains(item) && !logOrStem(item)) return item;
-        String timber = item;
-        if (item.endsWith("_wood")) timber = item.substring(0, item.length() - 5) + "_log";
-        if (item.endsWith("_hyphae")) timber = item.substring(0, item.length() - 7) + "_stem";
-        if (logOrStem(timber)) {
-            for (String side : faces.automaticVariants(timber, timber)) if (eligible.contains(side)) return side;
-        }
-        return null;
     }
 
     private void checkPickerFaces(boolean supported) {
@@ -3767,13 +3531,14 @@ final class PalettePlaytest {
             if (supported) {
                 supportedFaces = picker;
                 checkModeSuggestions(anchor, faces);
-                checkManualMechanisms(editor);
-                benchmarkSubtle(preview, false);
-                checkReciprocalSubtle(preview);
+                PaletteBenchPlaytest.checkManualMechanisms(editor);
+                PaletteBenchPlaytest.benchmarkSubtle(preview, false);
+                PaletteBenchPlaytest.checkReciprocalSubtle(preview);
             } else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
             var expected = new HashSet<>(picker);
             require(expected.remove(anchor), "Picker omitted the anchor " + anchor);
             require(expected.remove(DIRT_PATH), "Dirt Path missing from manual choices");
+            expected.removeIf(id -> Pigments.swatch(id).startsWith("minecraft:infested_"));
             if (!supported) expected.removeIf(PalettePlaytest::isFalling);
             var logs = expected.stream().filter(PalettePlaytest::logOrStem).toList();
             expected.removeAll(logs);
@@ -3796,7 +3561,7 @@ final class PalettePlaytest {
         unchangedPreview();
     }
 
-    private static boolean logOrStem(String id) {
+    static boolean logOrStem(String id) {
         String item = Pigments.swatch(id);
         return (item.endsWith("_log") || item.endsWith("_stem")) && !item.equals("minecraft:mushroom_stem");
     }
@@ -3867,7 +3632,8 @@ final class PalettePlaytest {
         });
     }
 
-    private static final int COLUMNS = 7, ATLAS_ROWS = 5;
+    static final int COLUMNS = 7;
+    private static final int ATLAS_ROWS = 5;
     private static final List<String> SHARED_OAK = List.of("minecraft:oak_planks", "minecraft:oak_log",
             "minecraft:oak_wood", "minecraft:stripped_oak_log", "minecraft:stripped_oak_wood");
 
@@ -5086,7 +4852,11 @@ final class PalettePlaytest {
         test.client("receive the original windows and saved Runoff", mc ->
                 windowMatches(mc.level, null) && BrushMemory.mixes(mc.player.getMainHandItem()).equals(List.of(savedRunoff)));
         test.openEditor();
-        loadFirstPalette("load the four-block Runoff through All saved", () -> savedRunoff);
+        new PaletteHistoryPlaytest(test).checkLoadAndReset(savedRunoff);
+        test.server("loading, resetting and undoing leave every window and wall cell intact", p -> {
+            require(windowMatches(p.level(), null), "Sidebar history changed the actual window wall");
+            return true;
+        });
         test.cancelPreview("leave the saved Runoff preview without painting");
     }
 
@@ -5569,7 +5339,7 @@ final class PalettePlaytest {
         return WorkshopStates.decode(id);
     }
 
-    private static boolean matches(Level level, BrushPreview expected) {
+    static boolean matches(Level level, BrushPreview expected) {
         for (var pos : wall())
             if (level.getBlockState(pos) != (expected == null ? BLANK : proposed(expected, pos))) return false;
         return true;

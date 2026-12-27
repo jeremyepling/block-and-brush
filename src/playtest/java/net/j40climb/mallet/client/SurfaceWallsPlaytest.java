@@ -113,6 +113,11 @@ final class SurfaceWallsPlaytest {
             style[0] = editor.paletteStyle();
             paletteSeed[0] = editor.paletteSeed();
             var settings = preview.settings();
+            if (name.equals("stone")) {
+                var faces = new SwatchFace(preview, false);
+                long textures = settings.paletteStrip().stream().map(faces::textureKey).distinct().count();
+                require(textures > 1, "The sampled Stone wall needs several visible textures");
+            }
             var seeded = new BrushSettings(settings.mode(), settings.pattern(), settings.mix(), settings.darker(),
                     settings.intensity(), settings.size(), settings.reach(), LAYOUT_SEED, settings.tuning());
             // Update only placement randomness through the normal client request. No palette reroll is issued.
@@ -130,6 +135,7 @@ final class SurfaceWallsPlaytest {
                     && settings.equals(new BrushSettings(initial.mode(), initial.pattern(), initial.mix(), initial.darker(),
                     initial.intensity(), initial.size(), initial.reach(), LAYOUT_SEED, initial.tuning()))
                     && preview.blocked().isEmpty() && preview.message().isBlank(), "The fixed seed changed the opening treatment");
+            if (name.equals("stone")) require(!preview.blocks().isEmpty(), "The Stone positive control must plan actual edits");
             fixed[0] = preview;
             return true;
         });
@@ -165,6 +171,8 @@ final class SurfaceWallsPlaytest {
             DimensionProbe.brushCleared(p);
             var counts = new TreeMap<String, Integer>();
             for (var pos : wall()) counts.merge(choice(source, fixed[0], pos), 1, Integer::sum);
+            if (name.equals("stone")) require(counts.size() > 1 && counts.getOrDefault(source, 0) < CELLS,
+                    "The committed Stone wall needs an applied companion and must not remain all stone");
             var countFields = counts.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue()).toList();
             var settings = fixed[0].settings();
             LogUtils.getLogger().info("SurfaceWall\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", capture, source, style[0],

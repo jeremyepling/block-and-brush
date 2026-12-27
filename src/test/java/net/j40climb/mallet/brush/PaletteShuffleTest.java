@@ -48,7 +48,7 @@ class PaletteShuffleTest {
         var weights = new HashMap<Integer, Double>();
         // Use the catalog directly. Asking the generator for its own pool would
         // hide a regression that silently dropped a reachable shade.
-        for (var id : Pigments.candidates(stone, Set.of(), Pigments.paletteShape(stone), true, faces, true)) {
+        for (var id : Pigments.candidates(stone, Set.of(), Pigments.paletteShape(stone), true, faces, Style.SUBTLE)) {
             var other = new PaletteAffinity(faces.averageTone(id), faces.texture(id));
             if (other.tone().rgb() == base.tone().rgb() || faces.textureKey(id).equals(faces.textureKey(stone))
                     || !base.withinSpan(other, false) || !base.adjacent(other)) continue;

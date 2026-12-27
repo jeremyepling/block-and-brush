@@ -480,6 +480,16 @@ public final class Pigments {
             return chroma <= limit && lightness <= .10 && edges <= .125;
         }
 
+        // Penalize conspicuous grain progressively within the hard quiet limits.
+        double distraction() {
+            double contrast = Math.max(chroma / .025, Math.max(lightness / .085, edges / .10));
+            return Math.max(0, contrast - .7) + 2.5 * motif;
+        }
+
+        double grain(double contrast) {
+            return Math.min(1, Math.abs(direction) / .35) * Math.min(1, edges / contrast);
+        }
+
         // Distinct textures at the same contrast can have very different grain.
         // Fade the structural signal on nearly flat faces.
         double structure(Texture other) {
@@ -534,17 +544,12 @@ public final class Pigments {
     // Both browsers and generated palettes start from the same visible faces.
     // Only automatic placement needs a support check across the entire selection.
     static List<String> candidates(String sample, Set<String> available, Shape filter,
-                                   boolean creative, Faces faces, boolean automatic) {
-        return candidates(sample, available, filter, creative, faces, automatic, item -> true);
-    }
-
-    static List<String> candidates(String sample, Set<String> available, Shape filter,
-                                   boolean creative, Faces faces, boolean automatic,
-                                   java.util.function.Predicate<String> allowed) {
+                                   boolean creative, Faces faces, PaletteBuilder.Style automaticStyle) {
+        boolean automatic = automaticStyle != null;
         var result = new ArrayList<String>();
         for (String item : faces.materials(creative, filter)) {
             if (!suggestible(item, creative) || !available.isEmpty() && !available.contains(item)) continue;
-            if (automatic && (!faces.supported(item) || !allowed.test(item))) continue;
+            if (automatic && (!faces.supported(item) || !faces.allowAutomatic(item, automaticStyle))) continue;
             var variants = automatic ? faces.automaticVariants(item, sample) : faces.variants(item, sample);
             for (String face : variants) if (faces.included(face)) result.add(face);
         }
@@ -556,7 +561,7 @@ public final class Pigments {
         Tone source = faces.tone(sample);
         if (source == null) return List.of();
         var choices = new ArrayList<Choice>();
-        for (String choice : candidates(sample, available, filter, creative, faces, false)) {
+        for (String choice : candidates(sample, available, filter, creative, faces, null)) {
             Tone other = faces.tone(choice);
             choices.add(new Choice(choice, other, other.l - source.l,
                     ColorMatch.tint(other, source)));
@@ -571,7 +576,7 @@ public final class Pigments {
 
     public static List<String> suggestions(String sample, Set<String> available, Shape filter,
                                            boolean creative, Faces faces) {
-        return candidates(sample, available, filter, creative, faces, false).stream()
+        return candidates(sample, available, filter, creative, faces, null).stream()
                 .sorted(Comparator.comparingDouble((String id) -> faces.tone(id).l).reversed()).toList();
     }
 

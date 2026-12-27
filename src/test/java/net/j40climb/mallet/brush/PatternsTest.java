@@ -142,8 +142,8 @@ class PatternsTest {
 
     @Test void colorShufflePreservesSlotAtEveryCoordinate() {
         var wall = wall(31,17);
-        var a = PaletteBuilder.generate("minecraft:calcite","minecraft:tuff",7,
-                0,Map.of(),Set.of(),true);
+        var a = PaletteBuilder.anchored(7, Map.of(0, "minecraft:calcite", 6, "minecraft:tuff"),
+                Set.of(), true, Pigments.CATALOG_FACES).apply(0);
         var b = List.of("minecraft:spruce_planks","minecraft:red_wool","minecraft:oak_planks",
                 "minecraft:quartz_block","minecraft:granite","minecraft:deepslate","minecraft:birch_planks");
         for (String pattern : List.of("vertical","horizontal","patches","blend","random","ground","shadow","runoff")) {
@@ -156,8 +156,8 @@ class PatternsTest {
     }
 
     @Test void orderedGradientsBlendAcrossIntegerRowsAndScatterHighDetailAccents() {
-        var mix = PaletteBuilder.generate("minecraft:calcite", "minecraft:tuff", 7,
-                0, Map.of(), Set.of(), true);
+        var mix = PaletteBuilder.anchored(7, Map.of(0, "minecraft:calcite", 6, "minecraft:tuff"),
+                Set.of(), true, Pigments.CATALOG_FACES).apply(0);
         var cells = wall(256, 19);
         for (boolean reverse : List.of(false, true)) {
             var style = new BrushSettings("gradient", "vertical", mix, false, 100, 3, 4, 29, new Tuning(70, 1, 1, reverse, true));

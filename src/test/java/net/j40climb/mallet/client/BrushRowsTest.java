@@ -24,23 +24,25 @@ class BrushRowsTest {
         var switched = rows.switchTo(BrushPattern.GRADIENT, new BrushDraft(ordered), source,
                 Set.of(), true, new Pigments.Faces() {});
         assertEquals(ordered.mix(), switched.settings().mix());
-        assertEquals(Map.of(0, BASE), switched.palette().locked);
-        switched.palette().paintSlot(new BrushDraft(switched.settings()), 1, "minecraft:tuff", BrushColor.MAIN);
-        assertEquals(PaletteBuilder.Scheme.BLEND, switched.palette().scheme);
+        var editor = BrushPalette.restore(switched, false);
+        assertEquals(Map.of(0, BASE), editor.locked);
+        editor.paintSlot(new BrushDraft(switched.settings()), 1, "minecraft:tuff", BrushColor.MAIN);
+        assertEquals(PaletteBuilder.Scheme.BLEND, editor.scheme);
+        assertEquals(PaletteBuilder.Scheme.SAMPLED, switched.controls().scheme());
     }
 
     @Test void switchingPatternsScopesPaletteUndoAndRestoresPlacement() {
         var history = new BrushHistory();
-        history.begin(draft, palette);
-        history.remember(BrushHistory.Section.PALETTE, draft, palette);
+        history.begin(draft.snapshot(palette));
+        history.remember(BrushHistory.Section.PALETTE, draft.snapshot(palette));
         palette.paintSlot(draft, 1, "minecraft:tuff", BrushColor.MAIN);
         var expected = draft.settings();
-        history.switchPattern(draft, palette, BrushPattern.SHADOW);
+        history.switchPattern(draft.snapshot(palette));
         draft.pattern(BrushPattern.SHADOW);
-        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE));
-        var restored = history.previous(BrushHistory.Section.PATTERN, draft, palette);
+        assertFalse(history.hasPrevious(BrushHistory.Section.PALETTE, BrushPattern.of(draft)));
+        var restored = history.previous(BrushHistory.Section.PATTERN, draft.snapshot(palette));
         assertEquals(expected, restored.settings());
-        assertTrue(history.hasPrevious(BrushHistory.Section.PALETTE));
+        assertTrue(history.hasPrevious(BrushHistory.Section.PALETTE, BrushDraft.icon(restored)));
     }
 
     @Test void temporarilyPinnedFirstSlotPreservesAnAccentOnTheUnderlyingBase() {
@@ -53,7 +55,7 @@ class BrushRowsTest {
         var saved = new BrushPreset(draft.settings(), palette.controls());
         var loaded = rows.load(saved, true);
         assertTrue(loaded.inventory);
-        var locked = rows.compare(saved, true).palette();
+        var locked = BrushPalette.restore(rows.compare(saved), true);
         assertTrue(locked.sameControls(loaded));
         loaded.toggle(0);
         locked.toggle(0);
@@ -64,7 +66,7 @@ class BrushRowsTest {
 
     @Test void sameSwatchesWithDifferentNoiseAndPatternAreIndependent() {
         var opening = new BrushPreset(draft.settings(), palette.controls());
-        rows.remember(draft, palette);
+        rows.remember(draft.snapshot(palette));
         draft.seed++;
         var noise = new BrushPreset(draft.settings(), palette.controls());
         draft.pattern(BrushPattern.GRADIENT);
@@ -72,10 +74,10 @@ class BrushRowsTest {
         var entries = new BrushPaletteList();
         entries.update(List.of(gradient, noise, opening));
         assertEquals(3, entries.recentCount());
-        assertEquals(opening.settings(), rows.compare(opening,false).settings());
-        assertEquals(noise.settings(), rows.compare(noise,false).settings());
-        assertEquals(gradient.settings(), rows.compare(gradient,false).settings());
-        assertEquals(opening.settings(), rows.compare(gradient,false).settings());
+        assertEquals(opening.settings(), rows.compare(opening).settings());
+        assertEquals(noise.settings(), rows.compare(noise).settings());
+        assertEquals(gradient.settings(), rows.compare(gradient).settings());
+        assertEquals(opening.settings(), rows.compare(gradient).settings());
         assertFalse(rows.comparing());
     }
 
@@ -86,19 +88,19 @@ class BrushRowsTest {
         draft.seed++;
         palette.toggle(1);
         palette.steps = 6;
-        rows.remember(draft, palette);
-        var locked = rows.compare(saved, false);
+        rows.remember(draft.snapshot(palette));
+        var locked = rows.compare(saved);
         var reopened = rows.reopen(new BrushDraft(locked.settings()), BASE, false);
         assertEquals(saved, rows.selected());
         assertEquals(BrushColor.ACCENT, reopened.pick().forFace(BASE));
         assertEquals(draft.mix.get(1), reopened.locked.get(1));
         reopened.toggle(1);
         assertTrue(saved.controls().pinned(1));
-        var restored = rows.compare(saved, false);
+        var restored = rows.compare(saved);
         assertNull(rows.selected());
         assertEquals(draft.settings(), restored.settings());
-        assertEquals(6, restored.palette().steps);
-        assertTrue(restored.palette().locked.isEmpty());
+        assertEquals(6, restored.controls().steps());
+        assertEquals(0, restored.controls().pins());
     }
 
     @Test void onlyFourMostRecentEntriesAppearOnHomeAndTheComparisonTracksItsContent() {
@@ -110,8 +112,8 @@ class BrushRowsTest {
         }
         list.update(List.copyOf(entries));
         assertEquals(4, list.recentCount());
-        rows.remember(draft, palette);
-        rows.compare(entries.get(2), false);
+        rows.remember(draft.snapshot(palette));
+        rows.compare(entries.get(2));
         entries.removeFirst();
         list.update(List.copyOf(entries));
         assertEquals(1, list.indexOf(rows.selected()));
@@ -121,10 +123,34 @@ class BrushRowsTest {
         assertEquals(4, list.size());
     }
 
+    @Test void wheelRoundTripToFreshPaintRestoresShadowControlsOnlyWithinThisSelection() {
+        draft.pattern(BrushPattern.SHADOW);
+        palette.style = PaletteBuilder.Style.DEEP;
+        palette.seed = 27;
+        palette.toggle(0);
+        palette.toggle(2);
+        var shadow = draft.snapshot(palette);
+        rows.remember(shadow);
+
+        // The first wheel visit to Paint echoes a new sample while J is closed.
+        var paint = BrushPreset.sampled(BrushSettings.defaults("paint", List.of(BASE), 11));
+        rows.load(paint, false);
+        var reopened = rows.reopen(new BrushDraft(shadow.settings()), BASE, true);
+        assertEquals(shadow.controls(), reopened.controls());
+        assertEquals(Map.of(0, BASE, 2, "minecraft:diorite"), reopened.locked);
+        assertTrue(reopened.inventory);
+        reopened.toggle(2);
+        assertEquals(paint, rows.compare(paint));
+        assertEquals(shadow, rows.compare(paint));
+        var fresh = new BrushRows().reopen(new BrushDraft(shadow.settings()), BASE, false);
+        assertTrue(fresh.locked.isEmpty());
+        assertEquals(PaletteBuilder.Style.DARK, fresh.style);
+    }
+
     @Test void staleWheelSettingsCannotResurrectOldPinsOrComparisons() {
         palette.toggle(1);
-        rows.remember(draft, palette);
-        rows.compare(new BrushPreset(draft.settings(), palette.controls()), false);
+        rows.remember(draft.snapshot(palette));
+        rows.compare(new BrushPreset(draft.settings(), palette.controls()));
         draft.seed++;
         assertTrue(rows.reopen(draft, BASE, false).locked.isEmpty());
         assertFalse(rows.comparing());

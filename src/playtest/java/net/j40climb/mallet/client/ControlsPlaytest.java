@@ -762,6 +762,12 @@ final class ControlsPlaytest {
         test.client("render hovered " + action, mc -> button(mc, action).isHovered());
     }
 
+    void chooseBrushMode(String mode) {
+        hover(mode);
+        release("release the Paintbrush wheel on " + mode);
+        test.feedback("paintbrush · " + mode);
+    }
+
     private void equip(String id) {
         var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse("block_and_brush:" + id)).orElseThrow();
         test.server("equip " + id + " in slot eight", p -> {

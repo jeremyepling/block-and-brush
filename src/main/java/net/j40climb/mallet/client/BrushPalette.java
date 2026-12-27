@@ -12,7 +12,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.Pigments;
 
-/** Mutable editor state shared by the working draft, history, and palette snapshots. */
+/** Live palette edits. History, saved rows and per-pattern drafts retain immutable BrushPreset snapshots. */
 final class BrushPalette {
     String start;
     private BrushColor.Pick pick = BrushColor.Pick.AUTO;
@@ -111,7 +111,7 @@ final class BrushPalette {
     }
 
     private void regenerateStops(BrushDraft draft, int size, Set<String> available, boolean creative, Pigments.Faces faces) {
-        var generator = PaletteBuilder.anchored(size, locked, available, creative, pick().matching(faces), style);
+        var generator = generator(size, available, creative, pick().matching(faces));
         choose(draft, seed, generator.apply(seed));
     }
 
@@ -215,9 +215,9 @@ final class BrushPalette {
             // Inventory-only can become empty after filtering, even though the raw
             // stock map still has items. Do not collapse a preview to a repeated base.
             return !inventory || included && available.contains(Pigments.swatch(base)) && faces.supported(Pigments.swatch(base))
-                    || !PaletteBuilder.neighbors(base, available, creative, match).isEmpty();
+                    || !PaletteBuilder.neighbors(base, available, creative, match, style).isEmpty();
         }
-        var options = PaletteBuilder.neighbors(start, available, creative, match);
+        var options = PaletteBuilder.neighbors(start, available, creative, match, style);
         if (options.isEmpty()) return false;
         startWith(options.getFirst(), BrushColor.MAIN);
         return true;
@@ -240,9 +240,7 @@ final class BrushPalette {
         if (locked.size() == 1 && steps >= BrushSettings.DEFAULT_MIX_SIZE && !draft.mode.equals("paint"))
             count = Math.max(count, steps);
         if (count <= locked.size() || count == 1) return;
-        var stops = locked.isEmpty() ? Map.of(0, start) : locked;
-        var roll = PaletteBuilder.anchored(count, stops, available, creative, pick().matching(faces), style);
-        choose(draft, seed, roll.apply(seed));
+        regenerateStops(draft, count, available, creative, faces);
     }
 
     // Change only the material generator. Keep the placement seed and explicit pins.
@@ -261,9 +259,7 @@ final class BrushPalette {
                 choose(draft, seed + 1, List.of(next));
                 return true;
             }
-            var neighbors = PaletteBuilder.neighbors(base, available, creative, faces).stream()
-                    .filter(id -> !colors.contains(id)).toList();
-            var pool = PaletteBuilder.neighborhood(base, neighbors, faces, 6);
+            var pool = PaletteBuilder.neighborhood(base, available, creative, faces, style, 6);
             if (pool.isEmpty()) return false;
             String next = pool.get(Math.floorMod(seed, pool.size()));
             startWith(next, BrushColor.MAIN);
@@ -294,10 +290,8 @@ final class BrushPalette {
     }
 
     private IntFunction<List<String>> generator(int count, Set<String> available, boolean creative, Pigments.Faces faces) {
-        if (!locked.isEmpty() || style.directional())
-            return PaletteBuilder.anchored(count, locked.isEmpty() ? Map.of(0, start) : locked, available, creative, faces, style);
-        var blend = PaletteBuilder.blend(start, locked, available, creative, faces, style);
-        return attempt -> blend.roll(count, attempt);
+        var stops = locked.isEmpty() ? Map.of(0, start) : locked;
+        return PaletteBuilder.anchored(count, stops, available, creative, faces, style);
     }
 
     void choose(BrushDraft draft, int nextSeed, List<String> next) {
@@ -320,7 +314,6 @@ final class BrushPalette {
     }
 
     void generate(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
-        var roll = generator(steps, available, creative, pick().matching(faces));
-        choose(draft, seed, roll.apply(seed));
+        regenerateStops(draft, steps, available, creative, faces);
     }
 }
