@@ -4,6 +4,7 @@ import net.neoforged.bus.api.IEventBus;
 //? if >=26.1.2 {
 import com.mojang.serialization.MapCodec;
 import net.j40climb.mallet.BrushPackets.Request;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.Pigments;
@@ -1032,6 +1033,9 @@ public final class MalletTests {
         helper.assertBlockPresent(block(COBBLE), BREAK);
         helper.assertTrue(player.getOffhandItem().getCount() == 2, "Expired selection spent wool");
 
+        var red = new BrushPreset(settings);
+        var unsaved = BrushPreset.sampled(settings); // Same treatment, but Keep did not save these pins.
+        var library = List.of(red, new BrushPreset(texture));
         for (Item material : List.of(Items.GOLD_INGOT, Items.DIAMOND)) {
             var output = id(material == Items.GOLD_INGOT ? "reinforced_paintbrush" : "masterwork_paintbrush");
             var source = player.getMainHandItem();
@@ -1046,13 +1050,39 @@ public final class MalletTests {
             helper.assertTrue(upgraded.is(BuiltInRegistries.ITEM.getValue(output)) && upgraded.getCount() == 1
                             && settings.equals(BrushMemory.read(upgraded)) && ItemStack.matches(before, source)
                             && texture.equals(BrushMemory.read(upgraded, "texture"))
+                            && BrushMemory.entries(upgraded).equals(library)
                             && recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty),
                     "Wrong output, source, preset or remainder crafting " + output);
             player.setItemInHand(InteractionHand.MAIN_HAND, upgraded);
-            var restored = test.aim("click", BREAK, Direction.SOUTH);
-            helper.assertTrue(restored.settings().equals(settings) && restored.blocks().equals(kept.blocks()),
-                    "Upgraded brush did not reuse its saved stroke: " + output);
+            var crafted = upgraded.copy();
+            Runnable unchanged = () -> {
+                helper.assertBlockPresent(block(COBBLE), BREAK);
+                helper.assertTrue(player.getMainHandItem() == upgraded && ItemStack.matches(crafted, upgraded)
+                                && ItemStack.matches(new ItemStack(RED_WOOL.asItem(), 2), player.getOffhandItem()),
+                        "Preview changed the upgraded brush or wool: " + output);
+            };
+            var fresh = test.aim("click", BREAK, Direction.SOUTH);
+            helper.assertTrue(fresh.source().equals(COBBLE) && fresh.settings().mode().equals("paint")
+                            && fresh.settings().mix().equals(List.of(COBBLE))
+                            && BrushPreset.sampled(fresh.settings()).equals(fresh.loaded())
+                            && fresh.blocks().isEmpty() && fresh.costs().isEmpty()
+                            && BrushService.outline(player).equals(List.of(helper.absolutePos(BREAK))),
+                    "Upgraded brush did not sample the cobblestone: " + output + " " + fresh);
+            unchanged.run();
+            var rejected = BrushService.dispatch(player, new Request("load", fresh.id(), unsaved.settings(),
+                    null, null, 0, unsaved.controls()));
+            helper.assertTrue(rejected.id() > fresh.id() && rejected.loaded() == null
+                            && rejected.settings().equals(fresh.settings()) && rejected.blocks().isEmpty() && rejected.costs().isEmpty(),
+                    "Upgraded brush accepted an unsaved pin mask: " + output + " " + rejected);
+            unchanged.run();
+            var restored = test.change("load", rejected, settings);
+            helper.assertTrue(red.equals(restored.loaded()) && restored.settings().equals(settings)
+                            && restored.blocks().equals(kept.blocks()) && restored.costs().equals(kept.costs())
+                            && restored.message().isEmpty(),
+                    "Upgraded brush did not load its saved stroke: " + output + " " + restored);
+            unchanged.run();
             test.change("cancel", restored, null);
+            unchanged.run();
         }
     }
 
