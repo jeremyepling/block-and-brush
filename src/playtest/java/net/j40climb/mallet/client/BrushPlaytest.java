@@ -920,8 +920,10 @@ public final class BrushPlaytest {
 
     static boolean home(NativeImage image) {
         // The Palette style label ends before the shuffle command.
-        for (int y = 69; y < 85; y++) for (int x = 116; x < 118; x++)
-            if (!gray(image, x, y, 0x20)) return false;
+        int shuffleLeft = PALETTE_SHUFFLE_X - BrushLayout.TILE / 2;
+        for (int y = BrushLayout.PALETTE_HEADER + 1; y < BrushLayout.PALETTE_HEADER + BrushLayout.TILE - 1; y++)
+            for (int x = shuffleLeft - 2; x < shuffleLeft; x++)
+                if (!gray(image, x, y, 0x20)) return false;
         // At full scale check every edge of the working strip for a selection frame.
         // In the narrow layout fractional scaling can round an edge into the adjacent pixel.
         if (image.getWidth() == 1280 && image.getHeight() == 720) {
