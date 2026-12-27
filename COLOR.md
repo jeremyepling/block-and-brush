@@ -2,7 +2,7 @@
 
 [Mod architecture](ARCHITECTURE.md#brush-previews-and-saved-treatments) · [Testing](docs/testing.md)
 
-A **face** is a block choice with an orientation. A **hue column** helps the player find a face. A **palette** is the ordered list of faces a pattern can place. Moving a swatch in the browser changes neither its color nor its chance of appearing in an automatic palette.
+A **face** is a block choice with an orientation. A **hue column** helps the player find a face. A **palette** is the ordered list of faces a pattern can place. The browser groups faces for navigation. Automatic matching searches eligible faces across all columns, so two neighbors on opposite sides of a hue boundary can still share a palette. See [the editor lifecycle](ARCHITECTURE.md#what-survives-an-interaction) for what persists across clicks, selections and saves.
 
 | Question | Code to start with |
 | --- | --- |
@@ -12,6 +12,7 @@ A **face** is a block choice with an orientation. A **hue column** helps the pla
 | Where is it drawn? | [BrushGrid](src/main/java/net/j40climb/mallet/client/BrushGrid.java) and [BrushColumn](src/main/java/net/j40climb/mallet/client/BrushColumn.java) |
 | Which faces can accompany the sample? | [PaletteAffinity](src/main/java/net/j40climb/mallet/brush/PaletteAffinity.java) and [PaletteMatches](src/main/java/net/j40climb/mallet/brush/PaletteMatches.java) |
 | Which palette wins, and how do pins change it? | [SurfacePalette](src/main/java/net/j40climb/mallet/brush/SurfacePalette.java) and [PaletteBuilder](src/main/java/net/j40climb/mallet/brush/PaletteBuilder.java) |
+| What happens when I press Shuffle? | [BrushPalette](src/main/java/net/j40climb/mallet/client/BrushPalette.java) chooses a seed and calls the shared generator. |
 | Where do the chosen blocks go? | [Patterns](src/main/java/net/j40climb/mallet/brush/Patterns.java) |
 
 ## Eligible faces
@@ -104,7 +105,7 @@ The unit of work is a selection. **Palette** answers which faces belong together
 
 ### Opening a selection
 
-Fresh J, click and Box selections sample the live blocks. Previous settings supply only pattern controls. Paint samples a single block. Texture ranks up to five materials by frequency, breaking ties by the clicked item, catalog distance and RGB. `BrushPreset.sampled` pins the first displayed material. A mixed wall keeps its sampled order. A uniform wall requests five steps regardless of area, starting with the sampled face and up to four automatic companions.
+Fresh J, click and Box selections sample the live blocks. The current brush’s most recent settings for the wheel mode can supply placement controls, including pattern and noise seed. If those settings are unavailable, the server checks the newest saved entry for that mode. It falls back to defaults if that entry is missing or unusable. The selected blocks supply the colors. Paint samples a single block. Texture ranks up to five materials by frequency, breaking ties by the clicked item, catalog distance and RGB. `BrushPreset.sampled` pins the first displayed material. A mixed wall keeps its sampled order. A uniform Texture selection requests five steps regardless of area, starting with the sampled face and up to four automatic companions. `BrushSettings.automaticPalette` starts with palette seed zero and `Style.initial(pattern)`. A fresh Blend starts on Subtle. A new selection that inherits Runoff starts its automatic strip on Dark.
 
 Adding faces to the same selection or reopening J keeps the matching draft, including explicit unpins. Saved presets travel with the brush. Roof treatments stay with their pieces. Earlier per-mode locks appear as saved choices when space permits. Earlier per-face sample files remain untouched.
 
@@ -118,15 +119,13 @@ The server still computes the plan and checks materials, permissions and world s
 
 Mushroom caps and stems use their exterior sprites. The six flags for hidden faces belong to connection resolution and exact world history. An interior exposed by breaking a neighbor is not a paint rotation.
 
-For Blend, Patches and Random the style button cycles **Subtle → Natural → Value → Subtle**. It regenerates automatic slots with the current palette seed and preserves pins, the requested size, pattern and placement seed. A short single-pin Texture palette can regain missing slots when switched to a broader style. Saved presets and Palette Undo include the style. Older presets without a style keep their blocks and use Natural for future edits.
-
-The opening palette and every shuffle compare complete rows. On a quiet surface with a near-identical alternative to the anchor, the search can also try directional grain in the last, low-coverage slot. This is a candidate, never a forced substitution. A similar hue can carry a larger brightness step. An already striped surface gets less benefit from extra grain. Neither the seed number nor a material name triggers a replacement.
+The [pattern table](#placing-the-chosen-faces) lists the styles for each icon. Cycling styles regenerates automatic slots with the current palette seed and preserves pins, the requested size, pattern and placement seed. A short single-pin Texture palette can regain missing slots when switched to a broader style. Saved presets and Palette Undo include the style. Older presets without a style keep their blocks and use Natural for future edits.
 
 The generator searches eligible faces across hue columns, subject to support and inventory checks. Natural normally compares the dominant component when clear, falling back to the average. Subtle and Value use whole-face averages where available. `BrushColor.Pick` retains a deliberately chosen accent as the reference, even when the browser reopens on the primary group.
 
 - **Natural** uses a broader color range. The base distance combines OKLab color and texture distance in quadrature. If either face has chroma below 0.025, limit the pair to 0.15 lightness, 0.045 tint distance and 0.048 maximum chroma. Otherwise allow up to 0.20 lightness, 42 degrees of hue and 0.095 chroma difference. The lower chroma must be at least 35% of the higher.
 - **Value** draws the same quiet companions as Subtle with the same seed. With one reference it replaces one outer automatic companion with a contrasting tint at least 0.045 away, within 0.03 lightness. The stronger chroma must be at most `max(0.07, weaker chroma + 0.02)`. No extra accent is needed when a contrasting pin already exists. When no eligible accent fits, keep the quiet draw.
-- **Subtle** is the default for new samples. Neighbor lightness tolerance starts at 0.09 and gains up to 0.035 as adjusted tint distance falls from 0.035 to zero. Closely related tints also reduce the lightness penalty by up to half. The tint allowance starts at 0.035 plus 25% of the weaker chroma capped at 0.10. Add 0.015 at equal lightness, tapering linearly to zero at 0.06 lightness difference. Intermediates can bridge wider gaps. The whole row spans at most 0.18 lightness and 0.07 tint. When one face has chroma below 0.025, the other stays below or at 0.048. Near gray, tint and texture compatibility weigh more than lightness.
+- **Subtle** is the default for Blend, Patches and Random. Neighbor lightness tolerance starts at 0.09 and gains up to 0.035 as adjusted tint distance falls from 0.035 to zero. Closely related tints also reduce the lightness penalty by up to half. The tint allowance starts at 0.035 plus 25% of the weaker chroma capped at 0.10. Add 0.015 at equal lightness, tapering linearly to zero at 0.06 lightness difference. Intermediates can bridge wider gaps. The whole row spans at most 0.18 lightness and 0.07 tint. When one face has chroma below 0.025, the other stays below or at 0.048. Near gray, tint and texture compatibility weigh more than lightness.
 
 Both quiet styles check three independent per-face limits in OKLab. Chromatic deviation above `min(0.035, 0.018 + 0.24 × face chroma)`, lightness deviation above 0.10 or RMS neighbor contrast above 0.125 disqualifies an automatic candidate. Use the original measured pixels, including tint. These limits apply to accents and gradient candidates too. They leave explicit picks, saved swatches and the browser intact.
 
@@ -146,15 +145,34 @@ Both quiet styles check three independent per-face limits in OKLab. Chromatic de
 | Transitions | 10% | OKLab jumps between consecutive shades |
 | Distractions | 5% | High contrast and centered designs, especially in early slots |
 
-Quiet rows favor a lightness step of 0.034 and penalize near-duplicate colors within 0.032 OKLab distance. The tint cost drops by up to half at equal brightness. A change in grain direction or scale contributes 35% of its normal distance when comparing texture compatibility. The repetition penalty combines very close shades (70%) with similar grain (30%) and rises further below 0.003 OKLab distance. Subtle gives a small bonus for grain that differs from the rest of the row while following the anchor’s tint. The bonus fades over 0.04 tint or 0.14 lightness distance. This allows smooth and directional faces to share a surface while limiting nearly identical swatches.
+Quiet rows favor a lightness step of 0.034 and penalize near-duplicate colors within 0.032 OKLab distance. The tint cost drops by up to half at equal brightness. A change in grain direction or scale contributes 35% of its normal distance when comparing texture compatibility. The repetition penalty combines very close shades (70%) with similar grain (30%) and rises further below 0.003 OKLab distance. The quiet row score also rewards a small amount of directional grain when it follows the anchor’s tint.
 
 These are coefficients on normalized costs, independent of placement percentages. The first three terms compare every pair. For a five-face row, comparisons of the anchor to successive companions have weights **5, 3, 2, 1**. Other pairs each have weight 1. This keeps four similar companions from pulling the result too far from the starting face.
 
-With several pins, `PaletteBuilder.anchored` interpolates the gaps in OKLab. Natural favors compatible texture. Subtle and Value use quiet gradients, reserving any accent for an outer automatic slot. Slots beyond the pins draw from the nearest endpoint. Exhausted choices leave a compact strip with the pins in their original order.
+### When grain changes the result
+
+A smooth wall often has several candidates that look almost identical at building distance. For Subtle and the quiet part of Value, `PaletteMatches` checks whether any eligible group is closer than `SurfacePalette.SAME_SHADE` (0.003 OKLab) to the anchor. If so, an alternative draw can favor a directional texture for its last companion. The ordinary draw still competes. Both go through the same whole-row score.
+
+`SurfacePalette.grainFit` combines tint and brightness as `hypot(tint / 0.04, lightness difference / 0.14)`. The bonus falls to zero at a combined distance of one. It also decreases when the anchor itself has strong grain. This lets stripped acacia compete with a second nearly identical copper shade, or stripped pale oak with smooth quartz. Neither pairing is guaranteed. The score uses the measured face, so changing the resource pack can change the result.
+
+### Pins and Shuffle
+
+`PaletteBuilder.anchored` treats each pinned **position** as a stop. Pinning the same face at both ends preserves both endpoints. The generator reserves their texture and skips it when filling automatic slots. It interpolates each gap in OKLab and draws outer slots from the nearest endpoint. Natural favors compatible texture. Subtle and Value use quiet gradients, reserving any accent for an outer automatic slot. Exhausted choices leave a shorter strip with the pins in order.
+
+For a multi-swatch palette, `BrushPalette.shuffle` builds the generator once for the current pins, style and eligible stock. With no pins it uses the stored starting face as the anchor. It tries up to 16 successive seeds, skipping unchanged strips and results shorter than two. A different set of swatches wins immediately. If only their order can change, it uses the first such result. Otherwise the palette stays put. A pinned single swatch stays fixed. An unpinned single swatch uses the style-filtered candidate pool.
 
 ### Placing the chosen faces
 
-Gradient offers Dark, Light and Value. Shadow offers Dark and Deep. With Noise on, one world-space noise sample per ledge column sets the local depth within the configured reach. Each column shades from the ledge to that edge. Noise off keeps the full reach. Overgrown (stored as `ground`) offers Moss and Earth. Runoff offers Dark, Light and Moss. Solid hides the style button. Placement reads the resulting ordered strip, so a manually chosen endpoint always wins.
+| Pattern | Palette styles in cycle order | Placement |
+| --- | --- | --- |
+| Blend, Patches, Random | Subtle, Natural, Value | Cover the selection using the pattern’s distribution. |
+| Gradient | Dark, Light, Value | Map the ordered strip along the selected axis. |
+| Shadow | Dark, Deep | Shade under ledges. Noise varies depth by column within the reach. Turning it off gives the full reach. |
+| Overgrown (`ground`) | Moss, Earth | Follow the base of the selection or the roof eaves. |
+| Runoff | Dark, Light, Moss | Start streaks across the bottom of framed openings. |
+| Solid | No style button | Use one face. |
+
+The first style in each cycle is the initial choice. Placement reads the resulting ordered strip, so a manually chosen endpoint always wins.
 
 A fresh mixed wall uses the `SAMPLED` scheme. Its measured order survives pattern switches until a palette edit or shuffle. Only the first slot is pinned. A uniform wall starts with an automatic palette.
 
@@ -171,7 +189,13 @@ With Noise off, Blend uses one continuous contour. Smooth Patches uses up to fou
 - `SwatchSampleTest` checks pixel measurement, grain and symmetry. `PaletteAffinityTest` covers reciprocal scoring, variety and anchor influence. `PaletteBuilderTest`, `StrokePalettesTest` and `BrushPaletteTest` cover generation, sampling and style changes. `PatternsTest` checks placement.
 - `BrushColorsTest` and `BrushLayoutTest` cover hue boundaries, compact rows, stable scrolling and geometry.
 - Run [Brush Studio](docs/testing.md) with `-PaletteOnly` to check the live atlas, editor controls, saved treatments, preview and placement.
-- Use `-PaletteBenchOnly` for the twelve example sets, once per eligible starting face. Each case requests the original set length and records the first palette and 256 shuffles, visible texture identities, unavailable anchors and measured face profiles. Compare the first roll separately from the shuffled rows. The shorter editor run uses 32 shuffles. PaletteBenchPlaytest also records timing and five-slot probes for copper, acacia, terracotta, bricks, granite and related starting blocks.
+- Use `-PaletteBenchOnly` for the twelve example sets. On 26.3 Fabric, 61 starting cases × 257 seeds give 15,677 generated palettes. A second check covers 15 starting blocks × two styles × 257 seeds, giving 7,710 five-slot draws. The runner checks that each style and starting block has every seed from 0 through 256. The shorter editor check uses seeds 0 through 32.
 - `BrushHistoryTest` and `PaletteHistoryPlaytest` verify both orders of Pattern and Palette Undo across Load and Reset. The Survival material freedom GameTest checks connected mushroom blocks, attachments, inventory, duplicate confirmation and replay.
 - Use `-WeatherWalls` to compare ten applied styles and verify draft switching, reopening the editor, saved presets and mushroom placement.
 - Use `-SurfaceWalls` separately for first-palette comparisons. [SurfaceWallsPlaytest](src/playtest/java/net/j40climb/mallet/client/SurfaceWallsPlaytest.java) opens a fresh Creative brush on twelve supported 31×17 walls, fixes only the layout seed, applies the opening Blend and checks all 527 cells against the server before capture. Keep the camera, game version and resource pack fixed. A change to both generation and placement affects the same screenshot.
+
+### Reading a comparison
+
+Compare seed zero separately from the later draws. For each starting block, count the other reference textures present in that first strip, then count how many different reference companions appear across all seeds. Compare versions over the same seed range. A generated seed is one trial. A click on Shuffle can skip several trials.
+
+The reference sets request their original sizes. The wall captures always request five slots. For example, the Smooth Quartz reference has four entries, so it can lose one companion in the benchmark while a five-slot wall still contains both pale oak textures. Check the applied block counts as well as the swatches. Moving the same texture from the fourth slot to the third can make it much more visible.

@@ -29,9 +29,17 @@ Mark out the corners with the **Mallet**. Pull the outline up into walls, leave 
 
 The Mallet remembers roofs you build with it. Swap a hip roof for a gable or stretch the eaves over a new porch. You can keep the house right where it is.
 
-Aim a fresh **Paintbrush** at the blank side wall and press **J**. On a plain wall, **Subtle** keeps your starting block and looks for four companions with similar colors and gentle texture changes. **Blend** gives the first block the most space, so a stone wall still looks like stone. On a mixed wall, the brush samples the blocks already there.
+## Give the walls some texture
 
-For a warm copper wall, start with Cut Copper and try Stripped Acacia, Granite or Terracotta in a second slot. Try the two shuffle buttons while watching the wall. **Palette** changes the unpinned blocks. **Pattern** moves the same blocks around. Pin a second block in the upper row to fill the **A** slots between them with a gradient. Choose **Overgrown** for a mossy foundation, then click **Moss** beside **Palette** to try **Earth** instead. Try **Shadow** under a ledge or **Runoff** below a window. Switch back to compare your earlier choices on the same selection.
+Aim the **Paintbrush** at a wall and press **J**. A fresh brush starts with **Blend** and **Subtle**. Blend gives the first block the most space. Subtle looks for up to four companions close in color with a little texture variation. On a mixed wall, the brush samples what you built and pins the most common block first.
+
+Try it on Cut Copper. You might get polished granite and a few streaks of stripped acacia. Watch the wall as you change one thing at a time.
+
+- **Shuffle Palette** to try different blocks in the automatic slots marked **A**. Pick a second block in the upper row to make a gradient between the two pins. Click a swatch in the lower row to replace just that block.
+- **Shuffle Pattern** to move the same blocks around. Each section has its own Undo, so you can keep the colors while trying another layout.
+- **Save** a look with the star. Click a saved row to compare it on the wall. Click it again to return to your draft.
+
+Try **Overgrown** along the base, **Shadow** beneath the eaves or **Runoff** below a window. Each pattern remembers your choices on this selection. Add another wall to continue the same treatment, or start a new selection to sample the roof separately. Choose **Apply** when the preview looks right.
 
 [Try the Paintbrush controls](docs/player-guide.md#try-a-palette-on-the-wall) · [How the brush chooses blocks](COLOR.md#automatic-generation-and-placement)
 
