@@ -154,6 +154,8 @@ With several pins, `PaletteBuilder.anchored` interpolates the gaps in OKLab. Nat
 
 Gradient offers Dark, Light and Value. Shadow offers Dark and Deep. Overgrown (stored as `ground`) offers Moss and Earth. Runoff offers Dark, Light and Moss. Solid hides the style button. Placement reads the resulting ordered strip, so a manually chosen endpoint always wins.
 
+A fresh mixed wall uses the `SAMPLED` scheme. Its measured order survives pattern switches until a palette edit or shuffle. Only the first slot is pinned. A uniform wall starts with an automatic palette.
+
 Directional styles extend outward from the outermost pins. Dark, Deep and Light target −0.21, −0.36 and +0.23 OKLab lightness, retaining 80% of the anchor tint. Moss and Earth aim toward green and warm brown. Each step must advance along the color path. Lightness must also move in the intended direction for shading. Quiet texture, inventory, support and unique face checks still apply. Missing candidates shorten the row. A pair of pins uses the ordinary interpolation between them.
 
 Palette Shuffle changes automatic materials. Pattern Shuffle changes the placement seed. With the same geometry, pattern settings, seed and slot count, replacing a swatch preserves its layout in Blend.

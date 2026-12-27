@@ -9,7 +9,7 @@ public final class PaletteBuilder {
     private PaletteBuilder() {}
 
     /** Relationship between colors, independent of how the stroke places them. */
-    public enum Scheme { BLEND, GRADIENT }
+    public enum Scheme { BLEND, GRADIENT, SAMPLED }
     public enum Style {
         // Append new values only. Network controls encode the ordinal.
         NATURAL, VALUE, SUBTLE, DARK, DEEP, LIGHT, MOSS, EARTH;
@@ -85,7 +85,7 @@ public final class PaletteBuilder {
                 || !BrushSettings.Scale.LEVEL.accepts(colorShift))
             throw new IllegalArgumentException("Invalid palette controls");
 
-        if (scheme == Scheme.BLEND)
+        if (scheme != Scheme.GRADIENT)
             return blend(start, locked, available, creative, faces, style).roll(steps, seed);
 
         var ramp = new String[steps];

@@ -57,7 +57,7 @@ final class BrushRows {
         if (goal != BrushPattern.SOLID && (!choices.equals(PaletteBuilder.Style.options(current.pattern))
                 || !choices.contains(next.style))) {
             next.style = choices.getFirst();
-            if (next.prepareMatches(available, creative, faces))
+            if (next.scheme != PaletteBuilder.Scheme.SAMPLED && next.prepareMatches(available, creative, faces))
                 next.adapt(draft, available, creative, faces);
         }
         return new Snapshot(draft.settings(), next);

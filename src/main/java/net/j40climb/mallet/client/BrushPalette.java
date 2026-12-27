@@ -17,7 +17,7 @@ final class BrushPalette {
     String start;
     private BrushColor.Pick pick = BrushColor.Pick.AUTO;
     int steps = BrushSettings.DEFAULT_MIX_SIZE, seed;
-    // Retain the discriminator on old saved brushes for exact preset round trips only.
+    // Preserve measured wall colors until the player edits the palette.
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.BLEND;
     PaletteBuilder.Style style = PaletteBuilder.Style.DEFAULT;
     final Map<Integer, String> locked = new HashMap<>();
@@ -301,6 +301,7 @@ final class BrushPalette {
     }
 
     void choose(BrushDraft draft, int nextSeed, List<String> next) {
+        if (scheme == PaletteBuilder.Scheme.SAMPLED) scheme = PaletteBuilder.Scheme.BLEND;
         seed = nextSeed;
         if (locked.entrySet().stream().anyMatch(pin -> pin.getKey() >= next.size()
                 || !pin.getValue().equals(next.get(pin.getKey())))) {

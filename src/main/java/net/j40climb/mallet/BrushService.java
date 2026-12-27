@@ -616,7 +616,7 @@ final class BrushService {
         session.binding = PreviewBinding.capture(player,session.revision);
         var selection = session.selection;
         var anchor = selection.cells().entrySet().iterator().next();
-        if (initializeSample && loaded == null) loaded = BrushPreset.sampled(session.settings);
+        if (initializeSample && loaded == null) loaded = BrushPreset.sampled(session.settings, session.automaticMix);
         session.latest = new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),

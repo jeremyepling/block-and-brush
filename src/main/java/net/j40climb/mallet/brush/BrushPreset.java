@@ -17,9 +17,14 @@ public record BrushPreset(BrushSettings settings, Controls controls) {
 
     /** Only initial sampling supplies this pin. Later previews keep the player's actual choices. */
     public static BrushPreset sampled(BrushSettings settings) {
+        return sampled(settings, true);
+    }
+
+    public static BrushPreset sampled(BrushSettings settings, boolean automatic) {
         var strip = settings.paletteStrip();
+        var scheme = !automatic && strip.size() > 1 ? PaletteBuilder.Scheme.SAMPLED : PaletteBuilder.Scheme.BLEND;
         return new BrushPreset(settings, new Controls(strip.getFirst(), BrushColor.Pick.AUTO,
-                Math.max(BrushSettings.DEFAULT_MIX_SIZE, strip.size()), 0, PaletteBuilder.Scheme.BLEND, 1, PaletteBuilder.Style.initial(settings.pattern())));
+                Math.max(BrushSettings.DEFAULT_MIX_SIZE, strip.size()), 0, scheme, 1, PaletteBuilder.Style.initial(settings.pattern())));
     }
 
     // Pin bits refer to the displayed strip, including repeated blocks. Inventory and

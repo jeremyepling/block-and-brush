@@ -14,6 +14,17 @@ class BrushRowsTest {
     private final BrushPalette palette = new BrushPalette(draft);
     private final BrushRows rows = new BrushRows();
 
+    @Test void mixedWallKeepsMeasuredOrderUntilAnExplicitPaletteEdit() {
+        var ordered = draft.settings().withColors(draft.mix);
+        var source = rows.load(BrushPreset.sampled(ordered, false), false);
+        var switched = rows.switchTo(BrushPattern.GRADIENT, new BrushDraft(ordered), source,
+                java.util.Set.of(), true, net.j40climb.mallet.brush.Pigments.CATALOG_FACES);
+        assertEquals(ordered.mix(), switched.settings().mix());
+        assertEquals(java.util.Map.of(0, BASE), switched.palette().locked);
+        switched.palette().paintSlot(new BrushDraft(switched.settings()), 1, "minecraft:tuff", BrushColor.MAIN);
+        assertEquals(net.j40climb.mallet.brush.PaletteBuilder.Scheme.BLEND, switched.palette().scheme);
+    }
+
     @Test void switchingPatternsScopesPaletteUndoAndRestoresPlacement() {
         var history = new BrushHistory();
         history.begin(draft, palette);
