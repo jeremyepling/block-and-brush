@@ -48,7 +48,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Request>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v15"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_v16"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Request>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeUtf(r.action,16);
@@ -86,6 +86,7 @@ public final class BrushPackets {
         b.writeInt(controls.seed());
         b.writeEnum(controls.scheme());
         b.writeVarInt(controls.pins());
+        b.writeEnum(controls.style());
     }
 
     private static BrushPreset.Controls getControls(RegistryFriendlyByteBuf b) {
@@ -93,7 +94,7 @@ public final class BrushPackets {
         var start = b.readUtf(256);
         var pick = new BrushColor.Pick(b.readUtf(256),b.readEnum(BrushColor.class));
         return new BrushPreset.Controls(start,pick,b.readVarInt(),b.readInt(),
-                b.readEnum(PaletteBuilder.Scheme.class),b.readVarInt());
+                b.readEnum(PaletteBuilder.Scheme.class),b.readVarInt(),b.readEnum(PaletteBuilder.Style.class));
     }
 
     /** Library packets carry only names and a summary. The actual blocks never come from a client. */
@@ -137,7 +138,7 @@ public final class BrushPackets {
         }
 
         static final CustomPacketPayload.Type<Scoped<Result>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v26"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"brush_preview_v27"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Result>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.aim);

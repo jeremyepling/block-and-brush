@@ -23,7 +23,7 @@ public final class ColorMatch {
 
     /** Input is sorted by distance. Measure a neighborhood in distinct colors so that a
      * material with many identical sprites cannot shrink the pool. Keep complete ties. */
-    static List<String> neighborhood(List<String> sorted, Tone anchor, Function<String,Tone> tone, int needed) {
+    static <T> List<T> neighborhood(List<T> sorted, Tone anchor, Function<T,Tone> tone, int needed) {
         var colors = new HashSet<Integer>();
         double radius = Double.POSITIVE_INFINITY;
         for (int i = 0; i < sorted.size(); i++) {

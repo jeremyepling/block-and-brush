@@ -19,6 +19,7 @@ final class BrushPalette {
     int steps = BrushSettings.DEFAULT_MIX_SIZE, seed;
     // Retain the discriminator on old saved brushes for exact preset round trips only.
     PaletteBuilder.Scheme scheme = PaletteBuilder.Scheme.BLEND;
+    PaletteBuilder.Style style = PaletteBuilder.Style.NATURAL;
     final Map<Integer, String> locked = new HashMap<>();
     List<String> colors = List.of();
     boolean inventory;
@@ -42,6 +43,7 @@ final class BrushPalette {
         result.steps = steps;
         result.seed = seed;
         result.scheme = scheme;
+        result.style = style;
         result.locked.putAll(locked);
         result.colors = colors;
         result.inventory = inventory;
@@ -106,7 +108,7 @@ final class BrushPalette {
     }
 
     private void regenerateStops(BrushDraft draft, int size, Set<String> available, boolean creative, Pigments.Faces faces) {
-        var generator = PaletteBuilder.anchored(size, locked, available, creative, pick().matching(faces));
+        var generator = PaletteBuilder.anchored(size, locked, available, creative, pick().matching(faces), style);
         choose(draft, seed, generator.apply(seed));
     }
 
@@ -133,7 +135,7 @@ final class BrushPalette {
         String base = locked.isEmpty() ? start : locked.get(java.util.Collections.max(locked.keySet()));
         var occupied = new HashMap<Integer, String>();
         for (int i = 0; i < colors.size(); i++) occupied.put(i, colors.get(i));
-        var pool = PaletteBuilder.blend(base, occupied, available, creative, pick().matching(faces));
+        var pool = PaletteBuilder.blend(base, occupied, available, creative, pick().matching(faces), style);
         var next = new ArrayList<>(colors);
         next.add(pool.nextCompanion(seed));
         steps = next.size();
@@ -162,7 +164,7 @@ final class BrushPalette {
         int pins = 0;
         for (int slot : locked.keySet()) pins |= 1 << slot;
         // A pinned first slot can temporarily hide the original base's chosen accent.
-        return new BrushPreset.Controls(start, pick, steps, seed, scheme, pins);
+        return new BrushPreset.Controls(start, pick, steps, seed, scheme, pins, style);
     }
 
     static BrushPalette restore(BrushPreset preset, boolean inventory) {
@@ -175,6 +177,7 @@ final class BrushPalette {
         result.steps = controls.steps();
         result.seed = controls.seed();
         result.scheme = controls.scheme();
+        result.style = controls.style();
         for (int i = 0; i < result.colors.size(); i++) {
             if (controls.pinned(i)) result.toggle(i);
         }
@@ -184,7 +187,7 @@ final class BrushPalette {
     boolean sameControls(BrushPalette other) {
         return start.equals(other.start) && pick.equals(other.pick)
                 && locked.equals(other.locked) && steps == other.steps && seed == other.seed
-                && scheme == other.scheme;
+                && scheme == other.scheme && style == other.style;
     }
 
     // A locked row or a loaded palette can be outside the current filters. Derive
@@ -208,6 +211,16 @@ final class BrushPalette {
 
     static boolean eligible(String id, boolean creative, Pigments.Faces faces) {
         return Pigments.suggestible(id, creative) && faces.included(id);
+    }
+
+    // A style change keeps the current slot count, explicit pins and both seeds.
+    // With no pins, use the starting color without turning it into a permanent pin.
+    void cycleStyle(BrushDraft draft, Set<String> available, boolean creative, Pigments.Faces faces) {
+        style = style.next();
+        if (!BrushLayout.canShuffleColors(this) || colors.size() == 1) return;
+        var stops = locked.isEmpty() ? Map.of(0, start) : locked;
+        var roll = PaletteBuilder.anchored(colors.size(), stops, available, creative, pick().matching(faces), style);
+        choose(draft, seed, roll.apply(seed));
     }
 
     // Change only the material generator. Keep the placement seed and explicit pins.
@@ -250,8 +263,8 @@ final class BrushPalette {
     }
 
     private IntFunction<List<String>> generator(int count, Set<String> available, boolean creative, Pigments.Faces faces) {
-        if (!locked.isEmpty()) return PaletteBuilder.anchored(count, locked, available, creative, faces);
-        var blend = PaletteBuilder.blend(start, locked, available, creative, faces);
+        if (!locked.isEmpty()) return PaletteBuilder.anchored(count, locked, available, creative, faces, style);
+        var blend = PaletteBuilder.blend(start, locked, available, creative, faces, style);
         return attempt -> blend.roll(count, attempt);
     }
 

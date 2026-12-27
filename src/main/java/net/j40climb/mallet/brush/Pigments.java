@@ -444,6 +444,15 @@ public final class Pigments {
         }
     }
 
+    /** Uncapped OKLab deviations and local contrast of one visible face. */
+    public record Texture(double lightness, double chroma, double edges) {
+        static final Texture NONE = new Texture(0, 0, 0);
+
+        double distance(Texture other) {
+            return Math.hypot(Math.hypot(lightness - other.lightness, chroma - other.chroma), edges - other.edges);
+        }
+    }
+
     /** The client can project a single eligible item into several visible, selectable faces. */
     public interface Faces {
         default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
@@ -456,6 +465,8 @@ public final class Pigments {
         default boolean visibleAverage(String choice) { return true; }
         // RMS contrast of the visible face, normalized to the typical range of block sprites.
         default double contrast(String choice) { return 0; }
+        default Texture texture(String choice) { return Texture.NONE; }
+        default Tone averageTone(String choice) { return tone(choice); }
         default Tone tone(String choice) { return TONES.get(base(choice)); }
     }
 

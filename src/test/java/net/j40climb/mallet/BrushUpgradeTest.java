@@ -17,6 +17,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushUpgradeTest {
+    @Test void savedStylesHaveDistinctIdentitiesAndOlderPalettesDefaultToNatural() {
+        var data = new CompoundTag();
+        String stone = "minecraft:stone";
+        var settings = BrushSettings.defaults("texture", List.of(stone, "minecraft:tuff"), 17);
+        var pick = new BrushColor.Pick(stone, BrushColor.MAIN);
+        var natural = new BrushPreset(settings, new BrushPreset.Controls(stone, pick, 2, 8, PaletteBuilder.Scheme.BLEND, 1));
+        var value = new BrushPreset(settings, new BrushPreset.Controls(stone, pick, 2, 8, PaletteBuilder.Scheme.BLEND, 1,
+                PaletteBuilder.Style.VALUE));
+        var old = new Gson().toJsonTree(natural).getAsJsonObject();
+        old.getAsJsonObject("controls").remove("style");
+        data.putString("block_and_brush:brush_mix_0", old.toString());
+        assertEquals(PaletteBuilder.Style.NATURAL, BrushMemory.entries(data).getFirst().controls().style());
+        assertTrue(BrushMemory.save(data, value));
+        assertEquals(List.of(value, natural), BrushMemory.entries(data.copy()));
+    }
+
     @Test void shelfRetainsAccentAndPinOnlyVariantsAcrossStorageAndDeletion() {
         var data = new CompoundTag();
         String ore = "minecraft:nether_gold_ore";

@@ -128,41 +128,52 @@ class PaletteBuilderTest {
         String light = "minecraft:white_concrete", dark = "minecraft:black_concrete";
         var smooth = generate(light, dark, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT);
         var fast = generate(light, dark, 7, 0, Map.of(), Set.of(), true, 1, 1, faces, Scheme.GRADIENT,
-                PaletteBuilder.Style.TONAL, PaletteBuilder.Curve.FAST);
+                PaletteBuilder.Style.NATURAL, PaletteBuilder.Curve.FAST);
         assertEquals(light, fast.getFirst());
         assertEquals(dark, fast.getLast());
         assertTrue(Pigments.lightness(fast.get(3)) + .10 < Pigments.lightness(smooth.get(3)));
         var stone = generate("minecraft:smooth_stone", "minecraft:deepslate", 7, 0, Map.of(), Set.of(), true,
-                1, 1, faces, Scheme.GRADIENT, PaletteBuilder.Style.TONAL, PaletteBuilder.Curve.FAST);
+                1, 1, faces, Scheme.GRADIENT, PaletteBuilder.Style.NATURAL, PaletteBuilder.Curve.FAST);
         for (int i = 1; i < stone.size(); i++)
             assertTrue(Pigments.lightness(stone.get(i - 1)) >= Pigments.lightness(stone.get(i)), stone.toString());
         assertEquals(fast.reversed(), generate(dark, light, 7, 0, Map.of(), Set.of(), true, 1, 1, faces,
-                Scheme.GRADIENT, PaletteBuilder.Style.TONAL, PaletteBuilder.Curve.FAST));
+                Scheme.GRADIENT, PaletteBuilder.Style.NATURAL, PaletteBuilder.Curve.FAST));
     }
 
-    @Test void liveBlendUsesTextureAndArtisticAccentsWithoutIgnoringStock() {
+    @Test void stylesDistinguishEdgesQuietShadesAndSimilarValuesWithoutIgnoringStock() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
-                return List.of("base", "near", "closer", "grain", "moss");
+                return List.of("base", "busy", "grain", "smooth", "moss", "dark");
             }
             @Override public Pigments.Tone tone(String id) {
                 return switch (id) {
-                    case "near" -> new Pigments.Tone(1, .51, 0, 0);
-                    case "closer" -> new Pigments.Tone(2, .505, 0, 0);
-                    case "grain" -> new Pigments.Tone(3, .55, 0, 0);
+                    case "busy" -> new Pigments.Tone(1, .501, 0, 0);
+                    case "grain" -> new Pigments.Tone(2, .508, 0, 0);
+                    case "smooth" -> new Pigments.Tone(3, .516, 0, 0);
                     case "moss" -> new Pigments.Tone(4, .51, -.08, .05);
+                    case "dark" -> new Pigments.Tone(6, .42, -.04, .03);
                     default -> new Pigments.Tone(5, .5, 0, 0);
                 };
             }
-            @Override public double contrast(String id) { return id.equals("grain") ? 1 : 0; }
+            @Override public Pigments.Texture texture(String id) {
+                return switch (id) {
+                    case "base", "grain" -> new Pigments.Texture(.05, .01, .055);
+                    case "busy" -> new Pigments.Texture(.05, .01, .26);
+                    default -> Pigments.Texture.NONE;
+                };
+            }
         };
-        var tonal = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces);
-        assertEquals(List.of("base", "closer", "near"), tonal.roll(3, 0));
-        assertFalse(tonal.roll(5, 0).contains("moss"));
-        var texture = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.TEXTURE);
-        assertEquals(List.of("base", "closer", "grain"), texture.roll(3, 0));
-        var art = PaletteBuilder.blend("base", Map.of(), Set.of("near", "moss"), false, faces, PaletteBuilder.Style.ARTISTIC);
-        assertEquals(List.of("base", "near", "moss"), art.roll(5, 0));
+        var natural = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces);
+        assertEquals(List.of("base", "grain"), natural.roll(2, 0));
+        var color = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.COLOR_ONLY);
+        assertEquals(List.of("base", "busy"), color.roll(2, 0));
+        var subtle = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.SUBTLE);
+        assertEquals(List.of("base", "smooth"), subtle.roll(2, 0));
+        var value = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.VALUE);
+        assertEquals(List.of("base", "moss"), value.roll(2, 0));
+        for (int seed = 0; seed < 20; seed++) assertFalse(value.roll(9, seed).contains("dark"));
+        var stock = PaletteBuilder.blend("base", Map.of(), Set.of("grain", "moss"), false, faces, PaletteBuilder.Style.VALUE);
+        assertEquals(List.of("base", "moss", "grain"), stock.roll(5, 0));
     }
 
     @Test void shuffleCanReachEveryBlockWithTheSameColorWithoutRepeatingTheShade() {

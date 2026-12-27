@@ -13,6 +13,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushPreset;
+import net.j40climb.mallet.brush.PaletteBuilder;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
@@ -304,7 +305,18 @@ final class BrushScreen extends Screen {
 
     private void paletteHeader(GuiGraphicsExtractor g) {
         int top = BrushLayout.PALETTE_HEADER;
-        text(g, label("palette"), EDGE, top + 5, TEXT);
+        int styleLeft = EDGE + 43;
+        int styleWidth = command(top, SHUFFLE_SLOT).x() - styleLeft - 2;
+        text(g, fit(label("palette"), styleLeft - EDGE - 2), EDGE, top + 5, TEXT);
+        String key = "style_" + palette.style.name().toLowerCase(Locale.ROOT);
+        boolean hover = region(styleLeft, top, styleWidth, TILE,
+                awaiting == 0 && !emptyInventory() ? this::cycleStyle : null);
+        if (hover) {
+            g.fill(styleLeft, top, styleLeft + styleWidth, top + TILE, HOVER);
+            tip = label(key + "_hint") + "\n" + label("style_cycle");
+        }
+        text(g, fit(label(key), styleWidth - 12), styleLeft + 2, top + 5, hover ? TEXT : ACCENT);
+        BrushIcon.RIGHT.draw(g, styleLeft + styleWidth - 5, top + TILE / 2, QUIET);
         boolean canRoll = !emptyInventory() && BrushLayout.canShuffleColors(palette);
         if (icon(g, command(top, SHUFFLE_SLOT), BrushIcon.SHUFFLE, awaiting == 0 && canRoll ? this::shuffleColors : null))
             tip = label(canRoll ? "shuffle_palette" : emptyInventory() ? "palette_empty" : "no_free_shades");
@@ -363,6 +375,19 @@ final class BrushScreen extends Screen {
     private void workingRow(GuiGraphicsExtractor g) {
         stopRow(g, BrushLayout.STOPS_TOP, false);
         paletteStrip(g, palette.colors, BrushLayout.WORKING_TOP + TILE / 2, Strip.ACTIVE);
+    }
+
+    PaletteBuilder.Style paletteStyle() { return palette.style; }
+    int paletteSeed() { return palette.seed; }
+
+    private void cycleStyle() {
+        var next = palette.copy();
+        var stock = available();
+        if (!next.prepareMatches(stock, preview.creative(), swatches)) return;
+        change(() -> {
+            palette = next;
+            palette.cycleStyle(draft, stock, preview.creative(), swatches);
+        });
     }
 
     private void shuffleColors() {

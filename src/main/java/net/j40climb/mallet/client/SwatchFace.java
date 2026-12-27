@@ -82,7 +82,7 @@ final class SwatchFace implements Pigments.Faces {
         return states.computeIfAbsent(id, key -> WorkshopStates.swatchState(source, key, target));
     }
 
-    private TextureAtlasSprite texture(String id) {
+    private TextureAtlasSprite faceSprite(String id) {
         return face(id).sprite();
     }
 
@@ -128,9 +128,9 @@ final class SwatchFace implements Pigments.Faces {
         if (rotations.isEmpty()) return List.of(item);
         // The same sprite can be visible in several orientations. Prefer the current choice.
         var unique = new LinkedHashMap<TextureAtlasSprite, String>();
-        if (rotations.containsKey(sample)) unique.put(texture(sample), sample);
-        unique.putIfAbsent(texture(item), item);
-        for (String key : rotations.keySet()) unique.putIfAbsent(texture(key), key);
+        if (rotations.containsKey(sample)) unique.put(faceSprite(sample), sample);
+        unique.putIfAbsent(faceSprite(item), item);
+        for (String key : rotations.keySet()) unique.putIfAbsent(faceSprite(key), key);
         return List.copyOf(unique.values());
     }
 
@@ -146,10 +146,16 @@ final class SwatchFace implements Pigments.Faces {
 
     @Override public boolean visibleAverage(String id) { return measured(id).visibleAverage(); }
 
+    @Override public Pigments.Texture texture(String id) {
+        var sample = measured(id);
+        return new Pigments.Texture(Math.sqrt(sample.lightnessVariance()), Math.sqrt(sample.colorVariance()),
+                sample.edgeContrast());
+    }
+
     @Override public double contrast(String id) { return measured(id).contrast(); }
 
     SwatchSample metadata(String id) {
-        return ((SwatchSprite) texture(id).contents()).workshop$metadata();
+        return ((SwatchSprite) faceSprite(id).contents()).workshop$metadata();
     }
 
     SwatchSample measured(String id) {

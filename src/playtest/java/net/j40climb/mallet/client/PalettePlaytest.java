@@ -51,6 +51,7 @@ import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
 
 /** Build blank and windowed canvases, then drive the real picker, pattern strip and Apply. */
 final class PalettePlaytest {
@@ -110,6 +111,7 @@ final class PalettePlaytest {
         mixedWallSampling();
         freshSelectionSampling();
         savedSnapshots();
+        paletteStyles();
         pinkBlend();
         floatingPinkBlend();
         windowRunoff();
@@ -2883,10 +2885,167 @@ final class PalettePlaytest {
         test.cancelPreview("leave the shorter row without applying");
     }
 
+    private record StyleBaseline(BrushPreview preview, int paletteSeed, Vec3 eye, float yaw, float pitch) {}
+
+    private void paletteStyles() {
+        String oak = "minecraft:oak_planks";
+        var styleOrder = List.of(PaletteBuilder.Style.NATURAL, PaletteBuilder.Style.COLOR_ONLY,
+                PaletteBuilder.Style.VALUE, PaletteBuilder.Style.SUBTLE);
+        var names = List.of("natural", "color-only", "value", "subtle");
+        var baseline = new StyleBaseline[1];
+        var subtle = new BrushPreview[1];
+        var strips = new HashSet<List<String>>();
+        test.server("equip an unused brush for the palette style comparison", p -> {
+            require(matches(p.level(), null), "Expected the original style comparison canvas");
+            DimensionProbe.freshBlendBrush(p);
+            return true;
+        });
+        test.client("receive the unsaved brush and aim at the style comparison canvas", mc -> {
+            var hit = ToolTarget.pick(mc.player);
+            return hit != null && hit.getBlockPos().equals(CENTER)
+                    && BrushMemory.entries(mc.player.getMainHandItem()).isEmpty();
+        });
+        test.openEditor();
+        test.client("the fresh five-slot Blend defaults to Natural", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            preview = editor.preview();
+            require(editor.paletteStyle() == PaletteBuilder.Style.NATURAL
+                    && preview.settings().pattern().equals("blend") && WorkshopTarget.selectedCount() == CELLS,
+                    "Wrong starting style or wall selection");
+            checkAutomaticPins(editor, 5, 1);
+            return true;
+        });
+        chooseAutomaticAnchor(0, oak, "oak planks");
+        test.client("keep the Oak Planks pin, viewport and generator seed fixed for all four styles", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            baseline[0] = new StyleBaseline(preview, editor.paletteSeed(), mc.player.getEyePosition(),
+                    mc.player.getYRot(), mc.player.getXRot());
+            return true;
+        });
+        test.waitForActionBar();
+        for (int i = 0; i < styleOrder.size(); i++) {
+            var style = styleOrder.get(i);
+            if (i != 0) nextPaletteStyle(style);
+            test.client("verify the " + style + " style without changing the anchor or brush placement", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                var reference = baseline[0];
+                var colors = editor.workingColors();
+                checkAutomaticPins(editor, 5, 1);
+                require(editor.paletteStyle() == style && oak.equals(colors.getFirst())
+                        && colors.stream().map(Pigments::swatch).distinct().count() == 5 && strips.add(List.copyOf(colors)),
+                        "Expected a distinct five-material " + style + " palette around Oak Planks: " + colors);
+                require(editor.paletteSeed() == reference.paletteSeed()
+                        && preview.settings().equals(reference.preview().settings().withColors(colors))
+                        && preview.face() == reference.preview().face() && preview.source().equals(reference.preview().source())
+                        && WorkshopTarget.selectedCount() == CELLS && !preview.blocks().isEmpty() && preview.blocked().isEmpty(),
+                        "Style changed the selection, noise, pattern or palette seed");
+                require(reference.eye().equals(mc.player.getEyePosition()) && reference.yaw() == mc.player.getYRot()
+                        && reference.pitch() == mc.player.getXRot(), "Style comparison changed the camera");
+                if (style == PaletteBuilder.Style.VALUE) {
+                    var faces = new SwatchFace(preview, editor.transparentBlocks());
+                    double lightness = faces.tone(oak).l();
+                    for (String color : colors)
+                        require(Math.abs(lightness - faces.tone(color).l()) <= .03 + 1e-9,
+                                "Value swatch outside ±.03 OKLab lightness of Oak Planks: " + color);
+                }
+                if (style == PaletteBuilder.Style.SUBTLE) subtle[0] = preview;
+                LogUtils.getLogger().info("Palette style {} anchor {} paletteSeed {} layoutSeed {} swatches {}",
+                        style, oak, editor.paletteSeed(), preview.settings().seed(), String.join(",", colors));
+                verifyTerrain(preview);
+                PlaytestInput.move(mc, 300, 150);
+                return true;
+            });
+            test.frame("palette-style-" + names.get(i), PalettePlaytest::styleFrame);
+        }
+        nextPaletteStyle(PaletteBuilder.Style.NATURAL);
+        test.client("cycling all four choices restores the exact Natural preview", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            samePreview(baseline[0].preview(), editor.preview());
+            require(editor.paletteSeed() == baseline[0].paletteSeed(), "Style cycle advanced the palette seed");
+            return true;
+        });
+        test.click("shuffle the Natural placement after the four style captures", SHUFFLE_X, PATTERN_Y);
+        revision("the placement seed changes independently of Natural colors", next -> {
+            var before = preview.settings();
+            var expected = new BrushSettings(before.mode(), before.pattern(), before.mix(), before.darker(), before.intensity(),
+                    before.size(), before.reach(), next.settings().seed(), before.tuning());
+            require(next.settings().equals(expected) && next.settings().seed() != before.seed(), "Pattern Shuffle changed the mix");
+            verifyTerrain(next);
+        });
+        test.previous("undo the final style change through the Palette Undo button");
+        revision("Palette Undo restores the exact Subtle colors with the newer noise seed", next -> {
+            require(next.settings().equals(preview.settings().withColors(subtle[0].settings().paletteStrip())),
+                    "Palette Undo lost the Subtle swatches or undid the independent Pattern Shuffle");
+            subtle[0] = next;
+            verifyTerrain(next);
+        });
+        test.client("Palette Undo restores the Subtle style and Oak Planks pin", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            checkAutomaticPins(editor, 5, 1);
+            require(editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
+                    && editor.paletteSeed() == baseline[0].paletteSeed(), "Palette Undo lost the style or changed the seed");
+            return true;
+        });
+        saveCurrent(new ArrayList<>());
+        test.server("the saved preset carries Subtle and the original palette seed", p -> {
+            var preset = BrushMemory.entries(p.getMainHandItem()).getFirst();
+            var controls = preset.controls();
+            require(preset.settings().equals(subtle[0].settings()) && controls != null && controls.style() == PaletteBuilder.Style.SUBTLE
+                    && controls.seed() == baseline[0].paletteSeed() && controls.pins() == 1,
+                    "Saving lost the style or generator controls");
+            return true;
+        });
+        nextPaletteStyle(PaletteBuilder.Style.NATURAL);
+        loadFirstPalette("directly load the saved Subtle palette", () -> subtle[0].settings());
+        var loaded = new BrushScreen[1];
+        test.client("loading restores Subtle as well as its exact swatches and placement", mc -> {
+            var editor = loaded[0] = (BrushScreen) screen(mc);
+            require(editor.paletteStyle() == PaletteBuilder.Style.SUBTLE && editor.paletteSeed() == baseline[0].paletteSeed(),
+                    "Loading restored the swatch strip but lost its style or palette seed");
+            checkAutomaticPins(editor, 5, 1);
+            samePreview(subtle[0], editor.preview());
+            return true;
+        });
+        test.minimize();
+        test.openEditor();
+        test.client("reopening the working preview retains Subtle without another edit", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor != loaded[0] && editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
+                    && editor.paletteSeed() == baseline[0].paletteSeed(), "Reopening lost the loaded style or seed");
+            checkAutomaticPins(editor, 5, 1);
+            samePreview(subtle[0], editor.preview());
+            return true;
+        });
+        test.cancelPreview("close the style comparison without painting the canvas");
+        unpainted("Palette style comparison");
+    }
+
+    private void nextPaletteStyle(PaletteBuilder.Style expected) {
+        test.click("cycle the Palette style to " + expected, 78, SHUFFLE_Y);
+        revision("receive the preview for " + expected, PalettePlaytest::verifyTerrain);
+        test.client("confirm the Palette style is " + expected, mc -> {
+            require(((BrushScreen) screen(mc)).paletteStyle() == expected, "Wrong step in the Palette style cycle");
+            return true;
+        });
+    }
+
+    private static boolean styleFrame(NativeImage image) {
+        if (!BrushPlaytest.home(image) || !BrushPlaytest.idleApply(image)) return false;
+        int painted = 0, sampled = 0;
+        for (int x = 36; x <= 82; x += 3) for (int y = 21; y <= 78; y += 3) {
+            int rgb = PlaytestFrame.pixel(image, image.getWidth() * x / 100, image.getHeight() * y / 100);
+            int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+            if (r <= 2 * g || b <= 2 * g) painted++;
+            sampled++;
+        }
+        // Probe the wall beyond the sidebar, crosshair and held brush. The original canvas is magenta.
+        return painted * 3 > sampled * 2;
+    }
+
     private static void automaticBlend(BrushPreview shown, String anchor, boolean distinguishCatalog) {
         var faces = new SwatchFace(shown, BrushClient.preferences().transparent());
         var expected = PaletteBuilder.blend(anchor, Map.of(), Set.of(), shown.creative(),
-                BrushColor.MAIN.forPalette(faces, anchor)).roll(5, 0);
+                BrushColor.MAIN.forPalette(faces, anchor), PaletteBuilder.Style.NATURAL).roll(5, 0);
         if (distinguishCatalog) {
             var catalog = BrushSettings.defaults("texture", List.of(anchor), 0).automaticPalette(true).mix();
             require(!expected.equals(catalog), "The wall no longer distinguishes client colors from " + catalog);
@@ -3317,6 +3476,8 @@ final class PalettePlaytest {
     }
 
     private void transparentFilter() {
+        // This case expects tinted glass to enter the eligible color-only palette when enabled.
+        nextPaletteStyle(PaletteBuilder.Style.COLOR_ONLY);
         checkTransparentRows(false);
         test.frame("palette-transparent-default", image -> BrushPlaytest.home(image)
                 && transparentToggle(image, false));

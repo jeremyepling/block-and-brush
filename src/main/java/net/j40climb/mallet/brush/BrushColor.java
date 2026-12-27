@@ -50,6 +50,12 @@ public enum BrushColor {
                 return source.variants(item, sample);
             }
 
+            @Override public Pigments.Texture texture(String id) { return source.texture(id); }
+
+            @Override public Tone averageTone(String id) {
+                return id.equals(anchor) && BrushColor.this == ACCENT ? tone(id) : source.averageTone(id);
+            }
+
             @Override public double contrast(String id) { return source.contrast(id); }
         };
     }

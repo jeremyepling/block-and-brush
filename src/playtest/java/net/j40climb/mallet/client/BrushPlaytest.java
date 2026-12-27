@@ -894,8 +894,8 @@ public final class BrushPlaytest {
     }
 
     static boolean home(NativeImage image) {
-        // The plain heading and working strip have no backing outside the swatches.
-        for (int y = 69; y < 85; y++) for (int x = 80; x < 118; x++)
+        // The Palette style label ends before the shuffle command.
+        for (int y = 69; y < 85; y++) for (int x = 116; x < 118; x++)
             if (!gray(image, x, y, 0x20)) return false;
         // At full scale check every edge of the working strip for a selection frame.
         // In the narrow layout fractional scaling can round an edge into the adjacent pixel.

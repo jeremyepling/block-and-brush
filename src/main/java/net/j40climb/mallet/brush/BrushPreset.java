@@ -25,8 +25,14 @@ public record BrushPreset(BrushSettings settings, Controls controls) {
     // Pin bits refer to the displayed strip, including repeated blocks. Inventory and
     // availability are live properties of the player and surface, never of a preset.
     public record Controls(String start, BrushColor.Pick pick, int steps, int seed,
-                           PaletteBuilder.Scheme scheme, int pins) {
+                           PaletteBuilder.Scheme scheme, int pins, PaletteBuilder.Style style) {
+        public Controls(String start, BrushColor.Pick pick, int steps, int seed, PaletteBuilder.Scheme scheme, int pins) {
+            this(start, pick, steps, seed, scheme, pins, PaletteBuilder.Style.NATURAL);
+        }
+
         public Controls {
+            // Existing saved treatments lack a style. Preserve their exact blocks until edited.
+            if (style == null) style = PaletteBuilder.Style.NATURAL;
             Objects.requireNonNull(scheme);
             Objects.requireNonNull(pick.role());
             checkFace(start);
