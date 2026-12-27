@@ -542,12 +542,11 @@ final class BrushService {
         selection.checkReach(p -> ToolTarget.nearby(player,pos(p)));
         selection.check(this::read);
         if (settings.runoff()) selection = selection.filtered(this::opaque);
-        var colors = Patterns.paint(selection.cells(),selection.normals(),settings,this::solid,this::opaque);
+        var colors = Patterns.changes(selection.cells(),selection.normals(),settings,this::solid,this::opaque);
         var proposed = new LinkedHashMap<Point,String>();
         for (var entry : colors.entrySet()) {
             var point = entry.getKey();
             String before = selection.cells().get(point).block(), color = entry.getValue();
-            if (before.equals(color) && color.indexOf('[') < 0) continue;
             var face = direction(selection.normals().get(point));
             String after = WorkshopStates.encode(WorkshopStates.swatchState(before,color,face));
             if (!before.equals(after)) proposed.put(point,after);

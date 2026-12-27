@@ -31,6 +31,20 @@ class PatternsTest {
         return Patterns.paint(cells, Map.of(), s, p -> false);
     }
 
+    @Test void unchangedWorldPropertiesAreNotPaintChoices() {
+        var existing = new Point(0,0,0);
+        var stone = new Point(1,0,0);
+        String cap = "minecraft:brown_mushroom_block";
+        var cells = Map.of(existing, new Cell(cap + "[east=false]", null), stone, new Cell(BASE, null));
+        var brush = BrushSettings.defaults("paint", List.of(cap), 0);
+        assertEquals(Map.of(stone, cap), Patterns.changes(cells, Map.of(), brush, p -> false, p -> true));
+        // The resolver still needs an explicit axis even when a saved side swatch matches the encoded source.
+        String log = "minecraft:oak_log[axis=y]";
+        var side = BrushSettings.defaults("paint", List.of(log), 0);
+        assertEquals(Map.of(existing, log), Patterns.changes(Map.of(existing, new Cell(log, null)),
+                Map.of(existing, UP), side, p -> false, p -> true));
+    }
+
     private static BrushSettings smooth(String pattern, long seed) {
         return new BrushSettings("texture", pattern, MIX, false, 100, 3, 4, seed,
                 new Tuning(70, 1, 1, true, true, true));

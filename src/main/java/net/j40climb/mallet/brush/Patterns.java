@@ -17,6 +17,16 @@ public final class Patterns {
     public static Map<Point,String> paint(Map<Point,Cell> cells, Map<Point,Point> normals,
                                           BrushSettings settings, Predicate<Point> solid,
                                           Predicate<Point> opaque) {
+        var result = new LinkedHashMap<Point,String>();
+        cells.forEach((point, cell) -> result.put(point, cell.block()));
+        result.putAll(changes(cells, normals, settings, solid, opaque));
+        return result;
+    }
+
+    /** Only paint choices may reach the rotation resolver. Untouched world states can carry unrelated properties. */
+    public static Map<Point,String> changes(Map<Point,Cell> cells, Map<Point,Point> normals,
+                                            BrushSettings settings, Predicate<Point> solid,
+                                            Predicate<Point> opaque) {
         String pattern = switch (settings.mode()) {
             case "single", "paint" -> "flat";
             case "gradient" -> settings.pattern().equals("horizontal") ? "horizontal" : "vertical";
@@ -69,7 +79,6 @@ public final class Patterns {
             Point p = entry.getKey();
             Cell cell = entry.getValue();
             String original = cell.block();
-            result.put(p, original);
             Point face = normal(normals, p);
             long seed = settings.seed();
             String source = Pigments.swatch(original);

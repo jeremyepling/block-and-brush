@@ -134,8 +134,12 @@ final class PaletteBenchPlaytest {
         require(!palette.shuffle(solid, solidStock, false, faces) && palette.colors.equals(List.of(stone)),
                 "A one-swatch Solid shuffled to a stocked dispenser despite Subtle");
         palette.style = PaletteBuilder.Style.NATURAL;
-        require(palette.shuffle(solid, solidStock, false, faces) && palette.colors.equals(List.of("minecraft:dispenser")),
-                "The same unpinned Solid could not shuffle to its one eligible Natural choice");
+        boolean shuffled = palette.shuffle(solid, solidStock, false, faces);
+        var natural = solid.settings().paletteStrip();
+        require(shuffled && natural.equals(palette.colors) && natural.size() == 1
+                && solidStock.contains(Pigments.swatch(natural.getFirst())) && WorkshopStates.validSwatch(natural.getFirst()),
+                "Expected Natural Solid to shuffle to one valid dispenser swatch, got " + natural
+                        + " (palette " + palette.colors + ", shuffle returned " + shuffled + ")");
     }
 
     private static boolean unsafeCompanion(BlockState state) {
