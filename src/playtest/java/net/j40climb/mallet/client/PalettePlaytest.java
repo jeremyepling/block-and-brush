@@ -2772,6 +2772,7 @@ final class PalettePlaytest {
             var a = entries.get(2).controls();
             require(a != null && a.equals(b) && c != null && a.seed() > 0 && a.steps() == 5
                     && a.scheme() == PaletteBuilder.Scheme.BLEND && a.start().equals("minecraft:stone")
+                    && a.style() == PaletteBuilder.Style.NATURAL && c.style() == a.style()
                     && a.pins() == 3 && c.pins() == 1 && c.seed() == a.seed()
                     && c.start().equals(a.start()) && c.pick().equals(a.pick())
                     && c.steps() == a.steps() && c.scheme() == a.scheme(),
@@ -2908,14 +2909,18 @@ final class PalettePlaytest {
 
     private void fiveColorGradient() {
         test.openEditor();
-        prepareFiveSwatchMagentaFixture(PaletteBuilder.Style.SUBTLE);
-        test.client("prepare a five-color Blend on the unpainted magenta wall", mc -> {
-            opening = preview = ((BrushScreen) screen(mc)).preview();
+        test.client("verify the fresh Blend on the unpainted magenta wall", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            opening = preview = editor.preview();
             require(preview.creative() && preview.settings().pattern().equals("blend")
-                    && preview.settings().mix().size() == 5 && matches(mc.level, null), "Unexpected opening Blend");
+                    && editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
+                    && editor.workingColors().getFirst().equals("minecraft:magenta_concrete")
+                    && matches(mc.level, null), "Unexpected opening Blend");
+            checkAutomaticPins(editor, editor.workingColors().size(), 1);
             return true;
         });
         pattern("vertical");
+        fillFiveSwatchFixture(PaletteBuilder.Style.DARK);
     }
 
     private void inspectLongSavedRow(List<BrushPreview> entries) {
@@ -3222,11 +3227,17 @@ final class PalettePlaytest {
                 for (var other : prior) {
                     double lightness = Math.abs(tone.l() - other.l());
                     double tint = Math.hypot(tone.a() - other.a(), tone.b() - other.b());
-                    double minChroma = Math.min(.1, Math.min(chroma, Math.hypot(other.a(), other.b())));
+                    double otherChroma = Math.hypot(other.a(), other.b());
+                    double faint = Math.min(chroma, otherChroma), strong = Math.max(chroma, otherChroma);
                     require(lightness <= .18 + 1e-9 && tint <= .07 + 1e-9,
                             "Subtle exceeded the total lightness or tint span: " + colors);
                     double nearbyTint = .015 * Math.max(0, 1 - lightness / .06);
-                    adjacent |= lightness <= .09 + 1e-9 && tint <= .035 + .25 * minChroma + nearbyTint + 1e-9;
+                    double radial = strong - faint;
+                    double hue = faint < .025 ? tint * (1 + .75 * Math.max(0, 1 - strong / .05))
+                            : Math.hypot(Math.sqrt(Math.max(0, tint * tint - radial * radial)), .4 * radial);
+                    double related = Math.max(0, 1 - hue / .035);
+                    adjacent |= lightness <= .09 + .035 * related + 1e-9
+                            && tint <= .035 + .25 * Math.min(.10, faint) + nearbyTint + 1e-9;
                 }
                 require(adjacent, "Subtle added a swatch without a direct neighbor on the row: " + face + " in " + colors);
                 prior.add(tone);
