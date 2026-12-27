@@ -71,8 +71,8 @@ class StrokePalettesTest {
         var stroke = new StrokePalettes();
         var paint = BrushSettings.defaults("paint",List.of(RED),31);
         var texture = new BrushSettings("texture","patches",List.of(BLUE,WHITE,RED),false,45,4,4,37);
-        stroke.put(paint,false);
-        stroke.put(texture,true);
+        stroke.put(new Draft(paint,false));
+        stroke.put(new Draft(texture,true));
         var freshPaint = BrushSettings.defaults("paint",List.of(WHITE),41);
         var freshTexture = BrushSettings.defaults("texture",List.of(WHITE),43);
         assertEquals(new Draft(paint,false),stroke.resolve(freshPaint,WHITE,wall(20),true));
@@ -85,6 +85,21 @@ class StrokePalettesTest {
         stroke.clear();
         assertEquals(WHITE,stroke.resolve(freshPaint,WHITE,wall(20),true).settings().mix().getFirst());
         assertEquals(WHITE,stroke.resolve(freshTexture,WHITE,wall(20),true).settings().mix().getFirst());
+    }
+
+    @Test void wheelRoundTripRetainsTheExactControlsCapturedOnApply() {
+        var stroke = new StrokePalettes();
+        var texture = BrushSettings.defaults("texture",List.of(RED,WHITE,BLUE),37);
+        var controls = new BrushPreset.Controls(WHITE,BrushColor.Pick.AUTO,3,123,
+                PaletteBuilder.Scheme.BLEND,2,PaletteBuilder.Style.SUBTLE);
+        var paint = BrushSettings.defaults("paint",List.of(BLUE),9);
+        stroke.put(new Draft(texture,false,controls));
+        stroke.put(new Draft(paint,false));
+        assertNull(stroke.resolve(paint,WHITE,wall(1),true).controls());
+        var restored = stroke.resolve(texture,WHITE,wall(1),true);
+        assertEquals(new BrushPreset(texture,controls), restored.preset());
+        stroke.clear();
+        assertNull(stroke.resolve(texture,WHITE,wall(1),true).controls());
     }
 
     @Test void selectingGradientKeepsAllSwatchesUntilExplicitRemix() {

@@ -63,6 +63,7 @@ final class SurfaceRecallPlaytest {
             for (var pos : wallB()) level.setBlock(pos, Blocks.QUARTZ_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
             for (var aim : List.of(ANCHOR, B))
                 level.setBlock(new BlockPos(aim.getX(), 154, 8), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            level.setBlock(new BlockPos(B.getX(), 154, 19), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
             return PlaytestWorld.teleport(p, level, ANCHOR.getX() + .5, 155, 8.5, 0);
         });
         aim(ANCHOR);
@@ -79,10 +80,11 @@ final class SurfaceRecallPlaytest {
             if (WorkshopTarget.lines().isEmpty()) return false;
             verifyPins(editor, 2);
             aBlend = editor.preview();
-            requireBlend(aBlend, FIRST, A_CELLS);
+            requireBlend(aBlend, FIRST, A_CELLS, Direction.NORTH);
             aOutline = Set.copyOf(WorkshopTarget.lines());
             return true;
         });
+        cycleModes();
         apply("the first Blend");
         test.server("verify the first Blend committed before moving to quartz", p -> {
             DimensionProbe.brushCleared(p);
@@ -93,10 +95,11 @@ final class SurfaceRecallPlaytest {
 
         aim(B);
         test.openEditor();
+        oppositeFace();
         configure("the second Blend", SECOND, 0);
         test.client("record the different Blend on quartz before Apply", mc -> {
             bBlend = ((BrushScreen) screen(mc)).preview();
-            requireBlend(bBlend, SECOND, B_CELLS);
+            requireBlend(bBlend, SECOND, B_CELLS, Direction.SOUTH);
             return true;
         });
         apply("the second Blend");
@@ -190,6 +193,69 @@ final class SurfaceRecallPlaytest {
         });
     }
 
+    private void cycleModes() {
+        var controls = new ControlsPlaytest(test);
+        test.minimize();
+        controls.chooseBrushMode("paint");
+        test.client("the wheel actually switched the locked wall to Paint", mc -> {
+            var preview = BrushClient.selection();
+            return preview != null && preview.settings().wheelMode().equals("paint");
+        });
+        controls.chooseBrushMode("texture");
+        test.client("the Texture wheel reply restores the first Blend without a sidebar edit", mc -> {
+            var preview = BrushClient.selection();
+            if (preview == null || !preview.settings().wheelMode().equals("texture")) return false;
+            require(preview.settings().equals(FIRST) && preview.blocks().equals(aBlend.blocks()),
+                    "Returning to Texture lost the original Blend draft");
+            return true;
+        });
+        test.openEditor();
+        test.client("the wheel round trip preserves the authored pin before Apply", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            require(editor.preview().settings().equals(FIRST) && editor.preview().blocks().equals(aBlend.blocks()),
+                    "Reopening J after the wheel round trip changed the Blend");
+            verifyPins(editor, 2);
+            // The caller applies directly, without a sidebar update that could restore server-side pins.
+            return true;
+        });
+    }
+
+    private void oppositeFace() {
+        var north = new BrushPreview[1];
+        configure("the unsaved north-face diagnostic Blend", FIRST, 0);
+        test.client("record the north-face draft before walking around the free-standing wall", mc -> {
+            north[0] = ((BrushScreen) screen(mc)).preview();
+            require(north[0].settings().equals(FIRST) && north[0].face() == Direction.NORTH
+                    && WorkshopTarget.selectedCount() == B_CELLS && !north[0].blocks().isEmpty(),
+                    "Expected an unsaved north-face draft on the quartz wall");
+            return true;
+        });
+        test.minimize();
+        test.server("move to the south side without dropping the brush", p -> {
+            require(p.getMainHandItem() == held, "Moving around the wall switched brushes");
+            return PlaytestWorld.teleport(p, PlaytestWorld.level(p), B.getX() + .5, 155, 19.5, 0);
+        });
+        test.client("aim from the south at the very same quartz block while North is still selected", mc -> {
+            if (mc.player.getZ() < 19) return false;
+            mc.player.setYRot(180);
+            var hit = ToolTarget.pick(mc.player);
+            if (hit == null || !hit.getBlockPos().equals(B) || hit.getDirection() != Direction.SOUTH) return false;
+            require(north[0].equals(BrushClient.selection()), "The setup lost the north-face draft before J");
+            return true;
+        });
+        test.openEditor();
+        test.client("J on the opposite face samples fresh quartz instead of reopening the north-face draft", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var preview = editor.preview();
+            require(preview.face() == Direction.SOUTH && preview.source().equals("minecraft:quartz_block")
+                    && WorkshopTarget.selectedCount() == B_CELLS, "J kept the original north-facing selection or lost the wall");
+            require(!editor.workingColors().isEmpty() && editor.workingColors().getFirst().equals("minecraft:quartz_block"),
+                    "J carried the unsaved north-face palette to the south face: " + editor.workingColors());
+            verifyPins(editor, 1);
+            return true;
+        });
+    }
+
     private void aim(BlockPos pos) {
         test.client("aim at the intended north wall", mc -> aimed(mc.player, pos));
     }
@@ -243,8 +309,8 @@ final class SurfaceRecallPlaytest {
             require(editor.pinned(i) == ((pins & (1 << i)) != 0), "Wrong recalled pin state at slot " + i);
     }
 
-    private static void requireBlend(BrushPreview preview, BrushSettings settings, int cells) {
-        require(preview.settings().equals(settings) && preview.face() == Direction.NORTH && preview.blocks().size() == cells
+    private static void requireBlend(BrushPreview preview, BrushSettings settings, int cells, Direction face) {
+        require(preview.settings().equals(settings) && preview.face() == face && preview.blocks().size() == cells
                 && new HashSet<>(preview.blocks().values()).size() > 1 && WorkshopTarget.selectedCount() == cells,
                 "The independently authored Blend must change the whole wall with several shades: " + preview);
     }

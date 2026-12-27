@@ -20,7 +20,7 @@ Use the guarded command below with `-PaletteOnly` in place of `-BoxOnly`. Check 
 
 Run the same guarded script separately with `-WeatherWalls` for Deep Shadow through the Paint wheel round trip and exact weather placement, `-SurfaceWalls` for the twelve first suggestions, and `-PaletteBenchOnly` for the longer distribution check. Compare matching seeds and palette sizes. For the Survival mushroom exchange, filter the server GameTest to `block_and_brush:survival_material_freedom`. See [palette checks](../COLOR.md#regression-checks).
 
-Use `-SurfaceRecallOnly` to revisit a painted wall after painting another wall and editing one block by hand. Check zero pending edits on left-click and J, then apply Runoff over Blend and reopen it. `EngineTest` covers reload, rollback, ownership and Undo/Redo. `SurfacePaintTest` checks sparse paint, multiple surfaces and unrelated selections.
+Use `-SurfaceRecallOnly` to check the Paint and Texture wheel round trip through Apply, targeting the opposite face of a selected block with J, and revisiting a painted wall after painting another wall and editing one block by hand. Check zero pending edits on left-click and J, then apply Runoff over Blend and reopen it. `EngineTest` covers reload, rollback, ownership and Undo/Redo. `SurfacePaintTest` checks sparse paint, multiple surfaces and unrelated selections.
 
 Use `-PaletteShapesOnly` for the Stairs & slabs toggle, Survival matching, Shuffle, Edit block, preview and applied states on a wall. The case also runs in `-PaletteOnly`. Use `-BoxOnly` and `survival_material_freedom` for fresh Obstacle and switching to Manual.
 

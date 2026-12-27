@@ -5,7 +5,13 @@ import net.j40climb.mallet.edit.Plan.Cell;
 
 /** Drafts belong to a single selection. A fresh stroke reads only its live selection. */
 public final class StrokePalettes {
-    public record Draft(BrushSettings settings, boolean automatic) {
+    public record Draft(BrushSettings settings, boolean automatic, BrushPreset.Controls controls) {
+        public Draft(BrushSettings settings, boolean automatic) {
+            this(settings,automatic,null);
+        }
+
+        public BrushPreset preset() { return new BrushPreset(settings,controls); }
+
         /** A texture proposal can change only the companions of the current automatic anchor. */
         public boolean accepts(long revision, long offered, BrushSettings proposal) {
             return automatic && revision == offered && proposal != null
@@ -29,8 +35,8 @@ public final class StrokePalettes {
 
     private final Map<String,Draft> drafts = new HashMap<>();
 
-    public void put(BrushSettings settings, boolean automatic) {
-        drafts.put(settings.wheelMode(),new Draft(settings,automatic));
+    public void put(Draft draft) {
+        drafts.put(draft.settings().wheelMode(),draft);
     }
 
     public void clear() {
