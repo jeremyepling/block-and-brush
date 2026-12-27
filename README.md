@@ -29,7 +29,11 @@ Mark out the corners with the **Mallet**. Pull the outline up into walls, leave 
 
 The Mallet remembers roofs you build with it. Swap a hip roof for a gable or stretch the eaves over a new porch. You can keep the house right where it is.
 
-Now try the **Paintbrush** on that blank side wall. Try a palette of up to nine blocks, lock your favorites and shuffle the other suggestions. Pick Ground to let moss creep up the wall.
+Aim a fresh **Paintbrush** at the blank side wall and press **J**. On a plain wall, **Subtle** keeps your starting block and looks for four companions with similar colors and gentle texture changes. **Blend** gives the first block the most space, so a stone wall still looks like stone. On a mixed wall, the brush samples the blocks already there.
+
+Try the two shuffle buttons while watching the wall. **Palette** changes the unpinned blocks. **Pattern** moves the same blocks around. Pin a second block in the upper row to fill the **A** slots between them with a gradient. For a mossy foundation, include moss in your palette and choose **Ground**.
+
+[Try the Paintbrush controls](docs/player-guide.md#try-a-palette-on-the-wall) · [How the brush chooses blocks](COLOR.md#automatic-generation-and-placement)
 
 | Same cottage, different roofs · [MP4](docs/media/roof-styles.mp4?raw=true) | One wall, four palettes · [MP4](docs/media/paint-with-blocks.mp4?raw=true) |
 | --- | --- |
