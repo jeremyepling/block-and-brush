@@ -349,6 +349,35 @@ class PatternsTest {
         }
     }
 
+    @Test void noisyRunoffHasShortDripsAndLongTailsOnTheSameSill() {
+        var lengths = new IntSummaryStatistics();
+        int jumps = 0, prior = 0;
+        for (int x = 0; x < 512; x++) {
+            int length = Runoff.length(new Point(x, 8, 0), 17, BrushSettings.RUNOFF_REACH);
+            lengths.accept(length);
+            if (x > 0 && Math.abs(prior - length) >= 3) jumps++;
+            prior = length;
+        }
+        assertEquals(1, lengths.getMin());
+        assertEquals(6, lengths.getMax());
+        assertTrue(lengths.getAverage() > 3.4 && lengths.getAverage() < 4.4, lengths.toString());
+        assertTrue(jumps > 80, "Expected staggered tails, saw " + jumps);
+    }
+
+    @Test void noisyOvergrowthLeavesBreaksAlongTheTopOfTheSoil() {
+        var cells = wall(256, 6);
+        var colors = List.of(BASE, LIGHT, DARK, "minecraft:dirt", "minecraft:gravel");
+        var brush = BrushSettings.defaults("weather", colors, 71).withColors(colors);
+        var result = paint(cells, brush);
+        assertEquals(result, paint(cells.reversed(), brush));
+        long visible = result.entrySet().stream().filter(e -> e.getKey().y() == 3 && BASE.equals(e.getValue())).count();
+        assertTrue(visible >= 50 && visible < 220, "Bare cells at upper edge " + visible);
+        result.forEach((p, id) -> {
+            if (p.y() == 0) assertNotEquals(BASE, id);
+            if (p.y() >= brush.reach()) assertEquals(BASE, id);
+        });
+    }
+
     @Test void framedAirSeedsEveryColumnWithRepeatableLengthsBoundedByReach() {
         var cells = wall(31, 12);
         for (int x = -12; x <= 12; x++) for (int y = 5; y <= 8; y++) cells.remove(new Point(x,y,0));

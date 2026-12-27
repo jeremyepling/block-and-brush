@@ -145,6 +145,26 @@ final class PaletteMatches {
         return new Draw(unique, row, seen);
     }
 
+    private void varyGrain(Draw draw, SplittableRandom random) {
+        int slot = SurfacePalette.repeatedShade(draw.row);
+        if (slot < 1) return;
+        var remaining = new ArrayList<>(draw.row);
+        remaining.remove(slot);
+        double best = .16;
+        Group choice = null;
+        for (var option : groups) {
+            double score = SurfacePalette.grainScore(option.profile, remaining);
+            if (score <= best || !Double.isFinite(fit(option.profile, remaining))) continue;
+            if (option.faces.stream().allMatch(id -> draw.seen.contains(faces.textureKey(id)))) continue;
+            choice = option;
+            best = score;
+        }
+        if (choice == null) return;
+        String next = unused(choice, draw.seen, random);
+        draw.colors.remove(slot - 1); // The anchor is only present in the profile list.
+        draw.colors.add(next);
+    }
+
     Iterator<String> choices(int seed, String anchor, Collection<String> pins, int slots) {
         // Multiple pins have their own interpolation and can compete for the same
         // remaining texture at either end. Keep alternates for that case.
@@ -185,6 +205,10 @@ final class PaletteMatches {
                 }
             }
         }
+        // A single automatic strip can spare one near-duplicate. Keep the
+        // original seeded draws available on Shuffle, including plain textures.
+        if (!multiple && !natural && best.colors.size() >= 3 && (seed == 0 || seed % 3 == 0))
+            varyGrain(best, random);
         var unique = best.colors;
         var seen = best.seen;
         // Value keeps the matching Subtle prefix and changes one outer slot.

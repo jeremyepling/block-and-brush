@@ -126,7 +126,15 @@ public final class Patterns {
                         if (influence <= 0) continue;
                         requireChange = drips.containsKey(p) || ground && influence == 1
                                 && (cell.piece() == null || cell.piece().role() != Role.ROOF);
-                        value = smooth ? 1 - influence : .55 * value + .45 * (1 - influence);
+                        if (smooth) value = 1 - influence;
+                        else if (ground) {
+                            // Break up the soil line. Exposed stone can show through
+                            // near the top while the bottom edge stays continuous.
+                            value = 1 - .90 * influence + .63 * (value - .5) + .12 * (random(p, seed + 17) - .5);
+                        } else if (pattern.equals("runoff")) {
+                            // Let the full ramp show at the sill and fade down each streak.
+                            value = .74 * (1 - influence) + .26 * value;
+                        } else value = .55 * value + .45 * (1 - influence);
                     }
                     color = tone(alternatives, value);
                 }

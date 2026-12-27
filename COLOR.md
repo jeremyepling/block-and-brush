@@ -120,6 +120,8 @@ Mushroom caps and stems use their exterior sprites. The six flags for hidden fac
 
 For Blend, Patches and Random the style button cycles **Subtle → Natural → Value → Subtle**. It regenerates automatic slots with the current palette seed and preserves pins, the requested size, pattern and placement seed. A short single-pin Texture palette can regain missing slots when switched to a broader style. Saved presets and Palette Undo include the style. Older presets without a style keep their blocks and use Natural for future edits.
 
+A single-anchor Subtle row with at least three companions can trade one nearly identical shade (less than 0.006 OKLab distance) for visible grain at similar brightness. Removing it must leave a connected sequence of neighbors. Candidates still pass the original texture and span checks. The strongest qualifying face gets the last slot, keeping its coverage small. This runs on the initial palette and every third shuffle seed. Value makes its usual accent choice afterward. No material names participate.
+
 The generator searches eligible faces across hue columns, subject to support and inventory checks. Natural normally compares the dominant component when clear, falling back to the average. Subtle and Value use whole-face averages where available. `BrushColor.Pick` retains a deliberately chosen accent as the reference, even when the browser reopens on the primary group.
 
 - **Natural** uses a broader color range. The base distance combines OKLab color and texture distance in quadrature. If either face has chroma below 0.025, limit the pair to 0.15 lightness, 0.045 tint distance and 0.048 maximum chroma. Otherwise allow up to 0.20 lightness, 42 degrees of hue and 0.095 chroma difference. The lower chroma must be at least 35% of the higher.
@@ -162,7 +164,7 @@ Palette Shuffle changes automatic materials. Pattern Shuffle changes the placeme
 
 With Noise on, current Blend maps a world-space field to descending slot shares. For two or more swatches, the primary share is `max(0.45, 0.75 − 0.06 × count)`. The remaining slots receive descending weights, with one extra share for the second swatch when there are at least four. Five swatches target **45%, 25%, 15%, 10% and 5%**. A finite wall can differ. One swatch covers the whole surface. Older presets without tuning retain their earlier distribution.
 
-With Noise off, Blend uses one continuous contour. Smooth Patches uses up to four spaced centers determined by area and placement seed. Changing the selection can move those centers. Noisy Patches samples world coordinates. Overgrown uses the lowest selected cell per horizontal coordinate and roof eaves. It uses the chosen palette, so a green foundation requires green swatches.
+With Noise off, Blend uses one continuous contour. Smooth Patches uses up to four spaced centers determined by area and placement seed. Changing the selection can move those centers. Noisy Patches samples world coordinates. Overgrown uses the lowest selected cell per horizontal coordinate and roof eaves. Noise breaks up its upper edge while preserving a continuous wall base. Earth favors moderate pixel contrast without strong directional stripes. New Runoff drafts have six blocks of reach. Existing saved values survive loading. Noisy streaks combine a shared moisture field with a stronger independent sample at each sill. Their intensity falls toward the tip. Noise off keeps the smooth fade.
 
 ## Regression checks
 

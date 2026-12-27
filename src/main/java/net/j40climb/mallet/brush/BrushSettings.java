@@ -9,6 +9,8 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
 
     public static final int MAX_MIX = 9;
     public static final int DEFAULT_MIX_SIZE = 5;
+    public static final int DEFAULT_REACH = 4;
+    public static final int RUNOFF_REACH = 6;
 
     /** Bounds for saved treatments and palette generation. */
     public enum Scale {
@@ -176,6 +178,6 @@ public record BrushSettings(String mode, String pattern, List<String> mix, boole
             default -> "patches";
         };
         return new BrushSettings(mode,pattern,mix,false,100,
-                3,4,seed,Tuning.DEFAULT);
+                3,DEFAULT_REACH,seed,Tuning.DEFAULT);
     }
 }

@@ -43,7 +43,7 @@ public final class PaletteBuilder {
             double light = from.l();
             return switch (this) {
                 case MOSS -> new Tone(0, Math.clamp(light - .12, .38, .56), -.075, .085);
-                case EARTH -> new Tone(0, Math.clamp(light - .18, .31, .50), .035, .065);
+                case EARTH -> new Tone(0, Math.clamp(light - .12, .34, .51), .034, .055);
                 case DARK, DEEP, LIGHT -> new Tone(0,
                         Math.clamp(light + (this == LIGHT ? .23 : this == DEEP ? -.36 : -.21), 0, 1),
                         from.a() * .8, from.b() * .8);
@@ -324,8 +324,13 @@ public final class PaletteBuilder {
                     var detail = faces.texture(id);
                     double tint = ColorMatch.tint(c, aim);
                     if (tint > .065 || !detail.quiet(c)) continue;
+                    // Earth reads as worn soil when the grain is visible and scattered.
+                    // Avoid featureless bands and strong parallel stripes.
+                    double textureCost = style == Style.EARTH
+                            ? .55 * Math.abs(detail.edges() - .09) + .055 * Math.abs(detail.direction())
+                            : .2 * detail.distance(Pigments.Texture.NONE);
                     best.consider(id, c, Math.hypot(c.l() - aim.l(), tint * 1.6)
-                            + .2 * detail.distance(Pigments.Texture.NONE) + .1 * detail.motif());
+                            + textureCost + .1 * detail.motif());
                 }
                 String next = best.orElse(null);
                 if (next == null) break;

@@ -63,6 +63,26 @@ class WeatherPaletteTest {
         }
     }
 
+    @Test void earthPrefersScatteredGrainAtTheSameColor() {
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
+                return List.of("flat", "striped", "grain");
+            }
+            @Override public Pigments.Tone tone(String id) {
+                return id.equals(STONE) ? Pigments.Tone.of(0x808080) : Pigments.Tone.of(0x83583a);
+            }
+            @Override public Pigments.Texture texture(String id) {
+                return switch (id) {
+                    case "grain" -> new Pigments.Texture(.06, .01, .09, .02, .5);
+                    case "striped" -> new Pigments.Texture(.06, .01, .09, .9, .5);
+                    default -> Pigments.Texture.NONE;
+                };
+            }
+        };
+        var earth = PaletteBuilder.anchored(2, Map.of(0, STONE), Set.of(), true, faces, Style.EARTH);
+        assertEquals(List.of(STONE, "grain"), earth.apply(0));
+    }
+
     @Test void mushroomExteriorsAreOrdinarySwatches() {
         for (String name : List.of("brown_mushroom_block", "red_mushroom_block", "mushroom_stem")) {
             String id = "minecraft:" + name;

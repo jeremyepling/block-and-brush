@@ -9,6 +9,7 @@ import static net.j40climb.mallet.client.SurfaceWallsPlaytest.LAYOUT_SEED;
 import static net.j40climb.mallet.client.SurfaceWallsPlaytest.wall;
 
 import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,7 @@ final class WeatherWallsPlaytest {
 
     private final BrushPlaytest test;
     private BrushPreview preview;
+    private List<String> mossPalette;
 
     WeatherWallsPlaytest(BrushPlaytest test) { this.test = test; }
 
@@ -98,6 +100,11 @@ final class WeatherWallsPlaytest {
                     && draft.seed() == old[0].seed() && draft.preview().settings().seed() == LAYOUT_SEED
                     && !draft.preview().settings().paletteStrip().equals(old[0].preview().settings().paletteStrip()),
                     "Weathering did not adapt the automatic slots while retaining the sampled pin");
+            require(preview.settings().reach() == (family == RUNOFF ? 6 : 4),
+                    "Wrong default reach for " + filename + ": " + preview.settings().reach());
+            if (style == Style.MOSS && family == GROUND) mossPalette = preview.settings().paletteStrip();
+            if (style == Style.EARTH) require(!preview.settings().paletteStrip().equals(mossPalette),
+                    "Overgrown Earth kept the Moss palette");
             require(!preview.blocks().isEmpty() && preview.blocked().isEmpty(), "No valid wall preview for " + filename);
             require(preview.blocks().keySet().stream().anyMatch(pos -> weatherRegion(family, pos)),
                     "Weathering missed its defining geometry for " + filename);
@@ -110,11 +117,7 @@ final class WeatherWallsPlaytest {
                 if (family == RUNOFF)
                     require(runoffRegion(pos, preview.settings().reach()), "Runoff reached outside the selected stone sill columns at " + pos);
             }
-            if (family == RUNOFF) for (int x : new int[]{-9, -8, -7, 7, 8, 9}) {
-                var sill = CENTER.offset(x, 1, 0);
-                require(preview.blocks().containsKey(new Point(sill.getX(), sill.getY(), sill.getZ())),
-                        "Runoff omitted a stone sill cell at " + sill);
-            }
+            if (family == RUNOFF) checkRunoffStreaks(preview);
             return true;
         });
         test.apply("apply " + filename + " through the real footer");
@@ -137,6 +140,25 @@ final class WeatherWallsPlaytest {
         test.client("settle the wall with empty hands for " + filename, mc -> mc.player.getMainHandItem().isEmpty()
                 && mc.player.getOffhandItem().isEmpty() && ++settled[0] >= 20);
         test.frame(filename, image -> image.getWidth() == SurfaceWallsPlaytest.WIDTH && image.getHeight() == SurfaceWallsPlaytest.HEIGHT);
+    }
+
+    private static void checkRunoffStreaks(BrushPreview preview) {
+        require(!preview.settings().tuning().smooth(), "Expected noisy Runoff");
+        var lengths = new ArrayList<Integer>();
+        int total = 0;
+        for (int x : new int[]{-9, -8, -7, 7, 8, 9}) {
+            int length = 0;
+            var sill = CENTER.offset(x, 1, 0);
+            while (length < preview.settings().reach()
+                    && preview.blocks().containsKey(new Point(sill.getX(), sill.getY() - length, sill.getZ()))) {
+                length++;
+            }
+            require(length > 0, "Runoff omitted a stone sill cell at " + sill);
+            lengths.add(length);
+            total += length;
+        }
+        require(total == preview.blocks().size() && new HashSet<>(lengths).size() > 1,
+                "Expected contiguous Runoff streaks of varied lengths, got " + lengths);
     }
 
     private void opening(Family wall, String source, boolean fresh) {
@@ -468,7 +490,7 @@ final class WeatherWallsPlaytest {
         int x = pos.x() - CENTER.getX(), y = pos.y() - CENTER.getY();
         if (family == SHADOW) return Math.abs(x) <= 12 && y >= 0 && y < 5;
         if (family == GROUND) return y == -HALF_HEIGHT;
-        if (family == RUNOFF) return runoffRegion(pos, HALF_HEIGHT);
+        if (family == RUNOFF) return runoffRegion(pos, 6);
         return Math.abs(x) <= HALF_WIDTH && pos.z() == CENTER.getZ();
     }
 }

@@ -99,8 +99,9 @@ final class Runoff {
 
     static int length(Point sill, long seed, int reach) {
         // Sample once at the sill so the entire streak has a single, stable endpoint.
-        double value = .6 * Noise.field(sill, seed + 71, 3) + .4 * Noise.random(sill, seed + 89);
-        double spread = Math.clamp(.5 + 1.4 * (value - .5), 0, Math.nextDown(1.0));
+        // Neighboring columns share damp patches but have independent tails.
+        double value = .4 * Noise.field(sill, seed + 71, 3) + .6 * Noise.random(sill, seed + 89);
+        double spread = Math.clamp(.55 + 1.55 * (value - .5), 0, Math.nextDown(1.0));
         return 1 + (int) (spread * reach);
     }
 }

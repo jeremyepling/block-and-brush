@@ -131,6 +131,7 @@ final class PalettePlaytest {
             checkManualMechanisms((BrushScreen) screen(mc));
             benchmarkSubtle(preview, true);
             checkReciprocalSubtle(preview);
+            logAnchorShuffles(preview);
             return true;
         });
         test.back("leave the PaletteBench picker intact");
@@ -3692,6 +3693,32 @@ final class PalettePlaytest {
         }
     }
 
+    private static void logAnchorShuffles(BrushPreview wall) {
+        var faces = new SwatchFace(wall, false);
+        String stone = "minecraft:stone";
+        var eligible = new HashSet<>(PaletteBuilder.neighbors(stone, Set.of(), wall.creative(), faces));
+        eligible.add(stone);
+        var logger = LogUtils.getLogger();
+        for (String name : List.of("copper_block", "cut_copper", "exposed_copper", "exposed_cut_copper", "smooth_quartz",
+                "jungle_planks", "jungle_log", "stripped_jungle_log", "pale_oak_planks", "stripped_pale_oak_log")) {
+            String requested = "minecraft:" + name;
+            String anchor = benchmarkAnchor(requested, faces, eligible);
+            if (anchor == null) {
+                logger.info("PaletteAnchor\tMISSING\t{}", requested);
+                continue;
+            }
+            var matching = BrushColor.MAIN.forPalette(faces, anchor);
+            for (var style : List.of(PaletteBuilder.Style.SUBTLE, PaletteBuilder.Style.NATURAL)) {
+                var generate = PaletteBuilder.anchored(BrushSettings.DEFAULT_MIX_SIZE, Map.of(0, anchor),
+                        Set.of(), wall.creative(), matching, style);
+                for (int seed = 0; seed <= 32; seed++) {
+                    logger.info("PaletteAnchor\t{}\t{}\t{}\t{}\t{}", style, requested, anchor, seed,
+                            String.join(",", generate.apply(seed)));
+                }
+            }
+        }
+    }
+
     private static String benchmarkAnchor(String item, SwatchFace faces, Set<String> eligible) {
         if (eligible.contains(item) && !logOrStem(item)) return item;
         String timber = item;
@@ -5025,7 +5052,8 @@ final class PalettePlaytest {
         test.pattern("blend");
         revision("Blend replaces the Runoff streaks with a full wall", next -> {
             require(next.settings().pattern().equals("blend") && next.settings().mix().equals(DRIPS)
-                    && next.blocks().size() > original.blocks().size(), "Expected different Blend coverage");
+                    && next.settings().reach() == 4 && next.blocks().size() > original.blocks().size(),
+                    "Expected different Blend coverage and its original reach");
             verifyTerrain(next);
         });
         test.undoPattern("return to the Runoff pattern");
@@ -5046,6 +5074,20 @@ final class PalettePlaytest {
             return true;
         });
         test.frame("palette-runoff-windows-applied", image -> renderedStreaks(image, preview));
+
+        var savedRunoff = new BrushSettings("weather", "runoff", DRIPS, preset.darker(), preset.intensity(),
+                preset.size(), 4, preset.seed(), preset.tuning()).withColors(DRIPS);
+        test.select(0);
+        test.server("restore the windows and equip a saved four-block Runoff", p -> {
+            for (var pos : wall()) p.level().setBlock(pos, windowState(pos), Block.UPDATE_CLIENTS);
+            DimensionProbe.freshPresetBrush(p, savedRunoff);
+            return true;
+        });
+        test.client("receive the original windows and saved Runoff", mc ->
+                windowMatches(mc.level, null) && BrushMemory.mixes(mc.player.getMainHandItem()).equals(List.of(savedRunoff)));
+        test.openEditor();
+        loadFirstPalette("load the four-block Runoff through All saved", () -> savedRunoff);
+        test.cancelPreview("leave the saved Runoff preview without painting");
     }
 
     private static int baseY(int x) {
@@ -5327,13 +5369,14 @@ final class PalettePlaytest {
     private static List<Integer> streaks(BrushPreview stroke) {
         var settings = stroke.settings();
         require(stroke.creative() && stroke.message().isBlank() && stroke.blocked().isEmpty()
-                && stroke.face() == Direction.NORTH && settings.pattern().equals("runoff") && settings.reach() == 4
+                && stroke.face() == Direction.NORTH && settings.pattern().equals("runoff") && settings.reach() == 6
+                && !settings.tuning().smooth()
                 && settings.mix().equals(DRIPS), "Invalid Runoff preview " + settings + " " + stroke.message());
         var lengths = new ArrayList<Integer>();
         int total = 0;
         for (int bay : BAYS) for (int x = bay; x < bay + 4; x++) {
             int length = 0;
-            while (length < 4) {
+            while (length < settings.reach()) {
                 String id = stroke.blocks().get(point(CENTER.offset(x, 1 - length, 0)));
                 if (id == null) break;
                 require(DRIPS.contains(id), "Unexpected Runoff material " + id);
@@ -5354,7 +5397,7 @@ final class PalettePlaytest {
         if (image.getWidth() != 1920 || image.getHeight() != 1080) return false;
         // Eye at (7.5,156.62,-4.5), looking south with a 60 degree vertical field of view.
         double scale = 540 / (18.5 * Math.tan(Math.toRadians(30)));
-        for (int bay : BAYS) for (int x = bay - 1; x < bay + 4; x++) for (int y = 1; y >= -3; y--) {
+        for (int bay : BAYS) for (int x = bay - 1; x < bay + 4; x++) for (int y = 1; y >= 1 - stroke.settings().reach(); y--) {
             int px = (int) Math.round(960 - x * scale), py = (int) Math.round(540 - (y - .12) * scale);
             boolean painted = stroke.blocks().containsKey(point(CENTER.offset(x, y, 0)));
             int sum = 0;

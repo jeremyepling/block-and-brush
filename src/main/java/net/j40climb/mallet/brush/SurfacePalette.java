@@ -18,6 +18,44 @@ final class SurfacePalette {
         return .3 * sameGrain + .7 * sameShade;
     }
 
+    private static double distraction(Pigments.Texture detail) {
+        double contrast = Math.max(detail.chroma() / .025, Math.max(detail.lightness() / .085, detail.edges() / .10));
+        return Math.max(0, contrast - .7) + 2.5 * detail.motif();
+    }
+
+    // Only trade a visually redundant shade. Removing a bridge must not
+    // disconnect any of the later choices from the rest of the row.
+    static int repeatedShade(List<PaletteAffinity> row) {
+        for (int i = row.size() - 1; i > 0; i--) {
+            boolean duplicate = false;
+            for (int j = 0; j < i; j++)
+                if (ColorMatch.distance(row.get(i).tone(), row.get(j).tone()) < .006) duplicate = true;
+            if (!duplicate) continue;
+            boolean connected = true;
+            for (int j = i + 1; j < row.size() && connected; j++) {
+                connected = false;
+                for (int k = 0; k < j; k++)
+                    if (k != i && row.get(j).adjacent(row.get(k))) connected = true;
+            }
+            if (connected) return i;
+        }
+        return -1;
+    }
+
+    // Reward visible grain at similar brightness in one low-coverage slot.
+    static double grainScore(PaletteAffinity option, List<PaletteAffinity> row) {
+        var anchor = row.getFirst().tone();
+        var tone = option.tone();
+        double brightness = 1 - Math.abs(tone.l() - anchor.l()) / .07;
+        if (brightness <= 0) return 0;
+        double distinct = 1;
+        for (var other : row)
+            distinct = Math.min(distinct, ColorMatch.distance(tone, other.tone()) / .03);
+        var detail = option.texture();
+        double grain = Math.min(1, Math.abs(detail.direction()) / .35) * Math.min(1, detail.edges() / .04);
+        return grain * brightness * distinct - .4 * distraction(detail) - 2.5 * ColorMatch.tint(tone, anchor);
+    }
+
     static double cost(List<PaletteAffinity> row, boolean natural) {
         int n = row.size();
         if (n < 2) return 0;
@@ -45,8 +83,7 @@ final class SurfacePalette {
             }
             repeated += nearest;
             // Give a conspicuous texture less space in the high-coverage slots.
-            double contrast = Math.max(detail.chroma() / .025, Math.max(detail.lightness() / .085, detail.edges() / .10));
-            distractions += (Math.max(0, contrast - .7) + 2.5 * detail.motif()) * (n - i) * 2 / n;
+            distractions += distraction(detail) * (n - i) * 2 / n;
         }
         double cohesion = .35 * tint / (natural ? .12 : .07) + .20 * light / (natural ? .25 : .18)
                 + .15 * grain / .16;

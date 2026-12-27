@@ -40,6 +40,10 @@ final class BrushDraft {
     void pattern(BrushPattern goal) {
         // Freeze legacy display order before changing the placement algorithm.
         if (!ordered) colors(settings().paletteStrip());
+        // Only new pattern drafts get defaults. Reopening a saved draft
+        // restores its exact reach without going through this transition.
+        if (goal == BrushPattern.RUNOFF) reach = BrushSettings.RUNOFF_REACH;
+        else if (pattern.equals("runoff")) reach = BrushSettings.DEFAULT_REACH;
         mode = goal.mode;
         pattern = goal == BrushPattern.SOLID ? "patches" : goal.pattern;
     }
