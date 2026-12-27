@@ -1440,12 +1440,20 @@ final class PalettePlaytest {
         return BrushSettings.defaults("gradient", colors, seed).withColors(colors);
     }
 
+    private static boolean textInk(int pixel, int color, int legacyColor) {
+        // The 1.21.1 font renderer can produce a slightly darker measured glyph color.
+        //? if <=1.21.1 {
+        /*if (pixel == legacyColor) return true;
+        *///?}
+        return pixel == color;
+    }
+
     private static boolean missingSavedGlyph(NativeImage image) {
         int center = allSavedRowY(0);
         int red = 0;
         for (int y = center - 7; y <= center + 7; y++) {
             for (int x = 6; x < 22; x++) {
-                if (sidebarPixel(image, x, y) == 0xff9898) red++;
+                if (textInk(sidebarPixel(image, x, y), 0xff9898, 0xfc9696)) red++;
             }
         }
         return red >= 5;
@@ -1588,9 +1596,11 @@ final class PalettePlaytest {
         test.openEditor();
         test.client("a fresh sidebar restores the same comparison and pin without input", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(editor != before[0] && editor.selectedSaved() == index && editor.pinned(1),
-                    "Wrong comparison or missing pin on reopen");
             checkSavedRows(editor, locks);
+            int selected = editor.selectedSaved();
+            boolean pinned = editor.pinned(1);
+            require(editor != before[0] && selected == index && pinned,
+                    "Reopened comparison selected=" + selected + " expected=" + index + " pinned(1)=" + pinned);
             samePreview(preview, editor.preview());
             preview = editor.preview();
             return true;
@@ -1687,7 +1697,7 @@ final class PalettePlaytest {
             int ink = 0;
             for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
                 int pixel = sidebarPixel(image, left + x, 93 + y);
-                if (pixel == 0xb8b8b8) ink++;
+                if (textInk(pixel, 0xb8b8b8, 0xb6b6b6)) ink++;
             }
             if (pinned) {
                 if (!stopMatchesWorking(image, slot)) return false;
@@ -2537,10 +2547,10 @@ final class PalettePlaytest {
         test.openEditor();
         test.client("a new selection samples a fresh palette and keeps every saved entry", mc -> {
             var editor = (BrushScreen) screen(mc);
+            checkSavedRows(editor, locks);
             require(editor.preview().id() > preview.id() && editor.preview().source().equals(preview.source())
                     && WorkshopTarget.selectedCount() == CELLS && editor.selectedSaved() == -1
                     && editor.pinned(0) && !editor.pinned(1), "New selection reused an old comparison or working pin");
-            checkSavedRows(editor, locks);
             return true;
         });
         test.cancelPreview("leave the recreated selection without painting");
