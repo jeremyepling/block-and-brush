@@ -81,6 +81,7 @@ final class PalettePlaytest {
         var atlas = new AtlasReload();
         test.client("read precomputed block sprite metadata before opening the Paintbrush", atlas::before);
         prepareCreativeStudio();
+        historyOnUniformWall();
         gradient("stone", "calcite", "tuff");
         patternWall("stone-patches", "patches");
         patternWall("stone-scatter", "random");
@@ -4840,24 +4841,46 @@ final class PalettePlaytest {
             return true;
         });
         test.frame("palette-runoff-windows-applied", image -> renderedStreaks(image, preview));
+    }
 
-        var savedRunoff = new BrushSettings("weather", "runoff", DRIPS, preset.darker(), preset.intensity(),
-                preset.size(), 4, preset.seed(), preset.tuning()).withColors(DRIPS);
+    private void historyOnUniformWall() {
+        var quartz = Blocks.QUARTZ_BLOCK.defaultBlockState();
+        var savedRunoff = new BrushSettings("weather", "runoff", DRIPS, false, 100, 3, 4, 9107,
+                BrushSettings.Tuning.DEFAULT).withColors(DRIPS);
+        var savedBlend = BrushSettings.defaults("texture", List.of("minecraft:blue_concrete"), 9108);
+        var shelf = List.of(new BrushPreset(savedBlend), new BrushPreset(savedRunoff));
         test.select(0);
-        test.server("restore the windows and equip a saved four-block Runoff", p -> {
-            for (var pos : wall()) p.level().setBlock(pos, windowState(pos), Block.UPDATE_CLIENTS);
+        test.server("prepare uniform quartz with ordinary Blend and Runoff saves", p -> {
+            for (var pos : wall()) p.level().setBlock(pos, quartz, Block.UPDATE_CLIENTS);
             DimensionProbe.freshPresetBrush(p, savedRunoff);
+            DimensionProbe.savePreset(p.getMainHandItem(), savedBlend);
+            p.inventoryMenu.broadcastChanges();
+            require(BrushMemory.entries(p.getMainHandItem()).equals(shelf), "Expected Blend ahead of Runoff on the shelf");
             return true;
         });
-        test.client("receive the original windows and saved Runoff", mc ->
-                windowMatches(mc.level, null) && BrushMemory.mixes(mc.player.getMainHandItem()).equals(List.of(savedRunoff)));
+        test.client("receive the fresh brush and aim at the uniform quartz face", mc -> {
+            if (screen(mc) != null || BrushClient.selection() != null || BrushTerrain.current() != null
+                    || !mc.player.getOffhandItem().isEmpty()
+                    || !BrushMemory.entries(mc.player.getMainHandItem()).equals(shelf)) return false;
+            for (var pos : wall()) if (mc.level.getBlockState(pos) != quartz) return false;
+            var hit = ToolTarget.pick(mc.player);
+            require(hit != null && hit.getBlockPos().equals(CENTER) && hit.getDirection() == Direction.NORTH,
+                    "Expected the uniform quartz wall at " + CENTER + ", got " + hit);
+            PlaytestFrame.hideGui(mc, false);
+            return true;
+        });
         test.openEditor();
-        new PaletteHistoryPlaytest(test).checkLoadAndReset(savedRunoff);
-        test.server("loading, resetting and undoing leave every window and wall cell intact", p -> {
-            require(windowMatches(p.level(), null), "Sidebar history changed the actual window wall");
-            return true;
-        });
+        new PaletteHistoryPlaytest(test).checkLoadAndReset(savedRunoff, savedBlend, CELLS);
         test.cancelPreview("leave the saved Runoff preview without painting");
+        test.server("verify history left the quartz intact, then equip an empty shelf", p -> {
+            require(BrushMemory.entries(p.getMainHandItem()).equals(shelf),
+                    "Sidebar history changed the two original shelf entries");
+            for (var pos : wall()) require(p.level().getBlockState(pos) == quartz, "Sidebar history painted quartz at " + pos);
+            DimensionProbe.freshBlendBrush(p);
+            return checkMemory(p);
+        });
+        test.client("receive the fresh brush with an empty shelf before the next canvas", mc ->
+                BrushMemory.entries(mc.player.getMainHandItem()).isEmpty());
     }
 
     private static int baseY(int x) {

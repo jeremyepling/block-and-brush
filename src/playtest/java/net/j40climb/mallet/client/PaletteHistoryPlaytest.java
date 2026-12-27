@@ -20,6 +20,7 @@ import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.PaletteBuilder.Style;
+import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 
 /** Cross-pattern Load and Reset via the two independent Undo controls. */
@@ -32,13 +33,21 @@ final class PaletteHistoryPlaytest {
 
     PaletteHistoryPlaytest(BrushPlaytest test) { this.test = test; }
 
-    void checkLoadAndReset(BrushSettings savedRunoff) {
+    void checkLoadAndReset(BrushSettings savedRunoff, BrushSettings savedBlend, int cells) {
         test.client("record the newly sampled Blend before any saved load", mc -> {
             var editor = (BrushScreen) screen(mc);
-            if (editor.preview().requestPalette() || WorkshopTarget.selectedCount() == 0) return false;
+            var opened = editor.preview();
+            if (opened.requestPalette() || !opened.equals(BrushClient.selection()) || WorkshopTarget.selectedCount() == 0)
+                return false;
             current = blend = snapshot(editor);
-            require(blend.preview().settings().pattern().equals("blend") && blend.palette().pins() == 1,
-                    "Expected the original Blend and its sampled pin");
+            require(opened.creative() && opened.face() == Direction.NORTH && WorkshopTarget.selectedCount() == cells
+                    && opened.source().equals("minecraft:quartz_block") && opened.settings().mode().equals("texture")
+                    && opened.settings().pattern().equals("blend") && opened.settings().seed() == savedBlend.seed()
+                    && blend.palette().style() == Style.SUBTLE
+                    && blend.palette().strip().getFirst().equals(opened.source()) && blend.palette().pins() == 1
+                    && editor.savedCount() == 2, "Expected fresh quartz Blend with its sampled pin and two saved rows, got "
+                    + describe(blend) + ", source=" + opened.source() + ", cells=" + WorkshopTarget.selectedCount()
+                    + ", saved=" + editor.savedCount());
             return true;
         });
         loadRunoff(savedRunoff);
@@ -55,11 +64,11 @@ final class PaletteHistoryPlaytest {
 
     private void loadRunoff(BrushSettings saved) {
         openSaved(test);
-        loadSaved(test, "load the pre-existing four-block Runoff from All saved", 0);
+        loadSaved(test, "load the pre-existing four-block Runoff from the second All saved row", 1);
         revision("receive the exact saved Runoff settings and a distinct palette", next -> {
             require(next.preview().settings().equals(saved) && !next.palette().strip().equals(blend.palette().strip())
                     && next.palette().pins() == 0 && next.palette().style() == Style.DARK,
-                    "Need the legacy zero-pin Dark Runoff and a distinct sampled Blend");
+                    "Expected an exact zero-pin Dark Runoff " + saved + " distinct from quartz Blend, got " + describe(next));
             if (runoff == null) runoff = next;
             else sameDraft(runoff, next);
         });
@@ -78,7 +87,8 @@ final class PaletteHistoryPlaytest {
             var placement = patternFirst ? before.get() : after.get();
             var palette = patternFirst ? after.get() : before.get();
             require(next.preview().settings().equals(placement.preview().settings().withColors(palette.palette().strip()))
-                    && next.palette().equals(palette.palette()), "Undo changed the untouched " + action + " section: " + next);
+                    && next.palette().equals(palette.palette()), "Undo changed the untouched " + action + " section: expected placement "
+                    + placement.preview().settings() + ", palette " + palette.palette() + ", got " + describe(next));
         });
         if (patternFirst) test.previous("undo " + action + " palette after placement");
         else test.undoPattern("undo " + action + " placement after palette");
@@ -87,8 +97,9 @@ final class PaletteHistoryPlaytest {
 
     private void revision(String name, Consumer<Draft> check) {
         test.client(name, mc -> {
-            var next = snapshot((BrushScreen) screen(mc));
-            if (next.preview().id() == current.preview().id()) return false;
+            var editor = (BrushScreen) screen(mc);
+            var next = snapshot(editor);
+            if (next.preview().id() == current.preview().id() || !next.preview().equals(BrushClient.selection())) return false;
             check.accept(next);
             current = next;
             return true;
@@ -107,7 +118,12 @@ final class PaletteHistoryPlaytest {
         require(actual.preview().settings().equals(expected.preview().settings())
                 && actual.preview().blocks().equals(expected.preview().blocks())
                 && actual.preview().blocked().equals(expected.preview().blocked())
-                && actual.palette().equals(expected.palette()), "Expected " + expected + ", got " + actual);
+                && actual.palette().equals(expected.palette()), "Expected " + describe(expected) + ", got " + describe(actual));
+    }
+
+    private static String describe(Draft draft) {
+        return draft.preview().settings() + ", palette=" + draft.palette() + ", planned=" + draft.preview().blocks().size()
+                + ", blocked=" + draft.preview().blocked().size();
     }
 
     void savedDeleteHistory(PalettePlaytest fixture, ItemStack[] original) {
