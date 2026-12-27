@@ -124,10 +124,12 @@ final class PaletteBenchPlaytest {
         var restricted = PaletteBuilder.anchored(4, Map.of(0, stone), stock, wall.creative(), matching,
                 PaletteBuilder.Style.SUBTLE).apply(0);
         require(restricted.equals(List.of(stone)), "Subtle generated a mechanism or infested block in restricted stock: " + restricted);
-        var solid = new BrushDraft(new BrushSettings("paint", "flat", List.of(stone), false, 100, 3, 4, 0));
+        var solid = new BrushDraft(BrushSettings.defaults("paint", List.of(stone), 0));
         var palette = new BrushPalette(solid);
         palette.inventory = true;
-        require(palette.style == PaletteBuilder.Style.SUBTLE && palette.locked.isEmpty(), "Expected an unpinned Subtle Solid");
+        require(BrushPattern.of(solid.mode, solid.pattern) == BrushPattern.SOLID
+                && palette.style == PaletteBuilder.Style.SUBTLE && palette.locked.isEmpty(),
+                "Expected an unpinned Subtle Solid");
         var solidStock = Set.of("minecraft:dispenser");
         require(!palette.shuffle(solid, solidStock, false, faces) && palette.colors.equals(List.of(stone)),
                 "A one-swatch Solid shuffled to a stocked dispenser despite Subtle");

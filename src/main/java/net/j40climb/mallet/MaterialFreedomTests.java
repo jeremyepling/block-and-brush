@@ -1090,14 +1090,24 @@ final class MaterialFreedomTests {
 
         equip("paintbrush");
         ToolItem.setMode(player, "paint");
-        long corner = startBrushBox(wholeRow ? left : right);
-        var selected = brushCorner("box_finish", corner, right, Direction.SOUTH);
+        var first = wholeRow ? left : right;
+        aim(first, Direction.SOUTH);
+        long corner = ++id;
+        // This delayed server test checks Box state, independently of the mock client's outbound packet queue.
+        var start = BrushService.dispatch(player,
+                new Request("box_start", 0, null, helper.absolutePos(first), Direction.SOUTH, corner));
+        helper.assertTrue(start == null && BrushService.outline(player).isEmpty(),
+                scenario + ": first corner unexpectedly committed a selection");
+        aim(right, Direction.SOUTH);
+        var selected = BrushService.dispatch(player,
+                new Request("box_finish", corner, null, helper.absolutePos(right), Direction.SOUTH, ++id));
         var expectedSelection = wholeRow
                 ? Set.of(helper.absolutePos(left), helper.absolutePos(middle), helper.absolutePos(right))
                 : Set.of(helper.absolutePos(right));
-        helper.assertTrue(selected.preview() != null && Set.copyOf(selected.outline()).equals(expectedSelection),
+        helper.assertTrue(selected != null && selected.face() == Direction.SOUTH
+                        && Set.copyOf(BrushService.outline(player)).equals(expectedSelection),
                 scenario + ": expected exact selection, got " + selected);
-        var quote = paintWith(selected.preview(), BROWN_MUSHROOM);
+        var quote = paintWith(selected, BROWN_MUSHROOM);
         helper.assertTrue(quote.message().isEmpty() && quote.blocked().isEmpty(),
                 scenario + ": repaint should be confirmable, got " + quote);
         var middlePos = helper.absolutePos(middle);
