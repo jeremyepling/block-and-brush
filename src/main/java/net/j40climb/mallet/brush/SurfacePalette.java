@@ -6,13 +6,16 @@ import java.util.List;
 final class SurfacePalette {
     private SurfacePalette() {}
 
-    // Texture redundancy falls off quickly once two swatches differ in grain,
-    // edge direction or scale. Color alone cannot make two flat textures distinct.
-    static double redundancy(PaletteAffinity a, PaletteAffinity b) {
+    // Quiet rows can repeat a soft grain, but avoid spending several slots on
+    // almost indistinguishable shades. Natural still favors texture diversity.
+    static double redundancy(PaletteAffinity a, PaletteAffinity b, boolean natural) {
         var first = a.texture();
         var other = b.texture();
         double grain = Math.hypot(first.distance(other), first.structure(other));
-        return Math.max(0, 1 - grain / .042);
+        if (natural) return Math.max(0, 1 - grain / .042);
+        double sameGrain = Math.max(0, 1 - grain / .02);
+        double sameShade = Math.max(0, 1 - ColorMatch.distance(a.tone(), b.tone()) / .018);
+        return .3 * sameGrain + .7 * sameShade;
     }
 
     static double cost(List<PaletteAffinity> row, boolean natural) {
@@ -29,26 +32,17 @@ final class SurfacePalette {
                 // Weight its closest companions most while still comparing every pair.
                 double weight = j == 0 ? n - i + (i == 1 ? 1 : 0) : 1;
                 pairs += weight;
-                double hue = ColorMatch.tint(current.tone(), other.tone());
                 double value = Math.abs(current.tone().l() - other.tone().l());
-                double contrast = detail.distance(other.texture());
-                double structure = detail.structure(other.texture());
-                double duplicate = redundancy(current, other);
-                if (!natural) {
-                    // Similar brightness permits more hue variety. A different fine grain
-                    // helps separate two shades without needing more contrast.
-                    hue *= .55 + .45 * Math.min(1, value / .06);
-                    structure *= .4;
-                    double similar = Math.max(0, 1 - ColorMatch.distance(current.tone(), other.tone()) / .035);
-                    duplicate = .55 * duplicate + .45 * similar;
-                }
+                double hue = natural ? ColorMatch.tint(current.tone(), other.tone())
+                        : current.quietTint(other) * (1 - .5 * Math.max(0, 1 - value / .06));
                 tint += weight * hue;
                 light += weight * value;
-                grain += weight * Math.hypot(contrast, structure);
-                nearest = Math.max(nearest, duplicate);
+                double structure = detail.structure(other.texture());
+                grain += weight * Math.hypot(detail.distance(other.texture()), natural ? structure : .35 * structure);
+                nearest = Math.max(nearest, redundancy(current, other, natural));
+                if (j == i - 1) jumps += Math.hypot(value, hue);
             }
             repeated += nearest;
-            jumps += ColorMatch.distance(current.tone(), row.get(i - 1).tone());
             // Give a conspicuous texture less space in the high-coverage slots.
             double contrast = Math.max(detail.chroma() / .025, Math.max(detail.lightness() / .085, detail.edges() / .10));
             distractions += (Math.max(0, contrast - .7) + 2.5 * detail.motif()) * (n - i) * 2 / n;

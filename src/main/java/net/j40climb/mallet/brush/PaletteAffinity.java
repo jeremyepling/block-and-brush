@@ -31,13 +31,25 @@ record PaletteAffinity(Tone tone, Texture texture) {
         return light <= .09 && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma())) + allowance;
     }
 
+    // Split squared tint distance into change in chroma and the remaining
+    // angular component. A muted version of a hue still reads as that hue.
+    // Near gray the angle is unstable, so retain the full tint distance.
+    double quietTint(PaletteAffinity other) {
+        double tint = tint(other);
+        double low = Math.min(chroma(), other.chroma()), high = Math.max(chroma(), other.chroma());
+        if (low < .025) return tint * (1 + .75 * Math.max(0, 1 - high / .05));
+        double radial = high - low;
+        double angleSquared = Math.max(0, tint * tint - radial * radial);
+        return Math.sqrt(angleSquared + .4 * .4 * radial * radial);
+    }
+
     double distance(PaletteAffinity other, boolean natural) {
         double grain = texture.distance(other.texture);
         double symbols = .07 * (texture.motif() + other.texture.motif());
         if (natural) return Math.hypot(ColorMatch.distance(tone, other.tone), grain) + symbols;
         // Near gray, hue angle is unstable. Prioritize tint and allow a little more lightness range.
         double neutral = Math.max(0, 1 - Math.max(chroma(), other.chroma()) / .05);
-        return Math.hypot(tint(other) * (1.3 + neutral), lightness(other) * (1 - .5 * neutral))
+        return Math.hypot(quietTint(other) * 1.3, lightness(other) * (1 - .5 * neutral))
                 + symbols + .35 * grain + .08 * (texture.distance(Texture.NONE) + other.texture.distance(Texture.NONE));
     }
 

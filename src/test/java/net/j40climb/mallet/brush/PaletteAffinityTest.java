@@ -82,6 +82,15 @@ class PaletteAffinityTest {
         assertFalse(start.withinSpan(new PaletteAffinity(FACES.tone("gray"), Texture.NONE), false));
     }
 
+    @Test void quietPrefersAMutedVersionOfAHueOverAnEqualDistanceHueShift() {
+        var base = new PaletteAffinity(new Tone(1, .62, .10, 0), Texture.NONE);
+        var muted = new PaletteAffinity(new Tone(2, .62, .06, 0), Texture.NONE);
+        var shifted = new PaletteAffinity(new Tone(3, .62, .10, .04), Texture.NONE);
+        assertEquals(base.distance(muted, true), base.distance(shifted, true), 1e-9);
+        assertTrue(base.distance(muted, false) < base.distance(shifted, false));
+        assertEquals(base.quietTint(muted), muted.quietTint(base), 1e-9);
+    }
+
     @Test void autoFiltersApplyToCompanionsAndGradientsButPreserveExplicitFaces() {
         var source = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
