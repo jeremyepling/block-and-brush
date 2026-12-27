@@ -46,7 +46,7 @@ final class SurfaceWallsPlaytest {
             p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
             PlaytestWorld.freezeTimeAndWeather(p);
-            var background = Blocks.GRAY_CONCRETE.defaultBlockState();
+            var background = WorkshopStates.decode("minecraft:gray_concrete");
             for (var pos : BlockPos.betweenClosed(CENTER.offset(-19, -11, 1), CENTER.offset(19, 11, 1)))
                 level.setBlock(pos, background, Block.UPDATE_CLIENTS);
             for (var pos : BlockPos.betweenClosed(CENTER.offset(-HALF_WIDTH, -HALF_HEIGHT - 1, -1),
