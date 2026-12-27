@@ -83,6 +83,10 @@ public final class BrushPlaytest {
             new PalettePlaytest(this).steps();
             return;
         }
+        if (Files.exists(game.resolve("surface-walls"))) {
+            new SurfaceWallsPlaytest(this).steps();
+            return;
+        }
         if (Files.exists(game.resolve("camera-only"))) {
             new CameraPlaytest(this).steps();
             return;
