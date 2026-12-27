@@ -420,16 +420,29 @@ final class ControlsPlaytest {
         test.client("recover the payable wall while aiming at the deselected blue column", mc ->
                 aimed(mc, blue) && BrushClient.ready());
         sample("minecraft:blue_wool");
+        var sampledWall = new BrushPreview[1];
+        test.client("sampling the unselected blue column keeps the original white wall selected", mc -> {
+            var preview = BrushClient.selection();
+            require(aimed(mc, blue) && WorkshopTarget.selectedCount() == 20 && preview.label().endsWith("20 blocks")
+                    && preview.source().equals("minecraft:white_wool"), "Sampling switched away from the original white wall");
+            sampledWall[0] = preview;
+            return true;
+        });
+        aim(AIM);
+        test.client("aim back inside the retained white wall before J", mc -> aimed(mc, AIM));
         test.openEditor();
-        test.client("fill the five-color target with distinct available Blue Wool matches", mc -> {
+        test.client("sample distinct Subtle Blue Wool matches for the five-color target", mc -> {
             var editor = (BrushScreen) screen(mc);
             var shown = editor.preview();
+            require(WorkshopTarget.selectedCount() == 20 && shown.settings().equals(sampledWall[0].settings())
+                    && shown.blocks().equals(sampledWall[0].blocks()), "J changed the retained white-wall draft");
             var mix = shown.settings().mix();
             String anchor = "minecraft:blue_wool";
             var faces = new SwatchFace(shown, BrushClient.preferences().transparent());
             var expected = PaletteBuilder.blend(anchor, Map.of(), Set.of(), false,
-                    BrushColor.MAIN.forPalette(faces, anchor)).roll(5, 0);
-            require(!shown.creative() && editor.paletteSize() == 5 && mix.equals(expected)
+                    BrushColor.MAIN.forPalette(faces, anchor), PaletteBuilder.Style.SUBTLE).roll(5, 0);
+            require(!shown.creative() && editor.paletteStyle() == PaletteBuilder.Style.SUBTLE
+                    && editor.paletteSize() == 5 && mix.equals(expected)
                     && mix.stream().distinct().count() == mix.size() && mix.getFirst().equals(anchor) && editor.pinned(0)
                     && mix.contains("minecraft:blue_concrete") && mix.contains("minecraft:lapis_block"),
                     "Unexpected Blue Wool palette " + mix + ", expected " + expected);
