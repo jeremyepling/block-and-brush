@@ -51,6 +51,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.HugeMushroomBlock;
 import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1422,9 +1423,9 @@ final class PalettePlaytest {
         var beforeStates = choiceStates(stone, original);
         var afterStates = choiceStates(next, mix);
         stone.blocks().forEach((pos, before) -> {
-            int slot = beforeStates.indexOf(WorkshopStates.decode(before));
+            int slot = choiceIndex(beforeStates, before, stone.face());
             String after = next.blocks().get(pos);
-            require(slot >= 0 && after != null && afterStates.get(slot) == WorkshopStates.decode(after),
+            require(slot >= 0 && after != null && matchesChoice(afterStates.get(slot), WorkshopStates.decode(after), next.face()),
                     "Recoloring moved slot " + slot + " at " + pos + " from " + before + " to " + after);
         });
         verifyTerrain(next);
@@ -2130,7 +2131,8 @@ final class PalettePlaytest {
                 shuffled.addAll(colors);
                 if (pattern.equals("flat")) {
                     var material = choiceStates(next, colors).getFirst();
-                    for (var pos : wall()) require(proposed(next, pos) == material, "Solid did not use the first swatch at " + pos);
+                    for (var pos : wall()) require(matchesChoice(material, proposed(next, pos), next.face()),
+                            "Solid did not use the first swatch at " + pos);
                 }
                 verifyTerrain(next);
             });
@@ -3345,7 +3347,7 @@ final class PalettePlaytest {
             checkPink(preview);
             var states = choiceStates(preview, selected);
             require(preview.message().isBlank() && preview.blocked().isEmpty() && !preview.blocks().isEmpty()
-                    && preview.blocks().values().stream().map(WorkshopStates::decode).allMatch(states::contains),
+                    && preview.blocks().values().stream().allMatch(id -> choiceIndex(states, id, preview.face()) >= 0),
                     "The supported pink Blend preview included blocked or unrelated materials: " + selected);
             verifyTerrain(preview);
             return true;
@@ -4742,7 +4744,7 @@ final class PalettePlaytest {
                 require(preview.settings().pattern().equals("blend") && mix.getFirst().equals(ORE)
                         && !matches.isEmpty(), "Missing non-ore matches from red: " + mix);
                 var states = choiceStates(preview, List.copyOf(matches));
-                require(preview.blocks().values().stream().map(WorkshopStates::decode).anyMatch(states::contains),
+                require(preview.blocks().values().stream().anyMatch(id -> choiceIndex(states, id, preview.face()) >= 0),
                         "No non-ore match rendered for red");
                 checkOreMatches("red", matches);
                 return true;
@@ -5411,22 +5413,23 @@ final class PalettePlaytest {
             if (name.equals("stone")) stoneSeed = settings.seed();
             if (expected == stone) require(settings.seed() == stoneSeed && layouts.add(preview.blocks()),
                     "The comparison changed the seed or repeated a layout for " + name);
-            var used = new HashSet<String>();
-            var centerRow = new HashSet<String>();
+            var used = new HashSet<Integer>();
+            var centerRow = new HashSet<Integer>();
             var states = choiceStates(preview, expected);
             for (var pos : wall()) {
                 var id = preview.blocks().get(point(pos));
-                int slot = id == null ? -1 : states.indexOf(WorkshopStates.decode(id));
+                int slot = id == null ? -1 : choiceIndex(states, id, preview.face());
                 require(slot >= 0, "Unexpected block at " + pos + ": " + id);
-                used.add(id);
+                used.add(slot);
                 if (!gradient) continue;
                 int row = CENTER.getY() + HALF_HEIGHT - pos.getY();
-                double index = row * 6.0 / (2 * HALF_HEIGHT);
+                double index = row * (expected.size() - 1.0) / (2 * HALF_HEIGHT);
                 double tolerance = row == 0 || row == 2 * HALF_HEIGHT ? 0 : 1.5;
                 require(Math.abs(slot - index) <= tolerance, "Wrong gradient stop at " + pos + ": " + id);
-                if (row == HALF_HEIGHT) centerRow.add(id);
+                if (row == HALF_HEIGHT) centerRow.add(slot);
             }
-            require(used.size() >= (gradient || settings.pattern().equals("random") ? 7 : 2), "Missing colors: " + used);
+            int required = gradient || settings.pattern().equals("random") ? expected.size() : 2;
+            require(used.size() >= required, "Missing palette slots: " + used);
             if (name.equals("stone"))
                 require(centerRow.size() > 1, "Unmixed center stripe: " + centerRow + " at seed " + settings.seed());
             LogUtils.getLogger().info("Palette Builder {} stops {} stroke seed {}", name, settings.mix(), settings.seed());
@@ -5449,6 +5452,28 @@ final class PalettePlaytest {
 
     private static List<BlockState> choiceStates(BrushPreview preview, List<String> colors) {
         return colors.stream().map(id -> WorkshopStates.swatchState(preview.source(), id, preview.face())).toList();
+    }
+
+    private static int choiceIndex(List<BlockState> choices, String id, Direction face) {
+        var actual = WorkshopStates.decode(id);
+        for (int slot = 0; slot < choices.size(); slot++)
+            if (matchesChoice(choices.get(slot), actual, face)) return slot;
+        return -1;
+    }
+
+    private static boolean matchesChoice(BlockState choice, BlockState actual, Direction face) {
+        if (!(choice.getBlock() instanceof HugeMushroomBlock)) return choice == actual;
+        if (!actual.is(choice.getBlock())) return false;
+        // The authored swatch shows the exterior. Shared faces on the other sides may turn into pore texture.
+        var exterior = switch (face) {
+            case NORTH -> BlockStateProperties.NORTH;
+            case SOUTH -> BlockStateProperties.SOUTH;
+            case EAST -> BlockStateProperties.EAST;
+            case WEST -> BlockStateProperties.WEST;
+            case UP -> BlockStateProperties.UP;
+            case DOWN -> BlockStateProperties.DOWN;
+        };
+        return actual.getValue(exterior);
     }
 
     private void pinMaterial(int slot, String id) {
