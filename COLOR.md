@@ -102,7 +102,7 @@ Clicking the style beside Palette regenerates automatic slots with the current p
 
 - **Natural** is the default. Rank by the combined Euclidean distance in color and texture. Shuffle draws from the first 20 distinct colors including ties.
 - **Color only** ranks by OKLab distance. Its shuffle radius extends to 1.5 times the twentieth distinct companion distance with a floor of 0.04. If fewer colors qualify, retain all of them. Shuffling a lone unpinned block uses the existing six-color neighborhood.
-- **Value** searches across hues within 0.03 of the reference lightness. It favors similar texture while rewarding separation from the nearest already chosen tint. The separation bonus stops increasing at 0.12. This lets gray, wood and purple appear together at a similar value.
+- **Value** searches across hues within 0.03 of the reference lightness. It favors similar texture while rewarding separation from the nearest already chosen tint. The separation bonus stops increasing at 0.075. Extra chroma above the anchor incurs a penalty, with a floor of 0.06 to let neutral anchors pick muted colors. This lets gray, wood and purple appear together at a similar value.
 - **Subtle** restricts OKLab distance to 0.075 and adds half the texture vector length to the distance. Shuffle draws from the first eight distinct colors including ties.
 
 Between two pins the target follows their OKLab gradient, even if they differ widely in lightness. Natural favors compatible texture and Subtle favors quiet faces. Value favors the interpolated lightness at each step. Color only ignores texture.

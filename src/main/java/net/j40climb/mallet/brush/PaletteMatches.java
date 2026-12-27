@@ -36,7 +36,10 @@ final class PaletteMatches {
             double cost = switch (style) {
                 case COLOR_ONLY -> distance;
                 case NATURAL -> Math.hypot(distance, texture.distance(faces.texture(id)));
-                case VALUE -> lightness + .2 * texture.distance(faces.texture(id));
+                // A gray anchor still permits muted color. Brighter chroma than
+                // the reference has to earn its place through a better match.
+                case VALUE -> lightness + .27 * texture.distance(faces.texture(id))
+                        + Math.max(0, Math.hypot(color.a(), color.b()) - Math.max(.06, Math.hypot(base.a(), base.b())));
                 case SUBTLE -> distance + .5 * faces.texture(id).distance(Texture.NONE);
             };
             ranked.add(new Candidate(id, color, cost));
@@ -108,7 +111,7 @@ final class PaletteMatches {
             Group best = null;
             double minimum = Double.POSITIVE_INFINITY;
             for (var group : options) {
-                double separation = .12;
+                double separation = .075;
                 for (var color : used) separation = Math.min(separation, ColorMatch.tint(color, group.tone));
                 double score = group.cost - .65 * separation;
                 if (seed != 0) score += new SplittableRandom(seed ^ group.tone.rgb()).nextDouble() * .04;

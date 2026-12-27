@@ -143,14 +143,15 @@ class PaletteBuilderTest {
     @Test void stylesDistinguishEdgesQuietShadesAndSimilarValuesWithoutIgnoringStock() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
-                return List.of("base", "busy", "grain", "smooth", "moss", "dark");
+                return List.of("base", "busy", "grain", "smooth", "moss", "dark", "vivid");
             }
             @Override public Pigments.Tone tone(String id) {
                 return switch (id) {
                     case "busy" -> new Pigments.Tone(1, .501, 0, 0);
                     case "grain" -> new Pigments.Tone(2, .508, 0, 0);
                     case "smooth" -> new Pigments.Tone(3, .516, 0, 0);
-                    case "moss" -> new Pigments.Tone(4, .51, -.08, .05);
+                    case "moss" -> new Pigments.Tone(4, .51, -.06, .03);
+                    case "vivid" -> new Pigments.Tone(7, .5, -.17, .08);
                     case "dark" -> new Pigments.Tone(6, .42, -.04, .03);
                     default -> new Pigments.Tone(5, .5, 0, 0);
                 };
