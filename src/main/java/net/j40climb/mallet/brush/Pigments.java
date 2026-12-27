@@ -448,6 +448,12 @@ public final class Pigments {
     public record Texture(double lightness, double chroma, double edges) {
         static final Texture NONE = new Texture(0, 0, 0);
 
+        // Separate chromatic flecks from light/dark grain. A combined distance
+        // alone lets a few saturated pixels hide in a low-contrast face.
+        boolean quiet() {
+            return chroma <= .02 && lightness <= .09 && edges <= .11;
+        }
+
         double distance(Texture other) {
             return Math.hypot(Math.hypot(lightness - other.lightness, chroma - other.chroma), edges - other.edges);
         }

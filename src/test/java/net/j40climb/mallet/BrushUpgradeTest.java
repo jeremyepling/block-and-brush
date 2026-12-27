@@ -29,6 +29,9 @@ class BrushUpgradeTest {
         old.getAsJsonObject("controls").remove("style");
         data.putString("block_and_brush:brush_mix_0", old.toString());
         assertEquals(PaletteBuilder.Style.NATURAL, BrushMemory.entries(data).getFirst().controls().style());
+        old.getAsJsonObject("controls").addProperty("style", "COLOR_ONLY");
+        data.putString("block_and_brush:brush_mix_0", old.toString());
+        assertEquals(List.of(natural), BrushMemory.entries(data));
         assertTrue(BrushMemory.save(data, value));
         assertEquals(List.of(value, natural), BrushMemory.entries(data.copy()));
     }

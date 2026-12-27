@@ -135,7 +135,8 @@ final class BrushPalette {
         String base = locked.isEmpty() ? start : locked.get(java.util.Collections.max(locked.keySet()));
         var occupied = new HashMap<Integer, String>();
         for (int i = 0; i < colors.size(); i++) occupied.put(i, colors.get(i));
-        var pool = PaletteBuilder.blend(base, occupied, available, creative, pick().matching(faces), style);
+        var measured = pick().matching(faces);
+        var pool = PaletteBuilder.blend(base, occupied, available, creative, measured, style);
         var next = new ArrayList<>(colors);
         next.add(pool.nextCompanion(seed));
         steps = next.size();
@@ -230,6 +231,14 @@ final class BrushPalette {
         if (colors.size() == 1) {
             if (locked.containsKey(0)) return false;
             String base = colors.getFirst();
+            if (style != PaletteBuilder.Style.NATURAL) {
+                var pool = PaletteBuilder.blend(base, Map.of(), available, creative, faces, PaletteBuilder.Style.SUBTLE);
+                String next = pool.nextCompanion(seed + 1);
+                if (next.equals(base)) return false;
+                startWith(next, BrushColor.MAIN);
+                choose(draft, seed + 1, List.of(next));
+                return true;
+            }
             var neighbors = PaletteBuilder.neighbors(base, available, creative, faces).stream()
                     .filter(id -> !colors.contains(id)).toList();
             var pool = PaletteBuilder.neighborhood(base, neighbors, faces, 6);

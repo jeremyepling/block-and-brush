@@ -2304,6 +2304,20 @@ final class PalettePlaytest {
                     .map(id -> id + "=" + (faces.tone(id).rgb() & 0xffffff)).toList();
             LogUtils.getLogger().info("Companion pool NORTH Creative opaque {} {} {}: {}", anchor, faces.tone(anchor).rgb() & 0xffffff,
                     pool.size(), String.join(",", colors));
+
+            var subtle = PaletteBuilder.blend(anchor, Map.of(), Set.of(), true, faces, PaletteBuilder.Style.SUBTLE);
+            var subtlePool = subtle.pool().stream().flatMap(List::stream).distinct().toList();
+            var ores = subtlePool.stream().map(Pigments::swatch)
+                    .filter(id -> id.startsWith("minecraft:") && id.endsWith("_ore")).toList();
+            require(ores.isEmpty(), "Subtle offered ore for " + anchor + ": " + ores);
+            if (name.equals("stone")) {
+                var first = subtle.roll(5, 0);
+                LogUtils.getLogger().info("Subtle stone pool NORTH Creative opaque: {}. Initial five: {}",
+                        String.join(",", subtlePool), String.join(",", first));
+                require(subtlePool.containsAll(List.of("minecraft:andesite", "minecraft:polished_andesite")),
+                        "Subtle stone omitted andesite choices: " + subtlePool);
+                require(first.size() == 5 && first.getFirst().equals(anchor), "Wrong first Subtle stone palette: " + first);
+            }
         }
     }
 
@@ -2889,10 +2903,10 @@ final class PalettePlaytest {
 
     private void paletteStyles() {
         String oak = "minecraft:oak_planks";
-        var styleOrder = List.of(PaletteBuilder.Style.NATURAL, PaletteBuilder.Style.COLOR_ONLY,
-                PaletteBuilder.Style.VALUE, PaletteBuilder.Style.SUBTLE);
-        var names = List.of("natural", "color-only", "value", "subtle");
+        var styleOrder = List.of(PaletteBuilder.Style.NATURAL, PaletteBuilder.Style.VALUE, PaletteBuilder.Style.SUBTLE);
+        var names = List.of("natural", "value", "subtle");
         var baseline = new StyleBaseline[1];
+        var value = new BrushPreview[1];
         var subtle = new BrushPreview[1];
         var strips = new HashSet<List<String>>();
         test.server("equip an unused brush for the palette style comparison", p -> {
@@ -2916,7 +2930,7 @@ final class PalettePlaytest {
             return true;
         });
         chooseAutomaticAnchor(0, oak, "oak planks");
-        test.client("keep the Oak Planks pin, viewport and generator seed fixed for all four styles", mc -> {
+        test.client("keep the Oak Planks pin, viewport and generator seed fixed for all three styles", mc -> {
             var editor = (BrushScreen) screen(mc);
             baseline[0] = new StyleBaseline(preview, editor.paletteSeed(), mc.player.getEyePosition(),
                     mc.player.getYRot(), mc.player.getXRot());
@@ -2941,14 +2955,25 @@ final class PalettePlaytest {
                         "Style changed the selection, noise, pattern or palette seed");
                 require(reference.eye().equals(mc.player.getEyePosition()) && reference.yaw() == mc.player.getYRot()
                         && reference.pitch() == mc.player.getXRot(), "Style comparison changed the camera");
-                if (style == PaletteBuilder.Style.VALUE) {
+                if (style != PaletteBuilder.Style.NATURAL) {
                     var faces = new SwatchFace(preview, editor.transparentBlocks());
-                    double lightness = faces.tone(oak).l();
+                    var anchor = faces.averageTone(oak);
                     for (String color : colors)
-                        require(Math.abs(lightness - faces.tone(color).l()) <= .03 + 1e-9,
-                                "Value swatch outside ±.03 OKLab lightness of Oak Planks: " + color);
+                        require(Math.abs(anchor.l() - faces.averageTone(color).l()) <= .03 + 1e-9,
+                                style + " swatch outside ±.03 OKLab lightness of Oak Planks: " + color);
+                    if (style == PaletteBuilder.Style.VALUE) {
+                        value[0] = preview;
+                        var accent = faces.averageTone(colors.getLast());
+                        require(Math.hypot(accent.a() - anchor.a(), accent.b() - anchor.b()) >= .045 - 1e-9,
+                                "Value's final companion lacks contrast with Oak Planks: " + colors.getLast());
+                    } else {
+                        subtle[0] = preview;
+                        var valueColors = value[0].settings().paletteStrip();
+                        require(colors.subList(0, 4).equals(valueColors.subList(0, 4))
+                                && !Pigments.swatch(colors.getLast()).equals(Pigments.swatch(valueColors.getLast())),
+                                "Value should replace only Subtle's last automatic companion: " + valueColors + " vs " + colors);
+                    }
                 }
-                if (style == PaletteBuilder.Style.SUBTLE) subtle[0] = preview;
                 LogUtils.getLogger().info("Palette style {} anchor {} paletteSeed {} layoutSeed {} swatches {}",
                         style, oak, editor.paletteSeed(), preview.settings().seed(), String.join(",", colors));
                 verifyTerrain(preview);
@@ -2958,13 +2983,13 @@ final class PalettePlaytest {
             test.frame("palette-style-" + names.get(i), PalettePlaytest::styleFrame);
         }
         nextPaletteStyle(PaletteBuilder.Style.NATURAL);
-        test.client("cycling all four choices restores the exact Natural preview", mc -> {
+        test.client("cycling all three choices restores the exact Natural preview", mc -> {
             var editor = (BrushScreen) screen(mc);
             samePreview(baseline[0].preview(), editor.preview());
             require(editor.paletteSeed() == baseline[0].paletteSeed(), "Style cycle advanced the palette seed");
             return true;
         });
-        test.click("shuffle the Natural placement after the four style captures", SHUFFLE_X, PATTERN_Y);
+        test.click("shuffle the Natural placement after the three style captures", SHUFFLE_X, PATTERN_Y);
         revision("the placement seed changes independently of Natural colors", next -> {
             var before = preview.settings();
             var expected = new BrushSettings(before.mode(), before.pattern(), before.mix(), before.darker(), before.intensity(),
@@ -3359,6 +3384,8 @@ final class PalettePlaytest {
             var visible = new HashSet<String>();
             for (int i = 0; i < editor.atlasRows() * COLUMNS; i++) visible.addAll(editor.colorMembers(i));
             require(visible.equals(picker), "Inline browser does not match the supported full-block faces");
+            require(visible.containsAll(List.of("minecraft:coal_ore", "minecraft:iron_ore", "minecraft:deepslate_gold_ore")),
+                    "Subtle filtering removed ore from the manual picker");
             require(!preview.support().clearAbove() && !faces.supported(DIRT_PATH)
                     && editor.colorGroup(DIRT_PATH) >= 0 && visible.contains(DIRT_PATH),
                     "Dirt Path must remain a manual choice on a wall without overhead clearance");
@@ -3476,20 +3503,24 @@ final class PalettePlaytest {
     }
 
     private void transparentFilter() {
-        // This case expects tinted glass to enter the eligible color-only palette when enabled.
-        nextPaletteStyle(PaletteBuilder.Style.COLOR_ONLY);
         checkTransparentRows(false);
         test.frame("palette-transparent-default", image -> BrushPlaytest.home(image)
                 && transparentToggle(image, false));
         toggleTransparent(true);
         test.frame("palette-transparent-enabled", image -> BrushPlaytest.home(image)
                 && transparentToggle(image, true));
+        checkTransparentAtlas(true);
         toggleTransparent(false);
         test.frame("palette-transparent-disabled", image -> BrushPlaytest.home(image)
                 && transparentToggle(image, false));
-        openColor("inspect the filtered Color atlas");
+        checkTransparentAtlas(false);
+        toggleTransparent(true);
+    }
+
+    private void checkTransparentAtlas(boolean enabled) {
+        openColor("inspect Color atlas eligibility with Transparent blocks " + enabled);
         unchangedPreview();
-        test.client("every group excludes leaves and glass while retaining solid stone and wool", mc -> {
+        test.client("glass and leaves are exposed only when enabled, while solid swatches remain", mc -> {
             var editor = (BrushScreen) screen(mc);
             var visible = new HashSet<String>();
             for (int i = 0; i < editor.atlasRows() * COLUMNS; i++) {
@@ -3497,26 +3528,35 @@ final class PalettePlaytest {
                 if (tile != null) visible.add(tile);
                 visible.addAll(editor.colorMembers(i));
             }
-            require(!editor.transparentBlocks() && visible.containsAll(List.of("minecraft:stone", "minecraft:pink_wool",
-                    "minecraft:white_wool")) && visible.stream().noneMatch(PalettePlaytest::transparent),
+            boolean eligible = enabled ? visible.containsAll(List.of("minecraft:glass", "minecraft:oak_leaves"))
+                    : visible.stream().noneMatch(PalettePlaytest::transparent);
+            require(editor.transparentBlocks() == enabled && eligible && visible.containsAll(List.of("minecraft:stone",
+                    "minecraft:pink_wool", "minecraft:white_wool")),
                     "Unexpected filtered atlas: " + visible.stream().filter(PalettePlaytest::transparent).toList());
             return true;
         });
-        leaveColor("return to the filtered Pink Wool rows");
+        leaveColor("return to the Pink Wool rows without selecting a different block");
         unchangedPreview();
-        toggleTransparent(true);
     }
 
     private void toggleTransparent(boolean enabled) {
         test.click("set Transparent blocks to " + enabled, BrushPlaytest.TRANSPARENT_X, SHUFFLE_Y);
         revision("regenerate the unlocked Pink Wool preview with transparency " + enabled, next -> {
             var mix = next.settings().mix();
-            require(!mix.equals(preview.settings().mix()) && next.settings().equals(preview.settings().withMix(mix))
+            require(next.settings().equals(preview.settings().withMix(mix))
                     && mix.getFirst().equals("minecraft:pink_wool") && next.message().isBlank() && next.blocked().isEmpty()
-                    && !next.blocks().isEmpty() && !next.blocks().equals(preview.blocks())
-                    && mix.stream().anyMatch(PalettePlaytest::transparent) == enabled,
+                    && !next.blocks().isEmpty(),
                     "Failed to refresh the active Pink Wool strip: " + mix);
             verifyTerrain(next);
+        });
+        test.client("the regenerated Natural strip uses the current transparency filter", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            String anchor = "minecraft:pink_wool";
+            var faces = BrushColor.MAIN.forPalette(new SwatchFace(preview, enabled), anchor);
+            var expected = PaletteBuilder.anchored(5, Map.of(0, anchor), Set.of(), true, faces,
+                    PaletteBuilder.Style.NATURAL).apply(editor.paletteSeed());
+            require(preview.settings().paletteStrip().equals(expected), "Wrong regenerated Pink Wool strip: " + preview.settings().mix());
+            return true;
         });
         checkTransparentRows(enabled);
     }
@@ -3525,12 +3565,17 @@ final class PalettePlaytest {
         test.client("check the Pink Wool working strip with Transparent blocks " + enabled, mc -> {
             var editor = (BrushScreen) screen(mc);
             require(editor.transparentBlocks() == enabled && BrushClient.preferences().transparent() == enabled
-                    && editor.selectedSaved() == -1 && editor.savedCount() == 0
+                    && editor.selectedSaved() == -1 && editor.savedCount() == 0 && editor.paletteStyle() == PaletteBuilder.Style.NATURAL
                     && editor.workingColors().equals(preview.settings().paletteStrip()), "Wrong active strip after filtering");
+            checkAutomaticPins(editor, 5, 1);
             var faces = new SwatchFace(preview, true);
             checkPink(preview);
             require(enabled || editor.workingColors().stream().noneMatch(id -> transparent(id) || faces.measured(id).transparent()),
                     "Transparent match in working palette " + editor.workingColors());
+            var eligible = PaletteBuilder.neighbors("minecraft:pink_wool", Set.of(), true,
+                    new SwatchFace(preview, editor.transparentBlocks()));
+            require(enabled ? eligible.containsAll(List.of("minecraft:glass", "minecraft:oak_leaves"))
+                    : eligible.stream().noneMatch(PalettePlaytest::transparent), "Wrong eligible automatic candidates");
             PlaytestInput.move(mc, 300, 150);
             return true;
         });

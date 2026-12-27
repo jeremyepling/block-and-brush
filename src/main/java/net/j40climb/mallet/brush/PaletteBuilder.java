@@ -11,12 +11,12 @@ public final class PaletteBuilder {
     /** Relationship between colors, independent of how the stroke places them. */
     public enum Scheme { BLEND, GRADIENT }
     public enum Style {
-        NATURAL, COLOR_ONLY, VALUE, SUBTLE;
+        NATURAL, VALUE, SUBTLE;
 
         public Style next() { return values()[(ordinal() + 1) % values().length]; }
 
         Tone matchingTone(String id, Pigments.Faces faces) {
-            var average = this == VALUE ? faces.averageTone(id) : null;
+            var average = this == NATURAL ? null : faces.averageTone(id);
             return average != null ? average : tone(id, faces);
         }
     }
@@ -85,8 +85,9 @@ public final class PaletteBuilder {
             if (first != last)
                 fillGradient(ramp, first, last, inside, new Controls(1, seed, faces, style), 1, Curve.SMOOTH);
             // A single stop uses one pool for both sides, so its neighbors do not mirror each other.
-            Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed);
-            Iterator<String> after = right == null ? before : right.choices(seed);
+            int leftSlots = first == last ? size - 1 : first;
+            Iterator<String> before = left == null ? Collections.emptyIterator() : left.choices(seed, right == null ? leftSlots : 0);
+            Iterator<String> after = right == null ? before : right.choices(seed, size - last - 1);
             for (int distance = 1; first >= distance || last + distance < size; distance++) {
                 if (first >= distance) ramp[first - distance] = before.hasNext() ? before.next() : from;
                 if (last + distance < size) ramp[last + distance] = after.hasNext() ? after.next() : to;
@@ -183,15 +184,17 @@ public final class PaletteBuilder {
 
         public List<List<String>> pool() { return matches.pool(); }
 
-        private Iterator<String> choices(int seed) { return matches.choices(seed, anchor, locked.values()); }
+        private Iterator<String> choices(int seed, int slots) { return matches.choices(seed, anchor, locked.values(), slots); }
 
         public String nextCompanion(int seed) {
-            var next = choices(seed);
+            var next = choices(seed, 1);
             return next.hasNext() ? next.next() : anchor;
         }
 
         public List<String> roll(int steps, int seed) {
-            var options = choices(seed);
+            int slots = steps - 1;
+            for (int pin : locked.keySet()) if (pin > 0 && pin < steps) slots--;
+            var options = choices(seed, slots);
             var colors = new ArrayList<String>();
             colors.add(anchor);
             int lastPin = locked.isEmpty() ? 0 : Collections.max(locked.keySet());
@@ -249,15 +252,14 @@ public final class PaletteBuilder {
                 if (lightest - darkest > .08 && (c.l() < darkest || c.l() > lightest)) cost += .15;
                 // Avoid introducing a strong hue in an otherwise neutral wall.
                 if (neutral) cost += Math.max(0, tint - shift - .015);
-                if (style != Style.COLOR_ONLY) {
-                    var detail = faces.texture(id);
-                    double compatibility = (detail.distance(texture) + detail.distance(other)) / 2;
-                    cost += switch (style) {
-                        case NATURAL -> .5 * compatibility;
-                        case SUBTLE -> .5 * detail.distance(Pigments.Texture.NONE);
-                        case VALUE -> .2 * compatibility + 4 * Math.max(0, Math.abs(c.l() - aim.l()) - .03);
-                        case COLOR_ONLY -> 0;
-                    };
+                var detail = faces.texture(id);
+                if (style == Style.NATURAL) {
+                    cost += .25 * (detail.distance(texture) + detail.distance(other));
+                } else {
+                    // A pinned gradient owns the hue path. Keep Value's one accent outside it.
+                    if (!detail.quiet()) continue;
+                    cost += .4 * detail.distance(Pigments.Texture.NONE)
+                            + 4 * Math.max(0, Math.abs(c.l() - aim.l()) - .03);
                 }
                 closest.consider(id, c, cost);
             }

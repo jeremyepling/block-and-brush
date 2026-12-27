@@ -143,7 +143,7 @@ class PaletteBuilderTest {
     @Test void stylesDistinguishEdgesQuietShadesAndSimilarValuesWithoutIgnoringStock() {
         var faces = new Pigments.Faces() {
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
-                return List.of("base", "busy", "grain", "smooth", "moss", "dark", "vivid");
+                return List.of("base", "busy", "grain", "smooth", "moss", "dark", "vivid", "flecks", "spots", "gray");
             }
             @Override public Pigments.Tone tone(String id) {
                 return switch (id) {
@@ -151,6 +151,9 @@ class PaletteBuilderTest {
                     case "grain" -> new Pigments.Tone(2, .508, 0, 0);
                     case "smooth" -> new Pigments.Tone(3, .516, 0, 0);
                     case "moss" -> new Pigments.Tone(4, .51, -.06, .03);
+                    case "flecks" -> new Pigments.Tone(8, .501, .001, 0);
+                    case "spots" -> new Pigments.Tone(9, .501, .002, 0);
+                    case "gray" -> new Pigments.Tone(10, .537, .001, 0);
                     case "vivid" -> new Pigments.Tone(7, .5, -.17, .08);
                     case "dark" -> new Pigments.Tone(6, .42, -.04, .03);
                     default -> new Pigments.Tone(5, .5, 0, 0);
@@ -159,6 +162,9 @@ class PaletteBuilderTest {
             @Override public Pigments.Texture texture(String id) {
                 return switch (id) {
                     case "base", "grain" -> new Pigments.Texture(.05, .01, .055);
+                    case "flecks" -> new Pigments.Texture(.04, .024, .05);
+                    case "spots" -> new Pigments.Texture(.11, .002, .05);
+                    case "gray" -> new Pigments.Texture(.05, .006, .075);
                     case "busy" -> new Pigments.Texture(.05, .01, .26);
                     default -> Pigments.Texture.NONE;
                 };
@@ -166,15 +172,26 @@ class PaletteBuilderTest {
         };
         var natural = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces);
         assertEquals(List.of("base", "grain"), natural.roll(2, 0));
-        var color = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.COLOR_ONLY);
-        assertEquals(List.of("base", "busy"), color.roll(2, 0));
         var subtle = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.SUBTLE);
-        assertEquals(List.of("base", "smooth"), subtle.roll(2, 0));
+        assertEquals(Set.of("base", "smooth", "grain", "gray"), Set.copyOf(subtle.roll(9, 0)));
         var value = PaletteBuilder.blend("base", Map.of(), Set.of(), true, faces, PaletteBuilder.Style.VALUE);
         assertEquals(List.of("base", "moss"), value.roll(2, 0));
-        for (int seed = 0; seed < 20; seed++) assertFalse(value.roll(9, seed).contains("dark"));
+        for (int seed = 0; seed < 20; seed++) {
+            var quiet = subtle.roll(4, seed);
+            var accented = value.roll(4, seed);
+            assertEquals(quiet.subList(0, 3), accented.subList(0, 3));
+            assertEquals("moss", accented.getLast());
+            assertEquals(5, value.roll(9, seed).size());
+        }
         var stock = PaletteBuilder.blend("base", Map.of(), Set.of("grain", "moss"), false, faces, PaletteBuilder.Style.VALUE);
-        assertEquals(List.of("base", "moss", "grain"), stock.roll(5, 0));
+        assertEquals(List.of("base", "grain", "moss"), stock.roll(5, 0));
+        assertEquals("moss", stock.nextCompanion(0));
+        var occupied = PaletteBuilder.blend("base", Map.of(1, "moss"), Set.of(), true, faces, PaletteBuilder.Style.VALUE);
+        assertTrue(Set.of("smooth", "grain", "gray").contains(occupied.nextCompanion(0)));
+        for (var style : List.of(PaletteBuilder.Style.VALUE, PaletteBuilder.Style.SUBTLE)) {
+            var gradient = PaletteBuilder.anchored(4, Map.of(0, "base", 3, "gray"), Set.of(), true, faces, style);
+            assertEquals(Set.of("base", "grain", "smooth", "gray"), Set.copyOf(gradient.apply(0)));
+        }
     }
 
     @Test void extraOrientationsRemainAvailableAfterDistinctMaterials() {

@@ -11,11 +11,11 @@ final class PaletteMatches {
     private record Group(Tone tone, double cost, List<String> faces) {}
 
     private final List<Group> groups;
-    private final Tone valueAnchor;
+    private final List<Group> accents;
 
-    private PaletteMatches(List<Group> groups, Tone valueAnchor) {
+    private PaletteMatches(List<Group> groups, List<Group> accents) {
         this.groups = groups;
-        this.valueAnchor = valueAnchor;
+        this.accents = accents;
     }
 
     static PaletteMatches rank(String anchor, Collection<String> pins, List<String> candidates,
@@ -25,37 +25,51 @@ final class PaletteMatches {
         var used = new HashSet<Integer>();
         used.add(base.rgb());
         for (String pin : pins) used.add(style.matchingTone(pin, faces).rgb());
+        boolean needsAccent = style == Style.VALUE && pins.stream().noneMatch(pin ->
+                ColorMatch.tint(base, style.matchingTone(pin, faces)) >= .045);
         var ranked = new ArrayList<Candidate>();
+        var accents = new ArrayList<Candidate>();
+        double chroma = Math.hypot(base.a(), base.b());
         for (String id : candidates) {
             var color = style.matchingTone(id, faces);
             if (used.contains(color.rgb())) continue;
-            double lightness = Math.abs(color.l() - base.l());
-            if (style == Style.VALUE ? lightness > .03 : !PaletteBuilder.blends(base, color)) continue;
-            double distance = ColorMatch.distance(base, color);
-            if (style == Style.SUBTLE && distance > .075) continue;
-            double cost = switch (style) {
-                case COLOR_ONLY -> distance;
-                case NATURAL -> Math.hypot(distance, texture.distance(faces.texture(id)));
-                // A gray anchor still permits muted color. Brighter chroma than
-                // the reference has to earn its place through a better match.
-                case VALUE -> lightness + .27 * texture.distance(faces.texture(id))
-                        + Math.max(0, Math.hypot(color.a(), color.b()) - Math.max(.06, Math.hypot(base.a(), base.b())));
-                case SUBTLE -> distance + .5 * faces.texture(id).distance(Texture.NONE);
-            };
-            ranked.add(new Candidate(id, color, cost));
-        }
-        ranked.sort(Comparator.comparingDouble(Candidate::cost));
-        if (style == Style.COLOR_ONLY)
-            ranked = new ArrayList<>(ColorMatch.neighborhood(ranked, base, Candidate::tone, 20));
+            if (style == Style.NATURAL) {
+                double distance = ColorMatch.distance(base, color);
+                if (PaletteBuilder.blends(base, color))
+                    ranked.add(new Candidate(id, color, Math.hypot(distance, texture.distance(faces.texture(id)))));
+                continue;
+            }
 
+            // Compare the whole face: an isolated dark or bright patch can otherwise
+            // make a busy block look like a close match for a uniform surface.
+            double lightness = Math.abs(color.l() - base.l());
+            if (lightness > .06) continue;
+            var detail = faces.texture(id);
+            if (!detail.quiet()) continue;
+            double variation = detail.distance(Texture.NONE);
+            double tint = ColorMatch.tint(base, color);
+            double saturation = Math.hypot(color.a(), color.b());
+            // As both faces approach gray, favor shared tint and grain over exact lightness.
+            double neutral = Math.max(0, 1 - Math.max(chroma, saturation) / .05);
+            if (lightness <= .03 * (1 + neutral) && tint <= .035 && saturation <= chroma + .02
+                    && PaletteBuilder.blends(base, color)) {
+                double fit = Math.hypot(tint * (1 + neutral), lightness * (1 - .8 * neutral));
+                ranked.add(new Candidate(id, color, fit + .4 * variation + .35 * neutral * detail.distance(texture)));
+            } else if (needsAccent && lightness <= .03 && tint >= .045
+                    && saturation <= Math.max(.07, chroma + .02)) {
+                accents.add(new Candidate(id, color, lightness + .25 * variation
+                        + .15 * detail.distance(texture) - .45 * Math.min(.085, tint)));
+            }
+        }
+        return new PaletteMatches(group(ranked, style == Style.NATURAL ? 20 : 16), group(accents, 8));
+    }
+
+    private static List<Group> group(List<Candidate> ranked, int limit) {
+        if (ranked.isEmpty()) return List.of();
+        ranked.sort(Comparator.comparingDouble(Candidate::cost));
         // Only equally good variants share a draw. A busy face with the same RGB
         // must not bypass the texture ranking by sharing a quiet face's bucket.
         var byColor = new LinkedHashMap<Integer, Group>();
-        int limit = switch (style) {
-            case SUBTLE -> 8;
-            case NATURAL -> 20;
-            default -> Integer.MAX_VALUE;
-        };
         double cutoff = Double.POSITIVE_INFINITY;
         for (var match : ranked) {
             if (match.cost > cutoff) break;
@@ -64,18 +78,17 @@ final class PaletteMatches {
             if (match.cost == group.cost) group.faces.add(match.id);
             if (byColor.size() == limit) cutoff = match.cost;
         }
-        return new PaletteMatches(List.copyOf(byColor.values()), style == Style.VALUE ? base : null);
+        return List.copyOf(byColor.values());
     }
 
     List<List<String>> pool() {
         return groups.stream().map(group -> List.copyOf(group.faces)).toList();
     }
 
-    Iterator<String> choices(int seed, String anchor, Collection<String> pins) {
+    Iterator<String> choices(int seed, String anchor, Collection<String> pins, int slots) {
         var options = new ArrayList<>(groups);
         var random = new SplittableRandom(seed);
-        if (valueAnchor != null) options = diverseTints(options, seed);
-        else if (seed != 0) Collections.shuffle(options, random);
+        if (seed != 0) Collections.shuffle(options, random);
         // Retain every orientation as a possible draw, but offer a different
         // block before spending two automatic slots on faces of the same item.
         var seen = new HashSet<String>();
@@ -98,32 +111,20 @@ final class PaletteMatches {
             if (unique.size() == BrushSettings.MAX_MIX) break;
         }
         unique.addAll(alternatives);
-        return unique.iterator();
-    }
-
-    // Reward a new tint only up to a moderate separation. Pure saturation should
-    // not beat the lightness and texture fit on every draw.
-    private ArrayList<Group> diverseTints(List<Group> options, int seed) {
-        var selected = new ArrayList<Group>();
-        var used = new ArrayList<Tone>();
-        used.add(valueAnchor);
-        while (!options.isEmpty() && selected.size() < BrushSettings.MAX_MIX) {
-            Group best = null;
-            double minimum = Double.POSITIVE_INFINITY;
-            for (var group : options) {
-                double separation = .075;
-                for (var color : used) separation = Math.min(separation, ColorMatch.tint(color, group.tone));
-                double score = group.cost - .65 * separation;
-                if (seed != 0) score += new SplittableRandom(seed ^ group.tone.rgb()).nextDouble() * .04;
-                if (score < minimum) {
-                    minimum = score;
-                    best = group;
+        // Use exactly the Subtle draw, then replace its last requested companion.
+        // Keep the quiet row intact when no different material can supply an accent.
+        if (slots > 0 && !accents.isEmpty()) {
+            int index = Math.min(slots - 1, unique.size());
+            int start = seed == 0 ? 0 : random.nextInt(accents.size());
+            for (int i = 0; i < accents.size(); i++) {
+                var group = accents.get((start + i) % accents.size());
+                for (String id : group.faces) {
+                    if (seen.contains(Pigments.swatch(id))) continue;
+                    unique.add(index, id);
+                    return unique.iterator();
                 }
             }
-            selected.add(best);
-            used.add(best.tone);
-            options.remove(best);
         }
-        return selected;
+        return unique.iterator();
     }
 }
