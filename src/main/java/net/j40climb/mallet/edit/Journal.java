@@ -2,6 +2,7 @@ package net.j40climb.mallet.edit;
 
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.SurfacePaint;
 import static net.j40climb.mallet.edit.Plan.*;
 
 /** One dimension, separate timelines per player. Membership outlives history eviction. */
@@ -16,7 +17,11 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
     public record Treatment(UUID id, BrushSettings before, BrushSettings after) {
         public Treatment { Objects.requireNonNull(id); Objects.requireNonNull(after); }
     }
-    public record Entry(boolean creative, Plan plan, List<Treatment> strokes, String geometry) {
+    public record Entry(boolean creative, Plan plan, List<Treatment> strokes, String geometry, SurfacePaint paint) {
+        // Older schema 1 entries and non-brush edits have no surface recall data.
+        public Entry(boolean creative, Plan plan, List<Treatment> strokes, String geometry) {
+            this(creative, plan, strokes, geometry, null);
+        }
         public Entry {
             Objects.requireNonNull(plan);
             strokes = strokes == null ? List.of() : List.copyOf(strokes);
@@ -58,7 +63,7 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
     Timeline timeline(UUID player) { return timelines.getOrDefault(player,new Timeline()); }
 
     Journal advance(UUID player, boolean creative, Action action, Plan executed, Map<UUID,BrushSettings> updates,
-                    PieceGeometry geometry) {
+                    PieceGeometry geometry, SurfacePaint paint) {
         var edits = new HashMap<>(timelines);
         var memory = new HashMap<>(treatments);
         Timeline previous = timeline(player);
@@ -66,7 +71,7 @@ public record Journal(int schema, List<Member> members, Map<UUID,Timeline> timel
         if (action == Action.APPLY) {
             var strokes = new ArrayList<Treatment>();
             updates.forEach((id,treatment) -> strokes.add(new Treatment(id,memory.get(id),treatment)));
-            entry = new Entry(creative, executed, strokes, geometry.capture(executed));
+            entry = new Entry(creative, executed, strokes, geometry.capture(executed), paint);
         } else {
             entry = previous.top(action == Action.REDO);
             geometry.verify(entry, previous);

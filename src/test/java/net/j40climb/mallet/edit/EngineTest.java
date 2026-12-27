@@ -4,6 +4,8 @@ import com.google.gson.JsonParser;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.brush.BrushSelection;
+import net.j40climb.mallet.brush.BrushPreset;
+import net.j40climb.mallet.brush.SurfacePaint;
 import net.j40climb.mallet.brush.Patterns;
 import net.j40climb.mallet.storage.InventorySource;
 import net.j40climb.mallet.storage.Materials;
@@ -34,6 +36,34 @@ class EngineTest {
     private final Materials materials = Materials.fromSources(List.of(bag, pack));
     private Engine engine = new Engine(store);
     private final Function<Point, Cell> read = p -> engine.read(world, p);
+
+    @Test void surfaceLookFollowsOnlyCommittedPlayerEditsThroughReloadUndoAndRedo(@TempDir Path dir) {
+        var file = new FileStore(dir.resolve("surface.json"));
+        var north = new Point(0,0,-1);
+        var white = new Cell(WHITE,null);
+        var red = new Cell(RED,null);
+        var selected = BrushSelection.surface(Map.of(START,white),north);
+        var painted = BrushSelection.surface(Map.of(START,red),north);
+        var plan = new Plan("texture",List.of(new Change(START,white,red)));
+        var preset = BrushPreset.sampled(BrushSettings.defaults("texture",List.of(WHITE, RED),73));
+        var look = SurfacePaint.capture(preset,selected,false,plan.changes());
+        world.blocks.put(START,WHITE);
+        store.failSave = true;
+        assertThrows(IllegalStateException.class, () -> engine.apply(OWNER,true,world,materials,plan,Map.of(),look));
+        assertNull(engine.latestPaint(OWNER, p -> true));
+        assertEquals(WHITE,world.block(START));
+
+        engine = new Engine(file);
+        engine.apply(OWNER,true,world,materials,plan,Map.of(),look);
+        engine = new Engine(file);
+        assertEquals(look,engine.latestPaint(OWNER,p -> p.matches(painted,false)));
+        assertNull(engine.latestPaint(GUEST,p -> true));
+        engine.replay(OWNER,true,world,materials,false);
+        engine = new Engine(file);
+        assertNull(engine.latestPaint(OWNER,p -> true));
+        engine.replay(OWNER,true,world,materials,true);
+        assertEquals(look,new Engine(file).latestPaint(OWNER,p -> p.matches(painted,false)));
+    }
 
     @Test void roofSettingsAndPaintSurviveEditReloadAndBothReplayDirections(@TempDir Path dir) {
         var file = new FileStore(dir.resolve("roof.json"));

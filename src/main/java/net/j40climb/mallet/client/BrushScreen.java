@@ -138,7 +138,7 @@ final class BrushScreen extends Screen {
         draft = new BrushDraft(snapshot.settings());
         palette = BrushPalette.restore(snapshot, !preview.creative());
         open("home");
-        send("restore_preview", snapshot.settings());
+        preset("restore_preview", snapshot);
     }
 
     private void change(Runnable edit) {
@@ -155,12 +155,7 @@ final class BrushScreen extends Screen {
         palette.sync(draft);
         var current = snapshot();
         rows.remember(current);
-        send("sidebar", current.settings());
-    }
-
-    private void send(String action, BrushSettings settings) {
-        awaiting++;
-        BrushNetwork.send(action, preview.id(), settings, BrushClient.editorRequest(minecraft));
+        preset("sidebar", current);
     }
 
     private void preset(String action, BrushPreset entry) {

@@ -33,6 +33,8 @@ final class BrushService {
         boolean boxes;
         BrushSelection selection;
         BrushSettings settings;
+        SurfacePaint.Recalled originalPaint;
+        BrushPreset.Controls controls;
         final StrokePalettes palettes = new StrokePalettes();
         final BrushMemory.Deletions deletions = new BrushMemory.Deletions();
         boolean automaticMix;
@@ -86,6 +88,7 @@ final class BrushService {
 
     private void setDraft(Draft draft) {
         session.settings = draft.settings();
+        session.controls = null;
         session.automaticMix = draft.automatic();
         session.requestPalette = draft.automatic();
         session.palettes.put(session.settings,session.automaticMix);
@@ -381,14 +384,14 @@ final class BrushService {
                 }
                 if (!BrushMemory.entries(session.brush).contains(entry)
                         || WorkshopStates.unavailable(entry) != null) return preview(false);
-                replaceSidebarDraft(selected);
+                replaceSidebarDraft(entry);
                 return preview(false,entry);
             }
             case "sidebar", "restore_preview" -> {
                 // The editor sends an explicit snapshot. Only the wheel resolves a different mode's draft.
                 if (request.settings() == null) throw new IllegalArgumentException("Missing paint settings");
                 if (action.equals("restore_preview") && request.id() != session.revision) return preview(false);
-                replaceSidebarDraft(request.settings());
+                replaceSidebarDraft(new BrushPreset(request.settings(), request.controls()));
             }
             case "update", "keep", "remix" -> {
                 if (action.equals("keep") && request.id() != session.revision) return preview(false);
@@ -414,6 +417,7 @@ final class BrushService {
                 }
                 if (action.equals("keep")) {
                     setDraft(new Draft(session.settings,false));
+                    session.controls = request.controls();
                     if (savePreset(new BrushPreset(session.settings,request.controls()))) remember();
                 }
             }
@@ -430,10 +434,12 @@ final class BrushService {
         return true;
     }
 
-    private void replaceSidebarDraft(BrushSettings next) {
-        validate(next);
-        setDraft(new Draft(next,false));
-        ToolItem.rememberMode(player,next.wheelMode());
+    private void replaceSidebarDraft(BrushPreset entry) {
+        String missing = WorkshopStates.unavailable(entry);
+        if (missing != null) throw new IllegalStateException("Unavailable material " + missing);
+        setDraft(new Draft(entry.settings(),false));
+        session.controls = entry.controls();
+        ToolItem.rememberMode(player,session.settings.wheelMode());
     }
 
     private void validate(BrushSettings settings) {
@@ -479,12 +485,16 @@ final class BrushService {
         boolean sample = request.action().equals("sample");
         boolean extending = session.selection != null && toggle;
         if (corner == null && extending && session.selection.cells().containsKey(p)) {
+            if (session.originalPaint != null && session.originalPaint.group().equals(session.selection.groups().get(p)))
+                session.originalPaint = null;
             session.selection = session.selection.deselect(p).orElse(null);
             if (session.selection == null) {
                 // Keep the session range for another click already in transit. Retire the
                 // old plan immediately so its revision cannot paint the next selection.
                 session.offers.clear();
                 session.settings = null;
+                session.originalPaint = null;
+                session.controls = null;
                 session.latest = null;
                 session.palettes.clear();
                 session.deletions.clear();
@@ -504,6 +514,7 @@ final class BrushService {
             if (!extending) session.boxes = corner != null;
         }
         if (sample) {
+            session.originalPaint = null;
             // Sampling another face changes the treatment, never the selected wall's anchor.
             if (session.anchor == null) session.anchor = p;
             var remembered = recall(c);
@@ -512,6 +523,13 @@ final class BrushService {
         } else if (!extending) {
             session.anchor = corner == null ? p : corner.point();
             session.palettes.clear();
+            session.originalPaint = null;
+            var recent = engine.latestPaint(player.getUUID(), paint -> paint.matches(session.selection, session.boxes));
+            if (recent != null && WorkshopStates.unavailable(recent.preset()) == null) {
+                replaceSidebarDraft(recent.preset());
+                session.originalPaint = new SurfacePaint.Recalled(session.settings, session.anchor);
+                return preview(request.action().equals("open") || request.action().equals("click"),recent.preset());
+            }
             resolveMode(mode);
         }
         return preview(request.action().equals("open") || request.action().equals("click"));
@@ -555,8 +573,13 @@ final class BrushService {
         return new WorkshopStates.SwatchOrigin(first.getValue().block(), direction(selection.normals().get(first.getKey())));
     }
 
-    private Plan plan(BrushSettings settings) {
-        var selection = session.selection;
+    private Optional<BrushSelection> targets() {
+        return session.originalPaint == null ? Optional.of(session.selection)
+                : session.originalPaint.targets(session.selection,session.settings);
+    }
+
+    private Plan plan(BrushSelection selection) {
+        var settings = session.settings;
         validate(settings);
         selection.checkReach(p -> ToolTarget.nearby(player,pos(p)));
         selection.check(this::read);
@@ -623,8 +646,13 @@ final class BrushService {
         Plan plan = null;
         String message = "";
         try {
-            plan = plan(session.settings);
-            if (plan == null) message = "No changes";
+            // A recalled treatment describes the existing wall. Opening J, closing it or
+            // resetting to that draft must never offer to repaint intervening manual edits.
+            var targets = targets();
+            if (targets.isPresent()) {
+                plan = plan(targets.get());
+                if (plan == null) message = "No changes";
+            }
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             message = PreviewService.reason(invalid);
         }
@@ -636,6 +664,7 @@ final class BrushService {
         session.binding = PreviewBinding.capture(player,session.revision);
         var origin = swatchOrigin();
         if (initializeSample && loaded == null) loaded = BrushPreset.sampled(session.settings, session.automaticMix);
+        if (loaded != null) session.controls = loaded.controls();
         session.latest = new BrushPreview(session.revision,label(),session.settings,blocks,quote.costs(),
                 BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
                 player.isCreative(),quote.message(),open,quote.blocked(),
@@ -651,7 +680,7 @@ final class BrushService {
             throw new IllegalStateException("Inspect the latest preview before painting");
         if (session.binding == null || !session.binding.valid(player,id))
             throw new IllegalStateException("Tool or game mode changed. Preview again");
-        Plan current = plan(session.settings);
+        Plan current = targets().map(this::plan).orElse(null);
         if (current == null || !confirmed.equals(world.resolveConnections(current)))
             throw new IllegalStateException("The surface changed. Select again");
         PreviewService.checkSize(tool.tool,tool.tier,player.isCreative(),confirmed.changes().size());
@@ -661,7 +690,9 @@ final class BrushService {
             if (piece != null && piece.role() == Role.ROOF && session.selection.cells().containsKey(change.point()))
                 treatments.put(piece.id(),session.settings);
         }
-        engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),confirmed,treatments);
+        var preset = new BrushPreset(session.settings, session.controls);
+        var paint = SurfacePaint.capture(preset,session.selection,session.boxes,confirmed.changes());
+        engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),confirmed,treatments,paint);
         remember();
         SESSIONS.remove(player);
         return null;

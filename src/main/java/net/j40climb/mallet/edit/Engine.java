@@ -4,6 +4,7 @@ import net.j40climb.mallet.storage.Materials;
 
 import java.util.*;
 import net.j40climb.mallet.brush.BrushSettings;
+import net.j40climb.mallet.brush.SurfacePaint;
 
 import static net.j40climb.mallet.edit.Plan.*;
 import static net.j40climb.mallet.edit.Journal.*;
@@ -116,17 +117,31 @@ public final class Engine {
 
     public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan,
                       Map<UUID,BrushSettings> treatments) {
-        execute(player, creative, world, stock, Action.APPLY, plan, treatments);
+        apply(player, creative, world, stock, plan, treatments, null);
+    }
+
+    public void apply(UUID player, boolean creative, World world, Materials stock, Plan plan,
+                      Map<UUID,BrushSettings> treatments, SurfacePaint paint) {
+        execute(player, creative, world, stock, Action.APPLY, plan, treatments, paint);
+    }
+
+    /** Undo, redo and eviction decide which committed strokes are still eligible. */
+    public SurfacePaint latestPaint(UUID player, java.util.function.Predicate<SurfacePaint> matches) {
+        for (Entry entry : state.timeline(player).undo().reversed()) {
+            if (entry.paint() != null && matches.test(entry.paint())) return entry.paint();
+        }
+        return null;
     }
 
     public void replay(UUID player, boolean creative, World world, Materials stock, boolean forward) {
         Entry entry = state.timeline(player).top(forward);
         if (creative != entry.creative()) throw new IllegalStateException("Return to the original game mode first");
         execute(player, creative, world, stock, forward ? Action.REDO : Action.UNDO,
-                forward ? entry.plan() : entry.plan().inverse(), Map.of());
+                forward ? entry.plan() : entry.plan().inverse(), Map.of(), null);
     }
 
-    private void execute(UUID player, boolean creative, World world, Materials stock, Action action, Plan plan, Map<UUID,BrushSettings> treatments) {
+    private void execute(UUID player, boolean creative, World world, Materials stock, Action action, Plan plan,
+                         Map<UUID,BrushSettings> treatments, SurfacePaint paint) {
         if (faulted || busy) throw new IllegalStateException("World edit unavailable");
         busy = true;
         try {
@@ -134,7 +149,7 @@ public final class Engine {
             if (action == Action.APPLY) world.validate(plan);
             else world.validateReplay(plan);
             var geometry = new PieceGeometry(this::indexedMembers, p -> world.matchesMember(p,tags.get(p).block()));
-            Journal next = state.advance(player, creative, action, plan, treatments, geometry);
+            Journal next = state.advance(player, creative, action, plan, treatments, geometry, paint);
             Set<Point> stale = geometry.stale();
             // Only the engine decides whether to charge. A creative replay can never mint items.
             if (creative) {

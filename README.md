@@ -31,7 +31,7 @@ The Mallet remembers roofs you build with it. Swap a hip roof for a gable or str
 
 ## Give the walls some texture
 
-Aim the **Paintbrush** at a wall and press **J**. A fresh brush starts with **Blend** and **Subtle**. Blend gives the first block the most space. Subtle looks for up to four companions close in color with a little texture variation. On a mixed wall, the brush samples what you built and pins the most common block first.
+Aim the **Paintbrush** at a wall and press **J**. A fresh brush starts with **Blend** and **Subtle**. Blend gives the first block the most space. Subtle looks for up to four companions close in color with a little texture variation. On a new mixed wall, the brush samples what you built and pins the most common block first. Return to a recently painted wall with **J** to reopen the last pattern and palette without repainting it. You can layer Runoff over Blend and keep the rest of the wall intact.
 
 Try it on Cut Copper. You might get polished granite and a few streaks of stripped acacia. Watch the wall as you change one thing at a time.
 

@@ -137,7 +137,11 @@ The HUD shows your controls, treatment, selected and affected blocks, plus costs
 
 The brush selects connected surfaces automatically. Exposed faces may touch at edges or corners on the clicked plane, even across materials or a roof boundary. Click another face to add its connected blocks without changing your palette. Click any purple block to remove the group that first added it.
 
-Every fresh selection samples the current build, including when you aim at a wall and press **J**. **Paint** starts with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. The sampled block starts pinned in the first square. On a mixed wall this is the most common block. If you change blocks by hand, the next selection reads the new materials.
+When you return to a surface you recently painted, left-click or aim at it and press **J**. The brush opens your last applied pattern, palette and noise with **Apply (0)**. The wall stays as you left it, including small hand edits. To add streaks over an existing Blend, choose **Runoff** and inspect the new preview. After Apply, Runoff becomes the pattern you return to.
+
+The brush recognizes the same face by its location and surviving paint in your recent Undo history. This works after reopening the world. A major rebuild, a different face or an older paint job without a matching history entry starts a fresh sample.
+
+On a new surface the brush samples the live blocks. **Paint** starts with the clicked material. On a mixed surface, **Texture** uses the five most common materials or fewer, with the clicked material winning ties. On a uniform surface it suggests related swatches when available. The sampled block starts pinned in the first square. On a mixed wall this is the most common block.
 
 Switching modes with the wheel keeps a separate draft for each mode during your stroke. A new pattern keeps your pins and can suggest different automatic shades. Returning to a pattern brings back its colors and layout, even after closing and reopening **J**. Cancelling discards the current selection. Use the star next to **Saved** to keep a look on the brush for another build.
 

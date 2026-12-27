@@ -100,6 +100,10 @@ public final class BrushPlaytest {
             new SurfaceWallsPlaytest(this).steps();
             return;
         }
+        if (Files.exists(game.resolve("surface-recall-only"))) {
+            new SurfaceRecallPlaytest(this).steps();
+            return;
+        }
         if (Files.exists(game.resolve("log-grain-only"))) {
             new LogGrainPlaytest(this, Files.exists(game.resolve("log-grain-florafauna"))).steps();
             return;
