@@ -50,6 +50,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -78,24 +79,7 @@ final class PalettePlaytest {
     void steps() {
         var atlas = new AtlasReload();
         test.client("read precomputed block sprite metadata before opening the Paintbrush", atlas::before);
-        test.server("prepare the Creative palette studio in clear daylight", p -> {
-            var level = PlaytestWorld.level(p);
-            p.setGameMode(GameType.CREATIVE);
-            p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-            p.inventoryMenu.broadcastChanges();
-            PlaytestWorld.freezeTimeAndWeather(p);
-            // The backdrop is one block behind the selection so it won't join the exposed plane.
-            for (var pos : BlockPos.betweenClosed(CENTER.offset(-19, -11, 1), CENTER.offset(19, 11, 1)))
-                level.setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
-            wallSupport(level, BACKDROP);
-            level.setBlock(new BlockPos(7, 154, -5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-            return PlaytestWorld.teleport(p, level, 7.5, 155, -4.5, 0);
-        });
-        test.client("frame the 31 by 17 wall at eye level", mc -> {
-            if (mc.gameMode.getPlayerMode() != GameType.CREATIVE || !mc.player.getOffhandItem().isEmpty()) return false;
-            mc.options.fov().set(54);
-            return true;
-        });
+        prepareCreativeStudio();
         gradient("stone", "calcite", "tuff");
         patternWall("stone-patches", "patches");
         patternWall("stone-scatter", "random");
@@ -125,6 +109,52 @@ final class PalettePlaytest {
         stockedPalette();
         test.client("reload resources and verify fresh block sprite metadata", atlas::reload);
         test.client("Palette Builder complete", mc -> screen(mc) == null && BrushTerrain.current() == null);
+    }
+
+    void benchmarkOnly() {
+        prepareCreativeStudio();
+        preparePinkWall(WorkshopStates.decode("minecraft:pink_wool"));
+        test.openEditor();
+        test.client("read the supported Creative North-facing Pink Wool selection", mc -> {
+            var editor = (BrushScreen) screen(mc);
+            var opened = editor.preview();
+            if (opened.requestPalette() || WorkshopTarget.selectedCount() != CELLS) return false;
+            require(opened.creative() && opened.face() == Direction.NORTH && opened.source().equals("minecraft:pink_wool")
+                    && opened.support().supportsFalling() && !opened.support().clearAbove(), "Wrong PaletteBench wall");
+            preview = opened;
+            return true;
+        });
+        test.swatch("inspect manual availability before the PaletteBench rolls", 0);
+        test.client("run PaletteBench on the supported opaque face catalog", mc -> {
+            checkManualMechanisms((BrushScreen) screen(mc));
+            benchmarkSubtle(preview, true);
+            checkReciprocalSubtle(preview);
+            return true;
+        });
+        test.back("leave the PaletteBench picker intact");
+        test.cancelPreview("cancel the PaletteBench preview without applying");
+        test.client("Palette Bench complete", mc -> screen(mc) == null && BrushClient.selection() == null);
+    }
+
+    private void prepareCreativeStudio() {
+        test.server("prepare the Creative palette studio in clear daylight", p -> {
+            var level = PlaytestWorld.level(p);
+            p.setGameMode(GameType.CREATIVE);
+            p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            p.inventoryMenu.broadcastChanges();
+            PlaytestWorld.freezeTimeAndWeather(p);
+            // The backdrop is one block behind the selection so it won't join the exposed plane.
+            for (var pos : BlockPos.betweenClosed(CENTER.offset(-19, -11, 1), CENTER.offset(19, 11, 1)))
+                level.setBlock(pos, BACKDROP, Block.UPDATE_CLIENTS);
+            wallSupport(level, BACKDROP);
+            level.setBlock(new BlockPos(7, 154, -5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            return PlaytestWorld.teleport(p, level, 7.5, 155, -4.5, 0);
+        });
+        test.client("frame the 31 by 17 wall at eye level", mc -> {
+            if (mc.gameMode.getPlayerMode() != GameType.CREATIVE || !mc.player.getOffhandItem().isEmpty()) return false;
+            mc.options.fov().set(54);
+            return true;
+        });
     }
 
     private record SpriteSnapshot(SwatchSprite contents, NativeImage image, SwatchSample sample,
@@ -3126,7 +3156,8 @@ final class PalettePlaytest {
                     double minChroma = Math.min(.1, Math.min(chroma, Math.hypot(other.a(), other.b())));
                     require(lightness <= .18 + 1e-9 && tint <= .07 + 1e-9,
                             "Subtle exceeded the total lightness or tint span: " + colors);
-                    adjacent |= lightness <= .09 + 1e-9 && tint <= .035 + .25 * minChroma + 1e-9;
+                    double nearbyTint = .015 * Math.max(0, 1 - lightness / .06);
+                    adjacent |= lightness <= .09 + 1e-9 && tint <= .035 + .25 * minChroma + nearbyTint + 1e-9;
                 }
                 require(adjacent, "Subtle added a swatch without a direct neighbor on the row: " + face + " in " + colors);
                 prior.add(tone);
@@ -3208,9 +3239,7 @@ final class PalettePlaytest {
         });
     }
 
-    private void pinkBlend() {
-        String pink = "minecraft:pink_wool";
-        var wool = WorkshopStates.decode(pink);
+    private void preparePinkWall(BlockState wool) {
         test.server("equip a blank brush facing a real Pink Wool wall", p -> {
             for (var pos : wall()) p.level().setBlock(pos, wool, Block.UPDATE_CLIENTS);
             DimensionProbe.freshBlendBrush(p);
@@ -3222,6 +3251,12 @@ final class PalettePlaytest {
             var hit = ToolTarget.pick(mc.player);
             return hit != null && hit.getBlockPos().equals(CENTER) && mc.player.getOffhandItem().isEmpty();
         });
+    }
+
+    private void pinkBlend() {
+        String pink = "minecraft:pink_wool";
+        var wool = WorkshopStates.decode(pink);
+        preparePinkWall(wool);
         attackPinkWall(pink);
         int[] ticks = {0};
         test.client("settle the fresh Pink Wool preview", mc -> {
@@ -3458,7 +3493,7 @@ final class PalettePlaytest {
         }
     }
 
-    private static void benchmarkSubtle(BrushPreview wall) {
+    private static void benchmarkSubtle(BrushPreview wall, boolean reportSamples) {
         // Order and slot counts match the twelve examples in palette-evaluation.md.
         var examples = List.of(
                 "mud_bricks spruce_planks jungle_wood packed_mud stripped_spruce_log",
@@ -3480,6 +3515,7 @@ final class PalettePlaytest {
         var catalog = new TreeSet<>(eligible);
         var logger = LogUtils.getLogger();
         var duplicates = new ArrayList<String>();
+        var unsafe = new TreeSet<String>();
         int lastSeed = 32, runs = 0, missing = 0, cyan = 0, ores = 0;
         logger.info("PaletteBench\tBEGIN\tv1\tSUBTLE\t{}\t{}\topaque\t{}\t{}\t0\t{}", wall.face(), wall.creative(),
                 wall.support().supportsFalling(), wall.support().clearAbove(), lastSeed);
@@ -3505,6 +3541,7 @@ final class PalettePlaytest {
                         duplicates.add("set " + (set + 1) + ", " + item + ", seed " + seed + ": " + strip);
                     var flagged = new ArrayList<String>();
                     for (String face : strip.subList(1, strip.size())) {
+                        if (unsafeCompanion(WorkshopStates.swatchState(wall.source(), face, wall.face()))) unsafe.add(face);
                         String block = Pigments.swatch(face);
                         if (block.equals("minecraft:cyan_glazed_terracotta")) {
                             cyan++;
@@ -3527,8 +3564,37 @@ final class PalettePlaytest {
         for (String face : catalog) textures.computeIfAbsent(faces.textureKey(face), ignored -> new ArrayList<>()).add(face);
         for (var group : textures.values()) logger.info("PaletteBench\tTEXTURE\t{}\t{}", group.getFirst(), String.join(",", group));
         logger.info("PaletteBench\tEND\t{}\t{}\t{}\t{}\t{}", runs, missing, runs * (lastSeed + 1), cyan, ores);
+        if (reportSamples) {
+            for (String id : new TreeSet<>(eligible)) {
+                if (!faces.allowAutomatic(Pigments.swatch(id), PaletteBuilder.Style.SUBTLE)) continue;
+                var tone = faces.averageTone(id);
+                var texture = faces.texture(id);
+                logger.info("PaletteSample\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", id, tone.rgb() & 0xffffff,
+                        texture.lightness(), texture.chroma(), texture.edges(), texture.direction(), texture.scale(), texture.motif());
+            }
+        }
         require(cyan == 0 && ores == 0, "Subtle generated flagged companions: cyan glazed=" + cyan + ", ores=" + ores);
         require(duplicates.isEmpty(), "Subtle generated duplicate visible textures: " + String.join("; ", duplicates));
+        require(unsafe.isEmpty(), "Subtle generated block entities, infested blocks or mechanisms: " + unsafe);
+        var stock = Set.of(stone, "minecraft:dispenser", "minecraft:crafter", "minecraft:infested_stone");
+        var matching = BrushColor.MAIN.forPalette(faces, stone);
+        var restricted = PaletteBuilder.anchored(4, Map.of(0, stone), stock, wall.creative(), matching,
+                PaletteBuilder.Style.SUBTLE).apply(0);
+        require(restricted.equals(List.of(stone)), "Subtle generated a mechanism or infested block in restricted stock: " + restricted);
+    }
+
+    private static boolean unsafeCompanion(BlockState state) {
+        return state.hasBlockEntity() || state.getBlock() instanceof InfestedBlock || state.isSignalSource()
+                || state.hasProperty(BlockStateProperties.TRIGGERED) || state.hasProperty(BlockStateProperties.POWERED)
+                || state.hasProperty(BlockStateProperties.LIT);
+    }
+
+    private static void checkManualMechanisms(BrushScreen editor) {
+        var items = new HashSet<String>();
+        for (int i = 0; i < editor.atlasRows() * COLUMNS; i++)
+            for (String choice : editor.colorMembers(i)) items.add(Pigments.swatch(choice));
+        require(items.containsAll(List.of("minecraft:dispenser", "minecraft:crafter", "minecraft:infested_stone",
+                "minecraft:redstone_block", "minecraft:redstone_lamp")), "The manual picker omitted a mechanism or infested block");
     }
 
     private static void checkReciprocalSubtle(BrushPreview wall) {
@@ -3594,7 +3660,8 @@ final class PalettePlaytest {
             if (supported) {
                 supportedFaces = picker;
                 checkModeSuggestions(anchor, faces);
-                benchmarkSubtle(preview);
+                checkManualMechanisms(editor);
+                benchmarkSubtle(preview, false);
                 checkReciprocalSubtle(preview);
             } else require(picker.equals(supportedFaces), "Removing support changed the full-block picker");
             var expected = new HashSet<>(picker);
@@ -4021,6 +4088,9 @@ final class PalettePlaytest {
             @Override public double contrast(String id) { return source.contrast(id); }
             @Override public Pigments.Texture texture(String id) { return source.texture(id); }
             @Override public Object textureKey(String id) { return source.textureKey(id); }
+            @Override public boolean allowAutomatic(String item, PaletteBuilder.Style style) {
+                return source.allowAutomatic(item, style);
+            }
             @Override public boolean included(String id) { return source.included(id); }
             @Override public boolean supported(String id) { return source.supported(id); }
             @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {

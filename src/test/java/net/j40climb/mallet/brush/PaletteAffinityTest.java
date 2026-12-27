@@ -71,6 +71,48 @@ class PaletteAffinityTest {
         }
     }
 
+    @Test void tintAllowanceFadesWithBrightnessDifferenceAndDoesNotRelaxTheSpan() {
+        var start = new PaletteAffinity(new Tone(1, .6, .08, 0), Texture.NONE);
+        var near = new PaletteAffinity(new Tone(2, .62, .08, .064), Texture.NONE);
+        var distant = new PaletteAffinity(new Tone(3, .66, .08, .064), Texture.NONE);
+        var outside = new PaletteAffinity(new Tone(4, .6, .1, .07), Texture.NONE);
+        assertTrue(start.adjacent(near) && near.adjacent(start));
+        assertFalse(start.adjacent(distant) || distant.adjacent(start));
+        assertFalse(start.withinSpan(outside, false));
+        assertFalse(start.withinSpan(new PaletteAffinity(FACES.tone("gray"), Texture.NONE), false));
+    }
+
+    @Test void autoFiltersApplyToCompanionsAndGradientsButPreserveExplicitFaces() {
+        var source = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape shape) {
+                return List.of("wall", "utility", "duplicate", "other");
+            }
+            @Override public Tone tone(String id) {
+                int index = materials(true, null).indexOf(id);
+                return new Tone(1 + index, .50 + index * .01, 0, 0);
+            }
+            @Override public boolean allowAutomatic(String item, Style style) {
+                return !item.equals("duplicate") && (style == Style.NATURAL || !item.equals("utility"));
+            }
+        };
+        var faces = BrushColor.MAIN.forPalette(source, "wall");
+        var pins = Map.of(0, "wall", 3, "other");
+        for (var style : List.of(Style.SUBTLE, Style.VALUE)) {
+            var roll = PaletteBuilder.anchored(5, Map.of(0, "wall"), Set.of(), true, faces, style);
+            var gradient = PaletteBuilder.anchored(4, pins, Set.of(), true, faces, style);
+            for (int seed = 0; seed < 8; seed++) {
+                assertEquals(List.of("wall", "other"), roll.apply(seed));
+                assertEquals(List.of("wall", "other"), gradient.apply(seed));
+            }
+            var pinned = PaletteBuilder.anchored(4, Map.of(0, "utility", 3, "duplicate"), Set.of(), true, faces, style).apply(0);
+            assertEquals("utility", pinned.getFirst());
+            assertEquals("duplicate", pinned.getLast());
+        }
+        assertEquals(List.of("wall", "utility", "other"),
+                PaletteBuilder.anchored(4, pins, Set.of(), true, faces, Style.NATURAL).apply(0));
+        assertEquals(4, Pigments.suggestions("wall", Set.of(), BrushSettings.Shape.ALL, true, faces).size());
+    }
+
     @Test void intermediateShadeConnectsBothWaysAndCapsTheWholeSpan() {
         for (String start : List.of("gray", "far")) {
             var pair = Set.of("gray", "far");

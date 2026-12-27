@@ -24,7 +24,11 @@ record PaletteAffinity(Tone tone, Texture texture) {
 
     // Within a valid span, a quiet shade still needs a direct neighbor on the row.
     boolean adjacent(PaletteAffinity other) {
-        return lightness(other) <= .09 && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma()));
+        double light = lightness(other);
+        // At similar brightness a subtle hue change can carry the variation.
+        // Keep both the neutral guard and the whole-row span in withinSpan.
+        double allowance = .015 * Math.max(0, 1 - light / .06);
+        return light <= .09 && tint(other) <= .035 + .25 * Math.min(.10, Math.min(chroma(), other.chroma())) + allowance;
     }
 
     double distance(PaletteAffinity other, boolean natural) {

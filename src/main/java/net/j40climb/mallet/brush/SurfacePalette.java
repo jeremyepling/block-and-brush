@@ -29,10 +29,23 @@ final class SurfacePalette {
                 // Weight its closest companions most while still comparing every pair.
                 double weight = j == 0 ? n - i + (i == 1 ? 1 : 0) : 1;
                 pairs += weight;
-                tint += weight * ColorMatch.tint(current.tone(), other.tone());
-                light += weight * Math.abs(current.tone().l() - other.tone().l());
-                grain += weight * Math.hypot(detail.distance(other.texture()), detail.structure(other.texture()));
-                nearest = Math.max(nearest, redundancy(current, other));
+                double hue = ColorMatch.tint(current.tone(), other.tone());
+                double value = Math.abs(current.tone().l() - other.tone().l());
+                double contrast = detail.distance(other.texture());
+                double structure = detail.structure(other.texture());
+                double duplicate = redundancy(current, other);
+                if (!natural) {
+                    // Similar brightness permits more hue variety. A different fine grain
+                    // helps separate two shades without needing more contrast.
+                    hue *= .55 + .45 * Math.min(1, value / .06);
+                    structure *= .4;
+                    double similar = Math.max(0, 1 - ColorMatch.distance(current.tone(), other.tone()) / .035);
+                    duplicate = .55 * duplicate + .45 * similar;
+                }
+                tint += weight * hue;
+                light += weight * value;
+                grain += weight * Math.hypot(contrast, structure);
+                nearest = Math.max(nearest, duplicate);
             }
             repeated += nearest;
             jumps += ColorMatch.distance(current.tone(), row.get(i - 1).tone());

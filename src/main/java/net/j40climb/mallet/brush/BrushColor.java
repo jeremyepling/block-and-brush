@@ -46,6 +46,10 @@ public enum BrushColor {
 
             @Override public boolean supported(String item) { return source.supported(item); }
 
+            @Override public boolean allowAutomatic(String item, PaletteBuilder.Style style) {
+                return source.allowAutomatic(item, style);
+            }
+
             @Override public List<String> variants(String item, String sample) {
                 return source.variants(item, sample);
             }

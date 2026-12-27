@@ -6,6 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.j40climb.mallet.brush.Pigments;
+import net.j40climb.mallet.brush.PaletteBuilder;
+import net.minecraft.world.level.block.InfestedBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
@@ -130,6 +133,18 @@ final class SwatchFace implements Pigments.Faces {
 
     @Override public boolean supported(String item) {
         return support.allows(state(item).getBlock());
+    }
+
+    // Check the item before expanding its rotations. A machine's plain back
+    // has the same gameplay behavior as its front, regardless of the pack.
+    @Override public boolean allowAutomatic(String item, PaletteBuilder.Style style) {
+        var base = state(item);
+        if (base.getBlock() instanceof InfestedBlock) return false;
+        if (style == PaletteBuilder.Style.NATURAL) return true;
+        return !base.hasBlockEntity() && !base.isSignalSource()
+                && !base.hasProperty(BlockStateProperties.TRIGGERED)
+                && !base.hasProperty(BlockStateProperties.POWERED)
+                && !base.hasProperty(BlockStateProperties.LIT);
     }
 
     @Override public List<String> automaticVariants(String item, String sample) {

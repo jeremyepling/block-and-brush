@@ -99,7 +99,8 @@ final class PaletteMatches {
 
     private record Draw(List<String> colors, List<PaletteAffinity> row, Set<Object> seen) {}
 
-    private Draw draw(String anchor, Collection<String> pins, int limit, SplittableRandom random, boolean diversify) {
+    private Draw draw(String anchor, Collection<String> pins, int limit, SplittableRandom random,
+                      boolean diversify, Set<Integer> triedStarts) {
         var remaining = new ArrayList<>(groups);
         var row = new ArrayList<>(references);
         var seen = new HashSet<Object>();
@@ -111,6 +112,7 @@ final class PaletteMatches {
             int index = -1;
             for (int i = 0; i < remaining.size(); i++) {
                 var option = remaining.get(i);
+                if (unique.isEmpty() && triedStarts.contains(option.profile.tone().rgb())) continue;
                 double score = fit(option.profile, row);
                 // An exponential race weights draws by exp(-cost / temperature).
                 // A fixed jitter window made some eligible reverse matches impossible.
@@ -143,15 +145,25 @@ final class PaletteMatches {
         boolean multiple = pins.stream().anyMatch(pin -> !anchor.equals(pin));
         int limit = multiple ? BrushSettings.MAX_MIX : slots;
         var random = seed == 0 ? null : new SplittableRandom(seed);
-        var best = draw(anchor, pins, limit, random, false);
+        var best = draw(anchor, pins, limit, random, false, Set.of());
         if (!multiple && slots >= 3 && groups.size() >= 3) {
             // Always include the reciprocal nearest-neighbor result. Compare it
             // to a bounded set of complete alternatives without rescanning sprites.
             var alternatives = new SplittableRandom(seed);
             double cost = SurfacePalette.cost(best.row, natural);
             int trials = seed == 0 ? 12 : 2;
+            // A first companion can close off an entire direction in color space.
+            // Try distinct starts before revisiting one, without changing Shuffle odds.
+            boolean explore = seed == 0 && !natural;
+            var tried = new HashSet<Integer>();
+            if (explore && !best.colors.isEmpty()) tried.add(best.row.get(1).tone().rgb());
             for (int i = 0; i < trials; i++) {
-                var next = draw(anchor, pins, limit, seed == 0 && i == 0 ? null : alternatives.split(), true);
+                boolean greedy = seed == 0 && (i == 0 || explore && i < 6);
+                var next = draw(anchor, pins, limit, greedy ? null : alternatives.split(), true, tried);
+                if (explore) {
+                    if (next.colors.isEmpty()) tried.clear();
+                    else tried.add(next.row.get(1).tone().rgb());
+                }
                 if (next.colors.size() < best.colors.size()) continue;
                 double candidate = SurfacePalette.cost(next.row, natural);
                 if (next.colors.size() > best.colors.size() || candidate < cost) {

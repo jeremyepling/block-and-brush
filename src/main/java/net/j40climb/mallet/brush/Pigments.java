@@ -493,6 +493,7 @@ public final class Pigments {
         default List<String> materials(boolean creative, Shape filter) { return catalog(creative,filter); }
         default boolean included(String face) { return true; }
         default boolean supported(String item) { return true; }
+        default boolean allowAutomatic(String item, PaletteBuilder.Style style) { return true; }
         default List<String> variants(String item, String sample) { return List.of(item); }
         default List<String> automaticVariants(String item, String sample) { return variants(item, sample); }
         // Additional browser matches never enter the list of automatic palette candidates.
@@ -530,10 +531,16 @@ public final class Pigments {
     // Only automatic placement needs a support check across the entire selection.
     static List<String> candidates(String sample, Set<String> available, Shape filter,
                                    boolean creative, Faces faces, boolean automatic) {
+        return candidates(sample, available, filter, creative, faces, automatic, item -> true);
+    }
+
+    static List<String> candidates(String sample, Set<String> available, Shape filter,
+                                   boolean creative, Faces faces, boolean automatic,
+                                   java.util.function.Predicate<String> allowed) {
         var result = new ArrayList<String>();
         for (String item : faces.materials(creative, filter)) {
             if (!suggestible(item, creative) || !available.isEmpty() && !available.contains(item)) continue;
-            if (automatic && !faces.supported(item)) continue;
+            if (automatic && (!faces.supported(item) || !allowed.test(item))) continue;
             var variants = automatic ? faces.automaticVariants(item, sample) : faces.variants(item, sample);
             for (String face : variants) if (faces.included(face)) result.add(face);
         }

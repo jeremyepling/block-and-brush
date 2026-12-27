@@ -59,7 +59,7 @@ public final class PaletteBuilder {
         ramp[steps - 1] = end;
         for (int i = 1; i < steps; i++) if (ramp[i] == null) ramp[i] = locked.get(i);
 
-        fillGradient(ramp, 0, steps - 1, candidates(start, available, creative, faces),
+        fillGradient(ramp, 0, steps - 1, candidates(start, available, creative, faces, style),
                 new Controls(colorShift, seed, faces, style), range, curve);
         var pins = new HashSet<>(locked.keySet());
         pins.add(0);
@@ -97,7 +97,7 @@ public final class PaletteBuilder {
         var template = new String[size];
         stops.forEach((slot, id) -> template[slot] = id);
         String from = template[first], to = template[last];
-        var inside = last - first + 1 > stops.size() ? candidates(from, available, creative, faces) : List.<String>of();
+        var inside = last - first + 1 > stops.size() ? candidates(from, available, creative, faces, style) : List.<String>of();
         var left = first > 0 || first == last ? blend(from, stops, available, creative, faces, style) : null;
         var right = last < size - 1 && last != first ? blend(to, stops, available, creative, faces, style) : null;
         return seed -> {
@@ -186,7 +186,7 @@ public final class PaletteBuilder {
 
     public static Blend blend(String anchor, Map<Integer,String> locked, Set<String> available,
                               boolean creative, Pigments.Faces faces, Style style) {
-        var matches = PaletteMatches.rank(anchor, locked.values(), candidates(anchor, available, creative, faces),
+        var matches = PaletteMatches.rank(anchor, locked.values(), candidates(anchor, available, creative, faces, style),
                 faces, style);
         return new Blend(anchor, Map.copyOf(locked), matches);
     }
@@ -235,14 +235,16 @@ public final class PaletteBuilder {
         return visible != null ? visible : Tone.of(Pigments.rgb(id));
     }
 
-    private static List<String> candidates(String start, Set<String> available, boolean creative, Pigments.Faces faces) {
-        return Pigments.candidates(start, available, Pigments.paletteShape(start), creative, faces, true);
+    private static List<String> candidates(String start, Set<String> available, boolean creative,
+                                           Pigments.Faces faces, Style style) {
+        return Pigments.candidates(start, available, Pigments.paletteShape(start), creative, faces, true,
+                item -> faces.allowAutomatic(item, style));
     }
 
     /** Rank eligible neighbors for nearby palettes and single-color strokes, closest first. */
     public static List<String> neighbors(String anchor, Set<String> available, boolean creative, Pigments.Faces faces) {
         Tone base = tone(anchor, faces);
-        return candidates(anchor, available, creative, faces).stream()
+        return Pigments.candidates(anchor, available, Pigments.paletteShape(anchor), creative, faces, true).stream()
                 .filter(id -> !anchor.equals(id))
                 .sorted(Comparator.comparingDouble(id -> ColorMatch.squared(base, tone(id, faces)))).toList();
     }
