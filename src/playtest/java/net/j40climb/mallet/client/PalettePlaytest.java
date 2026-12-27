@@ -322,6 +322,16 @@ final class PalettePlaytest {
             patternStrip();
             editControls();
             searchControls();
+            test.cancelPreview("finish the icon tour and its remembered pattern drafts");
+            test.openEditor();
+            test.client("start the Gradient fixture with a new wall selection", mc -> {
+                var editor = (BrushScreen) screen(mc);
+                preview = editor.preview();
+                automaticBlend(preview, "minecraft:magenta_concrete", false);
+                require(editor.paletteStyle() == PaletteBuilder.Style.SUBTLE, "The new wall restored an earlier style");
+                opening = preview;
+                return true;
+            });
         }
         // Each freshly opened surface starts with its own sampled palette.
         if (first) {
@@ -334,7 +344,8 @@ final class PalettePlaytest {
             test.back("cancel the empty swatch without adding a color");
             unchangedPreview();
         }
-        prepareFiveSwatchMagentaFixture(PaletteBuilder.Style.SUBTLE);
+        pattern("vertical");
+        fillFiveSwatchFixture(PaletteBuilder.Style.DARK);
         appendMaterial(5, "minecraft:andesite");
         test.swatch("target the sixth color before unpinning it for Gradient", 5);
         test.click("unpin the sixth color", BrushPlaytest.cellCenter(5), 56);
@@ -350,10 +361,13 @@ final class PalettePlaytest {
         });
         test.client("both endpoints remain pinned after removing a different pin", mc -> {
             var editor = (BrushScreen) screen(mc);
-            require(editor.pinned(0) && editor.pinned(6) && !editor.pinned(5), "Removal lost or moved a pin");
+            require(editor.preview().settings().pattern().equals("vertical")
+                    && editor.paletteStyle() == PaletteBuilder.Style.DARK
+                    && editor.workingColors().getFirst().equals(from) && editor.workingColors().get(6).equals(to)
+                    && editor.pinned(0) && editor.pinned(6) && !editor.pinned(5),
+                    "Removal lost a pinned endpoint or changed the active Gradient draft");
             return true;
         });
-        pattern("vertical");
         test.click("regenerate the unpinned interior between the two endpoints", SHUFFLE_X, SHUFFLE_Y);
         revision("receive the exact live Gradient stops for " + name, next -> {
             var settings = next.settings();
@@ -1836,9 +1850,11 @@ final class PalettePlaytest {
             checkAutomaticPins(editor, editor.workingColors().size(), 1);
             return true;
         });
-        if (style == PaletteBuilder.Style.NATURAL) {
-            nextPaletteStyle(style);
-        }
+        if (style == PaletteBuilder.Style.NATURAL) nextPaletteStyle(style);
+        fillFiveSwatchFixture(style);
+    }
+
+    private void fillFiveSwatchFixture(PaletteBuilder.Style style) {
         var expected = new ArrayList<String>();
         test.client("fill the fixed-width editing fixture when the opening has fewer than five choices", mc -> {
             var editor = (BrushScreen) screen(mc);

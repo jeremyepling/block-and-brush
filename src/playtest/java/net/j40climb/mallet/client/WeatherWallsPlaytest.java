@@ -55,6 +55,21 @@ final class WeatherWallsPlaytest {
 
     void steps() {
         SurfaceWallsPlaytest.prepareGallery(test);
+        test.server("lock the Weather Walls gallery to clear noon", p -> {
+            var server = PlaytestWorld.level(p).getServer();
+            var source = server.createCommandSourceStack();
+            server.getCommands().performPrefixedCommand(source, "time set noon");
+            server.getCommands().performPrefixedCommand(source, "weather clear");
+            return true;
+        });
+        test.client("receive the clear noon lighting", mc -> {
+            boolean clear = !mc.level.isRaining() && !mc.level.isThundering();
+            //? if >=26.3 {
+            /*return clear && Math.floorMod(mc.level.getOverworldClockTime(), 24000) == 6000;
+            *///?} else {
+            return clear;
+            //?}
+        });
         for (var family : List.of(SHADOW, GROUND, RUNOFF, GRADIENT)) {
             for (int style = 0; style < family.styles().size(); style++) capture(family, style);
         }
@@ -85,9 +100,19 @@ final class WeatherWallsPlaytest {
             require(!preview.blocks().isEmpty() && preview.blocked().isEmpty(), "No valid wall preview for " + filename);
             require(preview.blocks().keySet().stream().anyMatch(pos -> weatherRegion(family, pos)),
                     "Weathering missed its defining geometry for " + filename);
-            for (var pos : preview.blocks().keySet())
-                require(original(family, STONE, new BlockPos(pos.x(), pos.y(), pos.z())).is(Blocks.STONE),
-                        "Weathering reached a window or its frame at " + pos);
+            for (var pos : preview.blocks().keySet()) {
+                var cell = new BlockPos(pos.x(), pos.y(), pos.z());
+                require(cell.getZ() == CENTER.getZ() && Math.abs(cell.getX() - CENTER.getX()) <= HALF_WIDTH
+                        && Math.abs(cell.getY() - CENTER.getY()) <= HALF_HEIGHT && original(family, STONE, cell).is(Blocks.STONE),
+                        "Weathering reached outside the original stone surface at " + pos);
+                if (family == RUNOFF)
+                    require(runoffRegion(pos, preview.settings().reach()), "Runoff reached outside the selected stone sill columns at " + pos);
+            }
+            if (family == RUNOFF) for (int x : new int[]{-9, -8, -7, 7, 8, 9}) {
+                var sill = CENTER.offset(x, 1, 0);
+                require(preview.blocks().containsKey(new Point(sill.getX(), sill.getY(), sill.getZ())),
+                        "Runoff omitted a stone sill cell at " + sill);
+            }
             return true;
         });
         test.apply("apply " + filename + " through the real footer");
@@ -118,7 +143,7 @@ final class WeatherWallsPlaytest {
             var level = PlaytestWorld.level(p);
             for (var pos : wall()) {
                 level.setBlock(pos, original(wall, source, pos), Block.UPDATE_CLIENTS);
-                level.setBlock(pos.south(), window(wall, pos) ? RECESS : GRAY, Block.UPDATE_CLIENTS);
+                level.setBlock(pos.south(), openingCell(wall, pos) ? RECESS : GRAY, Block.UPDATE_CLIENTS);
                 level.setBlock(pos.north(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 level.setBlock(pos.north(2), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
@@ -139,9 +164,14 @@ final class WeatherWallsPlaytest {
         test.client("read the actual sampled " + source + " selection", mc -> {
             var editor = (BrushScreen) screen(mc);
             var opened = editor.preview();
-            if (opened.requestPalette() || !opened.equals(BrushClient.selection())) return false;
-            require(opened.source().equals(source) && opened.face() == Direction.NORTH && opened.support().supportsFalling(),
-                    "The brush sampled the wrong weathering surface");
+            if (opened.requestPalette() || !opened.equals(BrushClient.selection()) || WorkshopTarget.selectedCount() == 0) return false;
+            int expectedCells = (2 * HALF_WIDTH + 1) * (2 * HALF_HEIGHT + 1) - (wall == RUNOFF ? 2 * 3 * 3 : 0);
+            boolean expectedFallingSupport = wall != RUNOFF;
+            require(opened.source().equals(source) && opened.face() == Direction.NORTH
+                    && opened.support().supportsFalling() == expectedFallingSupport && WorkshopTarget.selectedCount() == expectedCells,
+                    "Wrong weathering selection: source=" + opened.source() + ", face=" + opened.face()
+                            + ", support=" + opened.support() + ", cells=" + WorkshopTarget.selectedCount()
+                            + " (expected " + expectedCells + ")");
             if (fresh) require(opened.settings().pattern().equals("blend") && editor.paletteStyle() == Style.SUBTLE
                     && snapshot(editor).pins().equals(Map.of(0, source)), "Fresh weathering did not start from the ordinary sampled Blend");
             preview = opened;
@@ -356,31 +386,40 @@ final class WeatherWallsPlaytest {
                 settings.size(), settings.reach(), LAYOUT_SEED, settings.tuning());
     }
 
-    private static boolean window(Family family, BlockPos pos) {
-        return family == RUNOFF && Math.abs(Math.abs(pos.getX() - CENTER.getX()) - 8) <= 2
-                && pos.getY() >= CENTER.getY() + 1 && pos.getY() <= CENTER.getY() + 5;
+    private static boolean openingCell(Family family, BlockPos pos) {
+        int y = pos.getY() - CENTER.getY();
+        return family == RUNOFF && Math.abs(Math.abs(pos.getX() - CENTER.getX()) - 8) <= 1 && y >= 2 && y <= 4;
     }
 
     private static BlockState original(Family family, String source, BlockPos pos) {
-        if (!window(family, pos)) return WorkshopStates.decode(source);
-        int x = Math.abs(Math.abs(pos.getX() - CENTER.getX()) - 8), y = pos.getY() - CENTER.getY();
-        return x == 2 || y == 1 || y == 5 ? FRAME : Blocks.AIR.defaultBlockState();
+        // The stone lintel, jambs and sill belong to the same plane and the same sample.
+        return openingCell(family, pos) ? Blocks.AIR.defaultBlockState() : WorkshopStates.decode(source);
     }
 
     private static boolean matches(Level level, Family family, String source, BrushPreview preview) {
         for (var pos : wall()) {
             String id = preview == null ? null : preview.blocks().get(new Point(pos.getX(), pos.getY(), pos.getZ()));
             var expected = id == null ? original(family, source, pos) : WorkshopStates.decode(id);
-            if (level.getBlockState(pos) != expected) return false;
+            if (level.getBlockState(pos) != expected
+                    || level.getBlockState(pos.south()) != (openingCell(family, pos) ? RECESS : GRAY)) return false;
+        }
+        if (family == SHADOW) for (int x = -12; x <= 12; x++) for (int depth = 1; depth <= 2; depth++) {
+            if (level.getBlockState(CENTER.offset(x, 5, -depth)) != FRAME) return false;
         }
         return true;
+    }
+
+    private static boolean runoffRegion(Point pos, int reach) {
+        int x = pos.x() - CENTER.getX(), y = pos.y() - CENTER.getY();
+        // The first runoff cell is the stone sill, directly beneath the first air block.
+        return Math.abs(Math.abs(x) - 8) <= 1 && y <= 1 && y > 1 - reach;
     }
 
     private static boolean weatherRegion(Family family, Point pos) {
         int x = pos.x() - CENTER.getX(), y = pos.y() - CENTER.getY();
         if (family == SHADOW) return Math.abs(x) <= 12 && y >= 0 && y < 5;
         if (family == GROUND) return y == -HALF_HEIGHT;
-        if (family == RUNOFF) return Math.abs(Math.abs(x) - 8) < 2 && y <= 0;
+        if (family == RUNOFF) return runoffRegion(pos, HALF_HEIGHT);
         return Math.abs(x) <= HALF_WIDTH && pos.z() == CENTER.getZ();
     }
 }
