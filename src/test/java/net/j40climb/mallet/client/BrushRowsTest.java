@@ -1,6 +1,10 @@
 package net.j40climb.mallet.client;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.j40climb.mallet.brush.PaletteBuilder;
+import net.j40climb.mallet.brush.Pigments;
 import net.j40climb.mallet.brush.BrushColor;
 import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
@@ -18,11 +22,11 @@ class BrushRowsTest {
         var ordered = draft.settings().withColors(draft.mix);
         var source = rows.load(BrushPreset.sampled(ordered, false), false);
         var switched = rows.switchTo(BrushPattern.GRADIENT, new BrushDraft(ordered), source,
-                java.util.Set.of(), true, net.j40climb.mallet.brush.Pigments.CATALOG_FACES);
+                Set.of(), true, new Pigments.Faces() {});
         assertEquals(ordered.mix(), switched.settings().mix());
-        assertEquals(java.util.Map.of(0, BASE), switched.palette().locked);
+        assertEquals(Map.of(0, BASE), switched.palette().locked);
         switched.palette().paintSlot(new BrushDraft(switched.settings()), 1, "minecraft:tuff", BrushColor.MAIN);
-        assertEquals(net.j40climb.mallet.brush.PaletteBuilder.Scheme.BLEND, switched.palette().scheme);
+        assertEquals(PaletteBuilder.Scheme.BLEND, switched.palette().scheme);
     }
 
     @Test void switchingPatternsScopesPaletteUndoAndRestoresPlacement() {
