@@ -155,9 +155,23 @@ try {
     if ($PaletteBenchOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Palette Bench complete' -Quiet)) {
         throw "Missing Palette Bench assertions in $log"
     }
-    if ($PaletteBenchOnly -and $Target -eq '26.3' -and $Loader -eq 'Fabric' -and
-        !(Select-String -LiteralPath $log -SimpleMatch "PaletteBench`tEND`t61`t0`t2013`t0`t0" -Quiet)) {
-        throw "Expected all 2,013 Palette Bench rolls over 61 anchors in $log"
+    if ($PaletteBenchOnly -and $Target -eq '26.3' -and $Loader -eq 'Fabric') {
+        if (!(Select-String -LiteralPath $log -SimpleMatch "PaletteBench`tEND`t61`t0`t15677`t0`t0" -Quiet)) {
+            throw "Expected all 15,677 Palette Bench rolls over 61 cases in $log"
+        }
+        $probePattern = 'PaletteAnchor\t(?<style>SUBTLE|NATURAL)\t(?<anchor>[^\t]+)\t[^\t]+\t(?<seed>\d+)\t\S+$'
+        $probes = @(Select-String -LiteralPath $log -Pattern $probePattern)
+        $groups = @($probes | Group-Object {
+            $parts = $_.Matches[0].Groups
+            "$($parts['style'].Value)`t$($parts['anchor'].Value)"
+        })
+        $incomplete = @($groups | Where-Object {
+            $seeds = @($_.Group | ForEach-Object { [int]$_.Matches[0].Groups['seed'].Value } | Sort-Object -Unique)
+            $_.Count -ne 257 -or $seeds.Count -ne 257 -or $seeds[0] -ne 0 -or $seeds[-1] -ne 256
+        })
+        if ($probes.Count -ne 7710 -or $groups.Count -ne 30 -or $incomplete.Count) {
+            throw "Expected all 7,710 PaletteAnchor probes over 15 anchors and two styles in $log (found $($probes.Count) probes, $($groups.Count) groups and $($incomplete.Count) incomplete groups)"
+        }
     }
     if ($SurfaceWalls -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Surface walls complete' -Quiet)) {
         throw "Missing Surface walls assertions in $log"
