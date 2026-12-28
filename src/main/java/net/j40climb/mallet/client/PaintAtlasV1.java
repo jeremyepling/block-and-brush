@@ -31,6 +31,11 @@ public final class PaintAtlasV1 {
         return PaintIntentV1.plan(material, intent, xyz, savedMix, loaded(Direction.NORTH));
     }
 
+    public static PaintIntentV1.Layout compose(String material, String intent, String pattern, String surface,
+                                               String tint, List<String> endpoints, int[] xyz, List<String> savedMix) {
+        return PaintIntentV1.compose(material, intent, pattern, surface, tint, endpoints, xyz, savedMix, loaded(Direction.NORTH));
+    }
+
     /** Creative reference surface. Suggestions exclude unsupported falling blocks. */
     public static PaintInsightsV1.Report describe(List<String> row, Direction direction, int seed, int size) {
         var faces = loaded(direction);

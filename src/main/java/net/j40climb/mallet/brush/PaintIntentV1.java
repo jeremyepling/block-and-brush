@@ -16,12 +16,17 @@ public final class PaintIntentV1 {
         public Material { candidates = List.copyOf(candidates); }
     }
     public record Treatment(String id, String purpose, String avoid, String pattern) {}
-    public record Catalog(int version, List<Material> materials, List<Treatment> treatments, int maxCells) {
-        public Catalog { materials = List.copyOf(materials); treatments = List.copyOf(treatments); }
+    public record Option(String id, String purpose, String avoid) {}
+    public record Catalog(int version, List<Material> materials, List<Treatment> treatments, int maxCells,
+                          List<Option> patterns, Map<String,String> surfaces, Map<String,String> tints, List<String> blocks) {
+        public Catalog { materials = List.copyOf(materials); treatments = List.copyOf(treatments);
+            patterns = List.copyOf(patterns); surfaces = Map.copyOf(surfaces); tints = Map.copyOf(tints);
+            blocks = java.util.stream.Stream.concat(materials.stream().flatMap(m -> m.candidates().stream()),
+                    blocks.stream()).distinct().toList(); }
     }
     public record Layout(String material, String intent, String pattern, int size, int seed,
-                         List<String> mix, String slots) {
-        public Layout { mix = List.copyOf(mix); }
+                         List<String> mix, String slots, String surface, String tint, List<String> endpoints) {
+        public Layout { mix = List.copyOf(mix); endpoints = List.copyOf(endpoints); }
     }
 
     private static Material material(String id, String appearance, String... choices) {
@@ -46,7 +51,7 @@ public final class PaintIntentV1 {
                     "A flat surface or local stains only", "vertical"),
             new Treatment("darken_up", "Pale at the foot, deepening toward the top.",
                     "A flat surface or local stains only", "vertical")
-    ), 16384);
+    ), 16384, PaintChoices.PATTERNS, PaintChoices.SURFACES, PaintChoices.TINTS, PaintChoices.EXTRA);
 
     public static Catalog catalog() { return CATALOG; }
 
@@ -92,28 +97,62 @@ public final class PaintIntentV1 {
 
     /** A saved mix pins earlier material choices when extending or resizing a design. */
     public static Layout plan(String materialId, String intent, int[] xyz, List<String> savedMix, Pigments.Faces faces) {
+        return compose(materialId, intent, "", "all", "", List.of(), xyz, savedMix, faces);
+    }
+
+    /** Optional pattern, surface, tint and endpoint controls. An empty string means infer the pattern or no tint. */
+    public static Layout compose(String materialId, String intent, String pattern, String surface, String tint,
+                                 List<String> endpoints, int[] xyz, List<String> savedMix, Pigments.Faces faces) {
         var material = material(materialId);
         var treatment = treatment(intent);
+        if (!CATALOG.surfaces().containsKey(surface) || !tint.isEmpty() && !CATALOG.tints().containsKey(tint))
+            throw new IllegalArgumentException("Unknown surface or tint");
+        if (!endpoints.isEmpty() && (endpoints.size()!=2 || endpoints.getFirst().equals(endpoints.getLast())
+                || !CATALOG.blocks().containsAll(endpoints) || !tint.isEmpty()))
+            throw new IllegalArgumentException("Choose two different supported blocks");
+        if (pattern.isEmpty()) pattern = endpoints.isEmpty() ? treatment.pattern() : "vertical";
+        boolean gradient = pattern.equals("vertical") || pattern.equals("horizontal");
+        if (!BrushSettings.PATTERNS.contains(pattern) || !endpoints.isEmpty() && !gradient)
+            throw new IllegalArgumentException("Invalid pattern");
         if (xyz.length == 0 || xyz.length % 3 != 0 || xyz.length > CATALOG.maxCells() * 3)
             throw new IllegalArgumentException("Expected bounded triples of masonry coordinates");
         var cells = new LinkedHashMap<Point,Cell>();
-        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        var points = new ArrayList<Point>();
         for (int i = 0; i < xyz.length; i += 3) {
             for (int j = i; j < i + 3; j++) if (xyz[j] < -128 || xyz[j] > 128)
                 throw new IllegalArgumentException("Use local coordinates");
             var p = new Point(xyz[i], xyz[i + 1], xyz[i + 2]);
             if (cells.put(p, new Cell(material.candidates().getFirst(), null)) != null)
                 throw new IllegalArgumentException("Repeated masonry coordinate");
-            minY = Math.min(minY, p.y());
-            maxY = Math.max(maxY, p.y());
+            points.add(p);
         }
-        boolean gradient = treatment.pattern().equals("vertical");
-        if (gradient && minY == maxY) throw new IllegalArgumentException("A vertical fade needs height");
-        var mix = savedMix.isEmpty() ? choose(material, treatment, faces) : List.copyOf(savedMix);
-        if (mix.size() > material.candidates().size() || gradient && mix.size() != material.candidates().size()
-                || !material.candidates().containsAll(mix) || !mix.contains(material.candidates().getFirst())
-                || mix.stream().distinct().count() != mix.size()
-                || (!gradient && !mix.getFirst().equals(material.candidates().getFirst())))
+        var normals = PaintChoices.select(cells.keySet(), surface);
+        if (!surface.equals("all")) cells.keySet().retainAll(normals.keySet());
+        var ys = cells.keySet().stream().mapToInt(Point::y).summaryStatistics();
+        int minY = ys.getMin(), maxY = ys.getMax();
+        boolean alongZ = surface.equals("west") || surface.equals("east");
+        if (gradient) {
+            boolean horizontal = pattern.equals("horizontal");
+            if (horizontal && cells.keySet().stream().mapToInt(p -> alongZ ? p.z() : p.x()).distinct().count()<2
+                    || !horizontal && minY == maxY) throw new IllegalArgumentException("A fade needs a span");
+            // One common positive axis across all faces of a connected design.
+            normals.clear();
+            var normal = alongZ ? new Point(-1,0,0) : new Point(0,0,1);
+            for (Point p : cells.keySet()) normals.put(p, normal);
+        }
+        var mix = List.copyOf(savedMix);
+        if (mix.isEmpty()) {
+            var style = gradient ? treatment(intent.equals("darken_up") ? "darken_up" : "lighten_up") : treatment;
+            mix = endpoints.isEmpty() ? choose(material, style, faces) :
+                    PaintChoices.ramp(endpoints, faces, CATALOG.blocks());
+            if (!tint.isEmpty()) mix = PaintChoices.tint(mix,tint,faces);
+        }
+        if (mix.isEmpty() || mix.size()>5 || !CATALOG.blocks().containsAll(mix)
+                || mix.stream().distinct().count()!=mix.size()
+                || !endpoints.isEmpty() && (!mix.getFirst().equals(endpoints.getFirst()) || !mix.getLast().equals(endpoints.getLast()))
+                || endpoints.isEmpty() && tint.isEmpty() && (!material.candidates().containsAll(mix)
+                || !mix.contains(material.candidates().getFirst()) || gradient && mix.size()!=material.candidates().size()
+                || !gradient && !treatment.pattern().equals("vertical") && !mix.getFirst().equals(material.candidates().getFirst())))
             throw new IllegalArgumentException("Saved paint row does not match material");
         int size = Math.clamp(3 + (maxY - minY) / 6, 3, 9);
         int weight = switch (intent) {
@@ -122,15 +161,18 @@ public final class PaintIntentV1 {
             default -> 70;
         };
         int seed = 42;
-        var settings = new BrushSettings(gradient ? "gradient" : "texture", treatment.pattern(), mix,
+        boolean weather = List.of("ground","shadow","runoff").contains(pattern);
+        var settings = new BrushSettings(gradient ? "gradient" : weather ? "weather" : "texture", pattern, mix,
                 false, 100, size, BrushSettings.DEFAULT_REACH, seed, new BrushSettings.Tuning(weight, 1, 1, false, gradient));
-        var painted = Patterns.paint(cells, Map.of(), settings, cells::containsKey);
-        var slots = new StringBuilder(cells.size());
-        for (var p : cells.keySet()) {
+        var painted = weather ? Patterns.changes(cells, normals, settings, cells::containsKey, cells::containsKey, java.util.Set.of())
+                : Patterns.paint(cells, normals, settings, cells::containsKey);
+        var slots = new StringBuilder(points.size());
+        for (var p : points) {
+            if (!painted.containsKey(p)) { slots.append('-'); continue; }
             int slot = mix.indexOf(painted.get(p));
             if (slot < 0) throw new IllegalStateException("Unexpected paint material");
             slots.append(slot);
         }
-        return new Layout(materialId, intent, treatment.pattern(), size, seed, mix, slots.toString());
+        return new Layout(materialId, intent, pattern, size, seed, mix, slots.toString(), surface, tint, endpoints);
     }
 }

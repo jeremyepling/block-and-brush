@@ -30,6 +30,31 @@ class PaintIntentV1Test {
         }
     }
 
+    @Test void describePatternsSelectOnlyTheEnvelopeAndInferEndpointGradients() {
+        var catalog = PaintIntentV1.catalog();
+        assertEquals(PaintInsightsV1.patterns(), catalog.patterns().stream().map(PaintIntentV1.Option::id).sorted().toList());
+        for (var block : catalog.blocks()) assertNotNull(Pigments.CATALOG_FACES.tone(block),block);
+        int[] box = IntStream.range(0,27).flatMap(i -> IntStream.of(i%3,i/3%3,i/9)).toArray();
+        var ends = List.of("minecraft:deepslate_tiles","minecraft:moss_block");
+        var fade = PaintIntentV1.compose("cool_stone","balanced","","north","",ends,box,List.of(),Pigments.CATALOG_FACES);
+        assertEquals("vertical",fade.pattern());
+        assertEquals("0".repeat(3),fade.slots().substring(0,3));
+        assertEquals(ends.getLast(),fade.mix().get(fade.slots().charAt(8)-'0'));
+        assertEquals("-".repeat(18),fade.slots().substring(9));
+        for (var face : catalog.surfaces().keySet()) {
+            var green = PaintIntentV1.compose("cool_stone","balanced","patches",face,"green",List.of(),box,List.of(),Pigments.CATALOG_FACES);
+            assertEquals(face.equals("all") ? 27 : face.equals("outside") ? 24 : 9, green.slots().chars().filter(c -> c!='-').count());
+            assertNotEquals("minecraft:stone_bricks",green.mix().getFirst());
+        }
+        for (var pattern : PaintInsightsV1.patterns()) {
+            var plan = PaintIntentV1.compose("cool_stone","expressive",pattern,"all","",List.of(),WALL,List.of(),Pigments.CATALOG_FACES);
+            assertEquals(pattern,plan.pattern());
+            assertEquals(400,plan.slots().length());
+        }
+        assertThrows(IllegalArgumentException.class, () -> PaintIntentV1.compose("red_brick","quiet","","top","",
+                List.of("minecraft:chest","minecraft:stone"),box,List.of(),Pigments.CATALOG_FACES));
+    }
+
     @Test void pinPriorChoicesAndRejectMismatchedOrUnsafeInput() {
         var anchor = List.of("minecraft:cut_sandstone");
         assertEquals("0".repeat(400), PaintIntentV1.plan("warm_limestone", "quiet", WALL, anchor).slots());

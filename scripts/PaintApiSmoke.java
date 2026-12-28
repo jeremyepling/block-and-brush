@@ -6,6 +6,8 @@ import net.j40climb.mallet.brush.PaintInsightsV1;
 class PaintApiSmoke {
     public static void main(String[] args) {
         var catalog = PaintIntentV1.catalog();
+        if (catalog.patterns().size()!=8 || !catalog.surfaces().containsKey("north") || !catalog.tints().containsKey("green"))
+            throw new AssertionError("Missing brush vocabulary");
         for (var material : catalog.materials()) for (var treatment : catalog.treatments()) {
             var layout = PaintIntentV1.plan(material.id(), treatment.id(), new int[]{0,0,0, 0,6,0}, List.of());
             if (layout.slots().length() != 2 || !layout.pattern().equals(treatment.pattern()))
