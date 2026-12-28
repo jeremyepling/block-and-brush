@@ -18,4 +18,15 @@ var wall = PaintInsightsV1.sample(row, "patches", 42, 4);
 
 For a quiet background compare the same row and seed under random, patches and blend. Count isolated cells and neighboring changes, then check the work from a normal viewing distance. Ground, runoff and shadow need geometry to motivate their distribution. A low edge count alone cannot tell you whether the treatment reads well.
 
+## Ask the loaded client
+
+Call `net.j40climb.mallet.client.PaintAtlasV1.describe(row)` from a Minecraft client tick. That overload studies the north side at seed 42 and size 4. Use `describe(row, direction, seed, size)` for a specific direction. Check the registry and supply one to nine valid choices. Keep this entry point off the dedicated server. The public report uses ordinary Java records. A consumer can pass it through Gson unmodified.
+
+The existing Block & Brush sprite loader measures the block atlas during stitching. The query uses the same SwatchFace implementation as the Paintbrush. It reads attached metadata for plain sprites, resolves tinted and weighted appearances once per cached face, and drops the face cache on the next request after the model set changes. Tint uses the inventory color. The API never opens the editor or reads the player's inventory. The default reference surface excludes falling blocks from automatic suggestions.
+
+* `study` gives original order, pair relationships and native alternative rows for Blend. `textures` follows input order. Check `textureKnown` before using deviations, edge strength, direction, scale or motif. `groups` resolves group indices to names. `largestStep` compares consecutive values in lightness order and is absent for a single swatch.
+* `subtle` resolves four material roles from direct neighbors of the pinned base within its bounded group. A role can reuse the anchor. A consumer can keep these final block choices in a design without copying the atlas or reproducing affinity weights.
+* `patterns` compares the same requested row with every native pattern. The window leaves 272 cells and 500 shared edges. Isolation means no matching four-way neighbor among at least two valid neighbors. The counts are per input slot. A low count can also mean flat coverage.
+* `PaintInsightsV1.describe(row, seed, size)` is the offline reference equivalent. Its catalog does not contain live grain measurements. Use the client API to judge texture.
+
 Run `java --class-path <release.jar> scripts/PaintApiSmoke.java 26.3-fabric` from the project root, substituting the matching target. The fixture consumes the public interface without the development classpath. The JUnit suite covers all patterns, catalog and supplied faces, unsupported IDs, seeded choices, group span, texture and orientation.

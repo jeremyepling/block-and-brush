@@ -13,6 +13,9 @@ class PaintApiSmoke {
             var panel = PaintInsightsV1.sample(row, pattern, 42, 4);
             if (panel.slots().stream().filter(i -> i >= 0).count() != 272) throw new AssertionError(pattern);
         }
+        var report = PaintInsightsV1.describe(List.of("minecraft:stone", "minecraft:gold_block"), 42, 4);
+        if (report.patterns().size() != 8 || !report.subtle().light().equals("minecraft:stone"))
+            throw new AssertionError("Unsafe finish");
         check("pale_oak_planks", !args[0].startsWith("1.21.1-"));
         check("poplar_planks", args[0].startsWith("26.3-") || args[0].startsWith("26.4.1-"));
         System.out.println(args[0] + " PaintInsightsV1 passed");

@@ -52,6 +52,24 @@ class PaintInsightsV1Test {
         assertTrue(study.pairs().getLast().sameShade());
     }
 
+    @Test void reportOwnsTheFinishAndCountsAllSharedEdgesExceptTheOpening() {
+        var row = List.of("minecraft:cut_sandstone", "minecraft:brown_terracotta", "minecraft:dripstone_block",
+                "minecraft:sandstone", "minecraft:smooth_sandstone");
+        var report = PaintInsightsV1.describe(row, 42, 4);
+        assertEquals(new PaintInsightsV1.Finish(row.get(3), row.get(3), row.get(0), row.get(4)), report.subtle());
+        assertEquals(row.get(2), report.largestStep().darker());
+        assertEquals(row.get(3), report.largestStep().lighter());
+        assertEquals(8, report.patterns().size());
+        for (var score : report.patterns()) {
+            assertEquals(272, score.cells());
+            assertEquals(500, score.sharedEdges());
+            assertEquals(272, score.counts().stream().mapToInt(Integer::intValue).sum());
+            if (score.pattern().equals("random")) assertEquals(103, score.isolated());
+            if (score.pattern().equals("patches")) assertEquals(13, score.isolated());
+        }
+        assertNull(PaintInsightsV1.describe(List.of(STONE), 42, 4).largestStep());
+    }
+
     @Test void nearbyStepsCannotBridgeAWholeRowAndBusyTextureSplitsAGroup() {
         var row = List.of(STONE, BRICKS, "minecraft:tuff", "minecraft:andesite", "minecraft:diorite");
         var faces = new Pigments.Faces() {
@@ -65,6 +83,9 @@ class PaintInsightsV1Test {
             }
         };
         var study = PaintInsightsV1.analyze(row, "blend", 0, faces);
+        var report = PaintInsightsV1.describe(row, 42, 4, faces);
+        assertEquals(.20, report.textures().getLast().edges());
+        assertNotEquals(row.getLast(), report.subtle().light());
         assertFalse(study.catalogOnly());
         assertTrue(study.shades().getLast().textureKnown());
         assertFalse(study.shades().getLast().passesQuietFilter());

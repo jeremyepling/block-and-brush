@@ -108,8 +108,12 @@ public final class PaintInsightsV1 {
     }
 
     public static Panel sample(List<String> row, String pattern, int seed, int size) {
+        return sample(row, pattern, seed, size, Pigments.CATALOG_FACES);
+    }
+
+    public static Panel sample(List<String> row, String pattern, int seed, int size, Faces faces) {
         var ids = BrushSettings.checkedMix(row);
-        for (String id : ids) validateFace(id, Pigments.CATALOG_FACES);
+        for (String id : ids) validateFace(id, faces);
         var settings = new BrushSettings("texture", pattern, ids, false, 100, size,
                 BrushSettings.DEFAULT_REACH, seed, BrushSettings.Tuning.DEFAULT);
         int width = 24, height = 12;
@@ -134,6 +138,85 @@ public final class PaintInsightsV1 {
             }
         }
         return new Panel(width, height, slots);
+    }
+
+    public record Gap(String darker, String lighter, double lightnessChange) {}
+    public record PatternScore(String pattern, int cells, int isolated, int sharedEdges, int changedEdges,
+                               double largestLightnessJump, List<Integer> counts) {
+        public PatternScore { counts = List.copyOf(counts); }
+    }
+    /** Material choices for an existing four-tone field, ordered from dark to light. */
+    public record Finish(String shadow, String midtone, String base, String light) {}
+    public record Report(Study study, List<Pigments.Texture> textures, List<List<String>> groups,
+                         Gap largestStep, Finish subtle, List<PatternScore> patterns, int seed, int size) {
+        public Report {
+            textures = List.copyOf(textures);
+            groups = groups.stream().map(List::copyOf).toList();
+            patterns = List.copyOf(patterns);
+        }
+    }
+
+    public static Report describe(List<String> row, int seed, int size) {
+        return describe(row, seed, size, Pigments.CATALOG_FACES);
+    }
+
+    /** Keep all comparison and material selection policy here. The caller interprets the evidence. */
+    public static Report describe(List<String> row, int seed, int size, Faces faces) {
+        var study = analyze(row, "blend", seed, faces);
+        var ids = study.shades().stream().map(Shade::id).toList();
+        var groups = study.subtleGroups().stream().map(g -> g.stream().map(ids::get).toList()).toList();
+        var ordered = study.shades().stream().sorted(Comparator.comparingDouble(Shade::lightness)).toList();
+        Gap gap = null;
+        for (int i = 1; i < ordered.size(); i++) {
+            Shade a = ordered.get(i - 1), b = ordered.get(i);
+            double step = b.lightness() - a.lightness();
+            if (gap == null || gap.lightnessChange() < step) gap = new Gap(a.id(), b.id(), step);
+        }
+        var scores = patterns().stream().map(pattern -> score(pattern, sample(ids, pattern, seed, size, faces),
+                study.shades())).toList();
+        return new Report(study, ids.stream().map(faces::texture).toList(), groups, gap, subtle(study), scores, seed, size);
+    }
+
+    // A chain of similar neighbors need not be similar to the pinned anchor. Keep only direct matches.
+    static Finish subtle(Study study) {
+        var neighbors = new java.util.HashSet<Integer>();
+        neighbors.add(0);
+        for (var pair : study.pairs()) if (pair.first() == 0 && pair.subtleNeighbor()) neighbors.add(pair.second());
+        var stops = study.subtleGroups().stream().filter(g -> g.contains(0)).findFirst().orElseThrow()
+                .stream().filter(neighbors::contains).map(i -> study.shades().get(i).id()).distinct().toList();
+        var base = study.shades().getFirst().id();
+        int anchor = stops.indexOf(base);
+        return new Finish(stops.get(Math.max(0, anchor - 2)), stops.get(Math.max(0, anchor - 1)),
+                base, stops.get(Math.min(stops.size() - 1, anchor + 1)));
+    }
+
+    private static PatternScore score(String pattern, Panel panel, List<Shade> shades) {
+        var slots = panel.slots();
+        int cells = 0, isolated = 0, edges = 0, changes = 0;
+        double jump = 0;
+        var counts = new int[shades.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            int a = slots.get(i);
+            if (a < 0) continue;
+            cells++;
+            counts[a]++;
+            int connected = 0, neighbors = 0;
+            for (int j : new int[]{i - 1, i + 1, i - panel.width(), i + panel.width()}) {
+                if (j < 0 || j >= slots.size() || (Math.abs(i - j) == 1 && i / panel.width() != j / panel.width())) continue;
+                int b = slots.get(j);
+                if (b < 0) continue;
+                neighbors++;
+                if (a == b) connected++;
+                if (j > i) {
+                    edges++;
+                    if (a != b) changes++;
+                    jump = Math.max(jump, Math.abs(shades.get(a).lightness() - shades.get(b).lightness()));
+                }
+            }
+            if (neighbors > 1 && connected == 0) isolated++;
+        }
+        return new PatternScore(pattern, cells, isolated, edges, changes, jump,
+                java.util.Arrays.stream(counts).boxed().toList());
     }
 
     // A chain of individually close neighbors cannot drag the whole row outside its subtle span.

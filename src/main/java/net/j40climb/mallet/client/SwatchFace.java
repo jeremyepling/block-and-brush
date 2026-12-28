@@ -91,11 +91,16 @@ final class SwatchFace implements Pigments.Faces {
     }
 
     SwatchFace(BrushPreview preview, boolean transparentBlocks, boolean stairsAndSlabs) {
+        this(preview.face(), preview.support(), preview.source(), transparentBlocks, stairsAndSlabs);
+    }
+
+    SwatchFace(Direction face, BrushPreview.Support support, String source,
+               boolean transparentBlocks, boolean stairsAndSlabs) {
         this.stairsAndSlabs = stairsAndSlabs;
         this.transparentBlocks = transparentBlocks;
-        target = preview.face();
-        support = preview.support();
-        source = preview.source();
+        this.target = face;
+        this.support = support;
+        this.source = source;
     }
 
     boolean matches(BrushPreview preview) {
