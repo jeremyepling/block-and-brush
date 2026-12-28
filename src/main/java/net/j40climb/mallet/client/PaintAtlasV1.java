@@ -5,6 +5,7 @@ import java.util.List;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.brush.BrushPreview;
 import net.j40climb.mallet.brush.PaintInsightsV1;
+import net.j40climb.mallet.brush.PaintIntentV1;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 
@@ -21,6 +22,13 @@ public final class PaintAtlasV1 {
         if (!FACES.isEmpty() && !FACES.values().iterator().next().current()) FACES.clear();
         return FACES.computeIfAbsent(direction, face -> new SwatchFace(face,
                 new BrushPreview.Support(false, true), "minecraft:stone", true, false));
+    }
+
+    public static PaintIntentV1.Catalog catalog() { return PaintIntentV1.catalog(); }
+
+    /** Plan a native brush stroke without touching a player, their settings, or the world. */
+    public static PaintIntentV1.Layout plan(String material, String intent, int[] xyz, List<String> savedMix) {
+        return PaintIntentV1.plan(material, intent, xyz, savedMix, loaded(Direction.NORTH));
     }
 
     /** Creative reference surface. Suggestions exclude unsupported falling blocks. */

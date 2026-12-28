@@ -1,9 +1,16 @@
 import java.util.List;
+import net.j40climb.mallet.brush.PaintIntentV1;
 import net.j40climb.mallet.brush.PaintInsightsV1;
 
 /** Standalone linkage check. Run with only the matching release jar on the classpath. */
 class PaintApiSmoke {
     public static void main(String[] args) {
+        var catalog = PaintIntentV1.catalog();
+        for (var material : catalog.materials()) for (var treatment : catalog.treatments()) {
+            var layout = PaintIntentV1.plan(material.id(), treatment.id(), new int[]{0,0,0, 0,6,0}, List.of());
+            if (layout.slots().length() != 2 || !layout.pattern().equals(treatment.pattern()))
+                throw new AssertionError(layout);
+        }
         var row = List.of("minecraft:stone", "minecraft:stone_bricks", "minecraft:gold_block");
         for (String pattern : PaintInsightsV1.patterns()) {
             var result = PaintInsightsV1.analyze(row, pattern, 42);

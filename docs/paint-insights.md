@@ -30,3 +30,11 @@ The existing Block & Brush sprite loader measures the block atlas during stitchi
 * `PaintInsightsV1.describe(row, seed, size)` is the offline reference equivalent. Its catalog does not contain live grain measurements. Use the client API to judge texture.
 
 Run `java --class-path <release.jar> scripts/PaintApiSmoke.java 26.3-fabric` from the project root, substituting the matching target. The fixture consumes the public interface without the development classpath. The JUnit suite covers all patterns, catalog and supplied faces, unsupported IDs, seeded choices, group span, texture and orientation.
+
+## Choosing a finish from an artistic request
+
+Call `PaintAtlasV1.catalog()` to discover version 1 materials and their candidate rows, treatments with purpose, counterexamples and native pattern, and the cell budget. An agent can interpret “barely any contrast” as quiet and “dark at the bottom and pale at the top” as lighten_up. The player never needs the identifiers. Use describe for an optional comparison of candidates. The catalog contains no player or world data.
+
+Call `PaintAtlasV1.plan("warm_limestone", "lighten_up", new int[]{0,0,0, 0,1,0}, List.of())` on the client thread. Pass only eligible solid masonry as ordered, unique local triples, each axis within ±128, up to 16,384 points. A fade needs two or more elevations. The result stores the measured mix and one zero-based slot digit per point in input order. Save the entire layout for exact replay. On resize provide that same material and treatment's prior mix to pin the colors. Pass an empty mix to reselect from loaded north faces on a style change. The caller owns placement, protection and undo.
+
+Quiet and balanced use direct neighbors of the anchor in its measured group and may stay uniform when no safe neighbor exists. Expressive can include a darker accent. Fades order the entire row by measured lightness. Block & Brush determines weights, size and seed and runs the native pattern on local coordinates. The API does not equip a brush or edit a world. `PaintIntentV1.plan` without a face source is an offline catalog check only.
