@@ -1,5 +1,9 @@
 # Block & Brush edit engine
 
+## Read-only Paintbrush API
+
+The [v1 paint study](docs/paint-insights.md) exposes the brush's own palette comparisons, automatic alternatives and repeatable pattern samples to other tools. It runs without the game. The edit engine retains exclusive ownership of validation, payment and history.
+
 ## One server-side path
 
 The Mallet, Paintbrush and Sculptor’s Chisel submit an immutable `Plan` to the dimension’s `Engine`. Keep the pure model, generators, history and transfer coordinator free of loader code. `ToolItem` and `BrushNetwork` route the held tool to `MalletService`, `BrushService` or `ChiselService`. All use `BuildService.World` for reach, permissions and state checks. `BuildService.replay` is the shared undo and redo entry point. `PlayerMaterials.resolve` supplies the ordered inventories for each operation. A new tool should add a planner and reuse the same commit path.
