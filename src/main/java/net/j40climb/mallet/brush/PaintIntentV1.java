@@ -164,7 +164,9 @@ public final class PaintIntentV1 {
         boolean weather = List.of("ground","shadow","runoff").contains(pattern);
         var settings = new BrushSettings(gradient ? "gradient" : weather ? "weather" : "texture", pattern, mix,
                 false, 100, size, BrushSettings.DEFAULT_REACH, seed, new BrushSettings.Tuning(weight, 1, 1, false, gradient));
-        var painted = weather ? Patterns.changes(cells, normals, settings, cells::containsKey, cells::containsKey, java.util.Set.of())
+        // Restrict writes to the envelope but keep obscured ledges in the exposure probe.
+        var solid = java.util.Set.copyOf(points);
+        var painted = weather ? Patterns.changes(cells, normals, settings, solid::contains, solid::contains, java.util.Set.of())
                 : Patterns.paint(cells, normals, settings, cells::containsKey);
         var slots = new StringBuilder(points.size());
         for (var p : points) {

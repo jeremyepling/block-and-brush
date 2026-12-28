@@ -55,6 +55,13 @@ class PaintIntentV1Test {
                 List.of("minecraft:chest","minecraft:stone"),box,List.of(),Pigments.CATALOG_FACES));
     }
 
+    @Test void occludedLipStillCastsShadowButCannotBePainted() {
+        var layout = PaintIntentV1.compose("cool_stone","expressive","shadow","north","",List.of(),
+                new int[]{0,0,0, 0,1,0, 0,2,0, 0,3,0, 0,4,-1, 0,4,-2},List.of(),Pigments.CATALOG_FACES);
+        assertNotEquals('-',layout.slots().charAt(3));
+        assertEquals('-',layout.slots().charAt(4));
+    }
+
     @Test void pinPriorChoicesAndRejectMismatchedOrUnsafeInput() {
         var anchor = List.of("minecraft:cut_sandstone");
         assertEquals("0".repeat(400), PaintIntentV1.plan("warm_limestone", "quiet", WALL, anchor).slots());
