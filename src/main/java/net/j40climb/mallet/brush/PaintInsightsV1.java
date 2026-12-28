@@ -47,7 +47,9 @@ public final class PaintInsightsV1 {
         // alternate projection is bark on a log or stem. Do not silently use a base tone.
         String item = Pigments.swatch(id);
         boolean projected = id.contains("[") && !(Pigments.log(item) && id.contains("[axis="));
-        if (!Pigments.paintable(id, true) || !faces.included(id) || faces.tone(id) == null
+        boolean known = Pigments.paintable(id, true) || faces != Pigments.CATALOG_FACES
+                && faces.materials(true, BrushSettings.Shape.ALL).contains(item);
+        if (!known || !faces.included(id) || faces.tone(id) == null
                 || (projected && !faces.variants(item, id).contains(id)
                     && !faces.automaticVariants(item, id).contains(id)))
             throw new IllegalArgumentException("Unknown paint face " + id);
@@ -114,6 +116,10 @@ public final class PaintInsightsV1 {
     public static Panel sample(List<String> row, String pattern, int seed, int size, Faces faces) {
         var ids = BrushSettings.checkedMix(row);
         for (String id : ids) validateFace(id, faces);
+        return sampleValidated(ids, pattern, seed, size);
+    }
+
+    private static Panel sampleValidated(List<String> ids, String pattern, int seed, int size) {
         var settings = new BrushSettings("texture", pattern, ids, false, 100, size,
                 BrushSettings.DEFAULT_REACH, seed, BrushSettings.Tuning.DEFAULT);
         int width = 24, height = 12;
@@ -172,7 +178,7 @@ public final class PaintInsightsV1 {
             double step = b.lightness() - a.lightness();
             if (gap == null || gap.lightnessChange() < step) gap = new Gap(a.id(), b.id(), step);
         }
-        var scores = patterns().stream().map(pattern -> score(pattern, sample(ids, pattern, seed, size, faces),
+        var scores = patterns().stream().map(pattern -> score(pattern, sampleValidated(ids, pattern, seed, size),
                 study.shades())).toList();
         return new Report(study, ids.stream().map(faces::texture).toList(), groups, gap, subtle(study), scores, seed, size);
     }

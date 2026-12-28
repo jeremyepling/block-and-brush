@@ -124,6 +124,21 @@ class PaintInsightsV1Test {
         return changes;
     }
 
+    @Test void measuredProviderCanStudyEligibleFacesOutsideTheOfflineCatalog() {
+        String lamp = "minecraft:sea_lantern";
+        var row = List.of(lamp, STONE);
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) { return row; }
+            @Override public Pigments.Tone tone(String id) { return Pigments.Tone.of(0xb7d6cd); }
+        };
+        assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.describe(row, 42, 4));
+        var report = PaintInsightsV1.describe(row, 42, 4, faces);
+        assertEquals(lamp, report.subtle().base());
+        assertEquals(8, report.patterns().size());
+        assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.describe(List.of("test:missing"), 42, 4, faces));
+        assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.describe(List.of(lamp + "[axis=x]"), 42, 4, faces));
+    }
+
     @Test void measuredFacesCanRoundTripTheirOwnRotations() {
         String pillar = "minecraft:quartz_pillar";
         String face = pillar + "[axis=x]";
