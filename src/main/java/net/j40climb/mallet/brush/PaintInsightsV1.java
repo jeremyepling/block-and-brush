@@ -45,8 +45,11 @@ public final class PaintInsightsV1 {
     private static void validateFace(String id, Faces faces) {
         // The offline catalog has no registry of arbitrary facing properties. Its only
         // alternate projection is bark on a log or stem. Do not silently use a base tone.
-        boolean unsupportedAxis = id.contains("[") && !(Pigments.log(Pigments.swatch(id)) && id.contains("[axis="));
-        if (!Pigments.paintable(id, true) || unsupportedAxis || !faces.included(id) || faces.tone(id) == null)
+        String item = Pigments.swatch(id);
+        boolean projected = id.contains("[") && !(Pigments.log(item) && id.contains("[axis="));
+        if (!Pigments.paintable(id, true) || !faces.included(id) || faces.tone(id) == null
+                || (projected && !faces.variants(item, id).contains(id)
+                    && !faces.automaticVariants(item, id).contains(id)))
             throw new IllegalArgumentException("Unknown paint face " + id);
     }
 

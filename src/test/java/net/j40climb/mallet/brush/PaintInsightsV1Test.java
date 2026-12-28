@@ -103,6 +103,26 @@ class PaintInsightsV1Test {
         return changes;
     }
 
+    @Test void measuredFacesCanRoundTripTheirOwnRotations() {
+        String pillar = "minecraft:quartz_pillar";
+        String face = pillar + "[axis=x]";
+        var faces = new Pigments.Faces() {
+            @Override public List<String> materials(boolean creative, BrushSettings.Shape filter) {
+                return List.of(pillar, "minecraft:quartz_block");
+            }
+            @Override public List<String> variants(String item, String sample) {
+                return item.equals(pillar) ? List.of(face) : List.of(item);
+            }
+        };
+        var study = PaintInsightsV1.analyze(List.of("minecraft:quartz_block"), "blend", 0, faces);
+        var row = study.alternatives().getFirst().row();
+        assertTrue(row.contains(face));
+        assertEquals(row, PaintInsightsV1.analyze(row, "blend", 0, faces).shades().stream()
+                .map(PaintInsightsV1.Shade::id).toList());
+        assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(row, "blend", 0));
+        assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(List.of(STONE + "[axis=x]"), "blend", 0, faces));
+    }
+
     @Test void unknownColorsNeverGetFallbackGray() {
         for (String invalid : List.of("minecraft:stone[axis=x]", "minecraft:stone[facing=north]")) {
             assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(List.of(invalid), "blend", 0));
