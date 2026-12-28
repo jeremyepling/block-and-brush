@@ -42,6 +42,14 @@ public final class PaintInsightsV1 {
         return BrushSettings.PATTERNS.stream().sorted().toList();
     }
 
+    private static void validateFace(String id, Faces faces) {
+        // The offline catalog has no registry of arbitrary facing properties. Its only
+        // alternate projection is bark on a log or stem. Do not silently use a base tone.
+        boolean unsupportedAxis = id.contains("[") && !(Pigments.log(Pigments.swatch(id)) && id.contains("[axis="));
+        if (!Pigments.paintable(id, true) || unsupportedAxis || !faces.included(id) || faces.tone(id) == null)
+            throw new IllegalArgumentException("Unknown paint face " + id);
+    }
+
     public static Study analyze(List<String> row, String pattern, int seed) {
         return analyze(row, pattern, seed, Pigments.CATALOG_FACES);
     }
@@ -54,8 +62,7 @@ public final class PaintInsightsV1 {
         var shades = new ArrayList<Shade>();
         var profiles = new ArrayList<PaletteAffinity>();
         for (String id : ids) {
-            if (!Pigments.paintable(id, true) || !faces.included(id) || faces.tone(id) == null)
-                throw new IllegalArgumentException("Unknown paint face " + id);
+            validateFace(id, faces);
             var color = Style.SUBTLE.matchingTone(id, faces);
             var texture = faces.texture(id);
             profiles.add(new PaletteAffinity(color, texture));
@@ -99,10 +106,7 @@ public final class PaintInsightsV1 {
 
     public static Panel sample(List<String> row, String pattern, int seed, int size) {
         var ids = BrushSettings.checkedMix(row);
-        for (String id : ids) {
-            if (!Pigments.paintable(id, true) || Pigments.CATALOG_FACES.tone(id) == null)
-                throw new IllegalArgumentException("Unknown paint face " + id);
-        }
+        for (String id : ids) validateFace(id, Pigments.CATALOG_FACES);
         var settings = new BrushSettings("texture", pattern, ids, false, 100, size,
                 BrushSettings.DEFAULT_REACH, seed, BrushSettings.Tuning.DEFAULT);
         int width = 24, height = 12;

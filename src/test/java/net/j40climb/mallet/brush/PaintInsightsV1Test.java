@@ -81,6 +81,11 @@ class PaintInsightsV1Test {
             assertTrue(sample.slots().stream().allMatch(i -> i >= -1 && i < row.size()));
             assertEquals(-1, sample.slots().get(2 * sample.width() + 10));
         }
+        var shadow = PaintInsightsV1.sample(row, "shadow", 42, 4);
+        assertTrue(shadow.slots().subList(0, 24).stream().anyMatch(slot -> slot > 0));
+        assertTrue(shadow.slots().subList(264, 288).stream().allMatch(slot -> slot == 0));
+        var runoff = PaintInsightsV1.sample(row, "runoff", 42, 4);
+        assertTrue(runoff.slots().subList(6 * 24 + 10, 6 * 24 + 14).stream().anyMatch(slot -> slot > 0));
         var random = PaintInsightsV1.sample(row, "random", 42, 4);
         var patches = PaintInsightsV1.sample(row, "patches", 42, 4);
         assertTrue(edges(patches) > 0 && edges(patches) < edges(random));
@@ -99,6 +104,10 @@ class PaintInsightsV1Test {
     }
 
     @Test void unknownColorsNeverGetFallbackGray() {
+        for (String invalid : List.of("minecraft:stone[axis=x]", "minecraft:stone[facing=north]")) {
+            assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(List.of(invalid), "blend", 0));
+            assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.sample(List.of(invalid), "blend", 0, 3));
+        }
         assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(List.of("missing:block"), "blend", 0));
         assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(List.of(STONE), "unknown", 0));
         assertThrows(IllegalArgumentException.class, () -> PaintInsightsV1.analyze(List.of(), "shadow", 0));
