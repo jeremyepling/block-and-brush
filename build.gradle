@@ -19,6 +19,7 @@ neoForge {
                 client()
                 gameDirectory = brushPlaytest
                 programArguments.addAll '--width', '1280', '--height', '720'
+                if (brushEcosystem == 'true') programArguments.addAll '--mixin.config', 'block_and_brush.playtest.mixins.json'
                 systemProperty 'block_and_brush.playtest', brushPlaytest.absolutePath
                 systemProperty 'block_and_brush.travelOnly', brushTravelOnly
                 systemProperty 'block_and_brush.ecosystem', brushEcosystem

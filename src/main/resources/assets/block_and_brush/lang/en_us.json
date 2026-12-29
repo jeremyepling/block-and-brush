@@ -161,6 +161,7 @@
   "mallet.block_and_brush.select_group": "%s Select connected blocks",
   "mallet.block_and_brush.selection_box": "%s Box selection  %s",
   "mallet.block_and_brush.selection_surface": "%s Surface selection  %s",
+  "mallet.block_and_brush.selection_air": "%s Air · 8 blocks  %s",
   "mallet.block_and_brush.selection_path": "%s Path selection  %s",
   "mallet.block_and_brush.toggle_box": "%s Add or remove box",
   "mallet.block_and_brush.cycle": "%s Switch setting  %s",

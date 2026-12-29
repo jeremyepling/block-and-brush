@@ -48,8 +48,9 @@ final class WorkshopSelection {
     void modeChanged(String mode) {
         if (owner == null || !owner.item().tool.modes.contains(mode)) return;
         boolean alternate = choice.alternate();
+        boolean air = choice.air();
         choice.mode(mode, BrushClient.selection() != null);
-        if (alternate && !choice.alternate()) {
+        if (alternate && !choice.alternate() || air && !choice.air()) {
             resetAim();
             queries.expedite();
         }

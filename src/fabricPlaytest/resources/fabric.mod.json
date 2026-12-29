@@ -7,5 +7,6 @@
   "entrypoints": {
     "client": ["net.j40climb.mallet.client.PlaytestLoader"]
   },
+  "mixins": ["block_and_brush.playtest.mixins.json"],
   "depends": { "block_and_brush": "*" }
 }

@@ -241,7 +241,14 @@ final class WorkshopInput {
 
     boolean waitingForPreview() {
         boolean anchored = state.adjusting();
-        if (!state.target.aimingMallet()) return anchored;
+        if (!state.target.aimingMallet()) {
+            var mc = Minecraft.getInstance();
+            if (!state.choice.air() || state.owner == null || !state.owner.equals(MalletWheelInput.Context.capture(mc.player)))
+                return anchored;
+            // A blocked projection owns Use. Holding it as the obstruction clears must not build.
+            waitForRelease = mc.options.keyUse.isDown();
+            return true;
+        }
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
@@ -258,7 +265,7 @@ final class WorkshopInput {
         long displayed = state.queries.consume();
         boolean finishBreak = MalletControls.finishBreak(state.preview.mode(), anchored, state.preview.vertices().size());
         boolean selectedOnly = state.aim.miss() && Tool.usesSurface(state.preview.mode());
-        if (anchored || finishBreak || selectedOnly || state.preview.chisel() != null) {
+        if (anchored || finishBreak || selectedOnly || state.choice.air() || state.preview.chisel() != null) {
             if (finishBreak) {
                 // Lock and commit the same rendered offer in order. The server rechecks
                 // the ray and both supports, and rejects BUILD if ANCHOR failed.
@@ -266,7 +273,7 @@ final class WorkshopInput {
                 state.selection = null;
             }
             state.queries.action(displayed,Action.BUILD);
-            if (state.preview.chisel() != null || selectedOnly) state.selection = null;
+            if (state.preview.chisel() != null || selectedOnly || state.choice.air()) state.selection = null;
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
             state.forgetAnchor();
             state.resetAim();

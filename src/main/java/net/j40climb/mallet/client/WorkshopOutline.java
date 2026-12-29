@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/** Render each colored edge once at the vanilla line width. */
+/** Keep the vanilla stroke width. Shader previews add a dark rim outside the stroke. */
 public final class WorkshopOutline {
     // Match Hammer's charge bar without requiring Hammer to be installed.
     static final int PREVIEW = 0xFFAC72ED;
@@ -19,6 +19,8 @@ public final class WorkshopOutline {
     public static final net.minecraft.client.renderer.rendertype.RenderType PREVIEW_QUADS =
             net.minecraft.client.renderer.rendertype.RenderTypes.text(
                     net.minecraft.resources.Identifier.fromNamespaceAndPath("block_and_brush", "textures/preview.png"));
+
+    //?}
 
     // Cache API lookup only. Shader packs can be switched while playing.
     public static final java.util.function.BooleanSupplier SHADERS = shaderCheck();
@@ -40,6 +42,7 @@ public final class WorkshopOutline {
         }
     }
 
+    //? if >=26.1 {
     /** Vanilla's line pass can render a translucent border nearly white. Use the blended
      * texture pass for translucent edges and keep vanilla strokes for opaque tools. */
     public static boolean useQuads(List<WorkshopTarget.Line> lines) {
@@ -50,38 +53,60 @@ public final class WorkshopOutline {
 
     public static void shaderPreview(List<WorkshopTarget.Line> lines,
             net.minecraft.client.renderer.state.level.CameraRenderState state, PoseStack.Pose pose, VertexConsumer vertices) {
-        var camera = state.pos;
+        shaderPreview(lines,state.pos,state.orientation,state.projectionMatrix.m11(),pose,vertices);
+    }
+    //?}
+
+    public static void shaderPreview(List<WorkshopTarget.Line> lines, Vec3 camera, org.joml.Quaternionfc orientation,
+                                     float projectionY, PoseStack.Pose pose, VertexConsumer vertices) {
         var window = net.minecraft.client.Minecraft.getInstance().getWindow();
         // Convert half a vanilla stroke from pixels to view space at unit depth.
-        float scale = window.getAppropriateLineWidth() / (window.getHeight() * Math.abs(state.projectionMatrix.m11()));
+        //? if >=26.1 {
+        float width = window.getAppropriateLineWidth();
+        //?} else {
+        /*float width = Math.max(2f, window.getWidth() / 1920f * 2.5f);
+        *///?}
+        float scale = width / (window.getHeight() * Math.abs(projectionY));
+        boolean contrast = SHADERS.getAsBoolean();
         var a = new Vector3f();
         var b = new Vector3f();
         var normal = new Vector3f();
         for (var line : lines) {
             a.set((float)(line.x1()-camera.x), (float)(line.y1()-camera.y), (float)(line.z1()-camera.z));
             b.set((float)(line.x2()-camera.x), (float)(line.y2()-camera.y), (float)(line.z2()-camera.z));
-            state.orientation.transformInverse(a);
-            state.orientation.transformInverse(b);
+            orientation.transformInverse(a);
+            orientation.transformInverse(b);
             if (a.z >= 0 && b.z >= 0) continue;
             // Perpendicular to the projected segment, without dividing by either endpoint depth.
             normal.set(a.y*b.z - b.y*a.z, b.x*a.z - a.x*b.z, 0);
             if (normal.lengthSquared() < 1e-12f) continue;
-            state.orientation.transform(normal.normalize(scale));
+            orientation.transform(normal.normalize(scale));
             float da = -a.z, db = -b.z;
-            state.orientation.transform(a);
-            state.orientation.transform(b);
-            stroke(vertices, pose, a, normal, da, line.color());
-            stroke(vertices, pose, b, normal, db, line.color());
-            stroke(vertices, pose, b, normal, -db, line.color());
-            stroke(vertices, pose, a, normal, -da, line.color());
+            orientation.transform(a);
+            orientation.transform(b);
+            int color = line.color();
+            if (contrast && (color == MalletGhost.BORDER || color == PREVIEW)) {
+                // Adjacent bands avoid drawing over the fill or relying on translucent sort order.
+                band(vertices,pose,a,b,normal,da,db, 2, 1,0xf0181226);
+                band(vertices,pose,a,b,normal,da,db,-1,-2,0xf0181226);
+                color = color == PREVIEW ? 0xffd5a5ff : 0xf5ffffff;
+            }
+            band(vertices,pose,a,b,normal,da,db,1,-1,color);
         }
+    }
+
+    private static void band(VertexConsumer v, PoseStack.Pose pose, Vector3f a, Vector3f b, Vector3f normal,
+                             float da, float db, float from, float to, int color) {
+        stroke(v,pose,a,normal,da*from,color);
+        stroke(v,pose,b,normal,db*from,color);
+        stroke(v,pose,b,normal,db*to,color);
+        stroke(v,pose,a,normal,da*to,color);
     }
 
     private static void stroke(VertexConsumer v, PoseStack.Pose pose, Vector3f p, Vector3f n, float d, int color) {
         v.addVertex(pose, p.x + n.x*d, p.y + n.y*d, p.z + n.z*d)
                 .setColor(color).setUv(.5f, .5f).setLight(0xF000F0);
     }
-    //?}
 
     public static void fill(List<MalletGhost.Face> faces, Vec3 camera, PoseStack.Pose pose, VertexConsumer vertices) {
         for (int index = 0; index < faces.size(); index++) {

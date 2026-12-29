@@ -218,7 +218,10 @@ public final class BrushPackets {
     }
 
     /** An empty batch requests a hover. The server always owns the plan. */
-    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor, boolean alternate) {
+    public record Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor, boolean alternate, boolean air) {
+        public Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor, boolean alternate) {
+            this(id,target,face,steps,anchor,alternate,false);
+        }
         public Adjust(long id, BlockPos target, Direction face, List<Step> steps, long anchor) {
             this(id,target,face,steps,anchor,false);
         }
@@ -227,16 +230,19 @@ public final class BrushPackets {
             this(id,target,face,steps,0);
         }
         public Adjust {
+            if (air && (alternate || anchor != 0 || !steps.isEmpty()))
+                throw new IllegalArgumentException("Air is an unanchored Outline target");
             steps = List.copyOf(steps);
             if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
         }
         static final CustomPacketPayload.Type<Scoped<Adjust>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v7"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v8"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Adjust>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
                     b.writeVarLong(r.anchor);
                     b.writeBoolean(r.alternate);
+                    b.writeBoolean(r.air);
                     b.writeBlockPos(r.target);
                     b.writeEnum(r.face);
                     b.writeVarInt(r.steps.size());
@@ -248,11 +254,12 @@ public final class BrushPackets {
                     long id = b.readVarLong();
                     long anchor = b.readVarLong();
                     boolean alternate = b.readBoolean();
+                    boolean air = b.readBoolean();
                     BlockPos target = b.readBlockPos();
                     Direction face = b.readEnum(Direction.class);
                     var steps = new ArrayList<Step>();
                     for (int i=count(b,LIMIT); i>0; i--) steps.add(new Step(b.readUtf(12),b.readVarInt()));
-                    return new Adjust(id,target,face,steps,anchor,alternate);
+                    return new Adjust(id,target,face,steps,anchor,alternate,air);
                 }));
     }
 

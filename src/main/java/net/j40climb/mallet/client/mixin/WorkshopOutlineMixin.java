@@ -87,7 +87,11 @@ abstract class WorkshopOutlineMixin {
         if (!faces.isEmpty()) WorkshopOutline.fill(faces, camera.getPosition(), pose,
                 buffers.getBuffer(net.minecraft.client.renderer.RenderType.text(
                         net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS)));
-        WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()));
+        if (WorkshopOutline.SHADERS.getAsBoolean()) {
+            WorkshopOutline.shaderPreview(lines, camera.getPosition(), camera.rotation(), projection.m11(), pose,
+                    buffers.getBuffer(net.minecraft.client.renderer.RenderType.text(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath("block_and_brush","textures/preview.png"))));
+        } else WorkshopOutline.draw(lines, camera.getPosition(), pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines()));
     }
 
     @Inject(method = "renderHitOutline", at = @At("HEAD"), cancellable = true)

@@ -15,8 +15,29 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.world.entity.player.Player;
 
 /** Dispatch the same in-game controls on GLFW and SDL clients without sending desktop input. */
-final class PlaytestInput {
+public final class PlaytestInput {
     private PlaytestInput() {}
+
+    // Wands polls SDL/GLFW while holding its tools. KeyMapping.click only queues a Minecraft click.
+    private static int heldKey = -1;
+    private static boolean sampled;
+
+    static void holdForWands(int key) {
+        BrushPlaytest.require(heldKey == -1, "Previous Wands key was not released");
+        heldKey = key;
+        sampled = false;
+    }
+
+    public static boolean heldForWands(int key) {
+        if (heldKey == -1 || key != heldKey) return false;
+        sampled = true;
+        return true;
+    }
+
+    static void releaseForWands(int key) {
+        BrushPlaytest.require(heldKey == key && sampled, "Wands did not poll scripted key " + key);
+        heldKey = -1;
+    }
 
     static InputConstants.Key binding(int key) {
         //? if >=26.3 {

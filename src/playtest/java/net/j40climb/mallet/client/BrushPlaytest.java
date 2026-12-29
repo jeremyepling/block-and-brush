@@ -64,6 +64,7 @@ public final class BrushPlaytest {
     private record Step(String name, Function<Minecraft, CompletableFuture<Boolean>> action) {}
     private final ArrayDeque<Step> steps = new ArrayDeque<>();
     private final Path game;
+    final boolean shaders;
     private CompletableFuture<Boolean> pending;
     private long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
     private boolean finished;
@@ -73,6 +74,7 @@ public final class BrushPlaytest {
 
     private BrushPlaytest(Path game) {
         this.game = game;
+        shaders = Files.exists(game.resolve("config/iris.properties"));
         client("create a disposable Survival world", mc -> {
             if (!(screen(mc) instanceof TitleScreen title) || PlaytestWorld.loading(mc)) return false;
             require(game.equals(mc.gameDirectory.toPath().toAbsolutePath().normalize()), "Unexpected game directory");
@@ -80,6 +82,15 @@ public final class BrushPlaytest {
             return true;
         });
         server("build a five by four white wool test wall", BrushPlaytest::prepare);
+        if (shaders) client("confirm Iris is running a shader pack in the world", mc -> {
+            if (mc.level == null || PlaytestWorld.loading(mc)) return false;
+            ReachPlaytest.verifyShaders();
+            return true;
+        });
+        if (Files.exists(game.resolve("air-only"))) {
+            new AirPlacementPlaytest(this).steps();
+            return;
+        }
         if (Files.exists(game.resolve("palette-only"))) {
             new PalettePlaytest(this).steps();
             return;
@@ -125,8 +136,7 @@ public final class BrushPlaytest {
             return;
         }
         if (Files.exists(game.resolve("material-preview-only"))) {
-            new ReachPlaytest(this).materialPreviewOnly(Files.exists(game.resolve("config/iris.properties")),
-                    Files.exists(game.resolve("material-preview-4k")) ? 3 : 1);
+            new ReachPlaytest(this).materialPreviewOnly(Files.exists(game.resolve("material-preview-4k")) ? 3 : 1);
             return;
         }
         if (Boolean.getBoolean("block_and_brush.travelOnly")) {
@@ -193,6 +203,10 @@ public final class BrushPlaytest {
                 && BrushClient.selection() != null && BrushClient.selection().label().endsWith("20 blocks")
                 && terrain(PlaytestWorld.RED_WOOL) && BrushClient.ready());
         openPreview();
+        client("move the pointer clear of saved palette tooltips", mc -> {
+            PlaytestInput.move(mc, 590, 24);
+            return true;
+        });
         frame("01-preview", image -> image.getWidth() == 1280 && image.getHeight() == 720
                 && home(image) && wallRendered(image, true, 40, 60));
         client("scroll over Solid without thinning the full preview", mc -> {

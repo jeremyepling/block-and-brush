@@ -114,7 +114,8 @@ final class WorkshopQueries {
                     chiselRequest = state.aim;
                     BrushNetwork.chisel(id,state.aim.pos(),state.aim.side(),state.chisel.settings());
                 } else BrushNetwork.mallet(id,state.aim.pos(),state.aim.side(),steps,
-                        state.anchor != null ? state.anchor.id() : state.aim.miss() ? state.selection.surface().id() : 0, state.choice.alternate());
+                        state.anchor != null ? state.anchor.id() : state.aim.miss() ? state.selection.surface().id() : 0,
+                        state.choice.alternate(),state.choice.air());
                 // Coalesce a fast wheel into at most ten geometry rebuilds per second.
                 delay = !scrolling && state.selection != null && state.selection.capturesScroll() ? 1 : 2;
                 age = 0;
