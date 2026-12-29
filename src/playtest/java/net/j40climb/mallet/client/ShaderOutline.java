@@ -38,6 +38,51 @@ enum ShaderOutline {
         return false;
     }
 
+    // The occupied stone is the first block in the second row. All four sides must be marked.
+    static boolean obstacle(NativeImage image) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        int rows = 0, columns = 0;
+        for (int d = -20; d < 20; d++) {
+            if (redStroke(image, 504, 258 + d, 1, 0) && redStroke(image, 559, 258 + d, 1, 0)) rows++;
+            if (redStroke(image, 531 + d, 231, 0, 1) && redStroke(image, 531 + d, 285, 0, 1)) columns++;
+        }
+        return rows >= 30 && columns >= 30;
+    }
+
+    // Each removed block projects to 48 pixels. Sample all four arms away from the
+    // intersection and perimeter, so a red border or red wool cannot substitute for an X.
+    static boolean removals(NativeImage image) {
+        if (image.getWidth() != 1280 || image.getHeight() != 720) return false;
+        for (int x = 544; x <= 736; x += 48) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                int pairs = 0;
+                for (int d = 7; d <= 18; d++) {
+                    int y = 222 + sign * d;
+                    if (redStroke(image, x - d, y, 1, 0) && redStroke(image, x + d, y, 1, 0)) pairs++;
+                }
+                if (pairs < 8) return false;
+            }
+        }
+        return true;
+    }
+
+    // Complementary grades the warning red to about #c84040. Require a local red
+    // peak above both flanks along the sampling axis, including over red wool.
+    private static boolean redStroke(NativeImage image, int x, int y, int dx, int dy) {
+        int before = redness(PlaytestFrame.pixel(image, x - 5 * dx, y - 5 * dy));
+        int after = redness(PlaytestFrame.pixel(image, x + 5 * dx, y + 5 * dy));
+        for (int i = -2; i <= 2; i++) {
+            int pixel = PlaytestFrame.pixel(image, x + i * dx, y + i * dy);
+            int red = redness(pixel);
+            if ((pixel >> 16 & 255) >= 165 && red >= 90 && red - Math.max(before, after) >= 20) return true;
+        }
+        return false;
+    }
+
+    private static int redness(int pixel) {
+        return (pixel >> 16 & 255) - Math.max(pixel >> 8 & 255, pixel & 255);
+    }
+
     private static int brightness(int pixel) {
         return ((pixel >> 16 & 255) + 2 * (pixel >> 8 & 255) + (pixel & 255)) / 4;
     }

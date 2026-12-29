@@ -371,7 +371,8 @@ final class ReachPlaytest {
         test.server("occupy a single cell away from the crosshair", p ->
                 p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
         partialWallPreview(obstacle, 0);
-        test.frame("14b-mallet-wall-skips-stone", image -> warning(image, false));
+        test.frame("14b-mallet-wall-skips-stone", image -> test.shaders
+                ? ShaderOutline.obstacle(image) : warning(image, false));
         buildAndUndoPartialWall(obstacle, 0);
         rejectedMove();
     }
@@ -683,7 +684,8 @@ final class ReachPlaytest {
                 require(ghost.removed().contains(AIM.offset(x, 3, -1)), "Wrong top row " + ghost.removed());
             return ghost.message().isBlank();
         });
-        test.frame("16b-mallet-edit-top-row", image -> warning(image, true));
+        test.frame("16b-mallet-edit-top-row", image -> test.shaders
+                ? ShaderOutline.removals(image) : warning(image, true));
         test.server("height adjustment preserved altitude and both walls", p -> {
             requireFlying(p);
             require(checkWall(p, 4, 0), "Height preview changed the wall");
