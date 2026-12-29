@@ -105,7 +105,7 @@ final class BrushService {
         if (controls == null) controls = usable(BrushMemory.read(session.brush,mode));
         if (controls == null)
             controls = BrushSettings.defaults(mode,List.of(Pigments.swatch(clicked)),level.getGameTime());
-        setDraft(session.palettes.resolve(controls,clicked,cells.values(),player.isCreative()));
+        setDraft(session.palettes.resolve(controls,clicked,cells.values(),ToolItem.creativeBuilding(player)));
         if (!initializeSample) session.requestPalette = false;
     }
 
@@ -464,9 +464,10 @@ final class BrushService {
 
     private Draft sampleBlock(Cell c) {
         initializeSample = true;
-        String base = Pigments.sampleItem(c.block(),player.isCreative());
+        boolean creative = ToolItem.creativeBuilding(player);
+        String base = Pigments.sampleItem(c.block(),creative);
         var settings = BrushSettings.defaults("texture",List.of(base),level.getGameTime());
-        return new Draft(settings.automaticPalette(player.isCreative()),true);
+        return new Draft(settings.automaticPalette(creative),true);
     }
 
     private BrushPreview select(Request request, BrushSelection.Corner corner) {
@@ -560,7 +561,7 @@ final class BrushService {
     private Draft editDraft(BrushSettings next, boolean remix) {
         validate(next);
         if (!session.draft.settings().wheelMode().equals(next.wheelMode())) return new Draft(next,false);
-        return session.draft.edit(next,player.isCreative(),remix);
+        return session.draft.edit(next,ToolItem.creativeBuilding(player),remix);
     }
 
     // The sidebar and the stroke must use the same reference, even if Runoff filters out this cell.
@@ -636,13 +637,14 @@ final class BrushService {
     private BrushPreview preview(boolean open, BrushPreset loaded) {
         session.offers.clear();
         var support = paletteSupport();
+        boolean creative = ToolItem.creativeBuilding(player);
         // Only filter newly generated suggestions. Extending a selection must keep the accepted
         // palette even when a new target lacks support. The plan still validates placement.
         if (session.requestPalette && session.draft.settings().mix().stream().skip(1)
                 .anyMatch(id -> !support.allows(WorkshopStates.block(Pigments.swatch(id))))) {
-            var stable = new HashSet<>(Pigments.catalog(player.isCreative(), BrushSettings.Shape.ALL));
+            var stable = new HashSet<>(Pigments.catalog(creative, BrushSettings.Shape.ALL));
             stable.removeIf(id -> !support.allows(WorkshopStates.block(id)));
-            setDraft(new Draft(session.draft.settings().automaticPalette(player.isCreative(), stable), true));
+            setDraft(new Draft(session.draft.settings().automaticPalette(creative, stable), true));
         }
         Plan plan = null;
         String message = "";
@@ -667,8 +669,8 @@ final class BrushService {
         if (initializeSample && loaded == null) loaded = BrushPreset.sampled(session.draft.settings(), session.draft.automatic());
         if (loaded != null) session.store(new Draft(loaded.settings(), session.draft.automatic(), loaded.controls()));
         session.latest = new BrushPreview(session.revision,label(),session.draft.settings(),blocks,quote.costs(),
-                BrushStock.visible(quote.stock(),quote.costs(),player.isCreative(),WorkshopStates.materials()),
-                player.isCreative(),quote.message(),open,quote.blocked(),
+                BrushStock.visible(quote.stock(),quote.costs(),creative,WorkshopStates.materials()),
+                creative,quote.message(),open,quote.blocked(),
                 origin.face(),origin.source(),support,session.requestPalette,loaded,session.deletions.available());
         // Even an identical client mix needs only one request per automatic draft.
         session.requestPalette = false;
@@ -684,7 +686,8 @@ final class BrushService {
         Plan current = targets().map(this::plan).orElse(null);
         if (current == null || !confirmed.equals(world.resolveConnections(current)))
             throw new IllegalStateException("The surface changed. Select again");
-        PreviewService.checkSize(tool.tool,tool.tier,player.isCreative(),confirmed.changes().size());
+        boolean creative = ToolItem.creativeBuilding(player);
+        PreviewService.checkSize(tool.tool,tool.tier,creative,confirmed.changes().size());
         Map<UUID,BrushSettings> treatments = new HashMap<>();
         for (var change : confirmed.changes()) {
             var piece = change.after().piece();
@@ -693,7 +696,7 @@ final class BrushService {
         }
         var preset = session.draft.preset();
         var paint = SurfacePaint.capture(preset,session.selection,session.boxes,confirmed.changes());
-        engine.apply(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),confirmed,treatments,paint);
+        engine.apply(player.getUUID(),creative,world,PlayerMaterials.resolve(player),confirmed,treatments,paint);
         remember();
         SESSIONS.remove(player);
         return null;

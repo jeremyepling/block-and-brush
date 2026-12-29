@@ -3,7 +3,7 @@ package net.j40climb.mallet;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 
-/** All Block & Brush tools bind a server offer to the exact physical stack. */
+/** Bind the actual game mode as well as the physical stack, even when the tool itself grants free edits. */
 record PreviewBinding<T>(long revision, UUID owner, String dimension, int slot, T stack, boolean creative) {
     static PreviewBinding<net.minecraft.world.item.ItemStack> capture(ServerPlayer player, long revision) {
         //? if >=26.1 {

@@ -24,10 +24,12 @@ public final class NeoForgeTools {
         var items = DeferredRegister.createItems(ToolItem.MOD_ID);
         ToolItem.register(items::registerItem);
         items.register(bus);
+        java.util.function.Consumer<CreativeModeTab.Output> showTools = output ->
+                items.getEntries().stream().map(item -> item.get())
+                        .filter(WorkshopCreativeTab::visible).forEach(output::accept);
         var tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ToolItem.MOD_ID);
         tabs.register(WorkshopCreativeTab.ID.getPath(), () ->
-                WorkshopCreativeTab.build(CreativeModeTab.builder(),
-                        output -> items.getEntries().forEach(item -> output.accept(item.get()))));
+                WorkshopCreativeTab.build(CreativeModeTab.builder(), showTools));
         tabs.register(bus);
         var serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, ToolItem.MOD_ID);
         serializers.register(BrushUpgradeRecipe.ID, () -> BrushUpgradeRecipe.SERIALIZER);
@@ -37,7 +39,7 @@ public final class NeoForgeTools {
         });
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-                items.getEntries().forEach(item -> event.accept(item.get()));
+                showTools.accept(event);
             }
         });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> ToolItem.commands(event.getDispatcher()));

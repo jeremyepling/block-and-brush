@@ -47,7 +47,8 @@ public final class FabricTools implements ModInitializer {
             //? if >=26.1 {
             properties.setId(key);
             //?}
-            items.add(Registry.register(BuiltInRegistries.ITEM, key, factory.apply(properties)));
+            var item = Registry.register(BuiltInRegistries.ITEM, key, factory.apply(properties));
+            if (WorkshopCreativeTab.visible(item)) items.add(item);
         });
         //? if >=26.1 {
         var tabBuilder = FabricCreativeModeTab.builder();

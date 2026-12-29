@@ -35,7 +35,7 @@ final class PreviewService {
     }
 
     static Quote prepare(BuildService.World world, ToolItem item, Proposal proposal) {
-        return prepare(world,item.tool,item.tier,world.player().isCreative(),proposal,
+        return prepare(world,item.tool,item.tier,ToolItem.creativeBuilding(world.player()),proposal,
                 () -> PlayerMaterials.resolve(world.player()));
     }
 

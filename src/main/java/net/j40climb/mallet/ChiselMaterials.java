@@ -42,7 +42,7 @@ record ChiselMaterials(ChiselSettings settings, String base, String wall, String
             id = BuildService.material(item.getBlock());
         } else throw new IllegalStateException("Hold a block in your offhand");
         if (settings.mix() && mode.fixedVolume()) {
-            String choice = companion(Plan.item(id), WorkshopStates.materials(), player.isCreative(), ChiselMaterials::tone);
+            String choice = companion(Plan.item(id), WorkshopStates.materials(), ToolItem.creativeBuilding(player), ChiselMaterials::tone);
             return new ChiselMaterials(settings, id, id, id, WorkshopStates.material(WorkshopStates.block(choice)));
         }
         if (settings.profile() == Profile.SOLID) return new ChiselMaterials(settings, id);

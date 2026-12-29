@@ -1,5 +1,6 @@
 package net.j40climb.mallet.storage;
 
+import net.j40climb.mallet.ToolItem;
 import net.j40climb.mallet.internal.toolkit.inventory.StackInsertion;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -40,7 +41,7 @@ public final class PlayerMaterials {
 
     public static Materials.Resolved resolve(ServerPlayer player) {
         var sources = new ArrayList<InventorySource>();
-        if (!player.isCreative()) {
+        if (!ToolItem.creativeBuilding(player)) {
             for (var provider : PROVIDERS) sources.addAll(provider.sources(player));
             sources.addAll(SophisticatedPacks.sources(player));
             var recovered = Recovery.open(player);

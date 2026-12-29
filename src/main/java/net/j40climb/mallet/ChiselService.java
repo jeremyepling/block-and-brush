@@ -179,7 +179,7 @@ public final class ChiselService {
         if (trailMiss) error = "Aim at the ground to pin or finish";
         var view = new MalletPreview(session.mode,session.mode,player.getDirection(),settings.width(),settings.height(),
                 settings.depth(),0,0,0,0,placing.keySet().stream().map(BuildService.World::pos).toList(),
-                removed,blocked,placing,costs,stock,player.isCreative(),error,
+                removed,blocked,placing,costs,stock,ToolItem.creativeBuilding(player),error,
                 session.pins.stream().map(pin -> pos(pin.point())).toList(),List.of(),false,List.of(),
                 cursor == null ? List.of() : List.of(center),Map.of(),null,settings);
         return new Offer(cursor,view,error.isBlank() ? proposal : null);
@@ -213,12 +213,13 @@ public final class ChiselService {
                     var world = new BuildService.World(level,player);
                     // Re-evaluate skipped cells and the terrain supporting a raised trail as well as the edits.
                     var tier = ToolItem.held(player).tier;
+                    boolean creative = ToolItem.creativeBuilding(player);
                     var current = plan(world,session,tier,cursor,settings);
                     if (!shown.proposal().supports().equals(current.supports())
                             || !shown.proposal().plan().equals(world.resolveConnections(current.plan())))
                         throw new IllegalStateException("Shape changed. Preview again");
-                    PreviewService.checkSize(Tool.CHISEL,tier,player.isCreative(),shown.proposal().plan().changes().size());
-                    BuildService.engine(level).apply(player.getUUID(),player.isCreative(),world,
+                    PreviewService.checkSize(Tool.CHISEL,tier,creative,shown.proposal().plan().changes().size());
+                    BuildService.engine(level).apply(player.getUUID(),creative,world,
                             PlayerMaterials.resolve(player),shown.proposal().plan());
                     reset(player);
                 } catch (IllegalStateException | IllegalArgumentException invalid) {
@@ -234,6 +235,7 @@ public final class ChiselService {
                              Pin cursor, ChiselSettings settings) {
         var level = world.level();
         var player = world.player();
+        boolean creative = ToolItem.creativeBuilding(player);
         for (var pin : session.pins) {
             if (!pin.valid(level,player)) throw new IllegalStateException("Point changed. Press Escape to start again");
         }
@@ -278,7 +280,7 @@ public final class ChiselService {
                     for (var side : Direction.values())
                         if (!level.getBlockState(pos(p).relative(side)).getFluidState().isEmpty()) supported = false;
                 if (!supported) {
-                    if (stable == null) stable = materials.stableAccent(player.isCreative());
+                    if (stable == null) stable = materials.stableAccent(creative);
                     block = stable;
                 }
             }
@@ -286,7 +288,7 @@ public final class ChiselService {
             if (mode == Mode.TRAIL && settings.trail() == Trail.ABOVE)
                 supports.put(p, level.getBlockState(pos(p).below()));
             changes.add(new Change(p,before,remove ? EMPTY : new Cell(block,null)));
-            PreviewService.checkSize(Tool.CHISEL,tier,player.isCreative(),changes.size());
+            PreviewService.checkSize(Tool.CHISEL,tier,creative,changes.size());
         }
         return new Proposal(new Plan(session.mode,changes),Map.copyOf(supports));
     }

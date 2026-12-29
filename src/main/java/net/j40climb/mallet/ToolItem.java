@@ -18,7 +18,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class ToolItem extends Item {
+public final class ToolItem extends WorkshopItem {
     public static final String MOD_ID = "block_and_brush";
     private static final List<Tool> AVAILABLE = List.of(Tool.values());
     private static final Map<ServerPlayer,Map<Tool,String>> MODES = new WeakHashMap<>();
@@ -32,14 +32,25 @@ public final class ToolItem extends Item {
                 String prefix = tier == Tool.Tier.BASIC ? "" : tier.name().toLowerCase(Locale.ROOT) + "_";
                 registrar.accept(prefix + tool.id, properties -> new ToolItem(properties, tool, tier));
             }
+            var tier = tool == Tool.SKETCHBOOK ? Tool.Tier.BASIC : Tool.Tier.MASTERWORK;
+            registrar.accept("creative_" + tool.id, properties -> new ToolItem(properties, tool, tier, true));
         }
         CameraItems.register(registrar);
     }
 
     public ToolItem(Properties settings, Tool tool, Tool.Tier tier) {
-        super(settings.stacksTo(1));
+        this(settings, tool, tier, false);
+    }
+
+    private ToolItem(Properties settings, Tool tool, Tool.Tier tier, boolean creativeVariant) {
+        super(settings, creativeVariant);
         this.tool = tool;
         this.tier = tier;
+    }
+
+    /** Governs material exchange and edit limits only. Permissions and preview binding use the real player. */
+    public static boolean creativeBuilding(ServerPlayer player) {
+        return player.isCreative() || player.getMainHandItem().getItem() instanceof ToolItem item && item.creativeVariant;
     }
 
     static ToolItem held(ServerPlayer player) {

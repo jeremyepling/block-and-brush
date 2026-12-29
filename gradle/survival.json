@@ -3,6 +3,7 @@
     "common": [
       "block_and_brush:survival_barrel_viewers",
       "block_and_brush:survival_chisel",
+      "block_and_brush:survival_creative_tools",
       "block_and_brush:survival_material_freedom"
     ],
     "extended": [
@@ -12,6 +13,7 @@
       "block_and_brush:survival_brush_studio",
       "block_and_brush:survival_brush_upgrades",
       "block_and_brush:survival_chisel",
+      "block_and_brush:survival_creative_tools",
       "block_and_brush:survival_mallet_confirm",
       "block_and_brush:survival_mallet_distance",
       "block_and_brush:survival_mallet_edit",

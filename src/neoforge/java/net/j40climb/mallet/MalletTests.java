@@ -90,6 +90,9 @@ public final class MalletTests {
         event.registerTest(id("survival_chisel"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-chisel", ChiselTests::run));
+        event.registerTest(id("survival_creative_tools"),
+                new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
+                        "creative-tools", CreativeToolTests::run));
         event.registerTest(id("survival_material_freedom"),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 100, 0, true),
                         "workshop-mixed", MaterialFreedomTests::run));

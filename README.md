@@ -73,4 +73,4 @@ In Survival, leave your building blocks in carried shulker boxes. Block & Brush 
 
 Block & Brush is a standalone mod. Install the matching version on the client and server. Fabric also requires Fabric API.
 
-[Player guide](docs/player-guide.md)
+[Player guide](docs/player-guide.md) · [Command-only Creative tools](docs/player-guide.md#command-only-creative-tools)

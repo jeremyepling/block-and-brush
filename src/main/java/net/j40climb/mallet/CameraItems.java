@@ -18,7 +18,8 @@ public final class CameraItems {
     private CameraItems() {}
 
     static void register(BiConsumer<String, Function<Item.Properties, Item>> registrar) {
-        registrar.accept("architects_camera", Camera::new);
+        registrar.accept("architects_camera", p -> new Camera(p, false));
+        registrar.accept("creative_architects_camera", p -> new Camera(p, true));
         registrar.accept("camera_clear_lens", p -> new Item(p.stacksTo(16)));
         registrar.accept(GRAYSCALE.getPath(), p -> new Item(p.stacksTo(16)));
     }
@@ -27,8 +28,8 @@ public final class CameraItems {
         return stack.getItem() instanceof Camera;
     }
 
-    public static boolean hasGrayscale(Player player) {
-        if (player.isCreative()) return true;
+    public static boolean hasGrayscale(Player player, ItemStack camera) {
+        if (player.isCreative() || camera.getItem() instanceof Camera item && item.creativeVariant) return true;
         var inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (GRAYSCALE.equals(BuiltInRegistries.ITEM.getKey(inventory.getItem(slot).getItem()))) return true;
@@ -36,8 +37,8 @@ public final class CameraItems {
         return false;
     }
 
-    private static final class Camera extends Item {
-        Camera(Properties properties) { super(properties.stacksTo(1)); }
+    private static final class Camera extends WorkshopItem {
+        Camera(Properties properties, boolean creativeVariant) { super(properties, creativeVariant); }
 
         // Starting camera flight must never mine a block, including in Creative.
         @Override

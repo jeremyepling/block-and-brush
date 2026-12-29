@@ -259,6 +259,24 @@ Roof dimensions come from your two corners and overhang on every tier. The world
 
 Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 32,768 changed blocks per operation.
 
+## Command-only Creative tools
+
+With permission to use `/give`, run any of these commands. The glint distinguishes these tools from the craftable versions. They have no recipes or Creative inventory entries.
+
+```mcfunction
+/give @s block_and_brush:creative_mallet
+/give @s block_and_brush:creative_paintbrush
+/give @s block_and_brush:creative_sculptors_chisel
+/give @s block_and_brush:creative_architects_sketchbook
+/give @s block_and_brush:creative_architects_camera
+```
+
+The four building tools let you stay in Survival and build without spending materials. You can still hold a block in your offhand to choose what to place. Removing or replacing blocks gives no material refunds. Storage contents still spill normally. World protections and the 32,768-block edit limit still apply.
+
+Hold any Creative building tool to undo or redo a free edit in Survival. Switch back to a regular tool for an edit you paid for. Anyone you hand a Creative tool to can use it.
+
+The Creative Camera has both Clear and Grayscale lenses built in. The usual camera access rules still apply.
+
 ## Material sources
 
 In Survival, the Mallet, Paintbrush and Sculptor’s Chisel spend matching blocks in this order, including when you undo or redo an edit.

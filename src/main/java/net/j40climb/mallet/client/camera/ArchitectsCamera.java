@@ -18,6 +18,10 @@ import net.minecraft.world.level.GameType;
 /** Only the view moves. The local player remains the server's camera and chunk source. */
 public final class ArchitectsCamera {
     private record Owner(ClientLevel level, LocalPlayer player, CameraAccess access, int slot, ItemStack stack) {
+        boolean hasGrayscale() {
+            return CameraItems.hasGrayscale(player, stack);
+        }
+
         static Owner capture(Minecraft mc) {
             var p = mc.player;
             if (p == null || mc.level == null || mc.gameMode == null || !p.isAlive()
@@ -77,7 +81,7 @@ public final class ArchitectsCamera {
     public static boolean hasViews() { return book != null && !book.views().isEmpty(); }
     public static boolean hasFreeSlot() { return book != null && book.firstFree() != 0; }
     public static boolean canSwitchLens() {
-        return gray || owner != null && CameraItems.hasGrayscale(owner.player) && Optics.supported();
+        return gray || owner != null && owner.hasGrayscale() && Optics.supported();
     }
 
     public static void tick(Minecraft mc, KeyMapping binding, boolean wheelOpen, boolean otherScreen) {
@@ -106,7 +110,7 @@ public final class ArchitectsCamera {
         if (otherScreen || !safe() || pose != null && !Flight.available(pose.position())) {
             if (pose != null || selected != 0) leave();
         } else if (cyclePressed && !inWheel) cycle(false);
-        if (gray && !CameraItems.hasGrayscale(mc.player)) gray = false;
+        if (gray && !owner.hasGrayscale()) gray = false;
         health = health(mc.player);
         hurtTime = mc.player.hurtTime;
     }
@@ -186,7 +190,7 @@ public final class ArchitectsCamera {
                 return;
             }
             try {
-                book.save(new View(id, pose, grounded(pose), gray && CameraItems.hasGrayscale(mc.player)));
+                book.save(new View(id, pose, grounded(pose), gray && owner.hasGrayscale()));
                 leave();
                 message("camera_saved", id);
             } catch (IOException e) {
@@ -273,7 +277,7 @@ public final class ArchitectsCamera {
             return;
         }
         pose = view.pose();
-        gray = view.grayscale() && CameraItems.hasGrayscale(owner.player);
+        gray = view.grayscale() && owner.hasGrayscale();
     }
 
     public static void choose(Choice choice) {
@@ -288,7 +292,7 @@ public final class ArchitectsCamera {
                 }
                 case "clear", "grayscale" -> {
                     boolean next = choice.action().equals("grayscale");
-                    if (next && !CameraItems.hasGrayscale(owner.player)) {
+                    if (next && !owner.hasGrayscale()) {
                         message("camera_need_lens");
                         return;
                     }

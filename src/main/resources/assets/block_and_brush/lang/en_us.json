@@ -1,4 +1,9 @@
 {
+  "item.block_and_brush.creative_mallet": "Creative Mallet",
+  "item.block_and_brush.creative_paintbrush": "Creative Paintbrush",
+  "item.block_and_brush.creative_sculptors_chisel": "Creative Sculptor's Chisel",
+  "item.block_and_brush.creative_architects_sketchbook": "Creative Architect's Sketchbook",
+  "item.block_and_brush.creative_architects_camera": "Creative Architect's Camera",
   "item.block_and_brush.architects_sketchbook": "Architect's Sketchbook",
   "wheel.block_and_brush.copy": "Copy",
   "wheel.block_and_brush.cut": "Cut",

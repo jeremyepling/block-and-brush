@@ -20,6 +20,14 @@ Roofs retain a UUID, role and, for editable roofs, their footprint and profile. 
 
 Mallet tiers supply presets. Geometry and movement can exceed the presets. One preview and history transaction share a 32,768-cell memory budget. Packet positions use signed deltas and ordered vertices. Survival Paintbrush tiers retain their own change budgets. Replay always processes the entire original edit and checks the original creative or survival payment policy again.
 
+### Command-only variants
+
+`WorkshopItem` identifies the command-only variants at registration. Both loaders filter them out of the mod and vanilla tool tabs. The glint is cosmetic. Neither a stack component nor a packet grants access.
+
+`ToolItem.creativeBuilding` checks the real game mode and the registered building tool in the server player's main hand. Quotes, suggestions, tier limits, storage lookups, commits and history use this same decision. The journal’s Creative flag records a free transaction. Replay requires the same payment rules, so a paid edit cannot turn into a free refund. `PreviewBinding` still checks the physical stack and actual game mode. World permissions and the shared plan limit always apply.
+
+The Creative Camera grants grayscale only to the active camera stack. It confers no building privileges.
+
 ## Architect’s Camera
 
 The camera observes a build and never creates a plan, spends materials or enters undo history. On join, `CameraWorld` checks the world owner or the multiplayer opt-in and reads or creates `data/block_and_brush/camera-world-id`. The server sends a single `CameraGrant` with this UUID. The client associates the grant with the current connection, so it survives dimension changes and expires on disconnect.

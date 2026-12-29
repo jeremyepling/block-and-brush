@@ -13,8 +13,9 @@ class SurvivalTest(unittest.TestCase):
         for target in targets:
             names = survival.select(target)
             extended = target.endswith("-neoforge") and not target.startswith("1.21.1-")
-            self.assertEqual(len(set(names)), 15 if extended else 3)
+            self.assertEqual(len(set(names)), 16 if extended else 4)
             self.assertIn("block_and_brush:survival_barrel_viewers", names)
+            self.assertIn("block_and_brush:survival_creative_tools", names)
             self.assertEqual(len(names), len(set(names)))
             self.assertEqual("block_and_brush:survival_mallet_edit" in names, extended)
 

@@ -135,7 +135,9 @@ public final class Engine {
 
     public void replay(UUID player, boolean creative, World world, Materials stock, boolean forward) {
         Entry entry = state.timeline(player).top(forward);
-        if (creative != entry.creative()) throw new IllegalStateException("Return to the original game mode first");
+        if (creative != entry.creative()) throw new IllegalStateException(entry.creative()
+                ? "Use a Creative tool or Creative mode for this edit"
+                : "Use a regular tool in Survival for this edit");
         execute(player, creative, world, stock, forward ? Action.REDO : Action.UNDO,
                 forward ? entry.plan() : entry.plan().inverse(), Map.of(), null);
     }

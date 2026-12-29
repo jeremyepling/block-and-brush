@@ -394,7 +394,7 @@ final class MalletService {
             var strip = Tool.usesSurface(mode) ? session.strip : null;
             var view = new MalletPreview(mode,mode,strip == null ? looking : FaceMotion.positive(strip.along()),
                     0,session.height,strip == null ? 0 : session.rows,strip == null ? 0 : strip.maxRows(),0,0,0,
-                    List.of(),List.of(),List.of(hit),Map.of(),Map.of(),Map.of(),player.isCreative(),reason(invalid),
+                    List.of(),List.of(),List.of(hit),Map.of(),Map.of(),Map.of(),ToolItem.creativeBuilding(player),reason(invalid),
                     session.vertices(mode),
                     List.of(),false,session.selectedPositions,List.of(),
                     strip == null ? Map.of() : Map.of(session.extrusionOrigin().hit(),session.axis),null,null,session.stop);
@@ -496,7 +496,7 @@ final class MalletService {
                 if (world.space(stop) != Extrusion.Space.SOLID)
                     throw new IllegalStateException("Fill boundary changed. Select again");
             }
-            engine.applySelected(player.getUUID(),player.isCreative(),world,PlayerMaterials.resolve(player),
+            engine.applySelected(player.getUUID(),ToolItem.creativeBuilding(player),world,PlayerMaterials.resolve(player),
                     result.plan(),sources);
             if (draft.clip() != null && draft.clip().cutting()) {
                 Sketchbook.clear(player);
@@ -812,7 +812,7 @@ final class MalletService {
         var view = new MalletPreview(edit ? "edit" : mode,paste ? "paste" : geometry.shape(),facing,s.width(),
                 surface ? session.height : s.height(),length,rise,
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
-                positions(quote.blocked()),placements,quote.costs(),quote.stock(),player.isCreative(),quote.message(),
+                positions(quote.blocked()),placements,quote.costs(),quote.stock(),ToolItem.creativeBuilding(player),quote.message(),
                 session.vertices(mode),
                 guide,closing,selection,hover,arrows,roof,null,surface ? session.stop : ExtrudeStop.MANUAL);
         return new Evaluation(view,quote.plan(),next,candidate,stops,playerPlane,Map.copyOf(moveRoofs));

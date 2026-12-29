@@ -297,7 +297,7 @@ public final class BuildService {
             if (!canBuild(player))
                 throw new IllegalStateException("Building unavailable");
             ToolItem.held(player);
-            engine(level).replay(player.getUUID(),player.isCreative(),new World(level,player),
+            engine(level).replay(player.getUUID(),ToolItem.creativeBuilding(player),new World(level,player),
                     PlayerMaterials.resolve(player),redo);
         } catch (IllegalStateException error) {
             return error.getMessage();
