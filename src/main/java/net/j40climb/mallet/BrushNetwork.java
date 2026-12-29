@@ -100,8 +100,8 @@ public final class BrushNetwork {
         send(Request.TYPE,new Request(action,id,null,pos,face,ticket));
     }
 
-    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps, long anchor, boolean alternate) {
-        send(Adjust.TYPE,new Adjust(id,pos,side,steps,anchor,alternate));
+    public static void mallet(long id, BlockPos pos, Direction side, java.util.List<Step> steps, long anchor, boolean alternate, boolean air) {
+        send(Adjust.TYPE,new Adjust(id,pos,side,steps,anchor,alternate,air));
     }
 
     public static void mallet(long id, Action action) {

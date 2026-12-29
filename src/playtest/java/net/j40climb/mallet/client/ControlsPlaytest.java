@@ -42,7 +42,8 @@ final class ControlsPlaytest {
     void steps() {
         test.client("find the whole unselected wall within vanilla reach", mc ->
                 aimed(mc, AIM) && wholeWall());
-        test.frame("controls-brush-near", ControlsPlaytest::nearOutline);
+        test.frame("controls-brush-near", image -> test.shaders
+                ? ShaderOutline.BRUSH.wall(image, 272, 1008, 220, 200, 3, 41) : nearOutline(image));
         // Never poll for the outline to come back after a move. Check the very next tick.
         for (int dx : new int[]{1, 0, -1, 0}) {
             aim(AIM.east(dx));
@@ -50,7 +51,8 @@ final class ControlsPlaytest {
                 require(aimed(mc, AIM.east(dx)) && wholeWall(), "Brush outline blinked or shrank on the same face");
                 return true;
             });
-            if (dx == 1) test.frame("controls-brush-neighbor", ControlsPlaytest::nearOutline);
+            if (dx == 1) test.frame("controls-brush-neighbor", image -> test.shaders
+                    ? ShaderOutline.BRUSH.wall(image, 433, 1236, 220, 200, 3, 41) : nearOutline(image));
         }
 
         //? if fabric && <26.1 {

@@ -47,7 +47,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ### Choosing a selection
 
-Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** starts on Path. **Extrude**, **Paint** and **Texture** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
+Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** cycles through Path, Box and Air. **Extrude**, **Paint** and **Texture** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
 
 With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. On the Mallet, middle-click and Backtick cycle the available settings after selection. Right-click to apply the preview.
 
@@ -66,6 +66,9 @@ Each axis counts exposed blocks of any material touching face to face in a strai
 * The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
 * Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
 * Press Escape to discard an unfinished outline. Switching tools or dimensions also clears it.
+
+In **Air**, the preview follows your crosshair at a fixed distance of **8 blocks** from your eyes. Move to change where it lands. A solid block in the way hides the target. With blocks in your offhand, left-click to start, add corners just like Path, then right-click to build. For one floating block, left-click and right-click the same cell. Scroll still changes your hotbar slot. You can use **U** to undo the build.
+
 In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.

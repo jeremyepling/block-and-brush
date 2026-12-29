@@ -67,6 +67,19 @@ final class EcosystemPlaytest {
         select(hotbar.indexOf(MALLET));
         pressJ("Mallet");
         quiet("no editor on the Mallet");
+        // A fresh Mallet draws a line. Break anchors on its second corner and releases on the next click.
+        test.client("confirm the stock Mallet starts in Outline", mc -> WorkshopTarget.previewReady()
+                && WorkshopTarget.preview().mode().equals("line") && !WorkshopTarget.adjusting());
+        wheel("mallet", "wheel.block_and_brush.break", "mallet · break", "mallet-break");
+        test.client("set the first Break corner on the wall", mc -> {
+            if (!WorkshopTarget.previewReady() || !WorkshopTarget.preview().mode().equals("break")) return false;
+            require(!WorkshopTarget.adjusting() && WorkshopTarget.preview().vertices().isEmpty(), "Unexpected Break selection");
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+            return true;
+        });
+        test.client("confirm one Break corner before anchoring", mc -> WorkshopTarget.previewReady()
+                && WorkshopTarget.preview().mode().equals("break") && !WorkshopTarget.adjusting()
+                && WorkshopTarget.preview().vertices().equals(List.of(AIM)));
         ReachPlaytest.toggleAnchor(test, true);
         ReachPlaytest.toggleAnchor(test, false);
         wheel("mallet", "wheel.block_and_brush.roof", "mallet · roof");
@@ -91,11 +104,17 @@ final class EcosystemPlaytest {
     private void wandsControls() {
         select(1);
         quiet("clear the Block & Brush preview without opening Wands");
-        pressJ("Palette");
+        test.client("tap J with Palette", mc -> {
+            require(screen(mc) == null, "Unexpected screen before J " + screen(mc));
+            PlaytestInput.holdForWands(InputConstants.KEY_J);
+            KeyMapping.click(J);
+            return true;
+        });
         test.client("J opened only the Wands Palette", mc -> {
             if (screen(mc) == null) return false;
             require(screen(mc).getClass().getName().equals("net.nicguzzo.wands.client.screens.PaletteScreen")
                     && BrushTerrain.current() == null, "Unexpected editor " + screen(mc));
+            PlaytestInput.releaseForWands(InputConstants.KEY_J);
             return true;
         });
         test.frame("ecosystem-palette", image -> image.getWidth() == 1280);
@@ -105,9 +124,13 @@ final class EcosystemPlaytest {
         });
         test.server("return to the player inventory", p -> p.containerMenu == p.inventoryMenu);
         select(2);
-        holdC("Diamond Wand");
+        test.client("hold C with Diamond Wand", mc -> {
+            PlaytestInput.holdForWands(InputConstants.KEY_C);
+            return holdC(mc);
+        });
         quiet("no Hammer or Block & Brush wheel on the wand");
         test.client("release C with the wand", mc -> {
+            PlaytestInput.releaseForWands(InputConstants.KEY_C);
             KeyMapping.set(C, false);
             return true;
         });
@@ -162,17 +185,19 @@ final class EcosystemPlaytest {
         });
     }
 
-    private void holdC(String item) {
-        test.client("hold C with " + item, mc -> {
-            require(screen(mc) == null, "Unexpected screen before C " + screen(mc));
-            KeyMapping.set(C, true);
-            KeyMapping.click(C);
-            return true;
-        });
+    private static boolean holdC(net.minecraft.client.Minecraft mc) {
+        require(screen(mc) == null, "Unexpected screen before C " + screen(mc));
+        KeyMapping.set(C, true);
+        KeyMapping.click(C);
+        return true;
     }
 
     private void wheel(String item, String key, String confirmation) {
-        holdC(item);
+        wheel(item, key, confirmation, item);
+    }
+
+    private void wheel(String item, String key, String confirmation, String capture) {
+        test.client("hold C with " + item, EcosystemPlaytest::holdC);
         test.client("click " + key + " while holding C", mc -> {
             if (screen(mc) == null) return false;
             require(item.equals("hammer") ? screen(mc).getClass().getName().equals(
@@ -190,7 +215,7 @@ final class EcosystemPlaytest {
         } else {
             test.feedback(confirmation);
         }
-        test.frame("ecosystem-" + item, image -> image.getWidth() == 1280);
+        test.frame("ecosystem-" + capture, image -> image.getWidth() == 1280);
         test.client("release C on " + item, mc -> {
             KeyMapping.set(C, false);
             require(screen(mc) != null && PlaytestInput.release(screen(mc), InputConstants.KEY_C),

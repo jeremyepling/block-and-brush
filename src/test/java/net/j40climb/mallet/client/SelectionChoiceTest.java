@@ -25,6 +25,23 @@ class SelectionChoiceTest {
         }
     }
 
+    @Test void onlyOutlineOffersAirAndItDoesNotPersistAcrossModeChanges() {
+        var choice = new SelectionChoice();
+        choice.mode("line");
+        for (String next : List.of("selection_box","selection_air","selection_path","selection_box","selection_air")) {
+            assertTrue(choice.cycle());
+            assertEquals(next, choice.label());
+            assertEquals(next.equals("selection_air"), choice.air());
+            assertEquals(next.equals("selection_box"), choice.alternate());
+        }
+        choice.mode("extrude");
+        assertFalse(choice.air());
+        choice.cycle();
+        choice.cycle();
+        assertEquals("selection_surface",choice.label());
+        assertFalse(choice.air());
+    }
+
     @Test void lockedBoxesSurviveTreatmentChangesUntilTheToolChanges() {
         var choice = new SelectionChoice();
         choice.mode("paint");

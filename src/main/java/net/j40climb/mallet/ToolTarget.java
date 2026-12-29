@@ -27,6 +27,21 @@ public final class ToolTarget {
                 : player.calculateViewVector(player.getXRot(),player.getYRot());
     }
 
+    public static final int AIR_DISTANCE = 8;
+
+    /** Air targets the cell itself. UP is a stable orientation, not an adjacent support face. */
+    public static BlockHitResult air(Player player) {
+        var level = player.level();
+        Vec3 eye = player.getEyePosition();
+        Vec3 end = eye.add(look(player).scale(AIR_DISTANCE));
+        BlockPos cell = BlockPos.containing(end);
+        if (!level.getWorldBorder().isWithinBounds(cell) || !level.hasChunkAt(cell)
+                || level.isOutsideBuildHeight(cell) || !level.isEmptyBlock(cell)) return null;
+        var ray = level.clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+        if (ray.getType() != HitResult.Type.MISS) return null;
+        return new BlockHitResult(end, net.minecraft.core.Direction.UP, cell, false);
+    }
+
     public static BlockHitResult pick(Player player) {
         Vec3 eye = player.getEyePosition();
         // Include a face exactly on the endpoint, but never accept a further hit.

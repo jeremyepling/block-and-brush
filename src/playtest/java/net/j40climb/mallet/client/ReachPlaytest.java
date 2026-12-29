@@ -37,7 +37,7 @@ final class ReachPlaytest {
         this.test = test;
     }
 
-    void materialPreviewOnly(boolean shaders, int scale) {
+    void materialPreviewOnly(int scale) {
         test.server("prepare the Creative Mallet comparison", p -> {
             p.setGameMode(GameType.CREATIVE);
             PlaytestWorld.freezeTimeAndWeather(p);
@@ -72,7 +72,6 @@ final class ReachPlaytest {
         });
         materialFrame("material-02-mallet", scale, samples, 1);
         test.client("Mallet material preview complete", mc -> {
-            if (shaders) verifyShaders();
             double[] empty = samples[0].reds(), preview = samples[1].reds();
             double total = 0, squares = 0;
             for (int i = 0; i < preview.length; i++) {
@@ -139,9 +138,9 @@ final class ReachPlaytest {
         return Math.min(pixel >> 16 & 255, Math.min(pixel >> 8 & 255, pixel & 255));
     }
 
-    private static void verifyShaders() {
+    static void verifyShaders() {
         String iris = PlaytestLoader.version("iris"), sodium = PlaytestLoader.version("sodium");
-        LogUtils.getLogger().info("Mallet material preview loaded Iris {} and Sodium {}", iris, sodium);
+        LogUtils.getLogger().info("Brush Studio loaded Iris {} and Sodium {}", iris, sodium);
         //? if =26.1.2 {
         require(iris.startsWith("1.11.4") && sodium.startsWith("0.9.2"), "Unexpected shader mod versions");
         //?}
@@ -181,7 +180,7 @@ final class ReachPlaytest {
             return true;
         });
         aim(30);
-        outline("13-survival-brush-30", ReachPlaytest::purple);
+        outline("13-survival-brush-30", ShaderOutline.BRUSH, 597, 683);
         test.chooseSolidPaint();
         click("right-click the distant wall in Survival", InputConstants.MOUSE_BUTTON_RIGHT);
         var controls = new ControlsPlaytest(test);
@@ -211,11 +210,13 @@ final class ReachPlaytest {
             return true;
         });
         aim(10.5);
-        test.frame("13a-creative-brush-10", image -> centeredWall(image, 75, true, ReachPlaytest::purple));
+        test.frame("13a-creative-brush-10", image -> test.shaders
+                ? ShaderOutline.BRUSH.wall(image, 517, 762, 340, 40, 3, 20)
+                : centeredWall(image, 75, true, ReachPlaytest::purple));
         test.select(1);
         wallPreview();
         aim(29.5);
-        outline("14-creative-mallet-29", ReachPlaytest::white);
+        outline("14-creative-mallet-29", ShaderOutline.MALLET, 595, 685);
         confirmMallet("build a wall 29.5 blocks away with the Mallet", (mc, ghost) -> {
             if (WorkshopTarget.adjusting() || !aimed(mc.player, AIM, 29.5) || !ghost.creative()
                     || !ghost.mode().equals("wall") || ghost.width() != 5 || ghost.height() != 4
@@ -243,7 +244,7 @@ final class ReachPlaytest {
         test.select(0);
         test.client("face the new red wall with white wool in the offhand", mc ->
                 mc.player.getOffhandItem().is(PlaytestWorld.WHITE_WOOL.asItem()) && aimed(mc.player, AIM.north(), 28.5));
-        outline("15-creative-brush-28", ReachPlaytest::purple);
+        outline("15-creative-brush-28", ShaderOutline.BRUSH, 595, 685);
         controls.sample("minecraft:red_wool");
         test.openEditor();
         test.client("sample five shades from the target instead of the offhand", mc -> {
@@ -309,7 +310,9 @@ final class ReachPlaytest {
                 require(ghost.footprint().contains(pos.north().above()), "Missing ghost at " + pos);
             return ghost.blocked().isEmpty() && ghost.message().isBlank() && !WorkshopTarget.faces().isEmpty();
         });
-        test.frame("14a-mallet-wall-ghost", image -> centeredWall(image, 75, true, ReachPlaytest::white));
+        test.frame("14a-mallet-wall-ghost", image -> test.shaders
+                ? ShaderOutline.MALLET.wall(image, 504, 775, 340, 40, 3, 20)
+                : centeredWall(image, 75, true, ReachPlaytest::white));
         hotbarRoundTrip(5);
         test.client("press the former X shortcut", mc -> {
             KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_X));
@@ -368,7 +371,8 @@ final class ReachPlaytest {
         test.server("occupy a single cell away from the crosshair", p ->
                 p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
         partialWallPreview(obstacle, 0);
-        test.frame("14b-mallet-wall-skips-stone", image -> warning(image, false));
+        test.frame("14b-mallet-wall-skips-stone", image -> test.shaders
+                ? ShaderOutline.obstacle(image) : warning(image, false));
         buildAndUndoPartialWall(obstacle, 0);
         rejectedMove();
     }
@@ -574,7 +578,8 @@ final class ReachPlaytest {
             mc.player.setYRot(0);
             return true;
         });
-        test.frame("14a-retargeted-wall", ReachPlaytest::retargetedWall);
+        test.frame("14a-retargeted-wall", image -> test.shaders
+                ? ShaderOutline.MALLET.wall(image, 558, 721, 190, 40, 3, 20) : retargetedWall(image));
         test.client("release the rejected Use after the new ghost rendered", mc -> {
             mc.options.keyUse.setDown(false);
             require(PlaytestInput.slot(mc.player) == 1, "Rapid scroll switched slots");
@@ -679,7 +684,8 @@ final class ReachPlaytest {
                 require(ghost.removed().contains(AIM.offset(x, 3, -1)), "Wrong top row " + ghost.removed());
             return ghost.message().isBlank();
         });
-        test.frame("16b-mallet-edit-top-row", image -> warning(image, true));
+        test.frame("16b-mallet-edit-top-row", image -> test.shaders
+                ? ShaderOutline.removals(image) : warning(image, true));
         test.server("height adjustment preserved altitude and both walls", p -> {
             requireFlying(p);
             require(checkWall(p, 4, 0), "Height preview changed the wall");
@@ -715,7 +721,9 @@ final class ReachPlaytest {
         moveWall(true, -1);
         moveWall(true, 0);
         moveWall(true, -1);
-        test.frame("16c-mallet-move-toward-player", image -> centeredWall(image, 60, false, ReachPlaytest::white));
+        test.frame("16c-mallet-move-toward-player", image -> test.shaders
+                ? ShaderOutline.MALLET.wall(image, 506, 773, 340, 40, 7, 20)
+                : centeredWall(image, 60, false, ReachPlaytest::white));
         test.server("move preview left the wall in place", p -> checkWall(p, 4, 0));
         test.client("fly east while keeping the edit anchored", mc -> {
             requireFlying(mc.player);
@@ -908,7 +916,7 @@ final class ReachPlaytest {
         });
     }
 
-    private void outline(String name, IntPredicate color) {
+    private void outline(String name, ShaderOutline outline, int leftEdge, int rightEdge) {
         test.client("outline the whole wall", mc -> {
             var lines = WorkshopTarget.lines();
             if (lines.isEmpty()) return false;
@@ -917,7 +925,9 @@ final class ReachPlaytest {
             return Math.abs(left - 5) < .1 && Math.abs(right - 10) < .1;
         });
         // Near maximum reach the front and back edges can overlap by several pixels.
-        test.frame(name, image -> centeredWall(image, 25, false, color));
+        test.frame(name, image -> test.shaders
+                ? outline.wall(image, leftEdge, rightEdge, 340, 40, 7, 20)
+                : centeredWall(image, 25, false, outline == ShaderOutline.BRUSH ? ReachPlaytest::purple : ReachPlaytest::white));
     }
 
     private static boolean retargetedWall(NativeImage image) {

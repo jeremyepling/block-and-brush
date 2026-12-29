@@ -17,6 +17,24 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
+    @Test void airTargetsCannotRequestABoxOrPinnedAdjustment() {
+        var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            var packet = new BrushPackets.Scoped<>(BrushPackets.Adjust.TYPE,dimension,
+                    new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,List.of(),0,false,true));
+            BrushPackets.Adjust.CODEC.encode(buffer,packet);
+            assertEquals(packet,BrushPackets.Adjust.CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,List.of(),0,true,true));
+        assertThrows(IllegalArgumentException.class,
+                () -> new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,List.of(),4,false,true));
+    }
+
     @Test void idleModeCornerTicketAndBoxAdjustmentRoundTrip() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
