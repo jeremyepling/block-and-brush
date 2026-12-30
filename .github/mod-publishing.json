@@ -1,0 +1,90 @@
+{
+  "name": "Block & Brush",
+  "modId": "block_and_brush",
+  "changelog": "CHANGELOG.md",
+  "modrinth": {
+    "stagingProject": null,
+    "productionProject": null
+  },
+  "curseforge": {
+    "project": null
+  },
+  "dependencies": {
+    "1.21.1-neoforge": {
+      "modrinth": [],
+      "curseforge": []
+    },
+    "26.1.2-neoforge": {
+      "modrinth": [],
+      "curseforge": []
+    },
+    "26.3-neoforge": {
+      "modrinth": [],
+      "curseforge": []
+    },
+    "1.21.1-fabric": {
+      "modrinth": [
+        {
+          "project_id": "P7dR8mSH",
+          "dependency_type": "required"
+        }
+      ],
+      "curseforge": [
+        {
+          "slug": "fabric-api",
+          "type": "requiredDependency",
+          "projectID": "306612"
+        }
+      ]
+    },
+    "26.1.2-fabric": {
+      "modrinth": [
+        {
+          "project_id": "P7dR8mSH",
+          "dependency_type": "required"
+        }
+      ],
+      "curseforge": [
+        {
+          "slug": "fabric-api",
+          "type": "requiredDependency",
+          "projectID": "306612"
+        }
+      ]
+    },
+    "26.3-fabric": {
+      "modrinth": [
+        {
+          "project_id": "P7dR8mSH",
+          "dependency_type": "required"
+        }
+      ],
+      "curseforge": [
+        {
+          "slug": "fabric-api",
+          "type": "requiredDependency",
+          "projectID": "306612"
+        }
+      ]
+    },
+    "26.4.1-neoforge": {
+      "modrinth": [],
+      "curseforge": []
+    },
+    "26.4.1-fabric": {
+      "modrinth": [
+        {
+          "project_id": "P7dR8mSH",
+          "dependency_type": "required"
+        }
+      ],
+      "curseforge": [
+        {
+          "slug": "fabric-api",
+          "type": "requiredDependency",
+          "projectID": "306612"
+        }
+      ]
+    }
+  }
+}

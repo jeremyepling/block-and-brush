@@ -1,0 +1,173 @@
+{
+  "mod_id": "block_and_brush",
+  "targets": [
+    {
+      "id": "1.21.1-fabric",
+      "minecraft": "1.21.1",
+      "loader": "fabric",
+      "java": "21\n25",
+      "tasks": [
+        ":1.21.1-fabric:test",
+        ":1.21.1-fabric:assemble",
+        ":1.21.1-fabric:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/1.21.1-fabric/build/libs/block_and_brush-1.21.1-fabric-{version}.jar",
+      "diagnostics": [
+        "versions/1.21.1-fabric/build/test-results/test/*.xml",
+        "versions/1.21.1-fabric/run/gameTestServer/gametest.xml",
+        "versions/1.21.1-fabric/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "1.21.1-neoforge",
+      "minecraft": "1.21.1",
+      "loader": "neoforge",
+      "java": "21\n25",
+      "tasks": [
+        ":1.21.1-neoforge:test",
+        ":1.21.1-neoforge:assemble",
+        ":1.21.1-neoforge:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/1.21.1-neoforge/build/libs/block_and_brush-1.21.1-neoforge-{version}.jar",
+      "diagnostics": [
+        "versions/1.21.1-neoforge/build/test-results/test/*.xml",
+        "versions/1.21.1-neoforge/run/gameTestServer/gametest.xml",
+        "versions/1.21.1-neoforge/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "26.1.2-fabric",
+      "minecraft": "26.1.2",
+      "loader": "fabric",
+      "java": "25",
+      "tasks": [
+        ":26.1.2-fabric:test",
+        ":26.1.2-fabric:assemble",
+        ":26.1.2-fabric:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/26.1.2-fabric/build/libs/block_and_brush-26.1.2-fabric-{version}.jar",
+      "diagnostics": [
+        "versions/26.1.2-fabric/build/test-results/test/*.xml",
+        "versions/26.1.2-fabric/run/gameTestServer/gametest.xml",
+        "versions/26.1.2-fabric/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "26.1.2-neoforge",
+      "minecraft": "26.1.2",
+      "loader": "neoforge",
+      "java": "25",
+      "tasks": [
+        ":26.1.2-neoforge:test",
+        ":26.1.2-neoforge:assemble",
+        ":26.1.2-neoforge:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/26.1.2-neoforge/build/libs/block_and_brush-26.1.2-neoforge-{version}.jar",
+      "diagnostics": [
+        "versions/26.1.2-neoforge/build/test-results/test/*.xml",
+        "versions/26.1.2-neoforge/run/gameTestServer/gametest.xml",
+        "versions/26.1.2-neoforge/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "26.3-fabric",
+      "minecraft": "26.3",
+      "loader": "fabric",
+      "java": "25",
+      "tasks": [
+        ":26.3-fabric:test",
+        ":26.3-fabric:assemble",
+        ":26.3-fabric:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/26.3-fabric/build/libs/block_and_brush-26.3-fabric-{version}.jar",
+      "diagnostics": [
+        "versions/26.3-fabric/build/test-results/test/*.xml",
+        "versions/26.3-fabric/run/gameTestServer/gametest.xml",
+        "versions/26.3-fabric/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "26.3-neoforge",
+      "minecraft": "26.3",
+      "loader": "neoforge",
+      "java": "25",
+      "tasks": [
+        ":26.3-neoforge:test",
+        ":26.3-neoforge:assemble",
+        ":26.3-neoforge:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/26.3-neoforge/build/libs/block_and_brush-26.3-neoforge-{version}.jar",
+      "diagnostics": [
+        "versions/26.3-neoforge/build/test-results/test/*.xml",
+        "versions/26.3-neoforge/run/gameTestServer/gametest.xml",
+        "versions/26.3-neoforge/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "26.4.1-fabric",
+      "minecraft": "26.4.1",
+      "loader": "fabric",
+      "java": "25",
+      "tasks": [
+        ":26.4.1-fabric:test",
+        ":26.4.1-fabric:assemble",
+        ":26.4.1-fabric:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/26.4.1-fabric/build/libs/block_and_brush-26.4.1-fabric-{version}.jar",
+      "diagnostics": [
+        "versions/26.4.1-fabric/build/test-results/test/*.xml",
+        "versions/26.4.1-fabric/run/gameTestServer/gametest.xml",
+        "versions/26.4.1-fabric/run/gameTestServer/logs/latest.log"
+      ]
+    },
+    {
+      "id": "26.4.1-neoforge",
+      "minecraft": "26.4.1",
+      "loader": "neoforge",
+      "java": "25",
+      "tasks": [
+        ":26.4.1-neoforge:test",
+        ":26.4.1-neoforge:assemble",
+        ":26.4.1-neoforge:compilePlaytestJava"
+      ],
+      "gradle_args": [
+        "-PskipPlaytestSync"
+      ],
+      "server_adapter": "brush-survival",
+      "jar": "versions/26.4.1-neoforge/build/libs/block_and_brush-26.4.1-neoforge-{version}.jar",
+      "diagnostics": [
+        "versions/26.4.1-neoforge/build/test-results/test/*.xml",
+        "versions/26.4.1-neoforge/run/gameTestServer/gametest.xml",
+        "versions/26.4.1-neoforge/run/gameTestServer/logs/latest.log"
+      ]
+    }
+  ]
+}
