@@ -40,6 +40,13 @@ if (id) {
 tasks.named('processResources') {
     // Bump the revision when a recipe filter changes without a source JSON change.
     inputs.property('recipeResourceTransformVersion', "${minecraft_version}-v2")
+    // The fullscreen vertex shader changed in 26.4. Both grayscale passes use it.
+    inputs.property('cameraShaderTarget', minecraft_version)
+    if (stonecutter.eval(minecraft_version, '>=26.4')) {
+        filesMatching('assets/block_and_brush/post_effect/camera_grayscale.json') {
+            filter { line -> line.replace('minecraft:core/screenquad', 'minecraft:core/screentriangle') }
+        }
+    }
     // The recipe_unlocked criterion accepts a recipe set starting in 26.3.
     if (stonecutter.eval(minecraft_version, '>=26.3')) {
         filesMatching('data/block_and_brush/advancement/recipes/*camera*.json') {

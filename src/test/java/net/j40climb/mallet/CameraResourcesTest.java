@@ -17,6 +17,19 @@ class CameraResourcesTest {
     private static final String DATA = "/data/block_and_brush/";
     private static final String CLEAR = "block_and_brush:camera_clear_lens";
 
+    @Test void bothModernGrayscalePassesUseTheTargetFullscreenShader() throws IOException {
+        var passes = json(ASSETS + "post_effect/camera_grayscale.json").getAsJsonArray("passes");
+        assertEquals(2, passes.size());
+        //? if >=26.4 {
+        /*String vertex = "minecraft:core/screentriangle";
+        *///?} else {
+        String vertex = "minecraft:core/screenquad";
+        //?}
+        for (var pass : passes) {
+            assertEquals(vertex, pass.getAsJsonObject().get("vertex_shader").getAsString());
+        }
+    }
+
     @Test void cameraControlsExposeTheCycleBindingAndShowRemappedKeys() throws IOException {
         var lang = json(ASSETS + "lang/en_us.json");
         assertFalse(lang.get("key.block_and_brush.cycle_camera").getAsString().isBlank());
