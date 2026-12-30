@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
 import net.j40climb.mallet.CameraItems;
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
@@ -35,6 +36,10 @@ final class CameraPlaytest {
             var level = PlaytestWorld.level(p);
             level.setBlockAndUpdate(BlockPos.containing(START).below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(TARGET, Blocks.GLASS.defaultBlockState());
+            if (creative) {
+                level.setBlockAndUpdate(TARGET.east(), PlaytestWorld.YELLOW_CONCRETE.defaultBlockState());
+                level.setBlockAndUpdate(TARGET.west(), PlaytestWorld.BLUE_CONCRETE.defaultBlockState());
+            }
             PlaytestWorld.teleport(p, level, START.x, START.y, START.z, 0);
             p.setGameMode(GameType.SURVIVAL);
             p.getInventory().clearContent();
@@ -83,13 +88,26 @@ final class CameraPlaytest {
 
     private void checkSwapWhileFlying() {
         startFlight("the lens entitlement swap");
-        test.client("start grayscale before replacing the active camera", mc -> {
+        test.client("clear the lens from the first saved flight", mc -> {
             if (!ArchitectsCamera.flying()) return false;
             require(ArchitectsCamera.canSwitchLens(), "Creative Camera in Survival lost grayscale before the swap");
+            if (ArchitectsCamera.grayscale()) ArchitectsCamera.choose(new ArchitectsCamera.Choice("clear", 0));
+            PlaytestFrame.hideGui(mc, true);
+            return true;
+        });
+        test.frame("camera-clear", image -> {
+            if (!targets(image, false)) return false;
+            // Negative control: a no-op shader would return this exact frame.
+            if (targets(image, true)) throw new IllegalStateException("Grayscale accepted unchanged color targets");
+            return true;
+        });
+        test.client("start grayscale before replacing the active camera", mc -> {
+            require(ArchitectsCamera.flying() && !ArchitectsCamera.grayscale(), "Expected clear flight before grayscale");
             ArchitectsCamera.choose(GRAYSCALE);
             require(ArchitectsCamera.grayscaleVisible(), "Creative Camera failed to enable grayscale without a lens");
             return true;
         });
+        test.frame("camera-grayscale", image -> targets(image, true));
         test.server("replace the active camera in the same slot", p -> {
             require(!p.isCreative() && !p.isSpectator() && !p.getAbilities().instabuild && PlaytestInput.slot(p) == 0
                             && p.getMainHandItem().is(tool("creative_architects_camera").getItem()),
@@ -109,6 +127,41 @@ final class CameraPlaytest {
             require(!ArchitectsCamera.grayscale(), "The regular camera enabled grayscale without a lens");
             return true;
         });
+        test.frame("camera-restored", image -> targets(image, false));
+        test.client("restore the HUD after checking the camera swap", mc -> {
+            PlaytestFrame.hideGui(mc, false);
+            return true;
+        });
+    }
+
+    private static boolean targets(NativeImage image, boolean grayscale) {
+        // Facing south at 70 degrees vertical FOV, the blocks 2.5 m ahead are
+        // centered 0.286 frame heights either side of the glass. East is left.
+        int h = image.getHeight(), cx = image.getWidth() / 2;
+        int matches = 0;
+        for (int i = -4; i <= 4; i++) {
+            int offset = h * (28 + i) / 100;
+            for (int j = -4; j <= 4; j++) {
+                int y = h / 2 + h * j / 100;
+                var yellow = new Sample(PlaytestFrame.pixel(image, cx - offset, y));
+                var blue = new Sample(PlaytestFrame.pixel(image, cx + offset, y));
+                // Retain light/dark contrast to reject blank or fogged frames.
+                if (grayscale ? yellow.neutral() && blue.neutral() && yellow.green() > blue.green() + 35
+                        : yellow.yellow() && blue.blueDominant()) matches++;
+            }
+        }
+        return matches >= 65; // At least 80% of the 81 pairs.
+    }
+
+    private record Sample(int argb) {
+        int red() { return (argb >>> 16) & 255; }
+        int green() { return (argb >>> 8) & 255; }
+        int blue() { return argb & 255; }
+        boolean yellow() { return Math.min(red(), green()) > blue() + 35; }
+        boolean blueDominant() { return blue() > Math.max(red(), green()) + 25; }
+        boolean neutral() {
+            return Math.max(red(), Math.max(green(), blue())) - Math.min(red(), Math.min(green(), blue())) <= 5;
+        }
     }
 
     private static ItemStack tool(String name) {

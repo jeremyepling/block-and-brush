@@ -26,6 +26,8 @@ final class PlaytestWorld {
     static final Block WHITE_WOOL = block("white_wool");
     static final Block BLUE_WOOL = block("blue_wool");
     static final Block WHITE_CONCRETE = block("white_concrete");
+    static final Block YELLOW_CONCRETE = block("yellow_concrete");
+    static final Block BLUE_CONCRETE = block("blue_concrete");
 
     private PlaytestWorld() {}
 

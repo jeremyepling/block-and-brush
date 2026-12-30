@@ -182,6 +182,14 @@ try {
     if ($CreativeCameraOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Creative camera complete' -Quiet)) {
         throw "Missing Creative camera assertions in $log"
     }
+    if ($CreativeCameraOnly) {
+        foreach ($frame in 'camera-clear', 'camera-grayscale', 'camera-restored') {
+            if (!(Select-String -LiteralPath $log -SimpleMatch "Brush Studio OK: capture $frame" -Quiet) -or
+                !(Test-Path -LiteralPath (Join-Path $game "screenshots/$frame.png") -PathType Leaf)) {
+                throw "Missing verified $frame framebuffer in $game"
+            }
+        }
+    }
     if ($AirOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Air placement complete' -Quiet)) {
         throw "Missing Air placement assertions in $log"
     }
