@@ -44,6 +44,13 @@ Substitute `-CameraOnly` for the camera case or omit the switch for the full sui
 - Camera saves two different views through flight controls. With a Mallet equipped, three cycle presses must visit the two views and return to the player without moving them or mining the glass target.
 - The stale Move case deliberately invokes the client Use handler immediately after the integrated server places an obstruction. This keeps a periodic refresh from replacing the offer being tested. Other ordinary placement checks dispatch the bound Use action.
 
+### Creative tools in Survival
+
+Use the guarded command above with one switch per disposable world. These focused cases run separately from the full suite.
+
+- `-CreativeAirOnly` equips a Creative Mallet and one red wool. Obstructed Air must do nothing. Confirm one cell, then a three-cell line, then a supported Path placement, undoing each edit. The server must find the original wool in the offhand and no drops both before and after each undo. Compare with `-AirOnly`, which pays for each edit from twenty wool and recovers it on undo.
+- `-CreativeCameraOnly` checks that populated Creative tabs and search omit all five Creative tools. Save a grayscale view without a lens, start another flight, then replace the Creative Camera in the same slot with an ordinary camera. Flight and lens access must end. Save a second view and cycle both poses without grayscale. Compare with `-CameraOnly`, which uses the ordinary camera throughout.
+
 ### Architect’s Camera
 
 Run `:26.3-fabric:test --tests '*Camera*Test' --tests '*FlightTest' -PskipPlaytestSync`. CameraBookTest checks save, reopen, cycling, scope isolation and failed writes. CameraWorldTest covers world identity and multiplayer opt-in. CameraResourcesTest checks recipes, artwork and control hints. FlightTest checks movement, thin walls and loaded chunk boundaries.

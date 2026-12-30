@@ -14,28 +14,38 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 
-/** Exercise actual selection and build inputs with a solid face inside vanilla reach and with no hit at all. */
+/** Exercise ordinary and Creative Mallet placement in Survival with and without a solid face inside vanilla reach. */
 final class AirPlacementPlaytest {
     // Eyes at (7.5, 102.62, 6.5). +Z at eight blocks lands in (7, 102, 14).
     private static final BlockPos AIR = new BlockPos(7, 102, 14);
     private static final BlockPos OBSTACLE = new BlockPos(7, 102, 10);
     private static final String RED = "minecraft:red_wool";
+    private final boolean creative;
+    private final Identifier mallet;
     private final BrushPlaytest test;
     private int blockedAt;
 
-    AirPlacementPlaytest(BrushPlaytest test) { this.test = test; }
+    AirPlacementPlaytest(BrushPlaytest test, boolean creative) {
+        this.test = test;
+        this.creative = creative;
+        mallet = Identifier.parse(creative ? "block_and_brush:creative_mallet" : "block_and_brush:mallet");
+    }
 
     void steps() {
-        test.server("equip an Outline Mallet and face a stone within vanilla reach", p -> {
+        test.server("equip the Mallet in Survival and face a stone within vanilla reach", p -> {
             var level = PlaytestWorld.level(p);
             level.setBlockAndUpdate(new BlockPos(7, 100, 6), Blocks.OAK_PLANKS.defaultBlockState());
             level.setBlockAndUpdate(OBSTACLE, Blocks.STONE.defaultBlockState());
             PlaytestWorld.teleport(p, level, 7.5, 101, 6.5, 0);
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM
-                    .getOptional(Identifier.parse("block_and_brush:mallet")).orElseThrow()));
+                    .getOptional(mallet).orElseThrow()));
+            // One wool funds the single-cell control and falls short of the three-cell edit.
+            if (creative) p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(PlaytestWorld.RED_WOOL));
             p.inventoryMenu.broadcastChanges();
             return check(p, true, OBSTACLE, 0);
         });
@@ -70,7 +80,7 @@ final class AirPlacementPlaytest {
         test.server("restore the same stone support without restocking", p ->
                 p.level().setBlockAndUpdate(OBSTACLE, Blocks.STONE.defaultBlockState()));
         build(OBSTACLE.north(), 1, true);
-        test.server("Air placement complete", p -> check(p, true, OBSTACLE, 0));
+        test.server(creative ? "Creative Air placement complete" : "Air placement complete", p -> check(p, true, OBSTACLE, 0));
     }
 
     private static boolean selection(String name) {
@@ -112,7 +122,7 @@ final class AirPlacementPlaytest {
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
-        test.server("build the displayed cells and debit exactly " + count + " wool", p ->
+        test.server(creative ? "build without spending wool" : "build and debit exactly " + count + " wool", p ->
                 p.level().getBlockState(first).is(PlaytestWorld.RED_WOOL) && check(p, support, first, count));
         test.client("the edit arrived and released its vertices before undo", mc -> {
             if (!selection(method) || !mc.level.getBlockState(first.east(count - 1)).is(PlaytestWorld.RED_WOOL)) return false;
@@ -120,27 +130,37 @@ final class AirPlacementPlaytest {
             return true;
         });
         test.feedback("undo · OK");
-        test.server("restore the empty cells and all twenty wool", p -> check(p, support, first, 0));
+        test.server(creative ? "undo without refunding wool" : "undo and restore all twenty wool", p -> check(p, support, first, 0));
         test.client("wait for the original space to sync", mc -> mc.level.isEmptyBlock(first)
                 && mc.level.isEmptyBlock(first.east(count - 1)));
     }
 
-    private static boolean preview(BlockPos first, int count, boolean pinned) {
+    private boolean preview(BlockPos first, int count, boolean pinned) {
         var ghost = WorkshopTarget.preview();
         if (!WorkshopTarget.previewReady() || ghost == null || !ghost.mode().equals("line")
                 || !ghost.vertices().equals(pinned ? List.of(first) : List.of()) || ghost.placements().size() != count)
             return false;
-        require(ghost.message().isBlank() && ghost.costs().equals(Map.of(RED, count)),
-                "Wrong Survival quote " + ghost);
+        require(ghost.creative() == creative && ghost.message().isBlank() && ghost.costs().equals(Map.of(RED, count))
+                        && (!creative || ghost.stock().equals(Map.of(RED, 1))),
+                "Wrong Mallet quote " + ghost);
         for (int i = 0; i < count; i++)
             require(RED.equals(ghost.placements().get(new Point(first.getX() + i, first.getY(), first.getZ()))),
                     "Wrong " + count + "-block projection " + ghost.placements());
         return true;
     }
 
-    private static boolean check(ServerPlayer p, boolean support, BlockPos first, int count) {
+    private boolean check(ServerPlayer p, boolean support, BlockPos first, int count) {
         int left = p.getInventory().countItem(PlaytestWorld.RED_WOOL.asItem());
-        require(!p.isCreative() && left == 20 - count, "Unexpected Survival wool count " + left);
+        require(!p.isCreative() && !p.isSpectator() && !p.getAbilities().instabuild,
+                "Mallet changed the player's Survival abilities");
+        require(mallet.equals(BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem())),
+                "Expected main hand tool " + mallet);
+        require(creative ? left == 1 && ItemStack.matches(p.getOffhandItem(), new ItemStack(PlaytestWorld.RED_WOOL))
+                        : left == 20 - count,
+                "Unexpected Survival wool count " + left + " or offhand stack " + p.getOffhandItem());
+        require(p.level().getEntitiesOfClass(ItemEntity.class, new AABB(AIR).inflate(12),
+                        item -> item.getItem().is(PlaytestWorld.RED_WOOL.asItem())).isEmpty(),
+                "Mallet dropped red wool");
         // Include the entire ray and neighbors above, below and beyond the unsupported projection.
         for (var pos : BlockPos.betweenClosed(6, 101, 7, 10, 103, 15)) {
             var expected = support && pos.equals(OBSTACLE) ? Blocks.STONE

@@ -87,8 +87,9 @@ public final class BrushPlaytest {
             ReachPlaytest.verifyShaders();
             return true;
         });
-        if (Files.exists(game.resolve("air-only"))) {
-            new AirPlacementPlaytest(this).steps();
+        boolean creativeAir = Files.exists(game.resolve("creative-air-only"));
+        if (creativeAir || Files.exists(game.resolve("air-only"))) {
+            new AirPlacementPlaytest(this, creativeAir).steps();
             return;
         }
         if (Files.exists(game.resolve("palette-only"))) {
@@ -123,8 +124,9 @@ public final class BrushPlaytest {
             new WeatherWallsPlaytest(this).steps();
             return;
         }
-        if (Files.exists(game.resolve("camera-only"))) {
-            new CameraPlaytest(this).steps();
+        boolean creativeCamera = Files.exists(game.resolve("creative-camera-only"));
+        if (creativeCamera || Files.exists(game.resolve("camera-only"))) {
+            new CameraPlaytest(this).steps(creativeCamera);
             return;
         }
         if (Files.exists(game.resolve("box-only"))) {
@@ -280,7 +282,7 @@ public final class BrushPlaytest {
         new ReachPlaytest(this).steps();
         new DimensionPlaytest(this).steps();
         new BoxPlaytest(this).steps();
-        new CameraPlaytest(this).steps();
+        new CameraPlaytest(this).steps(false);
     }
 
     void chooseSolidPaint() {
