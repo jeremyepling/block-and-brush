@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
+import net.j40climb.mallet.internal.toolkit.radial.RadialSelection;
 import net.j40climb.mallet.internal.toolkit.radial.RadialWheel;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,7 +21,7 @@ final class MalletWheelScreen extends Screen {
     private final Component hint;
     private final WheelPalette palette;
     private int outer;
-    private boolean chosen;
+    private final RadialSelection selection = new RadialSelection();
 
     MalletWheelScreen(KeyMapping binding, MalletWheelInput.WheelOwner context) {
         this(binding, context, context.camera() ? ArchitectsCamera.cameraStack()
@@ -71,7 +72,7 @@ final class MalletWheelScreen extends Screen {
             onClose();
             return;
         }
-        chosen = true;
+        selection.choseExplicitly();
         if (context.camera()) {
             onClose();
             ArchitectsCamera.choose(action.choice());
@@ -87,15 +88,7 @@ final class MalletWheelScreen extends Screen {
 
     private boolean release(double x, double y) {
         if (MalletWheelInput.screen(minecraft) != this) return true;
-        if (!chosen && valid()) {
-            // Use the same hit test and GUI pixels as the rendered highlight, even between frames.
-            for (var child : children()) {
-                if (child instanceof WheelButton button && button.isMouseOver((int)x, (int)y)) {
-                    choose(button.action());
-                    break;
-                }
-            }
-        }
+        if (valid()) selection.release(children(), x, y);
         if (MalletWheelInput.screen(minecraft) == this) onClose();
         return true;
     }

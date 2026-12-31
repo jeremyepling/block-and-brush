@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.ToolItem;
+import net.j40climb.mallet.internal.toolkit.radial.RadialSelection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -15,7 +16,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 //?}
 
 /** Click, hover and release share a single pointer target for each wheel control. */
-abstract class WheelButton extends Button {
+abstract class WheelButton extends Button implements RadialSelection.Target {
+    private final OnPress select;
     private final WheelAction action;
     private final Identifier icon;
     private final WheelPalette palette;
@@ -25,6 +27,7 @@ abstract class WheelButton extends Button {
                 WheelAction action, WheelPalette palette, OnPress press) {
         super(centerX - size / 2, centerY - size / 2, size, size, label, press, DEFAULT_NARRATION);
         this.layout = layout;
+        this.select = press;
         this.action = action;
         this.icon = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, action.iconPath());
         this.palette = palette;
@@ -34,6 +37,11 @@ abstract class WheelButton extends Button {
     abstract void drawFace(GuiGraphicsExtractor g, int face, int rim);
 
     WheelAction action() { return action; }
+
+    @Override
+    public void selectOnRelease() {
+        select.onPress(this);
+    }
 
     @Override
     public boolean isMouseOver(double x, double y) {
