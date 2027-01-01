@@ -218,8 +218,13 @@ public final class BuildService {
                 // of a tall plant are guarded together and written without shape updates.
                 if (d.getAxis().isHorizontal() && (state.getBlock() instanceof CropBlock
                         || state.getBlock() instanceof SaplingBlock)) continue;
-                if (PlacementCover.replaceable(state) && (d != Direction.UP
-                        || PlacementCover.paired(before,state))) continue;
+                // Clearing a destination is different from removing a neighboring support.
+                // Prevent an unjournaled break when a Move or Break takes away the backing.
+                if (state.is(Blocks.HANGING_ROOTS) && d == Direction.DOWN) return false;
+                if (state.is(Blocks.VINE) && (d == Direction.DOWN
+                        || d.getAxis().isHorizontal() && state.getValue(VineBlock.getPropertyForFace(d.getOpposite()))))
+                    return false;
+                if (PlacementCover.replaceable(state) && d != Direction.UP) continue;
                 // A falling block depends only on the block directly below it. Glass
                 // has no support requirement. Keep unknown attachments conservative.
                 if (state.is(Blocks.DIRT_PATH)) {

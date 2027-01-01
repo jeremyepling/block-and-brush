@@ -32,8 +32,12 @@ public final class ChiselService {
     private static final Map<ServerPlayer,Session> SESSIONS = new WeakHashMap<>();
 
     /** Keep the ordinary Block & Brush ray for solid faces. In open air the cursor follows the eyes. */
-    public static BlockHitResult pick(Player player) {
-        var hit = ToolTarget.pick(player,true);
+    static BlockHitResult pick(Player player) { return pick(player,null); }
+
+    public static BlockHitResult pick(Player player, ChiselSettings settings) {
+        boolean building = settings != null && !settings.subtract()
+                && (settings.mode() != Mode.TRAIL || settings.trail() == Trail.ABOVE);
+        var hit = ToolTarget.pick(player,building);
         if (hit != null) return hit;
         var cursor = player.getEyePosition().add(ToolTarget.look(player).scale(8));
         return BlockHitResult.miss(cursor,Direction.UP,BlockPos.containing(cursor));
@@ -133,10 +137,10 @@ public final class ChiselService {
 
     private static Offer preview(ServerPlayer player, Session session, ToolItem item, BrushPackets.Sculpt request) {
         ServerLevel level = player.level();
-        var ray = pick(player);
-        var hit = ray.getBlockPos();
         var mode = Mode.valueOf(session.mode.toUpperCase(Locale.ROOT));
         var settings = request.settings().mode() == mode ? request.settings() : ChiselSettings.defaults(mode);
+        var ray = pick(player,settings);
+        var hit = ray.getBlockPos();
         var displayed = session.draft.displayed();
         if (displayed != null && !settings.equals(displayed.preview().chisel())) session.draft.withdrawDisplay();
         session.material = settings.usesOffhand() ? player.getOffhandItem().getItem() : null;
@@ -165,7 +169,7 @@ public final class ChiselService {
             var candidate = plan(world,session,item.tier,endpoint,settings);
             var quote = PreviewService.prepare(world,item,new PreviewService.Proposal(candidate.plan()));
             for (var change : quote.plan().changes()) {
-                if (change.after().equals(EMPTY)) removed.add(pos(change.point()));
+                if (change.after().equals(EMPTY) || change.after().block().startsWith(PLANT)) removed.add(pos(change.point()));
                 else placing.put(change.point(),change.after().block());
             }
             blocked = BuildService.World.positions(quote.blocked());
@@ -199,7 +203,7 @@ public final class ChiselService {
                 var cursor = shown.cursor();
                 var settings = shown.preview().chisel();
                 if (request.action() == BrushPackets.Action.POINT || !ChiselDraft.fixed(settings.mode(),session.pins)) {
-                    var ray = pick(player);
+                    var ray = pick(player,settings);
                     if (cursor == null || !cursor.valid(level,player) || !aimed(ray,cursor.hit(),cursor.face())
                             || !accessible(level,player,pos(cursor.point()))
                             || settings.mode() == Mode.TRAIL && ray.getType() == HitResult.Type.MISS) return;

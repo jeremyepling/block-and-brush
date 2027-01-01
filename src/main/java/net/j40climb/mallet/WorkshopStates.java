@@ -115,10 +115,11 @@ public final class WorkshopStates {
         // the material catalog, rotation choices, and normal source/target reads.
         for (var dry : NAMES.keySet()) {
             if (!dry.hasProperty(BlockStateProperties.WATERLOGGED) || dry.hasBlockEntity()) continue;
-            var wet = dry.setValue(BlockStateProperties.WATERLOGGED,true);
+            var canonical = STATES.get(NAMES.get(dry));
+            var wet = canonical.setValue(BlockStateProperties.WATERLOGGED,true);
             String name = exactState(BuiltInRegistries.BLOCK.getKey(dry.getBlock()).toString(),wet,false);
             if (name.length() <= 256) {
-                WET.put(wet,name);
+                WET.put(dry.setValue(BlockStateProperties.WATERLOGGED,true),name);
                 STATES.put(name,wet);
             }
         }

@@ -5,6 +5,7 @@ import net.j40climb.mallet.edit.Plan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -77,6 +78,7 @@ final class PlacementDisplacement {
 
     private static boolean movable(Entity entity) {
         return entity.isAlive() && !entity.isPassenger() && !entity.isVehicle()
+                && !entity.getType().is(EntityTypeTags.AQUATIC)
                 && !(entity instanceof Shulker) && !(entity instanceof EnderDragon)
                 && (loose(entity) || entity instanceof Mob mob && !mob.isLeashed() && !mob.isSleeping());
     }
@@ -163,8 +165,11 @@ final class PlacementDisplacement {
         for (var pos : cells(sweep)) {
             if (!level.isInWorldBounds(pos) || !level.hasChunkAt(pos)) return false;
             var live = level.getBlockState(pos);
-            if (dangerous(entity, live)) return false;
             var after = finished.getOrDefault(pos, live);
+            // A shallow pool being filled under the animal is safe to leave. Never move
+            // through another hazard, or land in the water held by a partial block.
+            if (dangerous(entity, live) && !(PlacementCover.replaceable(live)
+                    && finished.containsKey(pos) && start.intersects(new AABB(pos)))) return false;
             if (dangerous(entity, after)) return false;
         }
         if (level.getBlockCollisions(entity, sweep).iterator().hasNext()) return false;

@@ -37,6 +37,66 @@ class EngineTest {
     private Engine engine = new Engine(store);
     private final Function<Point, Cell> read = p -> engine.read(world, p);
 
+    @Test void clearanceHasNoLootAndRollsBackOccupantsOnPartialMovementOrJournalFailure() {
+        String petals = PLANT + "minecraft:pink_petals[facing=north,flower_amount=4]";
+        String water = PLANT + "minecraft:water[level=0]";
+        String fence = "minecraft:oak_fence";
+        String wet = fence + "[east=false,north=false,south=false,waterlogged=true,west=false]";
+        Point next = START.offset(1,0,0);
+        var plan = new Plan("line",List.of(new Change(START,new Cell(petals,null),new Cell(WHITE,null)),
+                new Change(next,new Cell(water,null),new Cell(wet,null))));
+        assertEquals(Map.of(WHITE,1,fence,1),plan.costs());
+        world.blocks.put(START,petals);
+        world.blocks.put(next,water);
+        var initial = Map.copyOf(world.blocks);
+        class Occupied implements Engine.World {
+            boolean displaced;
+            boolean failMovement = true;
+            int attempts;
+            public String block(Point p) { return world.block(p); }
+            public void validate(Plan plan) {}
+            public void set(Point p,String value) {
+                assertTrue(displaced);
+                world.set(p,value);
+            }
+            public Engine.SideEffects stage(Plan ignored) {
+                return new Engine.SideEffects() {
+                    public void beforeWrite() {
+                        attempts++;
+                        displaced = true;
+                        if (failMovement) throw new IllegalStateException("Second animal moved");
+                    }
+                    public void rollback() {
+                        assertEquals(initial,world.blocks);
+                        displaced = false;
+                    }
+                };
+            }
+        }
+        var occupied = new Occupied();
+        Runnable build = () -> engine.apply(OWNER,false,occupied,materials,plan);
+        assertThrows(IllegalStateException.class,build::run);
+        assertEquals(0,occupied.attempts);
+        bag.items.put(WHITE,1);
+        bag.items.put(fence,1);
+        for (boolean failMovement : List.of(true,false)) {
+            occupied.failMovement = failMovement;
+            store.failSave = !failMovement;
+            assertThrows(IllegalStateException.class,build::run);
+            assertFalse(occupied.displaced);
+            assertEquals(initial,world.blocks);
+            assertEquals(Map.of(WHITE,1,fence,1),bag.items);
+        }
+        assertEquals(2,occupied.attempts);
+        store.failSave = false;
+        build.run();
+        assertTrue(occupied.displaced);
+        assertEquals(Map.of(START,WHITE,next,wet),world.blocks);
+        engine.replay(OWNER,false,world,materials,false);
+        assertEquals(initial,world.blocks);
+        assertEquals(Map.of(WHITE,1,fence,1),bag.items);
+    }
+
     @Test void surfaceLookFollowsOnlyCommittedPlayerEditsThroughReloadUndoAndRedo(@TempDir Path dir) {
         var file = new FileStore(dir.resolve("surface.json"));
         var north = new Point(0,0,-1);

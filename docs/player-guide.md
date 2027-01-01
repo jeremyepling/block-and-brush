@@ -32,6 +32,12 @@ The title and highlighted wedge border match the held tool’s bands. Base tools
 
 Press **U** or **Ctrl+Z** with a Mallet, Paintbrush, Chisel or Sketchbook in your main hand to undo one complete edit. You can rebind **U** in Controls. Hold **C** with any of these tools to see **Undo** and **Redo** to the left of the wheel. Click a button or flick past the rim toward the upper left for Undo or lower left for Redo, then release **C**. You can overshoot the button all the way to the screen edge. Check the highlight before releasing. The gap between the buttons and the rest of the space outside the wheel cancel the gesture.
 
+**Building through ground cover.** Outline, Circle, Extrude, Roof, Move destinations, Sketchbook pastes and additive Chisel shapes can clear grass, ferns, flowers, pink petals, vines, hanging roots, leaf litter, snow layers, fire, seagrass and kelp. You pay for the blocks you place. Clearing creates no drops. Undo restores the original cover, including both halves of a tall flower, if the site still matches the edit.
+
+Build through open water to lay a causeway or put in fence posts. Blocks that can hold water become waterlogged. Existing waterlogged structures, crops, saplings, lava and powder snow stay protected from automatic clearing. Move and Paste still show their explicit replacements.
+
+**Animals in the way.** When you confirm, the tool can lift a sheep onto raised ground or move a dog to the open side of a wall. A sitting dog stays seated. The preview leaves everyone in place. If the tool cannot find a safe nearby spot, clear the area and try again. Players, mounts with riders, leashed animals, vehicles, armor stands and hanging decorations can block a build. Undo and Redo check the current occupants again.
+
 Removing a storage block spills its contents on the ground, including when you use **Undo** or **Redo**. Collect the drops before leaving. Restoring the block gives you an empty container. Turning a filled bookshelf in place keeps its books. Unopened loot containers, occupied hives and protected world blocks cannot be replaced.
 
 Tool confirmations, selection hints and warnings appear briefly above the hotbar and stay out of chat history.

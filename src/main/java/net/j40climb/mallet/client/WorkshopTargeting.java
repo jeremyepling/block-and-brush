@@ -74,7 +74,7 @@ final class WorkshopTargeting {
                     && state.level.hasChunkAt(state.aim.pos()) && state.level.getBlockState(state.aim.pos()) == state.aim.state()) return;
             state.resetAim();
         }
-        var hit = state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player) : placementRay(mc);
+        var hit = state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player,state.chisel.settings()) : placementRay(mc);
         if (MalletWheelInput.screen(mc) == null && state.selection != null) {
             if (hit == null && state.selection.surface() != null) {
                 if (state.aim != state.selection.surface().aim() || !matches(mc.player.getOffhandItem())) {

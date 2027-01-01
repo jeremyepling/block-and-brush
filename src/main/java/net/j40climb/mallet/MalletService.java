@@ -812,11 +812,14 @@ final class MalletService {
         var quote = PreviewService.prepare(world,item,
                 new PreviewService.Proposal(plan,geometry.blocked(),geometry.costs(),error));
         Map<Point,String> placements = geometry.placements();
-        if (quote.plan() != plan) {
+        var removed = new LinkedHashSet<>(geometry.removed());
+        if (quote.plan() != null && quote.plan() != geometry.plan()) {
             // Include any reshaped neighbors without losing the planner's obstructed destinations.
             placements = new LinkedHashMap<>(placements);
             for (var change : quote.plan().changes()) {
-                if (!change.after().equals(EMPTY)) placements.put(change.point(),change.after().block());
+                if (change.after().equals(EMPTY) || change.after().block().startsWith(PLANT))
+                    removed.add(change.point());
+                else placements.put(change.point(),change.after().block());
             }
         }
         var s = moving || paste ? size : geometry.resolved();
@@ -837,7 +840,7 @@ final class MalletService {
         }
         var view = new MalletPreview(edit ? "edit" : mode,paste ? "paste" : geometry.shape(),facing,s.width(),
                 surface ? session.height : s.height(),length,rise,
-                s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(geometry.removed()),
+                s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(removed),
                 positions(quote.blocked()),placements,quote.costs(),quote.stock(),ToolItem.creativeBuilding(player),quote.message(),
                 session.vertices(mode),
                 guide,closing,selection,hover,arrows,roof,null,surface ? session.stop : ExtrudeStop.MANUAL);

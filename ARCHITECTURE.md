@@ -147,11 +147,17 @@ On failure, the player draft restores original slots. A provider that already re
 
 Keep both mods independently installable. The pinned Minecraft Toolkit supplies input timing, radial hit testing and stack insertion. Each mod builds its own private copy. Keep key bindings, tool selection, balancing, construction plans, structure metadata and history in Block & Brush. Hammer owns mining, effects and loot. Mining drops and enchantments cannot be represented by Block & Brush’s one-item-per-cell exchange.
 
+## Placement and occupants
+
+PlacementCover captures incidental cover once against the preview. It uses the existing `@plant/` history encoding for exact non-trading states, including water. Generated waterlogged outputs decode for preview and replay without making wet builds available as editable source materials. Only placement destinations use transparent reads. Copy, Cut, Break and Move sources retain ordinary reads.
+
+PlacementDisplacement checks live occupants against the proposed shape during validation. The server replans after staging payment and applies the moves under the same rollback boundary as the first world write. A failed transaction restores positions after blocks. A successful edit keeps no entity references in the journal. Undo and Redo use the occupants at replay time.
+
 ## Extrude rows and stops
 
 On the first SELECT, the server uses the fresh ray hit to fix a row through the clicked block parallel to the nearest face edge. It keeps the full selection as more faces are added. Zero rows means the full selection. Only the effective rows contribute to placement, carving, costs and source validation. Ghost v13 carries the Stop choice and signed manual distance. Its length, rise and facing fields describe row count, maximum rows and strip orientation. The arrow shows the direction of travel.
 
-Manual accepts a signed distance. Obstacle copies each run’s exact source state through air up to its first non-air block. Player adds an earlier limit at the first block occupied by the player’s bounding box projected along the movement axis. This plane applies across the entire selection, including columns away from the player. Runs already at or beyond the plane contribute nothing. Player can extend into open sky. A ray reaching unloaded space or leaving the world before finding a stop adds only its source to the amber guide.
+Manual accepts a signed distance. Obstacle copies each run’s exact source state through air and incidental cover up to its first protected block. Player adds an earlier limit at the first block occupied by the player’s bounding box projected along the movement axis. This plane applies across the entire selection, including columns away from the player. Runs already at or beyond the plane contribute nothing. Player can extend into open sky. A ray reaching unloaded space or leaving the world before finding a stop adds only its source to the amber guide.
 
 The server stores physical stop positions and the projected player coordinate with the offer. It checks that those blocks remain occupied and the player plane still matches before submitting the plan for source, destination and inventory validation. The client requests a new preview when the player crosses a plane.
 

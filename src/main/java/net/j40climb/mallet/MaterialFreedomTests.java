@@ -720,7 +720,7 @@ final class MaterialFreedomTests {
         var inventory = player.getInventory();
         int cobble = inventory.countItem(Items.COBBLESTONE);
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE, 3));
-        var quote = clearanceLine(left, right);
+        var quote = clearanceLine(left, right, "flowers, petals and snow");
         helper.assertTrue(quote.message().isEmpty() && quote.blocked().isEmpty()
                         && quote.costs().equals(Map.of("minecraft:cobblestone", 3)),
                 "The line should charge only for the three placed blocks through flowers, petals and snow: " + quote);
@@ -745,12 +745,13 @@ final class MaterialFreedomTests {
         helper.setBlock(left, Blocks.WATER);
         helper.setBlock(middle, Blocks.WATER);
         helper.setBlock(right.below(), Blocks.FARMLAND);
-        var wheat = Blocks.WHEAT.defaultBlockState().setValue(BlockStateProperties.AGE_7, 7);
+        // A short crop leaves the support face visible and exercises the same crop protection.
+        var wheat = Blocks.WHEAT.defaultBlockState().setValue(BlockStateProperties.AGE_7, 3);
         helper.setBlock(right, wheat);
         var slab = Blocks.COBBLESTONE_SLAB.defaultBlockState();
         var wetSlab = slab.setValue(BlockStateProperties.WATERLOGGED, true);
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE_SLAB, 3));
-        var wetQuote = clearanceLine(left, right);
+        var wetQuote = clearanceLine(left, right, "loose water and wheat");
         helper.assertTrue(wetQuote.blocked().equals(List.of(helper.absolutePos(right)))
                         && wetQuote.costs().equals(Map.of("minecraft:cobblestone_slab", 2)),
                 "Placing over loose water should preserve the wheat and charge for two waterlogged slabs: " + wetQuote);
@@ -764,7 +765,7 @@ final class MaterialFreedomTests {
         // Retry the same geometry with a full block. An existing waterlogged slab is a structure.
         helper.setBlock(middle, Blocks.WATER);
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE, 3));
-        var dryQuote = clearanceLine(left, right);
+        var dryQuote = clearanceLine(left, right, "waterlogged slab, loose water and wheat");
         helper.assertTrue(Set.copyOf(dryQuote.blocked()).equals(Set.of(helper.absolutePos(left), helper.absolutePos(right)))
                         && dryQuote.costs().equals(Map.of("minecraft:cobblestone", 1)),
                 "A waterlogged slab and wheat should block just their cells: " + dryQuote);
@@ -802,10 +803,10 @@ final class MaterialFreedomTests {
         var journal = BuildService.journal(level);
         var before = journal.load().timelines().get(player.getUUID());
         try {
-            clearanceLine(left, right);
+            clearanceLine(left, right, "sealed sheep pen");
             helper.assertTrue(sheep.position().equals(origin), "Preview moved the sheep before confirmation");
             var result = MalletService.click(player, helper.absolutePos(right.north()), Direction.SOUTH);
-            helper.assertTrue(!"OK".equals(result) && sheep.position().equals(origin)
+            helper.assertTrue(result.startsWith("No safe place to move") && sheep.position().equals(origin)
                             && sheep.getHealth() == sheep.getMaxHealth(), "The sealed pen should refuse the whole line: " + result);
             for (var cell : row) helper.assertBlockPresent(Blocks.AIR, cell);
             helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == stock
@@ -814,7 +815,7 @@ final class MaterialFreedomTests {
                     "The refused line must leave materials, history and drops untouched");
 
             helper.setBlock(middle.above(2), Blocks.AIR);
-            var open = clearanceLine(left, right);
+            var open = clearanceLine(left, right, "opened sheep pen");
             helper.assertTrue(open.message().isEmpty() && open.costs().equals(Map.of("minecraft:cobblestone", 3)),
                     "The same line should be confirmable once the sheep has room above: " + open);
             helper.assertTrue(sheep.position().equals(origin), "The recovered preview lifted the sheep before confirmation");
@@ -840,11 +841,12 @@ final class MaterialFreedomTests {
         helper.setBlock(source, Blocks.STONE);
         helper.setBlock(source.above(), Blocks.STONE);
         helper.setBlock(destination, Blocks.DANDELION);
+        prepareSouthApproach(source);
         var sheep = helper.spawn(EntityType.SHEEP, destination);
         var origin = Vec3.atBottomCenterOf(helper.absolutePos(destination));
         sheep.setPos(origin.x, origin.y, origin.z);
         sheep.setNoAi(true);
-        player.setPos(origin.x - 1, player.getY(), origin.z + 2);
+        player.setPos(origin.x - 1, origin.y, origin.z + 2);
         try {
             ToolItem.setMode(player, "move");
             offer(source);
@@ -875,22 +877,34 @@ final class MaterialFreedomTests {
             helper.setBlock(cell.below(), Blocks.DIRT);
             helper.setBlock(cell.north(), Blocks.STONE);
         }
+        prepareSouthApproach(row.getFirst());
+        prepareSouthApproach(row.getLast());
     }
 
-    private MalletPreview clearanceLine(BlockPos left, BlockPos right) {
-        clearanceLineEndpoint(left);
+    private void prepareSouthApproach(BlockPos target) {
+        for (var cell : List.of(target.south(), target.south(2))) {
+            helper.setBlock(cell, Blocks.AIR);
+            helper.setBlock(cell.above(), Blocks.AIR);
+            helper.setBlock(cell.below(), Blocks.STONE);
+        }
+    }
+
+    private MalletPreview clearanceLine(BlockPos left, BlockPos right, String scenario) {
+        clearanceLineEndpoint(left, scenario);
         action(Action.POINT);
-        return clearanceLineEndpoint(right);
+        return clearanceLineEndpoint(right, scenario);
     }
 
-    private MalletPreview clearanceLineEndpoint(BlockPos cell) {
+    private MalletPreview clearanceLineEndpoint(BlockPos cell, String scenario) {
         var support = helper.absolutePos(cell.north());
         // Use the upper part of the support's south face so the ray passes above the crop and slab.
-        player.setPos(support.getX() + .5, player.getY(), support.getZ() + 3.5);
+        player.setPos(support.getX() + .5, support.getY(), support.getZ() + 3.5);
         player.lookAt(Anchor.EYES, Vec3.atCenterOf(support).add(0, .375, .5));
         var ray = ToolTarget.pick(player);
         helper.assertTrue(ray != null && ray.getBlockPos().equals(support) && ray.getDirection() == Direction.SOUTH,
-                "Expected a clear ray to the line endpoint at " + cell);
+                scenario + ": expected the south face of " + support + " from " + player.getEyePosition()
+                        + ", hit " + (ray == null ? "nothing" : ray.getDirection() + " face of " + ray.getBlockPos()
+                        + " with " + helper.getLevel().getBlockState(ray.getBlockPos())));
         var preview = MalletService.offer(player, ++id, support, Direction.SOUTH, List.of(), ray.getLocation());
         action(Action.DISPLAY);
         return preview;
@@ -1371,6 +1385,22 @@ final class MaterialFreedomTests {
         helper.assertTrue(before.equals(journal.load()), "Refused ceiling Break changed history");
         balance(8, 8, 1);
 
+        var rootSupport = ceiling.east();
+        var roots = rootSupport.below();
+        helper.setBlock(rootSupport, Blocks.STONE);
+        helper.setBlock(roots, Blocks.HANGING_ROOTS);
+        helper.assertBlockPresent(Blocks.HANGING_ROOTS, roots);
+        assertAttachmentBreakRefused(rootSupport, "hanging roots");
+
+        var vineSupport = CENTER.south(3);
+        var vinePos = vineSupport.west();
+        var vine = Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.EAST, true);
+        helper.setBlock(vineSupport, Blocks.STONE);
+        helper.setBlock(vinePos, vine);
+        helper.assertTrue(helper.getBlockState(vinePos) == vine, "Expected a vine attached to the side of the stone");
+        assertAttachmentBreakRefused(vineSupport, "side-attached vine");
+        helper.assertTrue(before.equals(journal.load()), "Refused roots or vine Break changed history");
+
         // The ladder is behind the backing stone, outside the selected south face.
         var backing = CENTER.south(3).above();
         var ladder = Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
@@ -1396,6 +1426,10 @@ final class MaterialFreedomTests {
         Runnable intact = () -> {
             helper.assertBlockPresent(Blocks.STONE, ceiling);
             helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
+            helper.assertBlockPresent(Blocks.STONE, rootSupport);
+            helper.assertBlockPresent(Blocks.HANGING_ROOTS, roots);
+            helper.assertBlockPresent(Blocks.STONE, vineSupport);
+            helper.assertTrue(helper.getBlockState(vinePos) == vine, "Refused Break detached or reshaped the vine");
             helper.assertBlockPresent(Blocks.STONE, backing);
             helper.assertTrue(helper.getBlockState(backing.north()) == ladder, "Refused paint changed the ladder state");
             helper.assertTrue(inventory.countItem(Items.OAK_LEAVES) == 1 && inventory.countItem(Items.BRICKS) == 1,
@@ -1426,6 +1460,14 @@ final class MaterialFreedomTests {
                     "Undo did not preserve the ladder and return one brick");
             balance(8, 8, 1);
         };
+    }
+
+    private void assertAttachmentBreakRefused(BlockPos support, String attachment) {
+        var offer = offer(support);
+        var hit = helper.absolutePos(support);
+        var result = MalletService.click(player, hit, Direction.SOUTH);
+        helper.assertTrue(!offer.message().isEmpty() && offer.blocked().contains(hit) && result.equals(offer.message()),
+                "Break accepted the support for " + attachment + ": " + offer + " / " + result);
     }
 
     private Runnable protectCactus() {
