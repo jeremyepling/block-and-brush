@@ -77,11 +77,18 @@ final class BlockConnections {
             if (edits.get(p).after().block().startsWith(PLANT)) {
                 // Undo may restore both halves in one transaction. Check the projected
                 // pair, and require unchanged, live soil for the lower or single plant.
-                if (ExtrudePlants.upper(state)) {
-                    if (!ExtrudePlants.paired(read(level,edits,p.below()),state))
+                if (PlacementCover.upper(state)) {
+                    if (!PlacementCover.paired(read(level,edits,p.below()),state))
                         throw blocked(p,"Check the tall plant at " + p);
-                } else if (edits.containsKey(p.below()) || !state.canSurvive(level,p)
-                        || ExtrudePlants.doublePlant(state) && !ExtrudePlants.paired(state,read(level,edits,p.above()))) {
+                } else if (state.is(Blocks.WATER)) {
+                    // Both halves of seagrass and a cut kelp column leave free water behind.
+                } else if (PlacementCover.kelp(state) && PlacementCover.kelp(read(level,edits,p.below()))) {
+                    // The lower stem may be part of this same undo.
+                } else if (state.is(Blocks.VINE) && read(level,edits,p.above()).is(Blocks.VINE)) {
+                    // A hanging vine can be supported by the segment restored above it.
+                } else if (!state.canSurvive(level,p)
+                        || edits.containsKey(p.below()) && WorkshopStates.supportDirection(state) == Direction.DOWN
+                        || PlacementCover.doublePlant(state) && !PlacementCover.paired(state,read(level,edits,p.above()))) {
                     throw blocked(p,"Keep the plant supported at " + p);
                 }
             } else if (!state.isAir() && !WorkshopStates.buildingMaterial(state)
@@ -100,7 +107,7 @@ final class BlockConnections {
         while (!pending.isEmpty()) {
             var p = pending.pollFirst();
             var original = read(level,edits,p);
-            if (!original.getFluidState().isEmpty()) throw blocked(p,"Waterlogged connection at " + p);
+            boolean wet = !original.getFluidState().isEmpty();
             var state = original;
             for (var side : original.getBlock() instanceof HugeMushroomBlock ? ALL_SIDES : SIDES) {
                 var q = p.relative(side);
@@ -114,8 +121,9 @@ final class BlockConnections {
             if (state == original) continue;
             var change = edits.get(p);
             var point = new Point(p.getX(),p.getY(),p.getZ());
+            if (wet && change == null) throw blocked(p,"Waterlogged connection at " + p);
             var before = change == null ? BuildService.engine(level).read(world,point) : change.before();
-            var after = (change == null ? before : change.after()).painted(WorkshopStates.encode(state));
+            var after = (change == null ? before : change.after()).painted(wet ? WorkshopStates.wetName(state) : WorkshopStates.encode(state));
             edits.put(p,new Change(point,before,after));
             checkSize(edits.size());
             if (read(level,edits,p.below()).getBlock() instanceof WallBlock) pending.add(p.below());

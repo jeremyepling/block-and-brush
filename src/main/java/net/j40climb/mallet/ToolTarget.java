@@ -41,31 +41,35 @@ public final class ToolTarget {
         Vec3 end = eye.add(look(player).scale(AIR_DISTANCE));
         BlockPos cell = BlockPos.containing(end);
         if (!level.getWorldBorder().isWithinBounds(cell) || !level.hasChunkAt(cell)
-                || level.isOutsideBuildHeight(cell) || !level.isEmptyBlock(cell)) return null;
-        var ray = level.clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+                || level.isOutsideBuildHeight(cell) || !PlacementCover.open(level.getBlockState(cell))) return null;
+        var ray = clip(player,eye,end,true);
         if (ray.getType() != HitResult.Type.MISS) return null;
         return new BlockHitResult(end, net.minecraft.core.Direction.UP, cell, false);
     }
 
     public static BlockHitResult pick(Player player) {
         return pick(player, player instanceof ServerPlayer server
-                && player.getMainHandItem().getItem() instanceof ToolItem tool && tool.tool == Tool.MALLET
-                && Tool.usesSurface(tool.mode(server)));
+                && player.getMainHandItem().getItem() instanceof ToolItem tool && tool.tool.usesMalletPreview()
+                && Tool.aimsThroughCover(tool.mode(server)));
     }
 
-    public static BlockHitResult pick(Player player, boolean extruding) {
+    public static BlockHitResult pick(Player player, boolean throughCover) {
         Vec3 eye = player.getEyePosition();
         // Include a face exactly on the endpoint, but never accept a further hit.
         Vec3 end = eye.add(look(player).scale(REACH + 1.0e-6));
-        var block = player.level().clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player) {
-            @Override public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
-                return extruding && ExtrudePlants.replaceable(state) ? Shapes.empty() : super.getBlockShape(state,level,pos);
-            }
-        });
+        var block = clip(player,eye,end,throughCover);
         if (block.getType() != HitResult.Type.BLOCK
                 || eye.distanceToSqr(block.getLocation()) > REACH * REACH + 1.0e-8
                 || !player.level().getWorldBorder().isWithinBounds(block.getBlockPos())
                 || !player.level().hasChunkAt(block.getBlockPos())) return null;
         return block;
+    }
+
+    private static BlockHitResult clip(Player player, Vec3 eye, Vec3 end, boolean throughCover) {
+        return player.level().clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player) {
+            @Override public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+                return throughCover && PlacementCover.replaceable(state) ? Shapes.empty() : super.getBlockShape(state,level,pos);
+            }
+        });
     }
 }

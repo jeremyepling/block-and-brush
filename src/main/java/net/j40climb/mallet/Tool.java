@@ -52,6 +52,10 @@ public enum Tool {
         };
     }
 
+    public static boolean aimsThroughCover(String mode) {
+        return usesOffhand(mode) || usesSurface(mode) || "paste".equals(mode);
+    }
+
     public static boolean usesSurface(String mode) {
         return "extrude".equals(mode);
     }

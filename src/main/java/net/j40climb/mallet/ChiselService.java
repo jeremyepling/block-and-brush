@@ -33,7 +33,7 @@ public final class ChiselService {
 
     /** Keep the ordinary Block & Brush ray for solid faces. In open air the cursor follows the eyes. */
     public static BlockHitResult pick(Player player) {
-        var hit = ToolTarget.pick(player);
+        var hit = ToolTarget.pick(player,true);
         if (hit != null) return hit;
         var cursor = player.getEyePosition().add(ToolTarget.look(player).scale(8));
         return BlockHitResult.miss(cursor,Direction.UP,BlockPos.containing(cursor));
@@ -255,7 +255,7 @@ public final class ChiselService {
         // same volume, even when its lower voxel has not yet been visited.
         var filling = new HashSet<Point>();
         if (accent instanceof FallingBlock)
-            for (var v : voxels) if (!world.occupied(v.point())) filling.add(v.point());
+            for (var v : voxels) if (!world.blocksPlacement(v.point())) filling.add(v.point());
         String stable = null;
         for (var voxel : voxels) {
             Point p = voxel.point();
@@ -264,14 +264,14 @@ public final class ChiselService {
                 if (p == null) continue;
             } else {
                 // Grow around existing structures. A Foliage cut never eats a branch or natural leaves.
-                if (world.occupied(p) != remove) continue;
+                if (remove ? !world.occupied(p) : world.blocksPlacement(p)) continue;
                 if (remove && mode == Mode.FOLIAGE) {
                     var state = level.getBlockState(pos(p));
                     if (!(state.getBlock() instanceof LeavesBlock) || !state.getValue(LeavesBlock.PERSISTENT)
                             || !state.getFluidState().isEmpty()) continue;
                 }
             }
-            var before = engine.read(world,p);
+            var before = remove ? engine.read(world,p) : world.destination(p);
             String block = remove ? AIR : materials.block(voxel);
             if (accent instanceof FallingBlock && !block.equals(materials.base())) {
                 boolean supported = filling.contains(p.offset(0,-1,0))
@@ -290,18 +290,19 @@ public final class ChiselService {
             changes.add(new Change(p,before,remove ? EMPTY : new Cell(block,null)));
             PreviewService.checkSize(Tool.CHISEL,tier,creative,changes.size());
         }
-        return new Proposal(new Plan(session.mode,changes),Map.copyOf(supports));
+        return new Proposal(PlacementCover.capture(world,new Plan(session.mode,changes)),Map.copyOf(supports));
     }
 
     /** Walk from the interpolated height to the first exposed surface. Never tunnel past a roof or plant. */
     private static Point terrain(BuildService.World world, Point hint, Trail trail) {
         var level = world.level();
-        int step = world.occupied(hint) ? 1 : -1;
+        java.util.function.Predicate<Point> solid = trail == Trail.ABOVE ? world::blocksPlacement : world::occupied;
+        int step = solid.test(hint) ? 1 : -1;
         for (int i = 0; i <= 5; i++) {
             Point ground = hint.offset(0,i * step,0);
-            if (!world.occupied(ground)) continue;
+            if (!solid.test(ground)) continue;
             Point above = ground.offset(0,1,0);
-            if (world.occupied(above)) continue;
+            if (solid.test(above)) continue;
             var state = level.getBlockState(pos(ground));
             if (!ChiselMaterials.terrain(state)) return null;
             if (trail != Trail.ABOVE) return ground;

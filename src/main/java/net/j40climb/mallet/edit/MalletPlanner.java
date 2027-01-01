@@ -199,7 +199,7 @@ public final class MalletPlanner {
 
     /** Break every non-air cell inside both corners, regardless of piece membership. */
     public static Preview box(Point first, Point second, Tier tier, Function<Point,Cell> read) {
-        return boxPlan(first,second,read,null,null,null,BoxTransform.IDENTITY,UnaryOperator.identity()).preview();
+        return boxPlan(first,second,read,read,null,null,null,BoxTransform.IDENTITY,UnaryOperator.identity()).preview();
     }
 
     public record BoxPreview(Preview preview, Map<Point,Cell> sources, Set<Point> replacements) {
@@ -213,13 +213,19 @@ public final class MalletPlanner {
 
     public static BoxPreview moveBox(Point first, Point second, Point offset, Function<Point,Cell> read,
                                      Function<Piece,Set<Point>> members, BoxTransform transform, UnaryOperator<String> orient) {
-        return boxPlan(first,second,read,Objects.requireNonNull(offset),members,null,transform,orient);
+        return moveBox(first,second,offset,read,read,members,transform,orient);
+    }
+
+    public static BoxPreview moveBox(Point first, Point second, Point offset, Function<Point,Cell> read,
+                                     Function<Point,Cell> destination, Function<Piece,Set<Point>> members,
+                                     BoxTransform transform, UnaryOperator<String> orient) {
+        return boxPlan(first,second,read,destination,Objects.requireNonNull(offset),members,null,transform,orient);
     }
 
     /** A saved selection has no live source. Only complete roofs retain a tag in the snapshot. */
     public static BoxPreview pasteBox(Point first, Point second, Map<Point,Cell> cells, Point offset,
                                       Function<Point,Cell> read, BoxTransform transform, UnaryOperator<String> orient) {
-        return boxPlan(first,second,read,Objects.requireNonNull(offset),null,Objects.requireNonNull(cells),transform,orient);
+        return boxPlan(first,second,read,read,Objects.requireNonNull(offset),null,Objects.requireNonNull(cells),transform,orient);
     }
 
     public static Preview outline(SelectionBox box, String material, Tier tier, Predicate<Point> occupied) {
@@ -230,7 +236,7 @@ public final class MalletPlanner {
         return new Settings(box.width(),box.height(),box.length(),0,0,0,0);
     }
 
-    private static BoxPreview boxPlan(Point first, Point second, Function<Point,Cell> read, Point offset,
+    private static BoxPreview boxPlan(Point first, Point second, Function<Point,Cell> read, Function<Point,Cell> destination, Point offset,
                                       Function<Piece,Set<Point>> members, Map<Point,Cell> snapshot,
                                       BoxTransform transform, UnaryOperator<String> orient) {
         boolean copy = snapshot != null;
@@ -275,7 +281,7 @@ public final class MalletPlanner {
             } else if (copy) cell = new Cell(cell.block(),null);
             // Source overlap is already paid for. Pasting never relinquishes the original.
             if (!sources.containsKey(to)) {
-                Cell existing = scan.at(to);
+                Cell existing = scan.at(to,destination);
                 if (copy && existing.equals(cell)) continue;
                 if (!existing.equals(EMPTY)) displaced.put(to,existing);
             }
@@ -411,9 +417,11 @@ public final class MalletPlanner {
             block(p,message == null || message.isBlank() ? "Unavailable block" : message);
         }
 
-        Cell at(Point p) {
+        Cell at(Point p) { return at(p,read); }
+
+        Cell at(Point p, Function<Point,Cell> lookup) {
             try {
-                return read.apply(p);
+                return lookup.apply(p);
             } catch (IllegalStateException failure) {
                 unavailable(p,failure);
                 return EMPTY;

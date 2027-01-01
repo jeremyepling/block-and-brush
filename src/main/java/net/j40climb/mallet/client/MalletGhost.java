@@ -2,6 +2,7 @@ package net.j40climb.mallet.client;
 
 import java.util.*;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.PlacementCover;
 import net.j40climb.mallet.WorkshopStates;
 import net.j40climb.mallet.edit.Roof;
 import net.minecraft.client.Minecraft;
@@ -84,7 +85,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             if (level != null) {
                 var normal = preview.arrows().values().iterator().next();
                 var air = airLayer(cutting,normal,preview.height(),p -> level.isInWorldBounds(p)
-                        && level.hasChunkAt(p) && level.getBlockState(p).isAir());
+                        && level.hasChunkAt(p) && PlacementCover.open(level.getBlockState(p)));
                 mesh.depth.trace(lines,air,WorkshopOutline.PREVIEW);
             }
         }

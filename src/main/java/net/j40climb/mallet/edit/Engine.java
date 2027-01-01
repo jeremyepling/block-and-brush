@@ -25,6 +25,7 @@ public final class Engine {
     /** Live contents exist only for this transaction and are never part of the journal. */
     public interface SideEffects {
         SideEffects NONE = new SideEffects() {};
+        default void beforeWrite() {}
         default void beforeSave() {}
         default void rollback() {}
     }
@@ -172,6 +173,7 @@ public final class Engine {
         List<Change> attempted = new ArrayList<>();
         var effects = world.stage(plan);
         try {
+            effects.beforeWrite();
             for (Change change : plan.changes()) {
                 check(world, change);
                 // Record before set: a provider can throw after changing a block.

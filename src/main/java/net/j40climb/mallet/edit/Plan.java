@@ -38,7 +38,7 @@ public record Plan(String operation, List<Change> changes) {
         }
     }
     public static final String AIR = "minecraft:air";
-    /** History-only plant states displaced by Extrude. They never become inventory items. */
+    /** History-only cover, including water. Keep the original plant prefix for existing journals. */
     public static final String PLANT = "@plant/";
     /** The inventory trades items. A state-only change, such as turning a stair, costs nothing. */
     public static String item(String block) {

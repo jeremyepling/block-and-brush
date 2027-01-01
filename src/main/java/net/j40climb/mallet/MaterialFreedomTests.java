@@ -30,6 +30,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Inventory;
@@ -41,6 +42,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -139,6 +141,9 @@ final class MaterialFreedomTests {
                         try (fixture) {
                             checkRaisedGround.run();
                             checkMushrooms.run();
+                            test.buildThroughClearance();
+                            test.refuseTrappedAnimal();
+                            test.moveWallBesideAnimal();
                             helper.succeed();
                         }
                     });
@@ -524,6 +529,26 @@ final class MaterialFreedomTests {
         var target = helper.absolutePos(dirt);
         var other = helper.absolutePos(coarseDirt);
         var third = helper.absolutePos(tallGround);
+        var sheep = helper.spawn(EntityType.SHEEP, tallGround.above());
+        var sheepStart = Vec3.atBottomCenterOf(third.above());
+        sheep.setPos(sheepStart.x, sheepStart.y, sheepStart.z);
+        sheep.setNoAi(true);
+        var dog = helper.spawn(EntityType.WOLF, coarseDirt.above());
+        var dogStart = Vec3.atBottomCenterOf(other.above());
+        dog.setPos(dogStart.x, dogStart.y, dogStart.z);
+        dog.tame(player);
+        dog.setNoAi(true);
+        dog.setOrderedToSit(true);
+        dog.setInSittingPose(true);
+        float sheepHealth = sheep.getHealth();
+        float dogHealth = dog.getHealth();
+        Runnable animalsStayed = () -> helper.assertTrue(sheep.position().equals(sheepStart)
+                        && dog.position().equals(dogStart) && dog.isOrderedToSit() && dog.isInSittingPose(),
+                "Preview or refused Extrude moved an animal or stood up the dog");
+        Runnable animalsLifted = () -> helper.assertTrue(sheep.position().distanceTo(sheepStart.add(0, 1, 0)) < .01
+                        && dog.position().distanceTo(dogStart.add(0, 1, 0)) < .01 && dog.isOrderedToSit() && dog.isInSittingPose()
+                        && sheep.getHealth() == sheepHealth && dog.getHealth() == dogHealth,
+                "Extrude should leave both animals safely on top and keep the dog sitting");
         var home = player.position();
         player.setPos(target.getX() + .5, target.getY() + 2, target.getZ() + .5);
         try {
@@ -537,9 +562,11 @@ final class MaterialFreedomTests {
                     "Extrude should aim through short grass to the dirt's top face");
 
             offerRaisedGround(target, other, third, ray.getLocation(), ExtrudeStop.MANUAL);
+            animalsStayed.run();
             helper.setBlock(coarseDirt.above(), Blocks.STONE);
             // Keep the exact displayed offer. A fresh preview would hide the stale destination.
             action(Action.BUILD);
+            animalsStayed.run();
             checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.SHORT_GRASS, Blocks.STONE, 1);
             checkTallGrass(tallGround, false);
             helper.assertTrue(before.equals(journal.load().timelines().get(player.getUUID())),
@@ -547,7 +574,9 @@ final class MaterialFreedomTests {
 
             helper.setBlock(coarseDirt.above(), Blocks.FERN);
             offerRaisedGround(target, other, third, ray.getLocation(), ExtrudeStop.PLAYER);
+            animalsStayed.run();
             action(Action.BUILD);
+            animalsLifted.run();
             checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
             checkTallGrass(tallGround, true);
             replay(false);
@@ -560,8 +589,11 @@ final class MaterialFreedomTests {
             player.setPos(home.x, home.y, home.z);
         }
         return () -> {
+            animalsLifted.run();
             checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
             checkTallGrass(tallGround, true);
+            sheep.discard();
+            dog.discard();
         };
     }
 
@@ -662,6 +694,218 @@ final class MaterialFreedomTests {
             helper.assertTrue(helper.getBlockState(ground.above()) == tallGrass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER)
                             && helper.getBlockState(ground.above(2)) == tallGrass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER),
                     "Expected both tall grass halves over the original terrain");
+        }
+    }
+
+    private void buildThroughClearance() {
+        var middle = FIRST.east().south(2);
+        var left = middle.west();
+        var right = middle.east();
+        var row = List.of(left, middle, right);
+        prepareClearanceLine(row);
+        var level = helper.getLevel();
+        var itemPos = Vec3.atBottomCenterOf(helper.absolutePos(middle));
+        var keepsake = new ItemStack(Items.DIAMOND, 2);
+        keepsake.set(DataComponents.CUSTOM_NAME, Component.literal("Left on the ground"));
+        var drop = new ItemEntity(level, itemPos.x, itemPos.y, itemPos.z, keepsake.copy());
+        drop.setPickUpDelay(200);
+        level.addFreshEntity(drop);
+        var bounds = new AABB(helper.absolutePos(middle)).inflate(3);
+        Runnable checkDrops = () -> helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, bounds).equals(List.of(drop))
+                        && ItemStack.matches(drop.getItem(), keepsake), "Line removed a ground item or created a clearance drop");
+
+        var original = List.of(Blocks.DANDELION.defaultBlockState(), Blocks.PINK_PETALS.defaultBlockState(),
+                Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 2));
+        for (int i = 0; i < row.size(); i++) helper.setBlock(row.get(i), original.get(i));
+        var inventory = player.getInventory();
+        int cobble = inventory.countItem(Items.COBBLESTONE);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE, 3));
+        var quote = clearanceLine(left, right);
+        helper.assertTrue(quote.message().isEmpty() && quote.blocked().isEmpty()
+                        && quote.costs().equals(Map.of("minecraft:cobblestone", 3)),
+                "The line should charge only for the three placed blocks through flowers, petals and snow: " + quote);
+        assertClearanceRow(row, original);
+        checkDrops.run();
+        finishClearanceLine(right);
+        var cobbled = List.of(Blocks.COBBLESTONE.defaultBlockState(), Blocks.COBBLESTONE.defaultBlockState(),
+                Blocks.COBBLESTONE.defaultBlockState());
+        assertClearanceRow(row, cobbled);
+        checkDrops.run();
+        helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == cobble, "The line should spend exactly three cobblestone");
+        replay(false);
+        assertClearanceRow(row, original);
+        checkDrops.run();
+        helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == cobble + 3, "Undo should return exactly three cobblestone");
+        replay(true);
+        assertClearanceRow(row, cobbled);
+        checkDrops.run();
+        replay(false);
+        drop.discard();
+
+        helper.setBlock(left, Blocks.WATER);
+        helper.setBlock(middle, Blocks.WATER);
+        helper.setBlock(right.below(), Blocks.FARMLAND);
+        var wheat = Blocks.WHEAT.defaultBlockState().setValue(BlockStateProperties.AGE_7, 7);
+        helper.setBlock(right, wheat);
+        var slab = Blocks.COBBLESTONE_SLAB.defaultBlockState();
+        var wetSlab = slab.setValue(BlockStateProperties.WATERLOGGED, true);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE_SLAB, 3));
+        var wetQuote = clearanceLine(left, right);
+        helper.assertTrue(wetQuote.blocked().equals(List.of(helper.absolutePos(right)))
+                        && wetQuote.costs().equals(Map.of("minecraft:cobblestone_slab", 2)),
+                "Placing over loose water should preserve the wheat and charge for two waterlogged slabs: " + wetQuote);
+        finishClearanceLine(right);
+        assertClearanceRow(row, List.of(wetSlab, wetSlab, wheat));
+        replay(false);
+        assertClearanceRow(row, List.of(Blocks.WATER.defaultBlockState(), Blocks.WATER.defaultBlockState(), wheat));
+        replay(true);
+        assertClearanceRow(row, List.of(wetSlab, wetSlab, wheat));
+
+        // Retry the same geometry with a full block. An existing waterlogged slab is a structure.
+        helper.setBlock(middle, Blocks.WATER);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE, 3));
+        var dryQuote = clearanceLine(left, right);
+        helper.assertTrue(Set.copyOf(dryQuote.blocked()).equals(Set.of(helper.absolutePos(left), helper.absolutePos(right)))
+                        && dryQuote.costs().equals(Map.of("minecraft:cobblestone", 1)),
+                "A waterlogged slab and wheat should block just their cells: " + dryQuote);
+        finishClearanceLine(right);
+        assertClearanceRow(row, List.of(wetSlab, Blocks.COBBLESTONE.defaultBlockState(), wheat));
+    }
+
+    private void refuseTrappedAnimal() {
+        var middle = FIRST.east().south(2);
+        var left = middle.west();
+        var right = middle.east();
+        var row = List.of(left, middle, right);
+        prepareClearanceLine(row);
+        for (var cell : row) helper.setBlock(cell, Blocks.AIR);
+        helper.setBlock(middle.south(), Blocks.STONE);
+        helper.setBlock(middle.south().above(), Blocks.STONE);
+        helper.setBlock(middle.north().above(), Blocks.STONE);
+        helper.setBlock(middle.above(), Blocks.AIR);
+        for (var cell : row) helper.setBlock(cell.above(2), Blocks.STONE);
+        for (var end : List.of(left.west(), right.east())) {
+            helper.setBlock(end, Blocks.STONE);
+            helper.setBlock(end.above(), Blocks.STONE);
+        }
+        helper.setBlock(middle.south(2).below(), Blocks.STONE);
+        var sheep = helper.spawn(EntityType.SHEEP, middle);
+        var origin = Vec3.atBottomCenterOf(helper.absolutePos(middle));
+        sheep.setPos(origin.x, origin.y, origin.z);
+        sheep.setNoAi(true);
+        helper.assertTrue(sheep.position().equals(origin) && helper.getLevel().noCollision(sheep, sheep.getBoundingBox()),
+                "The test sheep must fit in the pen before the future line closes the sides");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COBBLESTONE, 3));
+        var inventory = player.getInventory();
+        int stock = inventory.countItem(Items.COBBLESTONE);
+        var level = helper.getLevel();
+        var journal = BuildService.journal(level);
+        var before = journal.load().timelines().get(player.getUUID());
+        try {
+            clearanceLine(left, right);
+            helper.assertTrue(sheep.position().equals(origin), "Preview moved the sheep before confirmation");
+            var result = MalletService.click(player, helper.absolutePos(right.north()), Direction.SOUTH);
+            helper.assertTrue(!"OK".equals(result) && sheep.position().equals(origin)
+                            && sheep.getHealth() == sheep.getMaxHealth(), "The sealed pen should refuse the whole line: " + result);
+            for (var cell : row) helper.assertBlockPresent(Blocks.AIR, cell);
+            helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == stock
+                            && before.equals(journal.load().timelines().get(player.getUUID()))
+                            && level.getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(middle)).inflate(3)).isEmpty(),
+                    "The refused line must leave materials, history and drops untouched");
+
+            helper.setBlock(middle.above(2), Blocks.AIR);
+            var open = clearanceLine(left, right);
+            helper.assertTrue(open.message().isEmpty() && open.costs().equals(Map.of("minecraft:cobblestone", 3)),
+                    "The same line should be confirmable once the sheep has room above: " + open);
+            helper.assertTrue(sheep.position().equals(origin), "The recovered preview lifted the sheep before confirmation");
+            finishClearanceLine(right);
+            for (var cell : row) helper.assertBlockPresent(Blocks.COBBLESTONE, cell);
+            helper.assertTrue(sheep.position().distanceTo(origin.add(0, 1, 0)) < .01
+                            && sheep.getHealth() == sheep.getMaxHealth() && inventory.countItem(Items.COBBLESTONE) == stock - 3,
+                    "Accepted line should lift the same sheep one block and pay for exactly three blocks");
+        } finally {
+            sheep.discard();
+        }
+    }
+
+    private void moveWallBesideAnimal() {
+        var destination = FIRST.east().south(2);
+        var source = destination.west();
+        var level = helper.getLevel();
+        for (var cell : List.of(source, destination, destination.south())) {
+            helper.setBlock(cell.below(), Blocks.DIRT);
+            helper.setBlock(cell, Blocks.AIR);
+            helper.setBlock(cell.above(), Blocks.AIR);
+        }
+        helper.setBlock(source, Blocks.STONE);
+        helper.setBlock(source.above(), Blocks.STONE);
+        helper.setBlock(destination, Blocks.DANDELION);
+        var sheep = helper.spawn(EntityType.SHEEP, destination);
+        var origin = Vec3.atBottomCenterOf(helper.absolutePos(destination));
+        sheep.setPos(origin.x, origin.y, origin.z);
+        sheep.setNoAi(true);
+        player.setPos(origin.x - 1, player.getY(), origin.z + 2);
+        try {
+            ToolItem.setMode(player, "move");
+            offer(source);
+            action(Action.POINT);
+            offer(source.above());
+            action(Action.ANCHOR);
+            var preview = offer(source.above(), new Step("moveX", 1));
+            helper.assertTrue(preview.message().isEmpty() && preview.blocked().isEmpty() && preview.costs().isEmpty()
+                            && sheep.position().equals(origin), "Two-high Move should preview without moving the sheep: " + preview);
+            action(Action.BUILD);
+            helper.assertBlockPresent(Blocks.AIR, source);
+            helper.assertBlockPresent(Blocks.AIR, source.above());
+            helper.assertBlockPresent(Blocks.STONE, destination);
+            helper.assertBlockPresent(Blocks.STONE, destination.above());
+            helper.assertTrue(Math.abs(sheep.getY() - origin.y) < .01 && sheep.position().distanceTo(origin) < 2
+                            && !sheep.position().equals(origin) && level.noCollision(sheep, sheep.getBoundingBox())
+                            && sheep.getHealth() == sheep.getMaxHealth(), "Moving a two-high wall should nudge the sheep to a clear side");
+        } finally {
+            sheep.discard();
+        }
+    }
+
+    private void prepareClearanceLine(List<BlockPos> row) {
+        equip("mallet");
+        ToolItem.setMode(player, "line");
+        for (var cell : row) {
+            helper.setBlock(cell, Blocks.AIR);
+            helper.setBlock(cell.below(), Blocks.DIRT);
+            helper.setBlock(cell.north(), Blocks.STONE);
+        }
+    }
+
+    private MalletPreview clearanceLine(BlockPos left, BlockPos right) {
+        clearanceLineEndpoint(left);
+        action(Action.POINT);
+        return clearanceLineEndpoint(right);
+    }
+
+    private MalletPreview clearanceLineEndpoint(BlockPos cell) {
+        var support = helper.absolutePos(cell.north());
+        // Use the upper part of the support's south face so the ray passes above the crop and slab.
+        player.setPos(support.getX() + .5, player.getY(), support.getZ() + 3.5);
+        player.lookAt(Anchor.EYES, Vec3.atCenterOf(support).add(0, .375, .5));
+        var ray = ToolTarget.pick(player);
+        helper.assertTrue(ray != null && ray.getBlockPos().equals(support) && ray.getDirection() == Direction.SOUTH,
+                "Expected a clear ray to the line endpoint at " + cell);
+        var preview = MalletService.offer(player, ++id, support, Direction.SOUTH, List.of(), ray.getLocation());
+        action(Action.DISPLAY);
+        return preview;
+    }
+
+    private void finishClearanceLine(BlockPos right) {
+        var result = MalletService.click(player, helper.absolutePos(right.north()), Direction.SOUTH);
+        helper.assertTrue("OK".equals(result), "Clearance line failed: " + result);
+    }
+
+    private void assertClearanceRow(List<BlockPos> row, List<BlockState> expected) {
+        for (int i = 0; i < row.size(); i++) {
+            var pos = row.get(i);
+            helper.assertTrue(helper.getBlockState(pos) == expected.get(i),
+                    "Expected exact state " + expected.get(i) + " at " + pos + ", got " + helper.getBlockState(pos));
         }
     }
 

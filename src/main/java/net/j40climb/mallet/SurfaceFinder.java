@@ -100,7 +100,7 @@ final class SurfaceFinder {
             var at = pos(p);
             if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return EMPTY;
             var observed = level.getBlockState(at);
-            if (observed.isAir() || extruding && ExtrudePlants.replaceable(observed)) return EMPTY;
+            if (observed.isAir() || extruding && PlacementCover.replaceable(observed)) return EMPTY;
             if (extruding && family(observed,level,at) != seed) return EMPTY;
             var id = materials.computeIfAbsent(observed,
                     s -> WorkshopStates.supported(s) ? world.checkedMaterial(s) : AIR);
@@ -109,7 +109,7 @@ final class SurfaceFinder {
             var at = pos(outside);
             if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return false;
             var state = level.getBlockState(at);
-            return extruding ? ExtrudePlants.open(state) : state.isAir();
+            return extruding ? PlacementCover.open(state) : state.isAir();
         });
     }
 }

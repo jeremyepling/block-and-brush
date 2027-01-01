@@ -29,7 +29,7 @@ final class WorkshopTargeting {
 
     BlockHitResult placementRay(Minecraft mc) {
         return state.choice.air() ? ToolTarget.air(mc.player)
-                : ToolTarget.pick(mc.player, Tool.usesSurface(state.choice.mode()));
+                : ToolTarget.pick(mc.player, Tool.aimsThroughCover(state.choice.mode()));
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */

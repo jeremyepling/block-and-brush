@@ -16,6 +16,7 @@ final class PreviewService {
         Plan resolveConnections(Plan plan);
         void validateReach(Plan plan);
         void validateCell(Change change);
+        default void validateEntities(Plan plan) {}
     }
 
     /** Warnings mark cells skipped by a planner. A non-empty message prevents submission. */
@@ -106,6 +107,7 @@ final class PreviewService {
                 if (message.isEmpty()) message = reason(invalid);
             }
         }
+        if (message.isEmpty()) world.validateEntities(plan);
         return message;
     }
 

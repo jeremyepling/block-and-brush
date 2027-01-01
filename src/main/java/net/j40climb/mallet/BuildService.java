@@ -70,10 +70,13 @@ public final class BuildService {
             if (direction == Direction.UP && p.getY() >= level.getHeight(
                     net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,p.getX(),p.getZ()))
                 return Extrusion.Space.OUTSIDE;
-            return ExtrudePlants.open(level.getBlockState(p)) ? Extrusion.Space.AIR : Extrusion.Space.SOLID;
+            return PlacementCover.open(level.getBlockState(p)) ? Extrusion.Space.AIR : Extrusion.Space.SOLID;
         }
-        boolean extrudeSpace(Point point) {
-            return ExtrudePlants.open(level.getBlockState(loaded(point)));
+        boolean blocksPlacement(Point point) {
+            return !PlacementCover.open(level.getBlockState(loaded(point)));
+        }
+        Cell destination(Point point) {
+            return blocksPlacement(point) ? engine(level).read(this,point) : EMPTY;
         }
         boolean occupied(Point point) {
             return !level.getBlockState(loaded(point)).isAir();
@@ -87,6 +90,7 @@ public final class BuildService {
         public boolean matchesMember(Point point, String expected) {
             var state = level.getBlockState(loaded(point));
             if (expected.startsWith(PLANT)) return expected.equals(WorkshopStates.plantSnapshot(state));
+            if (WorkshopStates.wetName(state) != null) return expected.equals(WorkshopStates.wetName(state));
             return WorkshopStates.supported(state) && WorkshopStates.encode(state).equals(expected);
         }
         public void validate(Plan plan) {
@@ -97,8 +101,15 @@ public final class BuildService {
             PreviewService.validateCommit(this,plan,true);
         }
 
+        private Set<BlockPos> changedCover = Set.of();
+
         public Plan resolveConnections(Plan plan) {
             var resolved = BlockConnections.resolve(this,plan.changes());
+            var cleared = new HashSet<BlockPos>();
+            for (var change : resolved)
+                if (change.before().block().startsWith(PLANT) || change.after().block().startsWith(PLANT))
+                    cleared.add(pos(change.point()));
+            changedCover = cleared;
             if (resolved.equals(plan.changes())) return plan;
             // Joining a painted face to its neighbors can restore its original state.
             // Move deliberately retains identical cells as replay guards.
@@ -138,6 +149,20 @@ public final class BuildService {
             }
         }
 
+        static boolean sameGeometry(ServerLevel level, BlockPos p, BlockState before, BlockState after) {
+            return !before.isAir() && !after.isAir()
+                    && WorkshopStates.kind(before.getBlock()) == WorkshopStates.kind(after.getBlock())
+                    && (before.getBlock() instanceof FenceBlock) == (after.getBlock() instanceof FenceBlock)
+                    && (before.getBlock() instanceof IronBarsBlock) == (after.getBlock() instanceof IronBarsBlock)
+                    && (before.getBlock().getClass() == after.getBlock().getClass()
+                            || before.isCollisionShapeFullBlock(level,p) && after.isCollisionShapeFullBlock(level,p))
+                    && after.getBlock().withPropertiesOf(before) == after;
+        }
+
+        @Override public void validateEntities(Plan plan) {
+            PlacementDisplacement.plan(level,player,plan);
+        }
+
         public void validateCell(Change change) {
             var p = pos(change.point());
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)
@@ -153,14 +178,7 @@ public final class BuildService {
                 throw new IllegalStateException("Redstone power differs at " + p);
             // Mushroom connections only hide shared faces. They never alter support.
             if (before.getBlock() == after.getBlock() && before.getBlock() instanceof HugeMushroomBlock) return;
-            boolean sameGeometry = !before.isAir() && !after.isAir()
-                    && WorkshopStates.kind(before.getBlock()) == WorkshopStates.kind(after.getBlock())
-                    && (before.getBlock() instanceof FenceBlock) == (after.getBlock() instanceof FenceBlock)
-                    && (before.getBlock() instanceof IronBarsBlock) == (after.getBlock() instanceof IronBarsBlock)
-                    && (before.getBlock().getClass() == after.getBlock().getClass()
-                            || before.isCollisionShapeFullBlock(level,p) && after.isCollisionShapeFullBlock(level,p))
-                    && after.getBlock().withPropertiesOf(before) == after;
-            if (sameGeometry) {
+            if (sameGeometry(level,p,before,after)) {
                 // Equal collision shapes can have different planting rules. Changing the soil could
                 // uproot an adjacent plant and create a drop outside the transaction.
                 if (before.getBlock() != after.getBlock()) {
@@ -181,7 +199,6 @@ public final class BuildService {
                 if (after.getBlock() instanceof FenceBlock || after.getBlock() instanceof WallBlock
                         || after.getBlock() instanceof FenceGateBlock)
                     bounds = bounds.expandTowards(0, .5, 0);
-                if (!level.getEntities(player, bounds, entity -> !(entity instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty()) throw new IllegalStateException("Occupied at " + p);
                 if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
             }
             if (!stable(level, p, before, after, change.after().block().startsWith(PLANT)))
@@ -189,18 +206,20 @@ public final class BuildService {
         }
 
         // Only allow changes whose neighbors will keep their recorded states during sequential writes.
-        private static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after, boolean restorePlant) {
+        private boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after, boolean restorePlant) {
             for (Direction d : Direction.values()) {
                 var neighbor = p.relative(d);
                 if (!level.hasChunkAt(neighbor)) return false;
                 var state = level.getBlockState(neighbor);
-                if (BlockConnections.connector(state) && state.getFluidState().isEmpty()) continue;
+                if (BlockConnections.connector(state) || state.is(Blocks.WATER) || changedCover.contains(neighbor)) continue;
                 if (!compatible(before, after, state, d)) return false;
                 if (state.isAir() || WorkshopStates.kind(state.getBlock()) != 0) continue;
                 // A nearby tuft depends on its soil, not the column beside it. Both halves
                 // of a tall plant are guarded together and written without shape updates.
-                if (ExtrudePlants.replaceable(state) && (d != Direction.UP
-                        || ExtrudePlants.paired(before,state))) continue;
+                if (d.getAxis().isHorizontal() && (state.getBlock() instanceof CropBlock
+                        || state.getBlock() instanceof SaplingBlock)) continue;
+                if (PlacementCover.replaceable(state) && (d != Direction.UP
+                        || PlacementCover.paired(before,state))) continue;
                 // A falling block depends only on the block directly below it. Glass
                 // has no support requirement. Keep unknown attachments conservative.
                 if (state.is(Blocks.DIRT_PATH)) {
@@ -215,14 +234,14 @@ public final class BuildService {
                 } else if (!state.isSolidRender() && !state.is(Blocks.GLASS)
                         && !(state.getBlock() instanceof StainedGlassBlock) && !state.is(Blocks.TINTED_GLASS)) return false;
             }
-            return Block.updateFromNeighbourShapes(before, level, p) == before
+            return (PlacementCover.replaceable(before) || Block.updateFromNeighbourShapes(before, level, p) == before)
                     && (restorePlant || BlockConnections.connector(after)
                         || Block.updateFromNeighbourShapes(after, level, p) == after);
         }
 
         static boolean compatible(BlockState before, BlockState after, BlockState neighbor, Direction direction) {
             if (WorkshopStates.kind(neighbor.getBlock()) == 0) return true;
-            if (!neighbor.getFluidState().isEmpty()) return false;
+            if (!neighbor.getFluidState().isEmpty() && WorkshopStates.wetName(neighbor) == null) return false;
             if (neighbor.getBlock() instanceof WallBlock) {
                 if (direction.getAxis() == Direction.Axis.Y) return direction == Direction.UP;
                 // Horizontal wall connections are unchanged by replacing a cube with another wall.
@@ -242,7 +261,18 @@ public final class BuildService {
             return !state.isAir() && (WorkshopStates.kind(state.getBlock()) == 0 || state.getBlock() instanceof WallBlock);
         }
         @Override public Engine.SideEffects stage(Plan plan) {
-            return BlockContents.stage(level, player, plan);
+            var contents = BlockContents.stage(level, player, plan);
+            // Preview never reserves an animal. Recheck the full destination after payment,
+            // then move inside the engine's rollback boundary, before the first block write.
+            var movement = PlacementDisplacement.plan(level,player,plan);
+            return new Engine.SideEffects() {
+                @Override public void beforeWrite() { movement.apply(); }
+                @Override public void beforeSave() { contents.beforeSave(); }
+                @Override public void rollback() {
+                    try { contents.rollback(); }
+                    finally { movement.rollback(); }
+                }
+            };
         }
 
         @Override public void committed(Plan plan) {
@@ -289,8 +319,8 @@ public final class BuildService {
                 flags = BlockContents.writeFlags();
             }
             // The journal writes connected shapes itself, including neighboring wall heights.
-            if (BlockConnections.touchesConnector(level,p,state) || ExtrudePlants.doublePlant(state)
-                    || ExtrudePlants.doublePlant(live)) flags |= Block.UPDATE_KNOWN_SHAPE;
+            if (BlockConnections.touchesConnector(level,p,state) || PlacementCover.replaceable(state)
+                    || PlacementCover.replaceable(live)) flags |= Block.UPDATE_KNOWN_SHAPE;
             if (!BlockContents.write(level, p, live, state, flags))
                 throw new IllegalStateException("Rejected at " + point);
         }

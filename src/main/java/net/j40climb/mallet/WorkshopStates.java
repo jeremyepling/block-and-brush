@@ -23,6 +23,7 @@ public final class WorkshopStates {
 
     private static final Map<String, Block> BLOCKS = new TreeMap<>();
     private static final Map<BlockState, String> NAMES = new IdentityHashMap<>();
+    private static final Map<BlockState, String> WET = new IdentityHashMap<>();
     private static final Map<BlockState, String> PLANTS = new IdentityHashMap<>();
     private static final Map<String, BlockState> STATES = new HashMap<>();
     private static final Map<String, Map<String, BlockState>> ROTATIONS = new HashMap<>();
@@ -55,9 +56,9 @@ public final class WorkshopStates {
         for (Block block : BuiltInRegistries.BLOCK) {
             String id = BuiltInRegistries.BLOCK.getKey(block).toString();
             var base = block.defaultBlockState();
-            // A reversible snapshot does not make a plant a selectable building material.
+            // A reversible snapshot does not make cover a selectable building material.
             for (var state : block.getStateDefinition().getPossibleStates()) {
-                if (!ExtrudePlants.replaceable(state)) continue;
+                if (!PlacementCover.replaceable(state)) continue;
                 String snapshot = Plan.PLANT + exactState(id,state,false);
                 PLANTS.put(state,snapshot);
                 STATES.put(snapshot,state);
@@ -109,6 +110,17 @@ public final class WorkshopStates {
                     rotations.put(exact, state);
             }
             if (!rotations.isEmpty()) ROTATIONS.put(id, Collections.unmodifiableMap(rotations));
+        }
+        // Generated wet destinations must decode for previews and replay, but stay out of
+        // the material catalog, rotation choices, and normal source/target reads.
+        for (var dry : NAMES.keySet()) {
+            if (!dry.hasProperty(BlockStateProperties.WATERLOGGED) || dry.hasBlockEntity()) continue;
+            var wet = dry.setValue(BlockStateProperties.WATERLOGGED,true);
+            String name = exactState(BuiltInRegistries.BLOCK.getKey(dry.getBlock()).toString(),wet,false);
+            if (name.length() <= 256) {
+                WET.put(wet,name);
+                STATES.put(name,wet);
+            }
         }
         // Manual choices and existing world cells are independent of the suggested palette.
         MATERIALS = BLOCKS.entrySet().stream().filter(entry -> buildingMaterial(entry.getValue().defaultBlockState()))
@@ -168,6 +180,13 @@ public final class WorkshopStates {
     private static void register(BlockState state, String name) {
         STATES.put(name, state);
         NAMES.put(state, name);
+    }
+
+    static String wetName(BlockState state) { return WET.get(state); }
+
+    static String waterlog(BlockState state) {
+        return state.hasProperty(BlockStateProperties.WATERLOGGED)
+                ? wetName(state.setValue(BlockStateProperties.WATERLOGGED,true)) : null;
     }
 
     static String plantSnapshot(BlockState state) { return PLANTS.get(state); }
