@@ -7,39 +7,53 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SelectionChoiceTest {
-    @Test void onlyOutlineExtrudeAndBothBrushTreatmentsCanSwitch() {
+    @Test void everyModeStartsWithTheExpectedSelection() {
         var choice = new SelectionChoice();
         assertFalse(choice.cycle());
         for (var tool : Tool.values()) for (String mode : tool.modes) {
             choice.mode(mode);
             boolean fixedBox = List.of("break","move","copy","cut").contains(mode);
-            boolean canSwitch = List.of("line","extrude","paint","texture").contains(mode);
+            boolean defaultAir = mode.equals("line") || mode.equals("circle");
+            boolean defaultSurface = List.of("extrude","paint","texture").contains(mode);
             assertEquals(fixedBox,choice.box(),mode);
-            assertEquals(canSwitch,choice.cycle(),mode);
-            assertEquals(fixedBox || canSwitch,choice.box(),mode);
-            assertEquals(fixedBox || canSwitch || mode.equals("roof"), Tool.usesCorners(mode,choice.alternate()),mode);
+            assertEquals(defaultAir,choice.air(),mode);
+            assertEquals(defaultAir || defaultSurface,choice.cycle(),mode);
+            assertEquals(fixedBox || defaultSurface,choice.box(),mode);
+            assertEquals(fixedBox || defaultSurface || mode.equals("roof"), Tool.usesCorners(mode,choice.alternate()),mode);
             choice.mode(mode);
-            assertEquals(canSwitch,choice.alternate(),mode);
-            assertEquals(canSwitch,choice.cycle(),mode);
-            assertEquals(fixedBox,choice.box(),mode);
+            assertFalse(choice.air(),mode);
+            assertEquals(defaultSurface,choice.alternate(),mode);
         }
     }
 
-    @Test void onlyOutlineOffersAirAndItDoesNotPersistAcrossModeChanges() {
+    @Test void outlineCyclesFromAirThroughPathAndBox() {
         var choice = new SelectionChoice();
         choice.mode("line");
-        for (String next : List.of("selection_box","selection_air","selection_path","selection_box","selection_air")) {
+        assertEquals("selection_air",choice.label());
+        for (String next : List.of("selection_path","selection_box","selection_air")) {
             assertTrue(choice.cycle());
-            assertEquals(next, choice.label());
-            assertEquals(next.equals("selection_air"), choice.air());
-            assertEquals(next.equals("selection_box"), choice.alternate());
+            assertEquals(next,choice.label());
+            assertEquals(next.equals("selection_air"),choice.air());
+            assertEquals(next.equals("selection_box"),choice.alternate());
         }
+    }
+
+    @Test void circleCyclesBetweenAirAndBlockFaceAndResetsOnModeChange() {
+        var choice = new SelectionChoice();
+        choice.mode("circle");
+        assertEquals("selection_air",choice.label());
+        assertTrue(choice.cycle());
+        assertEquals("selection_block_face",choice.label());
+        assertFalse(choice.air());
+        assertFalse(choice.alternate());
+        assertFalse(Tool.usesCorners("circle",true));
+        assertTrue(choice.cycle());
+        assertEquals("selection_air",choice.label());
+        assertTrue(choice.cycle());
         choice.mode("extrude");
-        assertFalse(choice.air());
-        choice.cycle();
-        choice.cycle();
         assertEquals("selection_surface",choice.label());
-        assertFalse(choice.air());
+        choice.mode("circle");
+        assertEquals("selection_air",choice.label());
     }
 
     @Test void lockedBoxesSurviveTreatmentChangesUntilTheToolChanges() {
@@ -50,11 +64,11 @@ class SelectionChoiceTest {
         choice.mode("texture",true);
         assertEquals("selection_box",choice.label());
         choice.mode("line",true);
-        assertEquals("selection_path",choice.label());
+        assertEquals("selection_air",choice.label());
         choice.cycle();
         choice.mode("");
         choice.mode("line");
-        assertFalse(choice.box());
+        assertEquals("selection_air",choice.label());
     }
 
     @Test void firstPointDoesNotOfferAnEarlyBuildOrExtrudeSettings() {

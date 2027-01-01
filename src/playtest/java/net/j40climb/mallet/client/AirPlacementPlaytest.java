@@ -4,8 +4,10 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
@@ -49,13 +51,11 @@ final class AirPlacementPlaytest {
             p.inventoryMenu.broadcastChanges();
             return check(p, true, OBSTACLE, 0);
         });
-        test.client("start in Path against the stone face", mc -> {
+        test.client("start in Air against the stone face", mc -> {
             var hit = ToolTarget.pick(mc.player);
             return screen(mc) == null && hit != null && hit.getBlockPos().equals(OBSTACLE)
-                    && selection("path") && WorkshopTarget.previewReady();
+                    && selection("air");
         });
-        cycle("box", false);
-        cycle("air", true);
         test.client("Use cannot place through stone or snap to its closer face", mc -> {
             if (WorkshopTarget.preview() != null || WorkshopTarget.previewReady()) return false;
             require(mc.level.getBlockState(OBSTACLE).is(Blocks.STONE), "Expected a solid obstruction");
@@ -74,13 +74,114 @@ final class AirPlacementPlaytest {
             mc.player.setYRot(0);
             return true;
         });
-        cycle("path", false);
+        cycle("path", true);
         test.client("Path has no preview over empty space", mc -> ToolTarget.pick(mc.player) == null
                 && WorkshopTarget.preview() == null && !WorkshopTarget.previewReady());
         test.server("restore the same stone support without restocking", p ->
                 p.level().setBlockAndUpdate(OBSTACLE, Blocks.STONE.defaultBlockState()));
         build(OBSTACLE.north(), 1, true);
+        checkDefaultCircleAir();
         test.server(creative ? "Creative Air placement complete" : "Air placement complete", p -> check(p, true, OBSTACLE, 0));
+    }
+
+    private void checkDefaultCircleAir() {
+        var initial = circleRing(AIR, 2);
+        var widened = circleRing(AIR, 3);
+        test.client("switch from Outline to Circle without touching the targeting control", mc -> {
+            MalletWheelInput.send(mc, "mallet mode circle");
+            return true;
+        });
+        test.client("Circle defaults to Air and does not target the obstructing stone", mc ->
+                selection("air") && mc.level.getBlockState(OBSTACLE).is(Blocks.STONE)
+                        && WorkshopTarget.preview() == null && !WorkshopTarget.previewReady());
+        test.server("clear the obstruction for the eight-block Circle center", p -> p.level().removeBlock(OBSTACLE, false));
+        test.client("left-click the default radius-two Circle in midair", mc -> {
+            if (!selection("air") || !circlePreview(initial, 2)) return false;
+            KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+            return true;
+        });
+        test.client("scroll once at the pinned Circle to increase its radius", mc -> {
+            if (WorkshopTarget.canSwitchSelection() || !circlePreview(initial, 2)) return false;
+            return ReachPlaytest.scroll(mc, 1, PlaytestInput.slot(mc.player));
+        });
+        test.client("wait for the widened Circle and turn away from its pin", mc -> {
+            if (!circlePreview(widened, 3)) return false;
+            mc.player.setYRot(90);
+            return true;
+        });
+        test.client("right-click the original pin while the live Air target is elsewhere", mc -> {
+            var projection = ToolTarget.air(mc.player);
+            if (projection == null || projection.getBlockPos().equals(AIR) || !circlePreview(widened, 3)) return false;
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+        test.server("build the exact sixteen-cell ring around the original Air center", p -> {
+            if (!p.level().getBlockState(AIR.east(3)).is(PlaytestWorld.RED_WOOL)) return false;
+            for (var cell : BlockPos.betweenClosed(AIR.offset(-3, 0, -3), AIR.offset(3, 0, 3))) {
+                var expected = widened.contains(point(cell)) ? PlaytestWorld.RED_WOOL : Blocks.AIR;
+                require(p.level().getBlockState(cell).is(expected), "Wrong pinned Circle cell at " + cell);
+            }
+            int stock = p.getInventory().countItem(PlaytestWorld.RED_WOOL.asItem());
+            require(stock == (creative ? 1 : 4), "Circle changed the wool balance by the wrong amount: " + stock);
+            return true;
+        });
+        test.client("wait for Circle placement to release its pin and undo", mc -> {
+            if (!selection("air") || !mc.level.getBlockState(AIR.east(3)).is(PlaytestWorld.RED_WOOL)) return false;
+            MalletWheelInput.send(mc, "mallet undo");
+            return true;
+        });
+        test.feedback("undo · OK");
+        test.server("restore the same block face after Circle Undo", p -> {
+            for (var cell : widened) {
+                require(p.level().isEmptyBlock(new BlockPos(cell.x(), cell.y(), cell.z())), "Circle Undo left a block at " + cell);
+            }
+            return p.level().setBlockAndUpdate(OBSTACLE, Blocks.STONE.defaultBlockState());
+        });
+        test.client("face the restored stone while still in Circle Air", mc -> {
+            mc.player.setYRot(0);
+            return true;
+        });
+        test.client("Circle Air still refuses the closer block face", mc -> {
+            var hit = ToolTarget.pick(mc.player);
+            return hit != null && hit.getBlockPos().equals(OBSTACLE)
+                    && selection("air") && WorkshopTarget.preview() == null && !WorkshopTarget.previewReady();
+        });
+        cycle("block_face", false);
+        test.client("Circle now previews against the stone block face", mc -> {
+            var ghost = WorkshopTarget.preview();
+            if (!selection("block_face") || ghost == null || !WorkshopTarget.previewReady() || !ghost.mode().equals("circle")) return false;
+            var footprint = Set.copyOf(ghost.footprint().stream().map(AirPlacementPlaytest::point).toList());
+            return footprint.equals(circleRing(OBSTACLE.north(), 2)) || footprint.equals(circleRing(OBSTACLE.north(), 3));
+        });
+    }
+
+    private boolean circlePreview(Set<Point> ring, int radius) {
+        var ghost = WorkshopTarget.preview();
+        if (ghost == null || !WorkshopTarget.previewReady() || !ghost.mode().equals("circle") || ghost.width() != radius) return false;
+        require(ghost.message().isBlank() && ghost.creative() == creative && ghost.blocked().isEmpty()
+                        && ghost.costs().equals(Map.of(RED, ring.size())) && ghost.placements().keySet().equals(ring)
+                        && ghost.placements().values().stream().allMatch(RED::equals),
+                "Wrong Circle preview around the eight-block Air center: " + ghost);
+        return true;
+    }
+
+    private static Set<Point> circleRing(BlockPos center, int radius) {
+        // Radius two has four axial and eight near-axial cells; radius three adds four diagonal cells.
+        var c = point(center);
+        var ring = new HashSet<>(Set.of(c.offset(radius, 0, 0), c.offset(-radius, 0, 0),
+                c.offset(0, 0, radius), c.offset(0, 0, -radius)));
+        for (int a : List.of(-1, 1)) {
+            for (int b : List.of(-1, 1)) {
+                ring.add(c.offset(a * radius, 0, b));
+                ring.add(c.offset(a, 0, b * radius));
+                if (radius == 3) ring.add(c.offset(a * 2, 0, b * 2));
+            }
+        }
+        return ring;
+    }
+
+    private static Point point(BlockPos pos) {
+        return new Point(pos.getX(), pos.getY(), pos.getZ());
     }
 
     private static boolean selection(String name) {

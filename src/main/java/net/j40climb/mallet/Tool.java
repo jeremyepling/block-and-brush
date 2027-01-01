@@ -57,6 +57,14 @@ public enum Tool {
     }
 
     public static boolean canSwitchSelection(String mode) {
+        return supportsAirTarget(mode) || supportsBoxSelection(mode);
+    }
+
+    public static boolean supportsAirTarget(String mode) {
+        return mode.equals("line") || mode.equals("circle");
+    }
+
+    static boolean supportsBoxSelection(String mode) {
         return switch (mode) {
             case "line", "extrude", "paint", "texture" -> true;
             default -> false;
@@ -70,7 +78,7 @@ public enum Tool {
     }
 
     public static boolean usesBox(String mode, boolean alternate) {
-        return capturing(mode) || mode.equals("break") || mode.equals("move") || alternate && canSwitchSelection(mode);
+        return capturing(mode) || mode.equals("break") || mode.equals("move") || alternate && supportsBoxSelection(mode);
     }
 
     public static boolean usesCorners(String mode) { return usesCorners(mode, false); }

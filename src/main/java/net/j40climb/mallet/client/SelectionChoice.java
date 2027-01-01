@@ -20,22 +20,27 @@ final class SelectionChoice {
         if (!mode.equals(next)) {
             if (!lockedBrush || !Tool.BRUSH.modes.contains(mode) || !Tool.BRUSH.modes.contains(next))
                 alternate = false;
-            air = false;
+            air = Tool.supportsAirTarget(next);
             mode = next;
         }
     }
 
     boolean cycle() {
         if (!available()) return false;
-        // Outline cycles Path -> Box -> Air. Other tools retain the two-way toggle.
-        boolean wasBox = alternate;
-        alternate = !alternate && !air;
-        air = wasBox && mode.equals("line");
+        if (mode.equals("circle")) {
+            air = !air;
+        } else {
+            // Outline cycles Air, Path, Box. Surface tools keep their two-way toggle.
+            boolean wasBox = alternate;
+            alternate = !alternate && !air;
+            air = wasBox && mode.equals("line");
+        }
         return true;
     }
 
     String label() {
         if (air) return "selection_air";
+        if (mode.equals("circle")) return "selection_block_face";
         return box() ? "selection_box" : mode.equals("line") ? "selection_path" : "selection_surface";
     }
 }

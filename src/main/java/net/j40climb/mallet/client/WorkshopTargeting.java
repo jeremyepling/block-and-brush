@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 /** Resolve the live crosshair and invalidate the old aim when its support or owner changes. */
@@ -21,8 +22,13 @@ final class WorkshopTargeting {
     private ItemStack material = ItemStack.EMPTY;
 
     boolean aimingAtBlock() {
-        // Anchors retain their original aim. The ruler already checks the live crosshair each tick.
-        return state.anchor != null ? state.view.ruler.hasHit() : state.aim != null && !state.aim.miss();
+        if (state.anchor == null) return state.aim != null && !state.aim.miss();
+        // The ruler checks the live block ray. Air can reposition only to a new empty target.
+        return state.choice.air() ? placementRay(Minecraft.getInstance()) != null : state.view.ruler.hasHit();
+    }
+
+    BlockHitResult placementRay(Minecraft mc) {
+        return state.choice.air() ? ToolTarget.air(mc.player) : ToolTarget.pick(mc.player);
     }
 
     /** Input may arrive after the ray changed and before the next client tick. */
@@ -67,8 +73,7 @@ final class WorkshopTargeting {
                     && state.level.hasChunkAt(state.aim.pos()) && state.level.getBlockState(state.aim.pos()) == state.aim.state()) return;
             state.resetAim();
         }
-        var hit = state.choice.air() ? ToolTarget.air(mc.player)
-                : state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player) : ToolTarget.pick(mc.player);
+        var hit = state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player) : placementRay(mc);
         if (MalletWheelInput.screen(mc) == null && state.selection != null) {
             if (hit == null && state.selection.surface() != null) {
                 if (state.aim != state.selection.surface().aim() || !matches(mc.player.getOffhandItem())) {

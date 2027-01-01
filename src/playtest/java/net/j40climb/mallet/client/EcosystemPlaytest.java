@@ -67,9 +67,9 @@ final class EcosystemPlaytest {
         select(hotbar.indexOf(MALLET));
         pressJ("Mallet");
         quiet("no editor on the Mallet");
-        // A fresh Mallet draws a line. Break anchors on its second corner and releases on the next click.
-        test.client("confirm the stock Mallet starts in Outline", mc -> WorkshopTarget.previewReady()
-                && WorkshopTarget.preview().mode().equals("line") && !WorkshopTarget.adjusting());
+        // The wall blocks the fresh Outline projection. Break still targets the wall.
+        test.client("confirm the stock Mallet starts in Outline Air", mc -> WorkshopTarget.canSwitchSelection()
+                && WorkshopTarget.selectionLabel().equals("selection_air") && !WorkshopTarget.adjusting());
         wheel("mallet", "wheel.block_and_brush.break", "mallet · break", "mallet-break");
         test.client("set the first Break corner on the wall", mc -> {
             if (!WorkshopTarget.previewReady() || !WorkshopTarget.preview().mode().equals("break")) return false;

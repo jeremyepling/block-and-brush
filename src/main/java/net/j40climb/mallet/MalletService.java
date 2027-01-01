@@ -183,7 +183,8 @@ final class MalletService {
         if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool.usesMalletPreview()
                 && session.allow(player.tickCount)) {
             if (anchor != null) {
-                view = offer(player,request.id(),anchor.hit(),anchor.face(),request.steps(),anchor.point(),request.alternate());
+                view = offer(player,request.id(),anchor.hit(),anchor.face(),request.steps(),anchor.point(),
+                        request.alternate(),false,session.air);
                 var initial = anchor.result().draft();
                 var updated = session.offers.offered().result().draft();
                 if (updated == null || !initial.context().equals(updated.context())
@@ -200,9 +201,9 @@ final class MalletService {
             } else if (pin != null) {
                 view = offer(player,request.id(),pin.hit(),pin.face(),request.steps(),pin.point(),request.alternate(),true);
             } else {
-                // Only Outline may project a point. The client never chooses its distance or cell.
+                // Only Outline and Circle may project a point. The client never chooses its distance or cell.
                 boolean air = request.air();
-                if (!air || item.tool == Tool.MALLET && item.mode(player).equals("line")) {
+                if (!air || !request.alternate() && item.tool == Tool.MALLET && Tool.supportsAirTarget(item.mode(player))) {
                     var ray = air ? ToolTarget.air(player) : ToolTarget.pick(player);
                     if (ray != null && ray.getBlockPos().equals(request.target()) && ray.getDirection() == request.face())
                         view = offer(player,request.id(),request.target(),request.face(),request.steps(),ray.getLocation(),
@@ -302,6 +303,10 @@ final class MalletService {
                 if (Tool.usesCorners(mode,session.alternate)
                         && (session.corner == null || !validAnchor(player,session.corner)
                         || !aimed(player,shown.hit(),shown.face()))) {
+                    reset(player);
+                    return;
+                }
+                if (session.air && !aimed(player,shown.hit(),shown.face(),true)) {
                     reset(player);
                     return;
                 }
@@ -446,7 +451,7 @@ final class MalletService {
             var session = SESSIONS.get(player);
             var shown = session == null ? null : session.offers.displayed();
             if (shown == null || session.anchor != anchor || !shown.hit().equals(hit) || shown.face() != face) return WAIT;
-            if (session.air && !aimed(player,hit,face,true)) return WAIT;
+            if (session.air && anchor == null && !aimed(player,hit,face,true)) return WAIT;
             if (shown.selectedOnly()) {
                 if (session.firstSurface == null || !validAnchor(player,session.firstSurface)) return WAIT;
             } else if (anchor == null ? player.getDirection() != shown.looking() : !validAnchor(player,anchor)) return WAIT;
@@ -577,7 +582,7 @@ final class MalletService {
             throw new IllegalStateException("Building unavailable");
         var engine = BuildService.engine(level);
         String mode = item.mode(player);
-        if (session.alternate && !Tool.canSwitchSelection(mode))
+        if (session.alternate && !Tool.supportsBoxSelection(mode))
             throw new IllegalArgumentException("This mode has no alternate selection");
         boolean line = mode.equals("line");
         boolean circle = mode.equals("circle");

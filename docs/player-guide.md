@@ -3,7 +3,7 @@
 ## Try a wall and roof
 
 1. Hold a **Mallet** in your main hand and 55 white wool in your offhand. Face the direction you want the roof to run.
-2. In **Outline**, left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
+2. In **Outline**, middle-click to switch from Air to Path. Left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
 3. Face along the planned ridge. Select **Roof** and left-click each end of the top row. The default gable extends one block beyond the wall on each side. Right-click to build.
 4. With a Paintbrush and 20 red wool in your inventory, choose **Paint**. Aim at the broad face of the wall and press **J**. Click the first swatch, search for Red Wool, select it and return to the sidebar. Check that all 20 blocks preview red, then click **Apply** to receive 20 white wool back.
 5. Press **U** to turn the entire wall white again. **Redo** repeats the same edit.
@@ -16,15 +16,15 @@ The inventory and hotbar use 16×16 icons for each Mallet, Paintbrush and Chisel
 
 Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
 
-1. In **Outline**, left-click the four corners of a 5×5 square on the ground. Right-click the first point to close and build the perimeter.
+1. In **Outline**, switch to Path, then left-click the four corners of a 5×5 square on the ground. Right-click the first point to close and build the perimeter.
 2. Choose **Extrude**. Left-click a top face on the perimeter, scroll to **+3** and right-click to build all four walls together.
 3. Face the front wall. Choose **Break**. Left-click the bottom center block, then the block directly above it. Check the two red X marks and right-click to cut the doorway.
 4. From above the front wall, face toward the back. Choose **Roof** and left-click opposite top corners of the hut. Check the 7×7 gable, including its one-block overhang, then right-click.
-5. Double-tap **C** for **Outline**. Fill the triangular gaps under each end of the roof one row at a time. Use **U** to undo a misplaced piece.
+5. Double-tap **C** for **Outline**, then switch to Path. Fill the triangular gaps under each end of the roof one row at a time. Use **U** to undo a misplaced piece.
 
 ## Controls
 
-Aim at a block up to **30 blocks** from your eyes in Survival or Creative. The Mallet marks the anchor immediately, then draws the whole shape. Once you pin a Circle, select faces in Extrude, or lock a Roof or Move preview, you can look into open sky, scroll to adjust and right-click to apply. Aim at a block to add a face or change a corner. An unfinished Outline still needs an endpoint. With a Paintbrush, aim at a connected face to see its outer edges. Moving across the same surface keeps the outline steady. A locked preview keeps the whole selection outlined, including unchanged blocks.
+When targeting blocks, aim at a face up to **30 blocks** from your eyes in Survival or Creative. Outline and Circle start in **Air**, with an empty target **8 blocks** away. The Mallet marks the anchor immediately, then draws the whole shape. Once you pin a Circle, select faces in Extrude, or lock a Roof or Move preview, you can look into open sky, scroll to adjust and right-click to apply. Aim at a block to add a face or change a block-targeted corner. An unfinished Outline still needs an endpoint. With a Paintbrush, aim at a connected face to see its outer edges. Moving across the same surface keeps the outline steady. A locked preview keeps the whole selection outlined, including unchanged blocks.
 
 Hold **C**, point at a wedge and release **C** to choose it. Release over the center to cancel. A click chooses immediately and disables selection on release for that opening. Tap **C** to cycle modes. Double-tap for Mallet **Outline**, Paintbrush **Paint** or Chisel **Branch**. You can rebind the wheel in Controls. Mode choices last for the player session.
 
@@ -47,7 +47,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 ### Choosing a selection
 
-Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** cycles through Path, Box and Air. **Extrude**, **Paint** and **Texture** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
+Before the first click, **middle-click** or tap **Backtick** to switch selection methods. The HUD shows the current method. **Outline** cycles through Air, Path and Box. **Circle** toggles between Air and Block face. **Extrude**, **Paint** and **Texture** start on Surface. **Break**, **Move**, **Copy** and **Cut** always use Box for two-corner selections.
 
 With **Box**, left-click two opposite corners. Both endpoints count. A one-block-thick box works on a wall, floor or ceiling. On the Mallet, middle-click and Backtick cycle the available settings after selection. Right-click to apply the preview.
 
@@ -61,7 +61,7 @@ In any Mallet mode, aim at a straight row of exposed blocks. **Measuring** shows
 
 Each axis counts exposed blocks of any material touching face to face in a straight line through your target. Side connections leave the count and center unchanged, so a pillar under a beam won’t split the beam’s measurement. The Mallet shows runs of 2 to 256 blocks when both ends are loaded. Look into the sky to clear the markers.
 
-**Outline** is the default. Hold building blocks in your offhand. In **Path**, left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
+**Outline** is the default. Hold building blocks in your offhand. Switch to **Path** to build against blocks. Then left-click the start and right-click the end to build the entire preview in one row. Scroll still cycles your hotbar.
 
 * The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
 * Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
@@ -69,7 +69,7 @@ Each axis counts exposed blocks of any material touching face to face in a strai
 
 In **Air**, the preview follows your crosshair at a fixed distance of **8 blocks** from your eyes. Move to change where it lands. A solid block in the way hides the target. With blocks in your offhand, left-click to start, add corners just like Path, then right-click to build. For one floating block, left-click and right-click the same cell. Scroll still changes your hotbar slot. You can use **U** to undo the build.
 
-In **Circle**, left-click the center of a horizontal ring. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
+In **Circle**, left-click the center of a horizontal ring in Air, or switch to **Block face** to set it against a block. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 
@@ -109,7 +109,7 @@ Middle-click or tap Backtick to cycle through **Distance**, **Rows**, **Stop** a
 
 Aim at a surface with your building material in the offhand. The Mallet previews blocks at 80% opacity inside a thin, 50% opaque white outline. New builds skip occupied spaces and show the count in the HUD. You pay only for new blocks. Undo leaves existing blocks in place. Edit previews use the materials and orientations of the moved blocks. Red shading and an X on each exposed face mark removals. A plain red outline marks obstructions. The honey arrow shows the facing direction. Check the dimensions and Survival material counts in the upper left. A blocked edit cannot partially apply. Wait for the outline after scrolling. If you click before the updated shape appears, release and click again.
 
-**To build a floor**, use Outline to draw one straight row along an edge. In Extrude, left-click the side facing into the room, scroll to extend the row across the room and right-click. For a 5×5 floor, draw five blocks and extend by four. Matching blocks touching the row can join the selection, so check the preview. Extruding a closed outline upward makes walls and leaves the center open.
+**To build a floor**, use Outline in Path to draw one straight row along an edge. In Extrude, left-click the side facing into the room, scroll to extend the row across the room and right-click. For a 5×5 floor, draw five blocks and extend by four. Matching blocks touching the row can join the selection, so check the preview. Extruding a closed outline upward makes walls and leaves the center open.
 
 Scroll normally to switch hotbar slots. Only an anchored, resizable preview uses the wheel. Changing tools, opening a menu or changing dimensions ends the anchor.
 
