@@ -17,7 +17,7 @@ import static net.j40climb.mallet.edit.Plan.MAX_CELLS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushPacketsTest {
-    @Test void airTargetsCannotRequestABoxOrPinnedAdjustment() {
+    @Test void airTargetsAcceptOnlyPinnedCircleAdjustments() {
         var dimension = Identifier.fromNamespaceAndPath("minecraft","overworld");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try {
@@ -25,6 +25,12 @@ class BrushPacketsTest {
                     new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,List.of(),0,false,true));
             BrushPackets.Adjust.CODEC.encode(buffer,packet);
             assertEquals(packet,BrushPackets.Adjust.CODEC.decode(buffer));
+            for (var steps : List.of(List.<BrushPackets.Step>of(),List.of(new BrushPackets.Step("radius",1)))) {
+                var pinned = new BrushPackets.Scoped<>(BrushPackets.Adjust.TYPE,dimension,
+                        new BrushPackets.Adjust(10,BlockPos.ZERO,Direction.UP,steps,9,false,true));
+                BrushPackets.Adjust.CODEC.encode(buffer,pinned);
+                assertEquals(pinned,BrushPackets.Adjust.CODEC.decode(buffer));
+            }
             assertFalse(buffer.isReadable());
         } finally {
             buffer.release();
@@ -32,7 +38,11 @@ class BrushPacketsTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,List.of(),0,true,true));
         assertThrows(IllegalArgumentException.class,
-                () -> new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,List.of(),4,false,true));
+                () -> new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,
+                        List.of(new BrushPackets.Step("height",1)),4,false,true));
+        assertThrows(IllegalArgumentException.class,
+                () -> new BrushPackets.Adjust(9,BlockPos.ZERO,Direction.UP,
+                        List.of(new BrushPackets.Step("radius",1)),0,false,true));
     }
 
     @Test void idleModeCornerTicketAndBoxAdjustmentRoundTrip() {
