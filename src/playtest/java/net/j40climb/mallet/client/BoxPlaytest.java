@@ -162,8 +162,17 @@ final class BoxPlaytest {
             return true;
         });
         test.feedback(toolName + " · " + mode);
+        if (scene.outline) {
+            test.client("Outline starts in Air. Middle-click for Path", mc -> {
+                if (!WorkshopTarget.canSwitchSelection() || !WorkshopTarget.selectionLabel().equals("selection_air"))
+                    return false;
+                KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
+                return true;
+            });
+        }
         test.client(mode + " middle-click from default selection", mc -> {
-            if (!WorkshopTarget.canSwitchSelection()) return false;
+            if (!WorkshopTarget.canSwitchSelection()
+                    || scene.outline && !WorkshopTarget.selectionLabel().equals("selection_path")) return false;
             require(!WorkshopTarget.boxSelection(), mode + " already in Box");
             KeyMapping.click(mc.options.keyPickItem.getDefaultKey());
             return true;

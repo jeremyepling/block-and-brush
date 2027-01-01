@@ -3,7 +3,6 @@ package net.j40climb.mallet.client;
 import net.j40climb.mallet.BrushPackets.Action;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.Tool;
-import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.client.WorkshopSelection.Selection;
 import net.j40climb.mallet.client.WorkshopSelection.SurfacePin;
 import net.j40climb.mallet.client.WorkshopTargeting.Aim;
@@ -89,7 +88,7 @@ final class WorkshopInput {
 
     boolean toggleAnchor() {
         if (state.adjusting()) {
-            if (state.anchor.adjustable() && ToolTarget.pick(Minecraft.getInstance().player) == null) return true;
+            if (state.anchor.adjustable() && state.target.placementRay(Minecraft.getInstance()) == null) return true;
             if (state.corners(state.anchor.mode())) {
                 state.selection = new Selection(state.anchorStack,state.anchor.mode(),null);
                 state.release(Action.RELEASE);
