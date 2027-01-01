@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.BlockGetter;
@@ -40,10 +41,11 @@ public final class ToolTarget {
         if (hit != null) return hit;
         if (plane == null) return air(player);
         Vec3 eye = player.getEyePosition();
-        return air(player,eye,plane.project(eye,look(player)));
+        Vec3 end = plane.project(eye,look(player));
+        return end == null ? null : air(player,eye,end);
     }
 
-    public static BlockPos cornerCell(BlockPos hit, net.minecraft.core.Direction face, BlockState support) {
+    public static BlockPos cornerCell(BlockPos hit, Direction face, BlockState support) {
         return PlacementCover.open(support) ? hit : hit.relative(face);
     }
 
@@ -60,7 +62,7 @@ public final class ToolTarget {
                 || level.isOutsideBuildHeight(cell) || !PlacementCover.open(level.getBlockState(cell))) return null;
         var ray = clip(player,eye,end,true);
         if (ray.getType() != HitResult.Type.MISS) return null;
-        return new BlockHitResult(end, net.minecraft.core.Direction.UP, cell, false);
+        return new BlockHitResult(end, Direction.UP, cell, false);
     }
 
     public static BlockHitResult pick(Player player) {

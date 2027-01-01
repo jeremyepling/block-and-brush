@@ -79,6 +79,12 @@ final class WorkshopTargeting {
         }
         var hit = state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player,state.chisel.settings()) : placementRay(mc);
         if (MalletWheelInput.screen(mc) == null && state.selection != null) {
+            if (hit == null && state.selection.plane() != null) {
+                // No reachable plane. Keep the first marker and withdraw the previous offer.
+                if (state.aim != null) state.resetAim();
+                state.view.firstCorner(state.selection.plane().first());
+                return;
+            }
             if (hit == null && state.selection.surface() != null) {
                 if (state.aim != state.selection.surface().aim() || !matches(mc.player.getOffhandItem())) {
                     state.retarget();

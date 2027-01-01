@@ -28,6 +28,19 @@ class RectanglePlaneTest {
         }
     }
 
+    @Test void lookingAwayOrBeyondReachCannotInventAnOffRayCorner() {
+        var plane = new RectanglePlane(FIRST,Axis.Y);
+        var eye = Vec3.atCenterOf(FIRST).add(20,20,20);
+        assertNull(plane.project(eye,new Vec3(1,0,0)));
+        assertNull(plane.project(eye,new Vec3(-1,-1,-1)));
+        assertNull(plane.project(Vec3.atCenterOf(FIRST).add(-31,5,5),new Vec3(1,0,0)));
+        var parallel = Vec3.atCenterOf(FIRST).add(5,0,5);
+        var point = plane.project(parallel,new Vec3(1,0,0));
+        assertTrue(point.x > parallel.x);
+        assertEquals(parallel.y,point.y);
+        assertEquals(parallel.z,point.z);
+    }
+
     @Test void airCanTurnFromFloorToEitherWallAndStillUsesTheCrosshair() {
         var plane = new RectanglePlane(FIRST,Axis.Y);
         var eye = Vec3.atCenterOf(FIRST).add(-5,-5,-5);

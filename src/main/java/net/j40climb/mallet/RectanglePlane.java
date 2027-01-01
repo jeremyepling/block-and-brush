@@ -23,13 +23,16 @@ public record RectanglePlane(BlockPos first, Axis preferred) {
     /** Use the ray intersection nearest the depth of the first corner. Give the initial
      * face one block of leeway so extending a single row doesn't flip the plane. */
     public Vec3 project(Vec3 eye, Vec3 look) {
+        look = look.normalize();
         Vec3 offset = Vec3.atCenterOf(first).subtract(eye);
         double depth = Math.min(ToolTarget.REACH,offset.length());
         double best = Double.POSITIVE_INFINITY;
         Vec3 result = null;
         for (Axis axis : Axis.values()) {
             double component = look.get(axis);
-            if (Math.abs(component) < 1e-6) continue;
+            // A plane containing the eye cannot establish depth. Don't let tiny pitch
+            // changes pull a row along a wall back toward the player.
+            if (Math.abs(component) < 1e-6 || Math.abs(offset.get(axis)) < .5) continue;
             double distance = offset.get(axis) / component;
             if (distance <= 0 || distance > ToolTarget.REACH) continue;
             double score = Math.abs(distance - depth) + (axis == preferred ? 0 : 1);
@@ -38,7 +41,11 @@ public record RectanglePlane(BlockPos first, Axis preferred) {
                 result = eye.add(look.scale(distance));
             }
         }
-        // Looking parallel to or away from every plane still gives a flat endpoint.
-        return result != null ? result : Vec3.atCenterOf(flatten(BlockPos.containing(eye.add(look.scale(depth)))));
+        if (result != null) return result;
+        // Along a plane, keep the current depth. Looking away from all three planes
+        // has no valid intersection. Never snap a distant point off the sight ray.
+        Vec3 along = eye.add(look.scale(depth));
+        BlockPos cell = BlockPos.containing(along);
+        return flatten(cell).equals(cell) ? along : null;
     }
 }

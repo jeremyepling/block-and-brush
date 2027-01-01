@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import static net.j40climb.mallet.client.BrushPlaytest.require;
 import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,8 @@ final class ShapePlacementPlaytest {
     private static final BlockPos WALL_SUPPORT = new BlockPos(9, 164, 12);
     private static final BlockPos FLOOR_SUPPORT = new BlockPos(10, 161, 14);
     private static final BlockPos CUBE_LAST = new BlockPos(9, 164, 13);
+    private static final BlockPos AIR_FIRST = new BlockPos(7, 162, 14);
+    private static final BlockPos AIR_LAST = new BlockPos(11, 164, 12);
     private static final BlockPos AWAY = new BlockPos(11, 164, 13);
     private static final BlockPos HOLLOW_CENTER = FIRST.offset(1, 1, 1);
     private static final Direction FIRST_FACE = Direction.EAST;
@@ -67,12 +70,12 @@ final class ShapePlacementPlaytest {
         firstCorner("rectangle");
         face("rectangle wall", WALL_SUPPORT, Direction.NORTH);
         test.client("Rectangle live wall plane has all nine XY cells", mc ->
-                preview("rectangle", false, false, WALL_SUPPORT.north(), wall));
+                preview("rectangle", false, false, FIRST, WALL_SUPPORT.north(), wall));
         face("rectangle floor", FLOOR_SUPPORT, Direction.UP);
         test.client("Rectangle switches live to sixteen XZ cells through the first corner", mc ->
-                preview("rectangle", false, false, FLOOR_SUPPORT.above(), floor));
-        lock("rectangle", FLOOR_SUPPORT.above(), floor);
-        commitAndUndo("rectangle", false, FLOOR_SUPPORT.above(), RECTANGLE_SUPPORTS, floor);
+                preview("rectangle", false, false, FIRST, FLOOR_SUPPORT.above(), floor));
+        lock("rectangle", FIRST, FLOOR_SUPPORT.above(), floor);
+        commitAndUndo("rectangle", false, FIRST, FLOOR_SUPPORT.above(), RECTANGLE_SUPPORTS, floor);
 
         test.server("remove the wall support to open the same wall-plane ray in air", p ->
                 p.level().removeBlock(WALL_SUPPORT, false));
@@ -84,9 +87,9 @@ final class ShapePlacementPlaytest {
         test.server("server sees the Rectangle eight-block air endpoint beyond the wall plane", p ->
                 airHit(p, rectangleAir));
         test.client("Rectangle projects its air ray into the same nine-cell wall through the first corner", mc ->
-                airHit(mc.player, rectangleAir) && preview("rectangle", false, false, WALL_SUPPORT.north(), wall));
-        lock("rectangle", WALL_SUPPORT.north(), wall);
-        commitAndUndo("rectangle", false, WALL_SUPPORT.north(), AIR_RECTANGLE_SUPPORTS, wall);
+                airHit(mc.player, rectangleAir) && preview("rectangle", false, false, FIRST, WALL_SUPPORT.north(), wall));
+        lock("rectangle", FIRST, WALL_SUPPORT.north(), wall);
+        commitAndUndo("rectangle", false, FIRST, WALL_SUPPORT.north(), AIR_RECTANGLE_SUPPORTS, wall);
 
         test.server("remove the floor support for the Cube fixture", p -> {
             p.level().removeBlock(FLOOR_SUPPORT, false);
@@ -99,14 +102,15 @@ final class ShapePlacementPlaytest {
         hollow.remove(HOLLOW_CENTER);
 
         cubeCorners(hollow);
-        commitAndUndo("cube", false, CUBE_LAST, CUBE_SUPPORTS, hollow);
+        commitAndUndo("cube", false, FIRST, CUBE_LAST, CUBE_SUPPORTS, hollow);
 
         cubeCorners(hollow);
         test.client("scroll once to switch the locked Cube from Hollow to Solid", mc ->
-                preview("cube", true, false, CUBE_LAST, hollow) && ReachPlaytest.scroll(mc, 1, 0));
+                preview("cube", true, false, FIRST, CUBE_LAST, hollow) && ReachPlaytest.scroll(mc, 1, 0));
         test.client("Solid fills the same Cube and adds its center to the 27-wool cost", mc ->
-                preview("cube", true, true, CUBE_LAST, solid));
-        commitAndUndo("cube", true, CUBE_LAST, CUBE_SUPPORTS, solid);
+                preview("cube", true, true, FIRST, CUBE_LAST, solid));
+        commitAndUndo("cube", true, FIRST, CUBE_LAST, CUBE_SUPPORTS, solid);
+        cancelAndRestartCube(hollow, solid);
 
         test.server("Mallet Rectangle and Cube complete", p ->
                 balance(p, STOCK) && matches(p.level(), CUBE_SUPPORTS, Set.of()));
@@ -123,31 +127,66 @@ final class ShapePlacementPlaytest {
 
     private void firstCorner(String mode) {
         face(mode + " first corner", FIRST_SUPPORT, FIRST_FACE);
-        test.client(mode + " first Attack on the support's EAST face", mc -> {
-            var ghost = WorkshopTarget.preview();
-            if (ghost == null || !WorkshopTarget.previewReady() || !ghost.mode().equals(mode)
-                    || !ghost.vertices().isEmpty()) return false;
-            return attack(mc.options.keyAttack);
-        });
-        test.client(mode + " has one adjacent corner after the first Attack is released", mc -> {
+        pin(mode, FIRST, "the support's EAST face");
+    }
+
+    private void pin(String mode, BlockPos first, String target) {
+        test.client(mode + " first Attack on " + target, mc -> unpinned(mode) && attack(mc.options.keyAttack));
+        test.client(mode + " has only its first corner " + first + " after Attack is released", mc -> {
             var ghost = WorkshopTarget.preview();
             return !mc.options.keyAttack.isDown() && !WorkshopTarget.adjusting() && WorkshopTarget.previewReady()
-                    && ghost != null && ghost.mode().equals(mode) && ghost.vertices().equals(List.of(FIRST));
+                    && ghost != null && ghost.mode().equals(mode) && ghost.vertices().equals(List.of(first));
         });
+    }
+
+    private static boolean unpinned(String mode) {
+        var ghost = WorkshopTarget.preview();
+        return ghost != null && WorkshopTarget.previewReady() && ghost.mode().equals(mode)
+                && !WorkshopTarget.adjusting() && ghost.vertices().isEmpty() && !ghost.solidCube();
     }
 
     private void cubeCorners(Set<BlockPos> hollow) {
         firstCorner("cube");
         // From eyes (7.5,162.62,6.5), this projects (9.5,164.69,13.96) after eight blocks.
         air("Cube second corner", -15, -15, CUBE_LAST);
-        lock("cube", CUBE_LAST, hollow);
+        lock("cube", FIRST, CUBE_LAST, hollow);
     }
 
-    private void lock(String mode, BlockPos last, Set<BlockPos> expected) {
+    private void cancelAndRestartCube(Set<BlockPos> hollow, Set<BlockPos> solid) {
+        air("Cube air-first corner", -15, -15, CUBE_LAST);
+        pin("cube", CUBE_LAST, "the unsupported air point");
+        face("Cube second corner after starting in air", FIRST_SUPPORT, FIRST_FACE);
+        lock("cube", CUBE_LAST, FIRST, hollow);
+        test.client("scroll the air-to-face Cube from Hollow to Solid", mc ->
+                preview("cube", true, false, CUBE_LAST, FIRST, hollow) && ReachPlaytest.scroll(mc, 1, 0));
+        test.client("Escape cancels the exact 27-cell air-to-face Cube", mc -> {
+            if (!preview("cube", true, true, CUBE_LAST, FIRST, solid)) return false;
+            PlaytestInput.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS);
+            PlaytestInput.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE);
+            return true;
+        });
+        test.client("Cube returns to an unpinned Hollow preview before the player re-aims", mc ->
+                screen(mc) == null && unpinned("cube"));
+        test.server("Escape leaves the air-to-face volume empty and spends no wool", p -> {
+            require(matches(p.level(), CUBE_SUPPORTS, Set.of()), "Escape built or changed the Cube fixture");
+            return balance(p, STOCK);
+        });
+
+        // The new air ray at (-35°, -15°) ends at (11.93,164.69,12.83), east of the stone support.
+        air("fresh Cube first air corner", 0, 0, AIR_FIRST);
+        pin("cube", AIR_FIRST, "a new unsupported air point after Escape");
+        air("fresh Cube second air corner", -35, -15, AIR_LAST);
+        var freshHollow = cells(AIR_FIRST, AIR_LAST);
+        freshHollow.removeAll(cells(new BlockPos(8, 163, 13), new BlockPos(10, 163, 13)));
+        lock("cube", AIR_FIRST, AIR_LAST, freshHollow);
+        commitAndUndo("cube", false, AIR_FIRST, AIR_LAST, CUBE_SUPPORTS, freshHollow);
+    }
+
+    private void lock(String mode, BlockPos first, BlockPos last, Set<BlockPos> expected) {
         test.client(mode + " second Attack on the exact live preview of " + expected.size() + " cells", mc ->
-                preview(mode, false, false, last, expected) && attack(mc.options.keyAttack));
+                preview(mode, false, false, first, last, expected) && attack(mc.options.keyAttack));
         test.client(mode + " locks the same " + expected.size() + " cells after the second Attack", mc ->
-                !mc.options.keyAttack.isDown() && preview(mode, true, false, last, expected));
+                !mc.options.keyAttack.isDown() && preview(mode, true, false, first, last, expected));
     }
 
     private static boolean attack(KeyMapping key) {
@@ -156,21 +195,22 @@ final class ShapePlacementPlaytest {
         return true;
     }
 
-    private void commitAndUndo(String mode, boolean solid, BlockPos last, Set<BlockPos> supports, Set<BlockPos> expected) {
+    private void commitAndUndo(String mode, boolean solid, BlockPos first, BlockPos last,
+                               Set<BlockPos> supports, Set<BlockPos> expected) {
         int count = expected.size();
         test.server(mode + " locked " + count + " cells without spending or building", p -> {
             require(matches(p.level(), supports, Set.of()), "World changed before Use in " + mode);
             return balance(p, STOCK);
         });
-        // This ray remains in range and affordable, but would extend the shape east if used as corner two.
+        // This ray remains in range and affordable and would change the shape if used as corner two.
         air(mode + " displaced aim", -30, -15, AWAY);
         test.client(mode + " keeps its locked " + count + " cells after aiming elsewhere, then Use", mc -> {
-            if (!airHit(mc.player, AWAY) || !preview(mode, true, solid, last, expected)) return false;
+            if (!airHit(mc.player, AWAY) || !preview(mode, true, solid, first, last, expected)) return false;
             KeyMapping.click(mc.options.keyUse.getDefaultKey());
             return true;
         });
         test.server(mode + " builds exactly " + count + " cells and debits that much wool", p -> {
-            if (!p.level().getBlockState(FIRST).is(PlaytestWorld.RED_WOOL)) return false;
+            if (!p.level().getBlockState(first).is(PlaytestWorld.RED_WOOL)) return false;
             require(matches(p.level(), supports, expected), "Wrong cells after placing " + mode + " with " + count + " blocks");
             return balance(p, STOCK - count);
         });
@@ -224,11 +264,12 @@ final class ShapePlacementPlaytest {
         return ToolTarget.pick(p) == null && hit != null && hit.getBlockPos().equals(expected);
     }
 
-    private static boolean preview(String mode, boolean locked, boolean solid, BlockPos last, Set<BlockPos> expected) {
+    private static boolean preview(String mode, boolean locked, boolean solid, BlockPos first, BlockPos last,
+                                   Set<BlockPos> expected) {
         var ghost = WorkshopTarget.preview();
         if (ghost == null || !WorkshopTarget.previewReady() || !ghost.mode().equals(mode)
-                || WorkshopTarget.adjusting() != locked || !ghost.vertices().equals(List.of(FIRST))
-                || !ghost.extension().equals(List.of(FIRST, last)) || ghost.solidCube() != solid
+                || WorkshopTarget.adjusting() != locked || !ghost.vertices().equals(List.of(first))
+                || !ghost.extension().equals(List.of(first, last)) || ghost.solidCube() != solid
                 || !ghost.placements().keySet().equals(Set.copyOf(expected.stream().map(ShapePlacementPlaytest::point).toList())))
             return false;
         require(!ghost.creative() && ghost.message().isBlank() && ghost.blocked().isEmpty()

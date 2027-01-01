@@ -43,6 +43,10 @@ final class WorkshopRender {
         hover = combined = List.of();
     }
 
+    void firstCorner(BlockPos pos) {
+        hover = cursor.lines(pos);
+    }
+
     void clearLocked() {
         locked = List.of();
         lockedOutline.clear();

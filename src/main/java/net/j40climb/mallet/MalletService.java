@@ -12,6 +12,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import static net.j40climb.mallet.BuildService.World.positions;
 import static net.j40climb.mallet.edit.Plan.*;
@@ -369,7 +370,7 @@ final class MalletService {
         return hit != null && hit.getBlockPos().equals(pos) && hit.getDirection() == face;
     }
 
-    private static net.minecraft.world.phys.BlockHitResult ray(ServerPlayer player, boolean air) {
+    private static BlockHitResult ray(ServerPlayer player, boolean air) {
         if (air) return ToolTarget.air(player);
         if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool == Tool.MALLET) {
             String mode = item.mode(player);

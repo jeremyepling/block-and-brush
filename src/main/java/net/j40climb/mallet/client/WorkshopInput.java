@@ -248,7 +248,8 @@ final class WorkshopInput {
         boolean anchored = state.adjusting();
         if (!state.target.aimingMallet()) {
             var mc = Minecraft.getInstance();
-            if (!state.choice.air() || state.owner == null || !state.owner.equals(MalletWheelInput.Context.capture(mc.player)))
+            if (!(state.choice.air() || Tool.buildsBox(state.choice.mode()))
+                    || state.owner == null || !state.owner.equals(MalletWheelInput.Context.capture(mc.player)))
                 return anchored;
             // A blocked projection owns Use. Holding it as the obstruction clears must not build.
             waitForRelease = mc.options.keyUse.isDown();
