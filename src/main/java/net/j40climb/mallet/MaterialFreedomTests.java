@@ -30,7 +30,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Inventory;
@@ -50,6 +49,14 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+//? if >=26.3 {
+/*import static net.minecraft.world.entity.EntityTypes.SHEEP;
+import static net.minecraft.world.entity.EntityTypes.WOLF;
+*///?} else {
+import static net.minecraft.world.entity.EntityType.SHEEP;
+import static net.minecraft.world.entity.EntityType.WOLF;
+//?}
 
 /** One paid wall, through the server handlers. The off-aim center is never a box corner. */
 final class MaterialFreedomTests {
@@ -538,11 +545,11 @@ final class MaterialFreedomTests {
         var target = helper.absolutePos(dirt);
         var other = helper.absolutePos(coarseDirt);
         var third = helper.absolutePos(tallGround);
-        var sheep = helper.spawn(EntityType.SHEEP, tallGround.above());
+        var sheep = helper.spawn(SHEEP, tallGround.above());
         var sheepStart = Vec3.atBottomCenterOf(third.above());
         sheep.setPos(sheepStart.x, sheepStart.y, sheepStart.z);
         sheep.setNoAi(true);
-        var dog = helper.spawn(EntityType.WOLF, coarseDirt.above());
+        var dog = helper.spawn(WOLF, coarseDirt.above());
         var dogStart = Vec3.atBottomCenterOf(other.above());
         dog.setPos(dogStart.x, dogStart.y, dogStart.z);
         dog.tame(player);
@@ -799,7 +806,7 @@ final class MaterialFreedomTests {
             helper.setBlock(end.above(), Blocks.STONE);
         }
         helper.setBlock(middle.south(2).below(), Blocks.STONE);
-        var sheep = helper.spawn(EntityType.SHEEP, middle);
+        var sheep = helper.spawn(SHEEP, middle);
         var origin = Vec3.atBottomCenterOf(helper.absolutePos(middle));
         sheep.setPos(origin.x, origin.y, origin.z);
         sheep.setNoAi(true);
@@ -851,7 +858,7 @@ final class MaterialFreedomTests {
         helper.setBlock(source.above(), Blocks.STONE);
         helper.setBlock(destination, Blocks.DANDELION);
         prepareSouthApproach(source);
-        var sheep = helper.spawn(EntityType.SHEEP, destination);
+        var sheep = helper.spawn(SHEEP, destination);
         var origin = Vec3.atBottomCenterOf(helper.absolutePos(destination));
         sheep.setPos(origin.x, origin.y, origin.z);
         sheep.setNoAi(true);

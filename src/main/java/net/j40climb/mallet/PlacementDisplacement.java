@@ -78,7 +78,7 @@ final class PlacementDisplacement {
 
     private static boolean movable(Entity entity) {
         return entity.isAlive() && !entity.isPassenger() && !entity.isVehicle()
-                && !entity.getType().is(EntityTypeTags.AQUATIC)
+                && !entity.getType().builtInRegistryHolder().is(EntityTypeTags.AQUATIC)
                 && !(entity instanceof Shulker) && !(entity instanceof EnderDragon)
                 && (loose(entity) || entity instanceof Mob mob && !mob.isLeashed() && !mob.isSleeping());
     }
