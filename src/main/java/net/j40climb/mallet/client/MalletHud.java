@@ -149,12 +149,27 @@ final class MalletHud {
         String cycle = switchSelection ? WorkshopTarget.selectionLabel()
                 : extrusion != null || hud.cycle() || move != null ? "cycle" : "";
         String useHint = unchanged && adjusting ? "no_change" : cutPaste && adjusting ? "move_blocks" : hud.useHint();
+        var editor = WorkshopTarget.rectangle();
+        boolean rectangle = p.mode().equals("rectangle");
+        boolean compare = rectangle && editor.comparison != null && !editor.comparison.isUnbound();
+        boolean editing = rectangle && editor.active();
+        if (editing) {
+            canAttack = true;
+            toggle = switch (editor.gesture()) {
+                case "click" -> editor.grabbing() ? "rectangle_set" : "rectangle_grab";
+                case "drag" -> editor.grabbing() ? "rectangle_release" : "rectangle_hold";
+                default -> "";
+            };
+            if (editor.grabbing()) useHint = "";
+        }
         var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
-                extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
+                editing && editor.gesture().equals("scroll") ? "scroll_rectangle"
+                        : extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
                         : move != null && move.direction() == null ? "scroll_setting" : hud.scroll());
         var settings = move != null ? moveSettings(p, move)
                 : extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
+        if (compare) controlHeight += CONTROL_ROW;
         var motion = WorkshopTarget.motionAxis();
         String stage = move != null && motion == null ? label("adjusting") : hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
@@ -190,8 +205,14 @@ final class MalletHud {
         }
         boolean scaled = scalePanel(g, bottom);
         String modeName = cutPaste ? label("pending_cut") : mode(edit && roof != null ? "roof" : p.mode());
-        int y = section(g, font, 6, modeName, status(stage, hud.cancel()), height);
+        if (editing && editor.grabbing()) stage = label("adjusting");
+        String stageHint = rectangle && hud.cancel() ? stage + "  ·  " + label("back") : status(stage, hud.cancel());
+        int y = section(g, font, 6, modeName, stageHint, height);
         y = actions.draw(g, mc, y);
+        if (compare) {
+            control(g, font, editor.comparison, "rectangle_" + editor.gesture(), y, TEXT);
+            y += CONTROL_ROW;
+        }
         Setting modifier = null;
         if (modifiers) {
             if (moving) {

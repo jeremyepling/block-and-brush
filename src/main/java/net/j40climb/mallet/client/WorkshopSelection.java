@@ -17,6 +17,7 @@ final class WorkshopSelection {
     final SelectionChoice choice = new SelectionChoice();
     final WorkshopRender view = new WorkshopRender(this);
     final WorkshopInput input = new WorkshopInput(this);
+    final RectangleEditor rectangle = new RectangleEditor(this);
     final WorkshopQueries queries = new WorkshopQueries(this);
     final WorkshopTargeting target = new WorkshopTargeting(this);
     final RenderedRevision revision = new RenderedRevision();
@@ -131,6 +132,7 @@ final class WorkshopSelection {
     }
 
     void forgetAnchor() {
+        rectangle.clear();
         anchor = null;
         revision.clear();
         anchored = null;

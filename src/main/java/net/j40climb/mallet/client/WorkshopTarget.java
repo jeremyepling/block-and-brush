@@ -19,6 +19,8 @@ public final class WorkshopTarget {
 
     static final String AXIS = "key.block_and_brush.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
+    static final String RECTANGLE = "key.block_and_brush.rectangle_gesture";
+    static final int DEFAULT_RECTANGLE = com.mojang.blaze3d.platform.InputConstants.KEY_M;
     private static final WorkshopSelection state = new WorkshopSelection();
 
     private WorkshopTarget() {}
@@ -26,6 +28,7 @@ public final class WorkshopTarget {
     static void tick(Minecraft mc) {
         if (!mc.options.keyUse.isDown()) state.input.waitForRelease = false;
         state.target.updateAim(mc, MalletWheelInput.Context.capture(mc.player));
+        state.rectangle.tick(mc);
         state.input.updateAxis();
         state.view.tick(mc);
         state.queries.tick();
@@ -87,6 +90,9 @@ public final class WorkshopTarget {
     public static void lock(List<BlockPos> blocks) { state.lock(blocks); }
 
     static void bindAdjustment(KeyMapping axis) { state.input.bindAdjustment(axis); }
+    static void bindRectangle(KeyMapping key) { state.rectangle.comparison = key; }
+    static String rectangleGesture() { return state.rectangle.gesture(); }
+    static RectangleEditor rectangle() { return state.rectangle; }
     static KeyMapping axisKey() { return state.input.axisKey(); }
     static String chiselAxis() { return state.input.chiselAxis(); }
     static MalletControls.Axis axis() { return state.input.axis(); }

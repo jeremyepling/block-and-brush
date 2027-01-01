@@ -11,6 +11,7 @@ import java.util.Set;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,6 +30,8 @@ import net.minecraft.world.phys.Vec3;
 final class ShapePlacementPlaytest {
     private static final BlockPos FIRST = new BlockPos(7, 162, 11);
     private static final BlockPos FIRST_SUPPORT = FIRST.west();
+    private static final BlockPos WALL_FIRST_SUPPORT = FIRST.south();
+    private static final BlockPos FLOOR_FIRST_SUPPORT = FIRST.below();
     private static final BlockPos WALL_SUPPORT = new BlockPos(9, 164, 12);
     private static final BlockPos FLOOR_SUPPORT = new BlockPos(10, 161, 14);
     private static final BlockPos CUBE_LAST = new BlockPos(9, 164, 13);
@@ -40,10 +43,12 @@ final class ShapePlacementPlaytest {
     private static final int STOCK = 64;
     private static final String RED = "minecraft:red_wool";
     private static final Identifier MALLET = Identifier.parse("block_and_brush:mallet");
-    private static final Set<BlockPos> RECTANGLE_SUPPORTS = Set.of(FIRST_SUPPORT, WALL_SUPPORT, FLOOR_SUPPORT);
-    private static final Set<BlockPos> AIR_RECTANGLE_SUPPORTS = Set.of(FIRST_SUPPORT, FLOOR_SUPPORT);
+    private static final Set<BlockPos> WALL_SUPPORTS = Set.of(WALL_FIRST_SUPPORT, WALL_SUPPORT, FLOOR_SUPPORT);
+    private static final Set<BlockPos> AIR_WALL_SUPPORTS = Set.of(WALL_FIRST_SUPPORT, FLOOR_SUPPORT);
+    private static final Set<BlockPos> FLOOR_SUPPORTS = Set.of(FLOOR_FIRST_SUPPORT, FLOOR_SUPPORT);
     private static final Set<BlockPos> CUBE_SUPPORTS = Set.of(FIRST_SUPPORT);
     private final BrushPlaytest test;
+    private int canceledDragReleaseTick;
 
     ShapePlacementPlaytest(BrushPlaytest test) { this.test = test; }
 
@@ -52,7 +57,7 @@ final class ShapePlacementPlaytest {
         test.server("prepare floating supports and stock 64 wool in Survival", p -> {
             var level = PlaytestWorld.level(p);
             level.setBlockAndUpdate(new BlockPos(7, 160, 6), Blocks.STONE.defaultBlockState());
-            for (var pos : RECTANGLE_SUPPORTS) level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            for (var pos : WALL_SUPPORTS) level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
             PlaytestWorld.teleport(p, level, 7.5, 161, 6.5, 0);
             p.getInventory().clearContent();
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.getOptional(MALLET).orElseThrow()));
@@ -62,40 +67,20 @@ final class ShapePlacementPlaytest {
         });
         test.client("arrive with the Mallet and 64 wool", mc -> screen(mc) == null
                 && Math.abs(mc.player.getY() - 161) < .01 && mc.player.getOffhandItem().getCount() == STOCK
-                && matches(mc.level, RECTANGLE_SUPPORTS, Set.of()));
+                && matches(mc.level, WALL_SUPPORTS, Set.of()));
         mode("rectangle");
-
-        var wall = cells(FIRST, WALL_SUPPORT.north());
-        var floor = cells(FIRST, FLOOR_SUPPORT.above());
-        firstCorner("rectangle");
-        face("rectangle wall", WALL_SUPPORT, Direction.NORTH);
-        test.client("Rectangle live wall plane has all nine XY cells", mc ->
-                preview("rectangle", false, false, FIRST, WALL_SUPPORT.north(), wall));
-        face("rectangle floor", FLOOR_SUPPORT, Direction.UP);
-        test.client("Rectangle switches live to sixteen XZ cells through the first corner", mc ->
-                preview("rectangle", false, false, FIRST, FLOOR_SUPPORT.above(), floor));
-        lock("rectangle", FIRST, FLOOR_SUPPORT.above(), floor);
-        commitAndUndo("rectangle", false, FIRST, FLOOR_SUPPORT.above(), RECTANGLE_SUPPORTS, floor);
-
-        test.server("remove the wall support to open the same wall-plane ray in air", p ->
-                p.level().removeBlock(WALL_SUPPORT, false));
-        test.client("wait for the wall support to disappear before pinning again", mc ->
-                matches(mc.level, AIR_RECTANGLE_SUPPORTS, Set.of()));
-        firstCorner("rectangle");
-        aim("Rectangle wall plane through air", Vec3.atCenterOf(WALL_SUPPORT.north()));
-        var rectangleAir = new BlockPos(10, 165, 13);
-        test.server("server sees the Rectangle eight-block air endpoint beyond the wall plane", p ->
-                airHit(p, rectangleAir));
-        test.client("Rectangle projects its air ray into the same nine-cell wall through the first corner", mc ->
-                airHit(mc.player, rectangleAir) && preview("rectangle", false, false, FIRST, WALL_SUPPORT.north(), wall));
-        lock("rectangle", FIRST, WALL_SUPPORT.north(), wall);
-        commitAndUndo("rectangle", false, FIRST, WALL_SUPPORT.north(), AIR_RECTANGLE_SUPPORTS, wall);
-
-        test.server("remove the floor support for the Cube fixture", p -> {
+        wallRectangle();
+        floorRectangle();
+        test.server("restore the original low platform and supports for Cube", p -> {
+            p.level().removeBlock(FLOOR_FIRST_SUPPORT, false);
             p.level().removeBlock(FLOOR_SUPPORT, false);
+            p.level().setBlockAndUpdate(FIRST_SUPPORT, Blocks.STONE.defaultBlockState());
+            PlaytestWorld.teleport(p, PlaytestWorld.level(p), 7.5, 161, 6.5, 0);
             return balance(p, STOCK);
         });
-        test.client("wait for the Cube fixture to reach the client", mc -> matches(mc.level, CUBE_SUPPORTS, Set.of()));
+        test.client("wait for the Cube fixture to reach the client", mc ->
+                Math.abs(mc.player.getY() - 161) < .01 && matches(mc.level, CUBE_SUPPORTS, Set.of()));
+        airFirstRectangle();
         mode("cube");
         var solid = cells(FIRST, CUBE_LAST);
         var hollow = new HashSet<>(solid);
@@ -123,6 +108,210 @@ final class ShapePlacementPlaytest {
             return true;
         });
         test.feedback("mallet · " + mode);
+    }
+
+    private void wallRectangle() {
+        var last = WALL_SUPPORT.north();
+        var wall = cells(FIRST, last);
+        face("Rectangle first wall corner", WALL_FIRST_SUPPORT, Direction.NORTH);
+        pin("rectangle", FIRST, "the support's NORTH face");
+        face("Rectangle opposite wall corner", WALL_SUPPORT, Direction.NORTH);
+        test.client("live Rectangle has nine XY cells and an internal positioning grid", mc ->
+                preview("rectangle", false, false, FIRST, last, wall) && wallGrid());
+        test.frame("rectangle-wall-live-grid", image -> image.getWidth() > 0);
+
+        face("other support below the locked XY plane", FLOOR_SUPPORT, Direction.UP);
+        test.client("aiming at an UP face changes the endpoint without turning the XY plane", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return WorkshopTarget.previewReady() && ghost != null && ghost.mode().equals("rectangle")
+                    && ghost.vertices().equals(List.of(FIRST)) && ghost.extension().size() == 2
+                    && !ghost.extension().getLast().equals(last) && !ghost.placements().isEmpty()
+                    && ghost.placements().keySet().stream().allMatch(cell -> cell.z() == FIRST.getZ());
+        });
+
+        var obstacle = new BlockPos(10, 163, 11);
+        test.server("place an obstacle one cell beyond the open wall side", p ->
+                p.level().setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
+        aim("just inside the Rectangle obstacle's west edge", new Vec3(10.01, 163.5, 11.5));
+        test.client("the blocked in-plane aim snaps west into the adjacent open cell", mc ->
+                mc.level.getBlockState(obstacle).is(Blocks.STONE) && faceHit(mc.player, obstacle, Direction.WEST)
+                        && preview("rectangle", false, false, FIRST, obstacle.west(), cells(FIRST, obstacle.west())));
+
+        test.server("clear the obstacle and second support for air projection", p -> {
+            p.level().removeBlock(obstacle, false);
+            return p.level().removeBlock(WALL_SUPPORT, false);
+        });
+        aim("Rectangle wall plane through air", Vec3.atCenterOf(last));
+        var rectangleAir = new BlockPos(10, 165, 13);
+        test.server("server sees the eight-block air endpoint beyond the Rectangle wall", p -> airHit(p, rectangleAir));
+        test.client("Rectangle projects through air into the same nine-cell XY wall", mc ->
+                airHit(mc.player, rectangleAir) && matches(mc.level, AIR_WALL_SUPPORTS, Set.of())
+                        && preview("rectangle", false, false, FIRST, last, wall));
+        lock("rectangle", FIRST, last, wall);
+        adjustWall(wall, last);
+    }
+
+    private void adjustWall(Set<BlockPos> wall, BlockPos last) {
+        var shifted = cells(FIRST.north(), last.north());
+        var edge = cells(FIRST, last.east());
+        var corner = cells(FIRST, last.east(2).above());
+        var wider = cells(FIRST, last.east(2));
+        test.client("Rectangle defaults to Scroll handles", mc -> WorkshopTarget.rectangleGesture().equals("scroll"));
+
+        wallHandle("center", 8.5, 163.5);
+        scrollWall(wall);
+        expectWall("center scroll moves the whole sheet one block outward", shifted);
+        escapeRectangle("undo the center scroll");
+        expectWall("Escape restores the original sheet", wall);
+
+        wallHandle("east edge", 9.5, 163.5);
+        test.frame("rectangle-wall-scroll-east", image -> image.getWidth() > 0);
+        scrollWall(wall);
+        expectWall("east edge scroll adds one column", edge);
+        wallHandle("upper east corner", 10.5, 164.5);
+        scrollWall(edge);
+        expectWall("corner scroll adds both adjoining sides", corner);
+        escapeRectangle("undo only the corner scroll");
+        expectWall("Escape leaves the earlier east edge scroll applied", edge);
+        escapeRectangle("undo the east edge scroll");
+        expectWall("second Escape restores the nine-cell locked wall", wall);
+
+        gesture("click");
+        wallHandle("east edge for click-aim-click", 9.5, 163.5);
+        clickWall("pick the east edge with Attack", wall);
+        wallHandle("one column farther east for click-aim-click", 10.5, 163.5);
+        clickWall("confirm the click-aim-click resize", edge);
+        expectWall("click-aim-click accepts the twelve-cell wall", edge);
+
+        gesture("drag");
+        dragEast(edge, wider);
+        test.client("Escape cancels the visibly resized draft while Attack stays held", mc -> {
+            if (!mc.options.keyAttack.isDown() || !wallPreview(wider)) return false;
+            tapEscape(mc);
+            require(mc.options.keyAttack.isDown(), "Escape released Attack before the canceled drag could be checked");
+            return true;
+        });
+        test.client("the held, canceled drag restores the twelve-cell wall before release", mc -> {
+            if (!wallPreview(edge)) return false;
+            require(mc.options.keyAttack.isDown(), "Attack released while waiting for the canceled drag");
+            mc.options.keyAttack.setDown(false);
+            canceledDragReleaseTick = mc.player.tickCount;
+            return true;
+        });
+        test.client("releasing Attack cannot accept the canceled fifteen-cell draft", mc ->
+                mc.player.tickCount >= canceledDragReleaseTick + 5 && wallPreview(edge));
+        test.server("drag and Escape leave the wall supports, air and stock intact", p -> {
+            require(matches(p.level(), AIR_WALL_SUPPORTS, Set.of()), "Canceled drag changed the world");
+            return balance(p, STOCK);
+        });
+        dragEast(edge, wider);
+        test.client("release Attack to accept the retried east edge resize", mc -> {
+            if (!wallPreview(wider) || !mc.options.keyAttack.isDown()) return false;
+            mc.options.keyAttack.setDown(false);
+            return true;
+        });
+        expectWall("the retried drag locks the exact fifteen-cell wall", wider);
+        commitAndUndo("rectangle", false, FIRST, last.east(2), AIR_WALL_SUPPORTS, wider);
+    }
+
+    private void floorRectangle() {
+        test.server("prepare two UP supports and a high viewing platform", p -> {
+            var level = PlaytestWorld.level(p);
+            level.removeBlock(WALL_FIRST_SUPPORT, false);
+            level.setBlockAndUpdate(FLOOR_FIRST_SUPPORT, Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(7, 166, 6), Blocks.STONE.defaultBlockState());
+            PlaytestWorld.teleport(p, level, 7.5, 167, 6.5, 0);
+            return balance(p, STOCK);
+        });
+        test.client("reach the high platform and see the floor supports", mc ->
+                Math.abs(mc.player.getY() - 167) < .01 && matches(mc.level, FLOOR_SUPPORTS, Set.of()));
+        face("Rectangle first floor corner", FLOOR_FIRST_SUPPORT, Direction.UP);
+        pin("rectangle", FIRST, "the support's UP face");
+        // Cross the center plane in (10,162,14) and still hit the UP face half a block below.
+        aim("Rectangle opposite floor corner", new Vec3(10.25, 162.5, 14.15));
+        test.server("server sees the opposite floor support's UP face", p -> faceHit(p, FLOOR_SUPPORT, Direction.UP));
+        test.client("client sees the opposite floor support's UP face", mc -> faceHit(mc.player, FLOOR_SUPPORT, Direction.UP));
+        var last = FLOOR_SUPPORT.above();
+        var floor = cells(FIRST, last);
+        lock("rectangle", FIRST, last, floor);
+        escapeRectangle("return from locked XZ to choosing its second corner");
+        test.client("Escape keeps the first UP pin and restores the live XZ rectangle", mc ->
+                preview("rectangle", false, false, FIRST, last, floor));
+        escapeRectangle("clear the first floor pin");
+        test.client("Escape leaves an unpinned Rectangle", mc -> screen(mc) == null && unpinned("rectangle"));
+        test.server("the unbuilt XZ rectangle leaves world and stock intact", p ->
+                matches(p.level(), FLOOR_SUPPORTS, Set.of()) && balance(p, STOCK));
+    }
+
+    private void airFirstRectangle() {
+        air("Rectangle first corner looking straight south", 0, 0, AIR_FIRST);
+        pin("rectangle", AIR_FIRST, "the eight-block air point");
+        var last = AIR_FIRST.offset(2, 2, 0);
+        var wall = cells(AIR_FIRST, last);
+        aim("the XY plane through the first air corner", Vec3.atCenterOf(last));
+        test.client("the first air ray chose the face-on XY plane", mc ->
+                ToolTarget.pick(mc.player) == null && preview("rectangle", false, false, AIR_FIRST, last, wall));
+        escapeRectangle("clear the first air pin");
+        test.client("the air-first Rectangle returns to an unpinned preview", mc -> unpinned("rectangle"));
+    }
+
+    private void scrollWall(Set<BlockPos> expected) {
+        test.client("scroll once on the current Rectangle handle", mc ->
+                wallPreview(expected) && ReachPlaytest.scroll(mc, 1, 0));
+    }
+
+    private void clickWall(String name, Set<BlockPos> expected) {
+        test.client(name, mc -> wallPreview(expected) && attack(mc.options.keyAttack));
+    }
+
+    private void dragEast(Set<BlockPos> locked, Set<BlockPos> resized) {
+        wallHandle("east edge for hold-drag-release", 10.5, 163.5);
+        test.client("hold Attack on the east edge", mc -> {
+            if (!wallPreview(locked)) return false;
+            attack(mc.options.keyAttack);
+            mc.options.keyAttack.setDown(true);
+            return true;
+        });
+        wallHandle("one column farther east while dragging", 11.5, 163.5);
+        test.client("held drag displays the fifteen-cell draft", mc -> mc.options.keyAttack.isDown() && wallPreview(resized));
+    }
+
+    private void gesture(String expected) {
+        test.client("cycle the Rectangle adjustment binding", mc -> {
+            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_M));
+            return true;
+        });
+        test.client("Rectangle adjustment method is now " + expected, mc -> WorkshopTarget.rectangleGesture().equals(expected));
+    }
+
+    private void wallHandle(String name, double x, double y) {
+        aim("Rectangle " + name, new Vec3(x, y, 11.005));
+    }
+
+    private void expectWall(String name, Set<BlockPos> cells) {
+        test.client(name, mc -> wallPreview(cells));
+    }
+
+    private static boolean wallPreview(Set<BlockPos> cells) {
+        return preview("rectangle", true, false, null, null, cells);
+    }
+
+    private void escapeRectangle(String name) {
+        test.client("Escape to " + name, mc -> {
+            tapEscape(mc);
+            return true;
+        });
+    }
+
+    private static void tapEscape(Minecraft mc) {
+        PlaytestInput.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.PRESS);
+        PlaytestInput.key(mc, InputConstants.KEY_ESCAPE, 0, InputConstants.RELEASE);
+    }
+
+    private static boolean wallGrid() {
+        var lines = WorkshopTarget.lines();
+        return lines.stream().anyMatch(line -> Math.abs(line.x1() - 8) < .02 && Math.abs(line.x2() - 8) < .02
+                && Math.abs(line.y2() - line.y1()) > .9 && line.z1() >= 10.95 && line.z1() <= 12.05);
     }
 
     private void firstCorner(String mode) {
@@ -268,8 +457,9 @@ final class ShapePlacementPlaytest {
                                    Set<BlockPos> expected) {
         var ghost = WorkshopTarget.preview();
         if (ghost == null || !WorkshopTarget.previewReady() || !ghost.mode().equals(mode)
-                || WorkshopTarget.adjusting() != locked || !ghost.vertices().equals(List.of(first))
-                || !ghost.extension().equals(List.of(first, last)) || ghost.solidCube() != solid
+                || WorkshopTarget.adjusting() != locked
+                || first != null && !ghost.vertices().equals(List.of(first))
+                || last != null && !ghost.extension().equals(List.of(first, last)) || ghost.solidCube() != solid
                 || !ghost.placements().keySet().equals(Set.copyOf(expected.stream().map(ShapePlacementPlaytest::point).toList())))
             return false;
         require(!ghost.creative() && ghost.message().isBlank() && ghost.blocked().isEmpty()

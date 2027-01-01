@@ -83,6 +83,13 @@ final class WorkshopInput {
             return true;
         }
         if (!state.adjusting()) return false;
+        if (state.rectangle.active()) {
+            if (state.rectangle.back()) return true;
+            state.selection = state.anchored;
+            state.release(Action.RELEASE);
+            state.resetAim();
+            return true;
+        }
         state.release(Action.CANCEL);
         state.resetAim();
         return true;
@@ -90,6 +97,10 @@ final class WorkshopInput {
 
     boolean toggleAnchor() {
         if (state.adjusting()) {
+            if (state.rectangle.active()) {
+                if (state.target.aimingMallet() && state.rectangle.active()) state.rectangle.attack(Minecraft.getInstance());
+                return true;
+            }
             if (state.anchor.adjustable() && state.target.placementRay(Minecraft.getInstance()) == null) return true;
             if (state.corners(state.anchor.mode())) {
                 state.selection = state.anchored;
@@ -132,7 +143,7 @@ final class WorkshopInput {
                 }
                 state.queries.action(displayed,select ? Action.SELECT : Action.POINT);
                 var plane = first && state.preview.mode().equals("rectangle")
-                        ? new RectanglePlane(ToolTarget.cornerCell(state.aim.pos(),state.aim.side(),state.aim.state()),state.aim.side().getAxis())
+                        ? new RectanglePlane(ToolTarget.cornerCell(state.aim.pos(),state.aim.side(),state.aim.state()),state.aim.side())
                         : null;
                 state.selection = new Selection(Minecraft.getInstance().player.getMainHandItem(),state.preview.mode(),pin,plane);
                 state.revision.clear();
@@ -147,6 +158,8 @@ final class WorkshopInput {
             state.controls.clear();
             state.anchor = new MalletControls.Anchor(displayed,state.preview.mode(),state.preview.shape(),
                     state.preview.mode().equals("roof") || state.preview.roof() != null);
+            if (state.anchor.mode().equals("rectangle") && state.anchored.plane() != null)
+                state.rectangle.lock(state.anchored.plane(),state.aim.pos());
             if (MalletControls.transforms(state.anchor.mode())) {
                 move = new MalletControls.MoveCycle(state.preview.arrows().values().iterator().next());
             }
@@ -258,7 +271,7 @@ final class WorkshopInput {
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (!state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
+        if (state.rectangle.grabbing() || !state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
                 state.preview.selected().size(), state.preview.height(), state.preview.stop(), state.choice.alternate())
                 || !state.preview.message().isBlank() && (state.preview.chisel() != null
                         || MalletControls.transforms(state.preview.mode()) || Tool.capturing(state.preview.mode())
@@ -331,6 +344,10 @@ final class WorkshopInput {
 
     boolean scroll(double delta) {
         if (delta == 0) return false;
+        if (state.rectangle.active() && state.adjusting()) {
+            if (state.target.aimingMallet() && state.rectangle.active()) state.rectangle.scroll(Minecraft.getInstance(),delta);
+            return true;
+        }
         if (state.selection != null && (state.sculpting() || state.selection.capturesScroll())) {
             var mc = Minecraft.getInstance();
             if (MalletWheelInput.screen(mc) != null) return false;

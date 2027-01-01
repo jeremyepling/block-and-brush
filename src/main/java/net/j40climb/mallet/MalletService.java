@@ -30,7 +30,8 @@ final class MalletService {
     private record Evaluation(MalletPreview view, Plan plan, Draft draft, Map<Point,Cell> candidate,
                               Set<Point> stops, Integer playerPlane, Map<Piece,Set<Point>> moveRoofs) {}
     private record Offer(long id, BlockPos hit, Direction face, BlockState support, Direction looking,
-                         Item material, PreviewBinding<ItemStack> binding, Vec3 point, Evaluation result, boolean selectedOnly) {
+                         Item material, PreviewBinding<ItemStack> binding, Vec3 point, Evaluation result, boolean selectedOnly,
+                         List<BrushPackets.Step> rectangleOffsets) {
         ItemStack tool() { return binding.stack(); }
         boolean materialMatches(ServerPlayer player) {
             return !Tool.usesOffhand(result.view().mode()) || player.getOffhandItem().getItem() == material;
@@ -77,7 +78,7 @@ final class MalletService {
         }
 
         RectanglePlane rectangle() {
-            return corner == null ? null : new RectanglePlane(firstCell(),corner.face().getAxis());
+            return corner == null ? null : new RectanglePlane(firstCell(),corner.face());
         }
 
         Offer extrusionOrigin() {
@@ -376,7 +377,8 @@ final class MalletService {
             String mode = item.mode(player);
             var session = SESSIONS.get(player);
             if (Tool.buildsBox(mode))
-                return ToolTarget.corner(player,mode.equals("rectangle") && session != null ? session.rectangle() : null);
+                return ToolTarget.corner(player,mode.equals("rectangle"),
+                        mode.equals("rectangle") && session != null ? session.rectangle() : null);
         }
         return ToolTarget.pick(player);
     }
@@ -432,9 +434,13 @@ final class MalletService {
             session.alternate = alternate;
             session.air = air;
         }
-        if (!steps.isEmpty() || session.offers.displayed() != null
-                && (!session.offers.displayed().hit().equals(hit) || session.offers.displayed().face() != face
-                    || session.offers.displayed().selectedOnly() != selectedOnly)) session.offers.withdrawDisplay();
+        // A pinned Rectangle refresh repeats absolute handle offsets. A matching refresh
+        // must leave the drawn plan usable until its replacement is rendered.
+        var displayed = session.offers.displayed();
+        boolean rectangle = session.anchor != null && session.anchor.result().view().mode().equals("rectangle");
+        boolean changed = rectangle ? displayed != null && !steps.equals(displayed.rectangleOffsets()) : !steps.isEmpty();
+        if (changed || displayed != null && (!displayed.hit().equals(hit) || displayed.face() != face
+                || displayed.selectedOnly() != selectedOnly)) session.offers.withdrawDisplay();
         Direction looking = session.anchor == null ? player.getDirection() : session.anchor.looking();
         Evaluation result;
         try {
@@ -451,7 +457,8 @@ final class MalletService {
             result = new Evaluation(view,null,null,Map.of(),Set.of(),null,Map.of());
         }
         session.offers.offer(id,new Offer(id,hit.immutable(),face,player.level().getBlockState(hit),
-                looking,player.getOffhandItem().getItem(),PreviewBinding.capture(player,id),point,result,selectedOnly));
+                looking,player.getOffhandItem().getItem(),PreviewBinding.capture(player,id),point,result,selectedOnly,
+                rectangle ? List.copyOf(steps) : List.of()));
         session.owner = session.offers.offered().binding();
         return result.view();
     }
@@ -640,7 +647,8 @@ final class MalletService {
         boolean edit = savedRoof != null || mode.equals("edit");
         boolean placingRoof = roofing && savedRoof == null;
         boolean place = !capture && !moving && !surface && !edit && !mode.equals("opening") && !mode.equals("break");
-        BlockPos origin = Tool.buildsBox(mode) ? ToolTarget.cornerCell(hit,face,level.getBlockState(hit))
+        BlockPos origin = mode.equals("rectangle") && session.corner != null ? hit
+                : Tool.buildsBox(mode) ? ToolTarget.cornerCell(hit,face,level.getBlockState(hit))
                 : place && !session.air ? hit.relative(face) : hit;
         var anchor = new Point(origin.getX(),origin.getY(),origin.getZ());
         Piece piece = mode.equals("edit") ? engine.read(world,anchor).piece() : savedRoof;
@@ -808,13 +816,20 @@ final class MalletService {
             guide = List.of(origin.immutable());
         } else if (Tool.buildsBox(mode)) {
             boolean rectangle = mode.equals("rectangle");
-            for (var step : steps) {
+            var first = session.corner == null ? origin : session.firstCell();
+            var end = origin;
+            if (rectangle && session.anchor != null) {
+                var plane = session.rectangle();
+                var frame = RectangleFrame.between(plane,origin).adjusted(steps);
+                boolean highU = first.get(plane.u()) > origin.get(plane.u());
+                boolean highV = first.get(plane.v()) > origin.get(plane.v());
+                first = frame.corner(highU,highV);
+                end = frame.corner(!highU,!highV);
+            } else for (var step : steps) {
                 if (rectangle || session.anchor == null || !step.axis().equals("fill"))
                     throw new IllegalArgumentException("Lock a Cube to change its fill");
                 if ((step.steps() & 1) != 0) session.solidCube = !session.solidCube;
             }
-            var first = session.corner == null ? origin : session.firstCell();
-            var end = rectangle && session.corner != null ? session.rectangle().flatten(origin) : origin;
             var box = SelectionBox.between(point(first),point(end));
             geometry = rectangle ? MalletPlanner.rectangle(box,material,item.tier,world::blocksPlacement)
                     : MalletPlanner.cube(box,session.solidCube,material,item.tier,world::blocksPlacement);
@@ -883,7 +898,7 @@ final class MalletService {
                 surface ? session.height : s.height(),length,rise,
                 s.moveX(),s.moveY(),s.moveZ(),positions(geometry.footprint()),positions(removed),
                 positions(quote.blocked()),placements,quote.costs(),quote.stock(),ToolItem.creativeBuilding(player),quote.message(),
-                session.vertices(mode),
+                mode.equals("rectangle") && session.corner != null ? List.of(guide.getFirst()) : session.vertices(mode),
                 guide,closing,selection,hover,arrows,roof,null,surface ? session.stop : ExtrudeStop.MANUAL);
         return new Evaluation(view,quote.plan(),next,candidate,stops,playerPlane,Map.copyOf(moveRoofs));
     }

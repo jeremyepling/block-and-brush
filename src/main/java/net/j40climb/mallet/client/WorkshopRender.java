@@ -20,6 +20,7 @@ final class WorkshopRender {
     private List<Line> hover = List.of(), locked = List.of();
     private final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
     private final FirstPoint cursor = new FirstPoint();
+    private final RectangleGuides guides = new RectangleGuides();
     final MalletRuler ruler = new MalletRuler();
     Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
     private List<Line> combined = List.of();
@@ -31,6 +32,7 @@ final class WorkshopRender {
 
     void resetAim() {
         ruler.clear();
+        guides.clear();
         clearHover();
         brushOutline.clear();
         visual = null;
@@ -59,7 +61,13 @@ final class WorkshopRender {
             return List.of();
         var screen = MalletWheelInput.screen(mc);
         if (screen != null && !(screen instanceof BrushScreen)) return List.of();
-        if (locked.isEmpty()) return hover;
+        if (locked.isEmpty()) {
+            var pin = state.anchored != null ? state.anchored : state.selection;
+            if (pin != null && pin.plane() != null && visual != null && visual.mode().equals("rectangle")
+                    && !visual.vertices().isEmpty())
+                return guides.overlay(hover,visual,pin.plane(),state.rectangle,mc);
+            return hover;
+        }
         if (screen != null || hover.isEmpty()) return locked;
         if (combined.isEmpty()) {
             var both = new ArrayList<>(locked);
@@ -156,6 +164,10 @@ final class WorkshopRender {
 
     void tick(Minecraft mc) {
         if (state.owner != null && state.owner.item().tool.usesMalletPreview() && state.level != null && MalletWheelInput.screen(mc) == null) {
+            if (state.rectangle.active() || state.selection != null && state.selection.plane() != null) {
+                ruler.clear();
+                return;
+            }
             // A pinned edit keeps its original aim. The ruler still follows the crosshair.
             var pos = state.aim == null || state.aim.miss() || state.choice.air() ? null : state.aim.pos();
             var side = pos == null ? null : state.aim.side();
