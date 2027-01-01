@@ -30,12 +30,13 @@ public record RectanglePlane(BlockPos first, Axis preferred) {
         Vec3 result = null;
         for (Axis axis : Axis.values()) {
             double component = look.get(axis);
-            // A plane containing the eye cannot establish depth. Don't let tiny pitch
-            // changes pull a row along a wall back toward the player.
-            if (Math.abs(component) < 1e-6 || Math.abs(offset.get(axis)) < .5) continue;
+            if (Math.abs(component) < 1e-6) continue;
             double distance = offset.get(axis) / component;
             if (distance <= 0 || distance > ToolTarget.REACH) continue;
             double score = Math.abs(distance - depth) + (axis == preferred ? 0 : 1);
+            // Looking along a wall, tiny pitch changes can also cross the eye's own
+            // horizontal layer. Keep that grazing intersection only as a fallback.
+            if (Math.abs(offset.get(axis)) < .5) score += ToolTarget.REACH + 1;
             if (score < best) {
                 best = score;
                 result = eye.add(look.scale(distance));

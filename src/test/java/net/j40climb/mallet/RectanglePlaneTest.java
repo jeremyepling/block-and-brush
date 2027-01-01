@@ -28,6 +28,15 @@ class RectanglePlaneTest {
         }
     }
 
+    @Test void grazingIntersectionIsUsableButDoesNotPullAWallTowardThePlayer() {
+        var plane = new RectanglePlane(FIRST,Axis.Z);
+        var eye = Vec3.atCenterOf(FIRST).add(2,-.49,20);
+        var onlyFloor = plane.project(eye,new Vec3(0,.49,8));
+        assertEquals(FIRST.offset(2,0,28),BlockPos.containing(onlyFloor));
+        var wall = plane.project(eye,new Vec3(0,.49,-8));
+        assertEquals(FIRST.offset(2,1,0),BlockPos.containing(wall));
+    }
+
     @Test void lookingAwayOrBeyondReachCannotInventAnOffRayCorner() {
         var plane = new RectanglePlane(FIRST,Axis.Y);
         var eye = Vec3.atCenterOf(FIRST).add(20,20,20);
