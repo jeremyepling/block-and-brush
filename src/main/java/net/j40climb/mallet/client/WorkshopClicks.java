@@ -1,12 +1,30 @@
 package net.j40climb.mallet.client;
 
+import java.util.function.Predicate;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.client.camera.ArchitectsCamera;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 
 /** A detached camera takes priority over the equipped main-hand tool. Screens own their own input. */
 public final class WorkshopClicks {
     private WorkshopClicks() {}
+
+    /** Handle the initial keyboard press once, without swallowing any other key mappings. */
+    public static void rectanglePress(Minecraft mc, Predicate<KeyMapping> matches) {
+        //? if >=26.3 {
+        /*if (mc.gui.overlay() != null) return;
+        *///?} else {
+        if (mc.getOverlay() != null) return;
+        //?}
+        var editor = WorkshopTarget.rectangle();
+        var binding = editor.comparison;
+        if (binding == null || binding.isUnbound() || !matches.test(binding)) return;
+        //? if neoforge {
+        if (!binding.getKeyModifier().isActive(binding.getKeyConflictContext())) return;
+        //?}
+        editor.cycle(mc);
+    }
 
     public static boolean active(Minecraft mc) {
         return MalletWheelInput.screen(mc) == null && (ArchitectsCamera.active() || ArchitectsCamera.holdingCamera(mc)

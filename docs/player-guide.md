@@ -86,7 +86,7 @@ Hold your building material in the offhand. **Left-click** the first corner, aim
 
 With both corners locked, **right-click** to build. Existing blocks stay in place. **U** undoes the whole build. For Cube, **left-click** to change the second corner or press **Escape** to cancel.
 
-In this Rectangle preview, aim at a square to move one edge or both sides of a corner. The center diamond moves the whole layer parallel to itself. Gold shows which part will move. Press **M** to compare three controls on the same selection. You can rebind **Cycle Rectangle controls (preview)** in Controls.
+In this Rectangle preview, aim at a square to move one edge or both sides of a corner. The center diamond moves the whole layer parallel to itself. Gold shows which part will move. Press **M** to compare three controls on the same selection. Each press switches once and shows the new control above the hotbar. You can rebind **Cycle Rectangle controls (preview)** in Controls.
 
 * **Scroll** starts active. Scroll up to expand or down to shrink, one block per notch. On the diamond, scroll up to move outward from the starting face.
 * **Click** lets you left-click a handle, aim, then left-click again to set it.

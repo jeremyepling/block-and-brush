@@ -9,6 +9,7 @@ import net.j40climb.mallet.ToolTarget;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /** Transient input for one locked Rectangle. A gesture edits the draft, never the world. */
@@ -194,14 +195,27 @@ final class RectangleEditor {
         grab = null;
     }
 
+    void cycle(Minecraft mc) {
+        if (MalletWheelInput.screen(mc) != null || state.owner == null
+                || !state.owner.equals(MalletWheelInput.Context.capture(mc.player))
+                || !state.choice.mode().equals("rectangle")) return;
+        if (grabbing()) back();
+        gesture = Gesture.values()[(gesture.ordinal()+1)%Gesture.values().length];
+        scrollHandle = null;
+        wheel.reset();
+        var message = Component.translatable("mallet.block_and_brush.rectangle_feedback_" + gesture());
+        //? if >=26.1 {
+        mc.player.sendOverlayMessage(message);
+        //?} else {
+        /*mc.player.displayClientMessage(message,true);
+        *///?}
+    }
+
     void tick(Minecraft mc) {
-        while (comparison != null && comparison.consumeClick()) {
-            if (!state.choice.mode().equals("rectangle") || state.owner == null || MalletWheelInput.screen(mc) != null) continue;
-            if (grabbing()) back();
-            gesture = Gesture.values()[(gesture.ordinal()+1)%Gesture.values().length];
-            scrollHandle = null;
-            wheel.reset();
-        }
+        // KeyMapping queues keyboard repeats as clicks. Keyboard presses are handled
+        // at the event itself. Only a mouse rebind should use this queue.
+        while (comparison != null && comparison.consumeClick())
+            if (comparison.saveString().startsWith("key.mouse.")) cycle(mc);
         if (grab == null) return;
         if (!state.adjusting() || grab.focused() && !mc.isWindowActive()) back();
         else if (gesture == Gesture.DRAG && !mc.options.keyAttack.isDown()) finish(mc);
