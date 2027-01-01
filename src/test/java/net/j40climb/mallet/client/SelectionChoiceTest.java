@@ -12,7 +12,7 @@ class SelectionChoiceTest {
         assertFalse(choice.cycle());
         for (var tool : Tool.values()) for (String mode : tool.modes) {
             choice.mode(mode);
-            boolean fixedBox = List.of("break","move","copy","cut").contains(mode);
+            boolean fixedBox = List.of("break","move","copy","cut","rectangle","cube").contains(mode);
             boolean defaultAir = mode.equals("line") || mode.equals("circle");
             boolean defaultSurface = List.of("extrude","paint","texture").contains(mode);
             assertEquals(fixedBox,choice.box(),mode);
@@ -23,6 +23,22 @@ class SelectionChoiceTest {
             choice.mode(mode);
             assertFalse(choice.air(),mode);
             assertEquals(defaultSurface,choice.alternate(),mode);
+        }
+    }
+
+    @Test void buildsNeedBothCornersAndOnlyALockedCubeOffersFill() {
+        for (String mode : List.of("rectangle","cube")) {
+            var anchor = new MalletControls.Anchor(1,mode,mode,false);
+            assertEquals(mode.equals("cube"),anchor.adjustable());
+            for (int points : List.of(0,1)) {
+                var hover = MalletHudState.of(mode,false,points,0,3,false,true,false);
+                assertEquals("",hover.useHint());
+                assertEquals("",hover.scroll());
+            }
+            var locked = MalletHudState.of(mode,true,1,0,3,false,true,false);
+            assertEquals("build",locked.useHint());
+            assertEquals(mode.equals("cube") ? "scroll_cube" : "",locked.scroll());
+            assertFalse(locked.cycle());
         }
     }
 

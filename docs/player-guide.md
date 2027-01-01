@@ -46,7 +46,7 @@ Use `/mallet mode <name>`, `/mallet mode next`, `/mallet undo` or `/mallet redo`
 
 | Tool | Modes |
 | --- | --- |
-| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Extrude** extends or carves connected faces by a distance, or builds up to an obstacle or your position. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
+| Mallet | **Outline** draws connected segments. **Circle** builds hollow rings. **Rectangle** fills a flat wall, floor or ceiling. **Cube** builds a hollow or solid box. **Extrude** extends or carves connected faces by a distance, or builds up to an obstacle or your position. **Roof** builds and adjusts roofs. **Break** removes one block or a box between two corners. **Move** relocates the blocks in a box. |
 | Architect's Sketchbook | **Copy** captures a design. **Cut** prepares a move. **Paste** places it. **Library** saves and loads blueprints. |
 | Paintbrush | **Paint** for Solid, **Texture** for patterns including gradients and weathering and **Sample** to pick a treatment once. |
 | Sculptor’s Chisel | **Branch** draws a tapered limb, **Form** shapes a volume, **Cluster** grows tufts of leaves or solid blocks and **Trail** follows the ground. |
@@ -76,6 +76,17 @@ Each axis counts exposed blocks of any material touching face to face in a strai
 In **Air**, the preview follows your crosshair at a fixed distance of **8 blocks** from your eyes. Move to change where it lands. A solid block in the way hides the target. With blocks in your offhand, left-click to start, add corners just like Path, then right-click to build. For one floating block, left-click and right-click the same cell. Scroll still changes your hotbar slot. You can use **U** to undo the build.
 
 In **Circle**, left-click the center of a horizontal ring in Air, or switch to **Block face** to set it against a block. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
+
+### Rectangle and Cube
+
+Hold your building material in the offhand. **Left-click** the first corner, aim to preview the shape, then **left-click** the opposite corner to lock it. Both corners count. Aim at a block to build against its face, or into open air to start eight blocks away. You can mix the two in one selection.
+
+* **Rectangle** fills one layer. Start on a top face for a floor or a side face for a wall. Aim past the edge and the second marker follows your crosshair on a plane through the first corner. Move your aim toward another plane to switch between a floor and either wall direction. The preview shows the snapped corner.
+* **Cube** starts **Hollow**. It builds all six faces and leaves the inside untouched. The sides can have different lengths. In open air either corner sits eight blocks away. After locking the second corner, **scroll** to switch between **Hollow** and **Solid**. Check the updated material count before building.
+
+With both corners locked, look around to inspect the preview. **Right-click** to build, **left-click** to change the second corner, or press **Escape** to cancel. Existing blocks stay in place. **U** undoes the whole build.
+
+### Extrude
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 

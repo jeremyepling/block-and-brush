@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SettingsPolicyTest {
     @Test void onlyNewMaterialPlacementsDependOnTheOffhand() {
-        for (String mode : List.of("line","circle","roof","wall","floor"))
+        for (String mode : List.of("line","circle","rectangle","cube","roof","wall","floor"))
             assertTrue(Tool.usesOffhand(mode), mode);
         for (String mode : List.of("edit","break","move","extrude","paint","texture"))
             assertFalse(Tool.usesOffhand(mode), mode);

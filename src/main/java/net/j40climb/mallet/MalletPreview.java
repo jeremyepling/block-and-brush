@@ -48,6 +48,7 @@ public record MalletPreview(String mode, String shape, Direction facing,
     public Direction.Axis fillStripAxis() { return facing.getAxis(); }
 
     // Like the extrusion strip, box modes reuse the otherwise idle rise field.
+    public boolean solidCube() { return mode.equals("cube") && rise == 1; }
     public int turns() { return mode.equals("move") || mode.equals("paste") ? rise % 4 : 0; }
     public int flip() { return mode.equals("move") || mode.equals("paste") ? rise / 4 : 0; }
 

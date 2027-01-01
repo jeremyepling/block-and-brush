@@ -1,0 +1,41 @@
+package net.j40climb.mallet;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction.Axis;
+import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class RectanglePlaneTest {
+    private static final BlockPos FIRST = new BlockPos(-3,70,8);
+
+    @Test void blockTargetsKeepBothLongSpansAndUseFirstFaceForTies() {
+        var plane = new RectanglePlane(FIRST,Axis.Z);
+        assertEquals(FIRST.offset(-5,4,0),plane.flatten(FIRST.offset(-5,4,1)));
+        assertEquals(FIRST.offset(0,5,-2),plane.flatten(FIRST.offset(-1,5,-2)));
+        assertEquals(FIRST.offset(5,0,-2),plane.flatten(FIRST.offset(5,1,-2)));
+        assertEquals(FIRST.offset(2,-2,0),plane.flatten(FIRST.offset(2,-2,2)));
+        assertEquals(FIRST,plane.flatten(FIRST));
+    }
+
+    @Test void extendingAnAirRowAcrossAWallStaysAtTheWallDepth() {
+        var plane = new RectanglePlane(FIRST,Axis.Z);
+        var eye = Vec3.atCenterOf(FIRST).add(0,0,-14);
+        for (int x = -9; x <= 9; x++) {
+            var end = FIRST.offset(x,0,0);
+            var look = Vec3.atCenterOf(end).subtract(eye).normalize();
+            assertEquals(end,BlockPos.containing(plane.project(eye,look)));
+        }
+    }
+
+    @Test void airCanTurnFromFloorToEitherWallAndStillUsesTheCrosshair() {
+        var plane = new RectanglePlane(FIRST,Axis.Y);
+        var eye = Vec3.atCenterOf(FIRST).add(-5,-5,-5);
+        for (var end : new BlockPos[]{FIRST.offset(3,0,-2),FIRST.offset(0,-3,2),FIRST.offset(2,-3,0)}) {
+            var look = Vec3.atCenterOf(end).subtract(eye).normalize();
+            var point = plane.project(eye,look);
+            assertEquals(end,BlockPos.containing(point));
+            assertEquals(0,point.subtract(eye).cross(look).length(),1e-6);
+        }
+    }
+}

@@ -48,6 +48,7 @@ final class MalletService {
         PreviewBinding<ItemStack> owner;
         LineDraft line = LineDraft.EMPTY;
         Offer corner;
+        boolean solidCube;
         Roof reposition;
         ItemStack lineTool;
         Item lineMaterial;
@@ -66,7 +67,16 @@ final class MalletService {
 
         List<BlockPos> vertices(String mode) {
             if (corner == null) return positions(line.vertices());
+            if (Tool.buildsBox(mode)) return List.of(firstCell());
             return List.of(mode.equals("line") ? corner.hit().relative(corner.face()) : corner.hit());
+        }
+
+        BlockPos firstCell() {
+            return ToolTarget.cornerCell(corner.hit(),corner.face(),corner.support());
+        }
+
+        RectanglePlane rectangle() {
+            return corner == null ? null : new RectanglePlane(firstCell(),corner.face().getAxis());
         }
 
         Offer extrusionOrigin() {
@@ -77,6 +87,7 @@ final class MalletService {
             clearLine();
             clearSelection();
             corner = null;
+            solidCube = false;
             reposition = null;
             offers.clear();
             anchor = null;
@@ -201,10 +212,10 @@ final class MalletService {
             } else if (pin != null) {
                 view = offer(player,request.id(),pin.hit(),pin.face(),request.steps(),pin.point(),request.alternate(),true);
             } else {
-                // Only Outline and Circle may project a point. The client never chooses its distance or cell.
+                // Only Outline and Circle have a selectable Air method. Box builds resolve each ray independently.
                 boolean air = request.air();
                 if (!air || !request.alternate() && item.tool == Tool.MALLET && Tool.supportsAirTarget(item.mode(player))) {
-                    var ray = air ? ToolTarget.air(player) : ToolTarget.pick(player);
+                    var ray = ray(player,air);
                     if (ray != null && ray.getBlockPos().equals(request.target()) && ray.getDirection() == request.face())
                         view = offer(player,request.id(),request.target(),request.face(),request.steps(),ray.getLocation(),
                                 request.alternate(),false,air);
@@ -320,7 +331,10 @@ final class MalletService {
                 var draft = request.action() == BrushPackets.Action.RELEASE
                         ? DRAFTS.get(player) : anchor.result().draft();
                 if (draft != null) finishDraft(player,draft);
-                if (request.action() == BrushPackets.Action.CANCEL) session.corner = null;
+                if (request.action() == BrushPackets.Action.CANCEL) {
+                    session.corner = null;
+                    session.solidCube = false;
+                }
                 session.reposition = session.corner != null && draft != null ? draft.roof() : null;
                 session.anchor = null;
                 session.offers.clear();
@@ -351,8 +365,19 @@ final class MalletService {
     }
 
     private static boolean aimed(ServerPlayer player, BlockPos pos, Direction face, boolean air) {
-        var hit = air ? ToolTarget.air(player) : ToolTarget.pick(player);
+        var hit = ray(player,air);
         return hit != null && hit.getBlockPos().equals(pos) && hit.getDirection() == face;
+    }
+
+    private static net.minecraft.world.phys.BlockHitResult ray(ServerPlayer player, boolean air) {
+        if (air) return ToolTarget.air(player);
+        if (player.getMainHandItem().getItem() instanceof ToolItem item && item.tool == Tool.MALLET) {
+            String mode = item.mode(player);
+            var session = SESSIONS.get(player);
+            if (Tool.buildsBox(mode))
+                return ToolTarget.corner(player,mode.equals("rectangle") && session != null ? session.rectangle() : null);
+        }
+        return ToolTarget.pick(player);
     }
 
     private static Map<Point,Cell> boxSources(BuildService.World world, Offer first, BlockPos end) {
@@ -460,7 +485,7 @@ final class MalletService {
             if (!result.view().message().isEmpty()) return result.view().message();
             var draft = result.draft();
             String mode = result.view().mode();
-            if (anchor == null && (Tool.SKETCHBOOK.modes.contains(mode) || mode.equals("circle") || mode.equals("roof") || mode.equals("move")
+            if (anchor == null && (Tool.SKETCHBOOK.modes.contains(mode) || Tool.buildsBox(mode) || mode.equals("circle") || mode.equals("roof") || mode.equals("move")
                     || session.alternate && mode.equals("line"))) return WAIT;
             if (Tool.usesCorners(mode,session.alternate) && !Tool.usesSurface(mode)
                     && (session.corner != null || anchor != null)
@@ -544,7 +569,7 @@ final class MalletService {
 
     private static void finishDraft(ServerPlayer player, Draft draft) {
         if (Tool.SKETCHBOOK.modes.contains(draft.context().mode()) || draft.context().piece() != null || draft.context().mode().equals("move") || draft.context().mode().equals("line")
-                || draft.context().mode().equals("roof") || Tool.usesSurface(draft.context().mode())) DRAFTS.remove(player);
+                || draft.context().mode().equals("roof") || Tool.buildsBox(draft.context().mode()) || Tool.usesSurface(draft.context().mode())) DRAFTS.remove(player);
         else rememberDraft(player,new Draft(draft.context(),draft.size().withoutMove(),draft.facing(),Map.of(),null,BoxTransform.IDENTITY,null));
     }
 
@@ -614,7 +639,8 @@ final class MalletService {
         boolean edit = savedRoof != null || mode.equals("edit");
         boolean placingRoof = roofing && savedRoof == null;
         boolean place = !capture && !moving && !surface && !edit && !mode.equals("opening") && !mode.equals("break");
-        BlockPos origin = place && !session.air ? hit.relative(face) : hit;
+        BlockPos origin = Tool.buildsBox(mode) ? ToolTarget.cornerCell(hit,face,level.getBlockState(hit))
+                : place && !session.air ? hit.relative(face) : hit;
         var anchor = new Point(origin.getX(),origin.getY(),origin.getZ());
         Piece piece = mode.equals("edit") ? engine.read(world,anchor).piece() : savedRoof;
         if (edit && piece == null) throw new IllegalStateException("Aim at a Mallet wall, floor or roof");
@@ -779,6 +805,20 @@ final class MalletService {
             geometry = CirclePlanner.build(anchor,radius,material,item.tier,world::blocksPlacement);
             size = geometry.resolved();
             guide = List.of(origin.immutable());
+        } else if (Tool.buildsBox(mode)) {
+            boolean rectangle = mode.equals("rectangle");
+            for (var step : steps) {
+                if (rectangle || session.anchor == null || !step.axis().equals("fill"))
+                    throw new IllegalArgumentException("Lock a Cube to change its fill");
+                if ((step.steps() & 1) != 0) session.solidCube = !session.solidCube;
+            }
+            var first = session.corner == null ? origin : session.firstCell();
+            var end = rectangle && session.corner != null ? session.rectangle().flatten(origin) : origin;
+            var box = SelectionBox.between(point(first),point(end));
+            geometry = rectangle ? MalletPlanner.rectangle(box,material,item.tier,world::blocksPlacement)
+                    : MalletPlanner.cube(box,session.solidCube,material,item.tier,world::blocksPlacement);
+            size = geometry.resolved();
+            guide = first.equals(end) ? List.of(first) : List.of(first,end);
         } else if (line && session.alternate) {
             var first = session.corner;
             var start = first == null ? anchor : point(first.hit().relative(first.face()));
@@ -829,7 +869,7 @@ final class MalletService {
         // Keep Roof as the authoritative tool mode. The client uses the edit gesture for saved pieces.
         // Outline's footprint merges shared corners and retraced blocks. Measure the live segment separately.
         int length = line && !session.alternate ? session.line.segmentBlocks(anchor) : s.length();
-        int rise = s.rise();
+        int rise = mode.equals("cube") && session.solidCube ? 1 : s.rise();
         // Already selected rows cannot be added again, even when the strip hides them.
         List<BlockPos> hover = candidate.isEmpty() ? List.of()
                 : session.alternate ? positions(candidate.keySet()) : session.surfaces.positionsExcept(session.selected);

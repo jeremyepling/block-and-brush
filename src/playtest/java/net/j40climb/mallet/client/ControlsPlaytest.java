@@ -127,7 +127,7 @@ final class ControlsPlaytest {
         shortcut("Ctrl-Z with Mallet", InputConstants.KEY_Z, InputConstants.MOD_CONTROL, 1);
 
         hover("undo");
-        checkWedges("Mallet", List.of("line", "circle", "extrude", "roof", "break", "move"));
+        checkWedges("Mallet", List.of("line", "circle", "extrude", "roof", "break", "move", "rectangle", "cube"));
         checkHistoryButtons("Mallet");
         test.client("verify the Mallet wheel shows Outline", mc -> {
             require(button(mc, "line").getMessage().getString().equals("Outline"), "Missing Outline label");

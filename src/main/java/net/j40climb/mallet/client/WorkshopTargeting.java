@@ -24,10 +24,13 @@ final class WorkshopTargeting {
     boolean aimingAtBlock() {
         if (state.anchor == null) return state.aim != null && !state.aim.miss();
         // The ruler checks the live block ray. Air can reposition only to a new empty target.
-        return state.choice.air() ? placementRay(Minecraft.getInstance()) != null : state.view.ruler.hasHit();
+        return state.choice.air() || Tool.buildsBox(state.choice.mode())
+                ? placementRay(Minecraft.getInstance()) != null : state.view.ruler.hasHit();
     }
 
     BlockHitResult placementRay(Minecraft mc) {
+        if (Tool.buildsBox(state.choice.mode()))
+            return ToolTarget.corner(mc.player,state.selection == null ? null : state.selection.plane());
         return state.choice.air() ? ToolTarget.air(mc.player)
                 : ToolTarget.pick(mc.player, Tool.aimsThroughCover(state.choice.mode()));
     }

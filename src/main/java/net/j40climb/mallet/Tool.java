@@ -5,7 +5,7 @@ import net.j40climb.mallet.brush.BrushSettings;
 
 /** All tools use the same progression gates, selection and cycling. */
 public enum Tool {
-    MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move"),
+    MALLET("mallet", "line", "circle", "extrude", "roof", "break", "move", "rectangle", "cube"),
     BRUSH("paintbrush", "paint", "texture"),
     CHISEL("sculptors_chisel", "branch", "form", "foliage", "trail"),
     SKETCHBOOK("architects_sketchbook", "copy", "cut", "paste");
@@ -47,7 +47,7 @@ public enum Tool {
     /** Pinned Mallet selections own their geometry. Only new placements follow the held material. */
     public static boolean usesOffhand(String mode) {
         return switch (mode) {
-            case "line", "circle", "roof", "wall", "floor" -> true;
+            case "line", "circle", "roof", "wall", "floor", "rectangle", "cube" -> true;
             default -> false;
         };
     }
@@ -81,8 +81,12 @@ public enum Tool {
         return "copy".equals(mode) || "cut".equals(mode);
     }
 
+    public static boolean buildsBox(String mode) {
+        return mode.equals("rectangle") || mode.equals("cube");
+    }
+
     public static boolean usesBox(String mode, boolean alternate) {
-        return capturing(mode) || mode.equals("break") || mode.equals("move") || alternate && supportsBoxSelection(mode);
+        return buildsBox(mode) || capturing(mode) || mode.equals("break") || mode.equals("move") || alternate && supportsBoxSelection(mode);
     }
 
     public static boolean usesCorners(String mode) { return usesCorners(mode, false); }

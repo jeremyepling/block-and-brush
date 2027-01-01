@@ -160,12 +160,15 @@ final class MalletHud {
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
                 : label(hud.stage());
         String title = roof != null && !hud.cycle() ? roofStyle(roof)
+                : p.mode().equals("cube") ? label(p.solidCube() ? "chisel_solid" : "chisel_hollow")
+                : p.mode().equals("rectangle") ? label("selected",p.footprint().size())
                 : line && box ? label("selected", p.footprint().size())
                 : line ? label(points == 1 ? "one_point" : "points", points)
                 : selected || hud.cornerBox() ? label("selected", breaking ? p.removed().size() : p.selected().size()) : "";
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
                 : surfaceMode && box && points > 0 && !selected ? WorkshopTarget.boxDimensions(p.vertices().getFirst())
-                : hud.cornerBox() || line && box || paste && p.width() > 0 ? p.width() + "×" + p.height() + "×" + p.length()
+                : hud.cornerBox() || line && box || net.j40climb.mallet.Tool.buildsBox(p.mode()) || paste && p.width() > 0
+                        ? p.width() + "×" + p.height() + "×" + p.length()
                 : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
                 : surfaceMode && !p.extension().isEmpty() ? label("open_columns",p.extension().size()) : "";

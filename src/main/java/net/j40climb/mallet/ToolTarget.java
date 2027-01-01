@@ -34,11 +34,27 @@ public final class ToolTarget {
 
     public static final int AIR_DISTANCE = 8;
 
+    /** Rectangle and Cube prefer a support throughout tool reach. A miss targets the cell itself. */
+    public static BlockHitResult corner(Player player, RectanglePlane plane) {
+        var hit = pick(player,true);
+        if (hit != null) return hit;
+        if (plane == null) return air(player);
+        Vec3 eye = player.getEyePosition();
+        return air(player,eye,plane.project(eye,look(player)));
+    }
+
+    public static BlockPos cornerCell(BlockPos hit, net.minecraft.core.Direction face, BlockState support) {
+        return PlacementCover.open(support) ? hit : hit.relative(face);
+    }
+
     /** Air targets the cell itself. UP is a stable orientation, not an adjacent support face. */
     public static BlockHitResult air(Player player) {
-        var level = player.level();
         Vec3 eye = player.getEyePosition();
-        Vec3 end = eye.add(look(player).scale(AIR_DISTANCE));
+        return air(player,eye,eye.add(look(player).scale(AIR_DISTANCE)));
+    }
+
+    private static BlockHitResult air(Player player, Vec3 eye, Vec3 end) {
+        var level = player.level();
         BlockPos cell = BlockPos.containing(end);
         if (!level.getWorldBorder().isWithinBounds(cell) || !level.hasChunkAt(cell)
                 || level.isOutsideBuildHeight(cell) || !PlacementCover.open(level.getBlockState(cell))) return null;
