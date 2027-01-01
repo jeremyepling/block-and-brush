@@ -73,6 +73,10 @@ In **Circle**, left-click the center of a horizontal ring in Air, or switch to *
 
 Choose **Extrude** from the Mallet wheel to work on an existing build. It never activates automatically.
 
+Aim through short grass, ferns and other replaceable ground cover to select the terrain underneath. Raising the ground clears plants only where you build. Undo restores them, including both halves of tall grass. The plants cost and refund no items.
+
+In **Surface**, start on a full block to connect only full blocks. Start on a fence to extend connected fences, even across different woods. Slabs, stairs, walls and other partial blocks stay in their own groups. Use **Box** for mixed shapes.
+
 After you select a surface, **Total height** shows the projected vertical size, including existing blocks. For example, raising a three-block wall by **Distance +2** gives **5 odd**. Carving one layer off the original wall gives **2 even**. If the columns differ, the HUD shows the shortest and tallest results. The center guides keep following the blocks under your crosshair.
 
 1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. Each click selects connected exposed faces on that plane across all materials. Faces can touch along an edge or diagonally at a corner. Selection stops at covered faces and never wraps around a corner or climbs a step.

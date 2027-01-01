@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import static net.j40climb.mallet.BuildService.World.pos;
 import static net.j40climb.mallet.edit.Plan.*;
@@ -66,10 +67,29 @@ final class SurfaceFinder {
         return survey(world,hit,face).cells();
     }
 
+    /** Use the seed's family throughout the scan. A fence's connections or wood
+     * species may differ, but the scan must not continue into a wall or a cube. */
+    private static Object family(BlockState state, Level level, BlockPos at) {
+        if (state.isCollisionShapeFullBlock(level,at)) return Block.class;
+        Block block = state.getBlock();
+        if (block instanceof FenceBlock) return FenceBlock.class;
+        if (block instanceof WallBlock) return WallBlock.class;
+        if (block instanceof StairBlock) return StairBlock.class;
+        if (block instanceof SlabBlock) return SlabBlock.class;
+        if (block instanceof FenceGateBlock) return FenceGateBlock.class;
+        if (block instanceof TrapDoorBlock) return TrapDoorBlock.class;
+        if (block instanceof IronBarsBlock && block != Blocks.IRON_BARS) return IronBarsBlock.class;
+        return block;
+    }
+
     private static Extrusion.Surface survey(BuildService.World world, Point hit, Point face) {
         var level = world.level();
         var engine = BuildService.engine(level);
         boolean extruding = ToolItem.held(world.player()).tool == Tool.MALLET;
+        var origin = pos(hit);
+        if (!level.isInWorldBounds(origin) || !level.hasChunkAt(origin))
+            throw new IllegalStateException("Outside loaded world");
+        Object seed = extruding ? family(level.getBlockState(origin),level,origin) : null;
         // Material eligibility is stable within this synchronous scan. Membership still varies per position.
         var materials = new IdentityHashMap<BlockState,String>();
         return Extrusion.survey(hit,face,p -> {
@@ -77,6 +97,7 @@ final class SurfaceFinder {
             if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return EMPTY;
             var observed = level.getBlockState(at);
             if (observed.isAir() || extruding && ExtrudePlants.replaceable(observed)) return EMPTY;
+            if (extruding && family(observed,level,at) != seed) return EMPTY;
             var id = materials.computeIfAbsent(observed,
                     s -> WorkshopStates.supported(s) ? world.checkedMaterial(s) : AIR);
             return id.equals(AIR) ? EMPTY : engine.withMembership(p,id);
@@ -84,7 +105,7 @@ final class SurfaceFinder {
             var at = pos(outside);
             if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return false;
             var state = level.getBlockState(at);
-            return state.isAir() || extruding && ExtrudePlants.replaceable(state);
+            return extruding ? ExtrudePlants.open(state) : state.isAir();
         });
     }
 }

@@ -517,6 +517,7 @@ final class MaterialFreedomTests {
                         && inventory.add(new ItemStack(Items.COARSE_DIRT, 1)), "Could not fund the terrain extrusion");
         equip("mallet");
         ToolItem.setMode(player, "extrude");
+        checkPartialSurfaceBridge();
         var level = helper.getLevel();
         var journal = BuildService.journal(level);
         var before = journal.load().timelines().get(player.getUUID());
@@ -562,6 +563,49 @@ final class MaterialFreedomTests {
             checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
             checkTallGrass(tallGround, true);
         };
+    }
+
+    private void checkPartialSurfaceBridge() {
+        var start = CENTER.north().above(3);
+        var bridge = start.east();
+        var end = bridge.east();
+        helper.setBlock(start, Blocks.STONE);
+        helper.setBlock(bridge, Blocks.STONE_SLAB);
+        helper.setBlock(end, Blocks.ANDESITE);
+        var at = helper.absolutePos(start);
+        var first = new Point(at.getX(), at.getY(), at.getZ());
+        var slab = first.offset(1, 0, 0);
+        var last = first.offset(2, 0, 0);
+        var up = new Point(0, 1, 0);
+        var world = new BuildService.World(helper.getLevel(), player);
+        helper.assertTrue(SurfaceFinder.scan(world, first, up).keySet().equals(Set.of(first)),
+                "A bottom slab connected two exposed full blocks during Extrude surface selection");
+        helper.assertTrue(SurfaceFinder.scan(world, slab, up).keySet().equals(Set.of(slab)),
+                "An explicit slab selection should select exactly the slab");
+        helper.assertTrue(SurfaceFinder.scan(world, last, up).keySet().equals(Set.of(last)),
+                "The full block beyond the slab should be exposed and individually selectable");
+
+        helper.setBlock(bridge.below(), Blocks.DIRT);
+        helper.setBlock(bridge, Blocks.SHORT_GRASS);
+        helper.assertBlockPresent(Blocks.SHORT_GRASS, bridge);
+        helper.assertTrue(SurfaceFinder.scan(world, first, up).keySet().equals(Set.of(first)),
+                "Short grass in the source plane connected two exposed full blocks during Extrude surface selection");
+
+        var fenceRow = start.south(2);
+        helper.setBlock(fenceRow.east(2), Blocks.STONE_SLAB);
+        helper.setBlock(fenceRow.south(), Blocks.STONE);
+        helper.setBlock(fenceRow, Blocks.OAK_FENCE.defaultBlockState()
+                .setValue(BlockStateProperties.EAST, true).setValue(BlockStateProperties.SOUTH, true));
+        helper.setBlock(fenceRow.east(), Blocks.SPRUCE_FENCE.defaultBlockState().setValue(BlockStateProperties.WEST, true));
+        helper.assertTrue(helper.getBlockState(fenceRow).getValue(BlockStateProperties.EAST)
+                        && helper.getBlockState(fenceRow.east()).getValue(BlockStateProperties.WEST),
+                "The oak and spruce fence posts should connect in the fixture");
+        var oak = first.offset(0, 0, 2);
+        var spruce = oak.offset(1, 0, 0);
+        var fences = Set.of(oak, spruce);
+        helper.assertTrue(SurfaceFinder.scan(world, oak, up).keySet().equals(fences)
+                        && SurfaceFinder.scan(world, spruce, up).keySet().equals(fences),
+                "A fence seed should select both fence materials without including the adjacent slab or full block");
     }
 
     private void offerRaisedGround(BlockPos first, BlockPos second, BlockPos third, Vec3 hit, ExtrudeStop stop) {
