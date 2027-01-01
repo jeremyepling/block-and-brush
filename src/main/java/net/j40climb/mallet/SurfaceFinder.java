@@ -78,7 +78,11 @@ final class SurfaceFinder {
         if (block instanceof SlabBlock) return SlabBlock.class;
         if (block instanceof FenceGateBlock) return FenceGateBlock.class;
         if (block instanceof TrapDoorBlock) return TrapDoorBlock.class;
-        if (block instanceof IronBarsBlock && block != Blocks.IRON_BARS) return IronBarsBlock.class;
+        // Panes and metal bars share a base class, including weathering copper bars.
+        if (block == Blocks.GLASS_PANE || block instanceof StainedGlassPaneBlock) return StainedGlassPaneBlock.class;
+        if (block instanceof IronBarsBlock) return IronBarsBlock.class;
+        if (block instanceof CarpetBlock) return CarpetBlock.class;
+        if (block instanceof CandleBlock) return CandleBlock.class;
         return block;
     }
 
