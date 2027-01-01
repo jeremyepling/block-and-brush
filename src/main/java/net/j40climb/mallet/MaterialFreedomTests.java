@@ -535,7 +535,7 @@ final class MaterialFreedomTests {
             helper.assertTrue(ray != null && ray.getBlockPos().equals(target) && ray.getDirection() == Direction.UP,
                     "Extrude should aim through short grass to the dirt's top face");
 
-            offerRaisedGround(target, other, third);
+            offerRaisedGround(target, other, third, ray.getLocation(), ExtrudeStop.MANUAL);
             helper.setBlock(coarseDirt.above(), Blocks.STONE);
             // Keep the exact displayed offer. A fresh preview would hide the stale destination.
             action(Action.BUILD);
@@ -545,7 +545,7 @@ final class MaterialFreedomTests {
                     "Refusing the changed Extrude destination altered history");
 
             helper.setBlock(coarseDirt.above(), Blocks.FERN);
-            offerRaisedGround(target, other, third);
+            offerRaisedGround(target, other, third, ray.getLocation(), ExtrudeStop.PLAYER);
             action(Action.BUILD);
             checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
             checkTallGrass(tallGround, true);
@@ -564,16 +564,20 @@ final class MaterialFreedomTests {
         };
     }
 
-    private void offerRaisedGround(BlockPos first, BlockPos second, BlockPos third) {
+    private void offerRaisedGround(BlockPos first, BlockPos second, BlockPos third, Vec3 hit, ExtrudeStop stop) {
         var selection = Set.of(first, second, third);
-        var hover = requestGroundExtrude(first, 0, List.of());
+        // Delayed server tests cannot read the mock client's outbound queue synchronously.
+        var hover = MalletService.offer(player, ++id, first, Direction.UP, List.of(), hit);
         helper.assertTrue(hover.message().isEmpty() && Set.copyOf(hover.candidate()).equals(selection),
                 "Expected only the three exposed ground blocks beneath the vegetation: " + hover);
         long pin = id;
+        action(Action.DISPLAY);
         action(Action.SELECT);
-        var preview = requestGroundExtrude(first, pin,
-                List.of(new Step("stop", ExtrudeStop.MANUAL.choice()), new Step("height", 1)));
+        var stopStep = new Step("stop", stop.choice());
+        var steps = stop.manualDistance() ? List.of(stopStep, new Step("height", 1)) : List.of(stopStep);
+        var preview = MalletService.offer(player, ++id, first, Direction.UP, steps, hit);
         helper.assertTrue(preview.message().isEmpty() && preview.blocked().isEmpty() && !preview.creative()
+                        && preview.stop() == stop
                         && Set.copyOf(preview.selected()).equals(selection)
                         && preview.placements().equals(Map.of(
                                 new Point(first.getX(), first.getY() + 1, first.getZ()), "minecraft:dirt",
@@ -581,22 +585,9 @@ final class MaterialFreedomTests {
                                 new Point(third.getX(), third.getY() + 1, third.getZ()), "minecraft:dirt"))
                         && preview.costs().equals(Map.of("minecraft:dirt", 2, "minecraft:coarse_dirt", 1)),
                 "Expected a paid one-layer Extrude through all three plants: " + preview);
-    }
-
-    private MalletPreview requestGroundExtrude(BlockPos target, long pin, List<Step> steps) {
-        MalletService.packet(player, new BrushPackets.Adjust(++id, target, Direction.UP, steps, pin));
-        for (Object message : fixture.channel().outboundMessages()) {
-            if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof BrushPackets.Scoped<?> body
-                    && body.body() instanceof BrushPackets.Ghost reply && reply.id() == id && reply.preview() != null) {
-                action(Action.DISPLAY);
-                return reply.preview();
-            }
-        }
-        //? if >=26.1 {
-        throw helper.assertionException("No terrain Extrude preview for request " + id);
-        //?} else {
-        /*throw new net.minecraft.gametest.framework.GameTestAssertException("No terrain Extrude preview for request " + id);
-        *///?}
+        // Request the same plan through the pin used by BUILD. The close blocker is changed only after DISPLAY.
+        MalletService.packet(player, new BrushPackets.Adjust(++id, first, Direction.UP, List.of(), pin));
+        helper.assertTrue(MalletService.accept(player, id), "Expected the selected terrain preview to be displayable: " + stop);
     }
 
     private void checkRaisedGround(BlockPos dirt, BlockPos coarseDirt, BlockPos step, BlockPos capped,
