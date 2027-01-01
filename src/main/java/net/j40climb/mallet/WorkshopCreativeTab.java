@@ -5,7 +5,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 final class WorkshopCreativeTab {
@@ -13,10 +12,6 @@ final class WorkshopCreativeTab {
     private static final Identifier MALLET = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet");
 
     private WorkshopCreativeTab() {}
-
-    static boolean visible(Item item) {
-        return !(item instanceof WorkshopItem tool && tool.creativeVariant);
-    }
 
     static CreativeModeTab build(CreativeModeTab.Builder builder, Consumer<CreativeModeTab.Output> items) {
         return builder

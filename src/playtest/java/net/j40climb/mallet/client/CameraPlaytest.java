@@ -11,6 +11,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -65,25 +66,28 @@ final class CameraPlaytest {
     }
 
     private void checkCreativeCatalog() {
-        test.client("populate Creative inventory tabs and search", mc -> {
-            CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), true, mc.level.registryAccess());
+        test.client("Creative tool catalog includes every variant without operator tab permission", mc -> {
+            CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), false, mc.level.registryAccess());
             var workshop = BuiltInRegistries.CREATIVE_MODE_TAB.getOptional(
                     Identifier.parse("block_and_brush:items")).orElseThrow();
-            Item mallet = tool("mallet").getItem();
-            require(workshop.getDisplayItems().stream().anyMatch(stack -> stack.is(mallet)),
-                    "Creative workshop tab did not populate its regular Mallet");
-            require(CreativeModeTabs.searchTab().getDisplayItems().stream().anyMatch(stack -> stack.is(mallet)),
-                    "Creative search did not include the regular Mallet");
-            for (String name : List.of("creative_mallet", "creative_paintbrush", "creative_sculptors_chisel",
-                    "creative_architects_sketchbook", "creative_architects_camera")) {
-                Item item = tool(name).getItem();
-                require(CreativeModeTabs.allTabs().stream().noneMatch(tab ->
-                                tab.getDisplayItems().stream().anyMatch(stack -> stack.is(item))
-                                || tab.getSearchTabDisplayItems().stream().anyMatch(stack -> stack.is(item))),
-                        name + " appeared in a populated Creative tab or search");
+            var tools = BuiltInRegistries.CREATIVE_MODE_TAB.getOptional(
+                    Identifier.parse("minecraft:tools_and_utilities")).orElseThrow();
+            var search = CreativeModeTabs.searchTab();
+            for (String name : List.of("mallet", "paintbrush", "sculptors_chisel",
+                    "architects_sketchbook", "architects_camera")) {
+                for (var tab : List.of(workshop, tools, search)) {
+                    checkCatalogEntry(tab, name);
+                    checkCatalogEntry(tab, "creative_" + name);
+                }
             }
             return true;
         });
+    }
+
+    private static void checkCatalogEntry(CreativeModeTab tab, String name) {
+        Item item = tool(name).getItem();
+        long count = tab.getDisplayItems().stream().filter(stack -> stack.is(item)).count();
+        require(count == 1, "Expected one " + name + " in " + tab.getDisplayName().getString() + ", found " + count);
     }
 
     private void checkSwapWhileFlying() {

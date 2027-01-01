@@ -291,9 +291,11 @@ Roof dimensions come from your two corners and overhang on every tier. The world
 
 Creative Paintbrush and Chisel edits can use any tier up to the shared limit of 32,768 changed blocks per operation.
 
-## Command-only Creative tools
+## Creative tools
 
-With permission to use `/give`, run any of these commands. The glint distinguishes these tools from the craftable versions. They have no recipes or Creative inventory entries.
+Open the Creative inventory and select **Tools & Utilities** or **Block & Brush**. Each Creative tool appears alongside its regular versions and has a glint. You can also search for **Creative Mallet**, **Creative Paintbrush**, **Creative Sculptor's Chisel**, **Creative Architect's Sketchbook** or **Creative Architect's Camera**.
+
+Creative tools have no crafting recipes. If you have permission to use `/give`, these commands also work.
 
 ```mcfunction
 /give @s block_and_brush:creative_mallet

@@ -20,9 +20,9 @@ Roofs retain a UUID, role and, for editable roofs, their footprint and profile. 
 
 Mallet tiers supply presets. Geometry and movement can exceed the presets. One preview and history transaction share a 32,768-cell memory budget. Packet positions use signed deltas and ordered vertices. Survival Paintbrush tiers retain their own change budgets. Replay always processes the entire original edit and checks the original creative or survival payment policy again.
 
-### Command-only variants
+### Creative variants
 
-`WorkshopItem` identifies the command-only variants at registration. Both loaders filter them out of the mod and vanilla tool tabs. The glint is cosmetic. Neither a stack component nor a packet grants access.
+`WorkshopItem` identifies each Creative variant at registration. Both loaders include the full catalog in the Block & Brush and Tools & Utilities tabs and Creative search. The glint is cosmetic. Neither a stack component nor a packet grants access.
 
 `ToolItem.creativeBuilding` checks the real game mode and the registered building tool in the server player's main hand. Quotes, suggestions, tier limits, storage lookups, commits and history use this same decision. The journal’s Creative flag records a free transaction. Replay requires the same payment rules, so a paid edit cannot turn into a free refund. `PreviewBinding` still checks the physical stack and actual game mode. World permissions and the shared plan limit always apply.
 

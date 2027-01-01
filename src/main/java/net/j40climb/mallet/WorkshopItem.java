@@ -3,7 +3,7 @@ package net.j40climb.mallet;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Item;
 
-/** A command-only variant is a separate registered item. Its glint is cosmetic. */
+/** Each Creative variant is a separate registered item. Its glint is cosmetic. */
 abstract class WorkshopItem extends Item {
     final boolean creativeVariant;
 
