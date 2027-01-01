@@ -165,7 +165,7 @@ final class ShapePlacementPlaytest {
         var corner = cells(FIRST, last.east(2).above());
         var wider = cells(FIRST, last.east(2));
         test.client("Rectangle defaults to Scroll handles", mc -> WorkshopTarget.rectangleGesture().equals("scroll"));
-        compareHeldKey(wall);
+        compareHeldKey(wall, last);
 
         wallHandle("center", 8.5, 163.5);
         scrollWall(wall);
@@ -369,18 +369,18 @@ final class ShapePlacementPlaytest {
         test.client("Rectangle adjustment method is now " + expected, mc -> WorkshopTarget.rectangleGesture().equals(expected));
     }
 
-    private void compareHeldKey(Set<BlockPos> wall) {
+    private void compareHeldKey(Set<BlockPos> wall, BlockPos last) {
         test.client("press and hold M on the locked Rectangle", mc -> {
-            if (!wallPreview(wall)) return false;
+            if (!preview("rectangle", true, false, FIRST, last, wall)) return false;
             comparisonEventTick = mc.player.tickCount;
             comparisonKey(mc, InputConstants.PRESS);
             return true;
         });
         test.client("one M press selects Click on the same locked wall", mc ->
-                WorkshopTarget.rectangleGesture().equals("click") && wallPreview(wall));
+                WorkshopTarget.rectangleGesture().equals("click") && preview("rectangle", true, false, FIRST, last, wall));
         test.frame("rectangle-m-click", image -> image.getWidth() > 0);
         test.client("keep M held through the initial auto-repeat interval", mc -> {
-            requireClickOnWall(wall);
+            requireClickOnWall(wall, last);
             return mc.player.tickCount >= comparisonEventTick + 12;
         });
         for (int repeat = 0; repeat < 2; repeat++) {
@@ -390,7 +390,7 @@ final class ShapePlacementPlaytest {
                 return true;
             });
             test.client("M auto-repeat leaves Click and the locked wall intact", mc -> {
-                requireClickOnWall(wall);
+                requireClickOnWall(wall, last);
                 return mc.player.tickCount >= comparisonEventTick + 3;
             });
         }
@@ -400,17 +400,18 @@ final class ShapePlacementPlaytest {
             return true;
         });
         test.client("M release leaves Click and the locked wall intact", mc -> {
-            requireClickOnWall(wall);
+            requireClickOnWall(wall, last);
             return mc.player.tickCount >= comparisonEventTick + 3;
         });
         gesture("drag");
-        test.client("a fresh M tap selects Drag without changing either locked corner", mc -> wallPreview(wall));
+        test.client("a fresh M tap selects Drag without changing either locked corner", mc ->
+                preview("rectangle", true, false, FIRST, last, wall));
         test.frame("rectangle-m-drag", image -> image.getWidth() > 0);
         gesture("scroll");
     }
 
-    private static void requireClickOnWall(Set<BlockPos> wall) {
-        require(WorkshopTarget.rectangleGesture().equals("click") && wallPreview(wall),
+    private static void requireClickOnWall(Set<BlockPos> wall, BlockPos last) {
+        require(WorkshopTarget.rectangleGesture().equals("click") && preview("rectangle", true, false, FIRST, last, wall),
                 "Holding or releasing M changed the selected gesture or the locked wall");
     }
 
