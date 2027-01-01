@@ -88,9 +88,9 @@ With both corners locked, **right-click** to build. Existing blocks stay in plac
 
 In this Rectangle preview, aim at a square to move one edge or both sides of a corner. The center diamond moves the whole layer parallel to itself. Gold shows which part will move. Press **M** to compare three controls on the same selection. Each press switches once and shows the new control above the hotbar. You can rebind **Cycle Rectangle controls (preview)** in Controls.
 
-* **Scroll** starts active. Scroll up to expand or down to shrink, one block per notch. On the diamond, scroll up to move outward from the starting face.
+* **Drag** starts active. Aim at a handle to turn the crosshair into a gold arrow. Hold left-click and move in the direction of the arrow. When the arrow turns mint, release to set the adjustment.
+* **Scroll** lets you scroll up to expand or down to shrink, one block per notch. On the diamond, scroll up to move outward from the starting face.
 * **Click** lets you left-click a handle, aim, then left-click again to set it.
-* **Drag** lets you hold left-click on a handle, aim, then release to set it.
 
 With Click or Drag, aim higher or lower to adjust the diamond. Press **Escape** to cancel an active adjustment or undo one completed adjustment. Once those are undone, Escape frees the second corner, then the first. Changing controls during a grab cancels that grab.
 

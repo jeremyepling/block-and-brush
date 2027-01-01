@@ -4,6 +4,7 @@ import static net.j40climb.mallet.client.BrushPlaytest.require;
 import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,8 @@ final class ShapePlacementPlaytest {
     private static final BlockPos HOLLOW_CENTER = FIRST.offset(1, 1, 1);
     private static final Direction FIRST_FACE = Direction.EAST;
     private static final int STOCK = 64;
+    private static final int CURSOR_GOLD = 0xffffce62;
+    private static final int CURSOR_MINT = 0xffbdffec;
     private static final String RED = "minecraft:red_wool";
     private static final Identifier MALLET = Identifier.parse("block_and_brush:mallet");
     private static final Set<BlockPos> WALL_SUPPORTS = Set.of(WALL_FIRST_SUPPORT, WALL_SUPPORT, FLOOR_SUPPORT);
@@ -122,11 +125,13 @@ final class ShapePlacementPlaytest {
         test.client("live Rectangle has nine XY cells and an internal positioning grid", mc ->
                 preview("rectangle", false, false, FIRST, last, wall) && wallGrid());
         test.frame("rectangle-wall-live-grid", image -> image.getWidth() > 0);
-        gesture("click");
+        test.client("a live Rectangle defaults to Drag before any comparison input", mc ->
+                WorkshopTarget.rectangleGesture().equals("drag"));
+        gesture("scroll");
         test.client("an M tap keeps the nine live cells and the first pin", mc ->
                 preview("rectangle", false, false, FIRST, last, wall));
+        gesture("click");
         gesture("drag");
-        gesture("scroll");
 
         face("other support below the locked XY plane", FLOOR_SUPPORT, Direction.UP);
         test.client("aiming at an UP face changes the endpoint without turning the XY plane", mc -> {
@@ -164,7 +169,12 @@ final class ShapePlacementPlaytest {
         var edge = cells(FIRST, last.east());
         var corner = cells(FIRST, last.east(2).above());
         var wider = cells(FIRST, last.east(2));
-        test.client("Rectangle defaults to Scroll handles", mc -> WorkshopTarget.rectangleGesture().equals("scroll"));
+        test.client("the newly locked Rectangle still uses Drag", mc ->
+                WorkshopTarget.rectangleGesture().equals("drag") && wallPreview(wall));
+        dragCursor("rectangle-drag-edge", "east edge in Drag", 9.5, 163.5, RectangleEditor.Handle.E);
+        dragCursor("rectangle-drag-corner", "upper east corner in Drag", 9.5, 164.5, RectangleEditor.Handle.NE);
+        dragCursor("rectangle-drag-center", "center in Drag", 8.5, 163.5, RectangleEditor.Handle.CENTER);
+        gesture("scroll");
         compareHeldKey(wall, last);
 
         wallHandle("center", 8.5, 163.5);
@@ -174,7 +184,8 @@ final class ShapePlacementPlaytest {
         expectWall("Escape restores the original sheet", wall);
 
         wallHandle("east edge", 9.5, 163.5);
-        test.frame("rectangle-wall-scroll-east", image -> image.getWidth() > 0);
+        test.frame("rectangle-wall-scroll-east", image -> !cursorPixels(image, CURSOR_GOLD, 6)
+                && !cursorPixels(image, CURSOR_MINT, 6));
         scrollWall(wall);
         expectWall("east edge scroll adds one column", edge);
         wallHandle("upper east corner", 10.5, 164.5);
@@ -194,6 +205,9 @@ final class ShapePlacementPlaytest {
 
         gesture("drag");
         dragEast(edge, wider);
+        test.client("the held Drag cursor still owns the east edge", mc ->
+                WorkshopTarget.rectangle().grabbing() && WorkshopTarget.rectangle().hover(mc) == RectangleEditor.Handle.E);
+        test.frame("rectangle-drag-held", image -> cursorPixels(image, CURSOR_MINT, 10));
         test.client("Escape cancels the visibly resized draft while Attack stays held", mc -> {
             if (!mc.options.keyAttack.isDown() || !wallPreview(wider)) return false;
             tapEscape(mc);
@@ -358,6 +372,28 @@ final class ShapePlacementPlaytest {
         });
         wallHandle("one column farther east while dragging", 11.5, 163.5);
         test.client("held drag displays the fifteen-cell draft", mc -> mc.options.keyAttack.isDown() && wallPreview(resized));
+    }
+
+    private void dragCursor(String frame, String target, double x, double y, RectangleEditor.Handle handle) {
+        wallHandle(target, x, y);
+        test.client("hover the " + target + " with no active grab", mc -> WorkshopTarget.rectangleGesture().equals("drag")
+                && !WorkshopTarget.rectangle().grabbing() && WorkshopTarget.rectangle().hover(mc) == handle);
+        test.frame(frame, image -> cursorPixels(image, CURSOR_GOLD, 10) && !cursorPixels(image, CURSOR_MINT, 10));
+    }
+
+    private static boolean cursorPixels(NativeImage image, int color, int guiRadius) {
+        // Brush Studio uses GUI scale 2.
+        int radius = guiRadius * 2;
+        int centerX = image.getWidth() / 2;
+        int centerY = image.getHeight() / 2;
+        int matches = 0;
+        for (int y = centerY - radius; y <= centerY + radius; y++) {
+            for (int x = centerX - radius; x <= centerX + radius; x++) {
+                if ((PlaytestFrame.pixel(image, x, y) & 0xffffff) == (color & 0xffffff) && ++matches >= 2)
+                    return true;
+            }
+        }
+        return false;
     }
 
     private void gesture(String expected) {

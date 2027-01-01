@@ -23,7 +23,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
-/** Aiming never opens a screen. Keep the crosshair, hotbar and vanilla action bar clear. */
+/** In-world tool hints. Only an actionable drag handle replaces the ordinary crosshair. */
 final class MalletHud {
     static final Identifier ID = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet_preview");
     private static final int LEFT = 12, RIGHT = 210, HALF = 112;
@@ -273,6 +273,30 @@ final class MalletHud {
             resources(g, font, y, changes(impact), impact, replaced, p.creative(), p.costs(), p.stock(), status);
         }
         if (scaled) RadialButton.pop(g);
+        if (editing) {
+            var handle = editor.dragHandle(mc);
+            if (handle != null) dragCursor(g, mc, editor, handle);
+        }
+    }
+
+    private static void dragCursor(GuiGraphicsExtractor g, Minecraft mc, RectangleEditor editor, RectangleEditor.Handle handle) {
+        int x = g.guiWidth()/2, y = g.guiHeight()/2;
+        boolean held = editor.grabbing();
+        int accent = held ? 0xffbdffec : 0xffffce62;
+        RectangleCursor.draw(g,x,y,editor.cursorDirection(mc,handle),accent);
+
+        var binding = mc.options.keyAttack;
+        int button = mouseButton(binding);
+        String key = held ? "rectangle_release" : handle == RectangleEditor.Handle.CENTER ? "drag_layer"
+                : handle.u != 0 && handle.v != 0 ? "drag_corner" : "drag_edge";
+        String hint = label(key,button < 0 ? HudShortcut.label(binding) : "").stripLeading();
+        int icon = button >= 0 ? 13 : 0;
+        int width = Math.min(icon + mc.font.width(hint), x-21);
+        int left = x+12, top = y+12;
+        g.fill(left-5,top-4,left+width+5,top+13,0xe6171c20);
+        g.fill(left-5,top-4,left-4,top+13,accent);
+        if (button >= 0) mouse(g,left,top-1,button);
+        text(g,mc.font,hint,left+icon,top+1,width-icon,held ? accent : TEXT);
     }
 
     // Fit the actual rows, warnings and supplies above the hotbar and left of the crosshair.
@@ -727,15 +751,19 @@ final class MalletHud {
         control(g, font, pick.isUnbound() ? axis : pick, key, y, TEXT, alternate);
     }
 
-    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
-    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
-                                int y, int color, Object... suffix) {
-        int button = switch (binding.saveString()) {
+    private static int mouseButton(KeyMapping binding) {
+        return switch (binding.saveString()) {
             case "key.mouse.left" -> 0;
             case "key.mouse.middle" -> 1;
             case "key.mouse.right" -> 2;
             default -> -1;
         };
+    }
+
+    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
+    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
+                                int y, int color, Object... suffix) {
+        int button = mouseButton(binding);
         Object[] args = new Object[suffix.length + 1];
         args[0] = button < 0 ? HudShortcut.label(binding) : "";
         System.arraycopy(suffix, 0, args, 1, suffix.length);

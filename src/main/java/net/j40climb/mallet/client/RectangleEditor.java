@@ -55,7 +55,7 @@ final class RectangleEditor {
     private Grab grab;
     private Vec3 scrollRay, scrollEye;
     private Handle scrollHandle;
-    private Gesture gesture = Gesture.SCROLL;
+    private Gesture gesture = Gesture.DRAG;
     private boolean changed;
     KeyMapping comparison;
 
@@ -65,6 +65,25 @@ final class RectangleEditor {
     boolean active() { return current != null; }
     boolean grabbing() { return grab != null; }
     boolean changed() { return changed; }
+
+    Handle dragHandle(Minecraft mc) {
+        if (!active() || gesture != Gesture.DRAG || mc.options.keyAttack.isUnbound()
+                || !mc.options.getCameraType().isFirstPerson() || !state.adjusting()) return null;
+        return hover(mc);
+    }
+
+    int cursorDirection(Minecraft mc, Handle handle) {
+        // Project the resize direction onto the screen so opposite sides of a wall
+        // mirror the diagonals. The center always uses vertical motion for depth.
+        if (handle == Handle.CENTER) return 2;
+        var plane = current.plane();
+        float yaw = mc.player.getYRot();
+        var right = mc.player.calculateViewVector(0,yaw+90);
+        var down = mc.player.calculateViewVector(mc.player.getXRot()+90,yaw);
+        double x = handle.u * right.get(plane.u()) + handle.v * right.get(plane.v());
+        double y = handle.u * down.get(plane.u()) + handle.v * down.get(plane.v());
+        return Math.floorMod((int)Math.round(Math.atan2(y,x)*4/Math.PI),4);
+    }
 
     void lock(RectanglePlane plane, BlockPos end) {
         clear();
