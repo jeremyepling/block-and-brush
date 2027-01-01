@@ -18,6 +18,7 @@ final class WorkshopSelection {
     final WorkshopRender view = new WorkshopRender(this);
     final WorkshopInput input = new WorkshopInput(this);
     final RectangleEditor rectangle = new RectangleEditor(this);
+    final CubeEditor cube = new CubeEditor(this);
     final WorkshopQueries queries = new WorkshopQueries(this);
     final WorkshopTargeting target = new WorkshopTargeting(this);
     final RenderedRevision revision = new RenderedRevision();
@@ -131,8 +132,13 @@ final class WorkshopSelection {
                 && anchored.stack() == mc.player.getMainHandItem() && MalletWheelInput.screen(mc) == null;
     }
 
+    ShapeEditor<?,?> shapeEditor() {
+        return rectangle.active() ? rectangle : cube.active() ? cube : null;
+    }
+
     void forgetAnchor() {
         rectangle.clear();
+        cube.clear();
         anchor = null;
         revision.clear();
         anchored = null;

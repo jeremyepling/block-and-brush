@@ -60,7 +60,7 @@ final class RectangleGuides {
         return combined = List.copyOf(result);
     }
 
-    private record Grid(List<Line> lines, RectanglePlane plane, double depth) {
+    record Grid(List<Line> lines, RectanglePlane plane, double depth) {
         void line(double x, double y, double u, double v, int color) {
             var a = plane.point(x,y,depth);
             var b = plane.point(u,v,depth);

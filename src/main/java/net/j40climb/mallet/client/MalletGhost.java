@@ -74,7 +74,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             var replacements = new HashSet<>(preview.moveReplacements());
             OutlineEdges.trace(lines, replacements, CUT);
             crosses(lines,replacements);
-        } else if (!anchored || !preview.mode().equals("rectangle"))
+        } else if (!anchored || !net.j40climb.mallet.Tool.buildsBox(preview.mode()))
             OutlineEdges.trace(lines, preview.extension(), WheelPalette.HONEY);
         OutlineEdges.trace(lines, cutting, CUT);
         crosses(lines, cutting);

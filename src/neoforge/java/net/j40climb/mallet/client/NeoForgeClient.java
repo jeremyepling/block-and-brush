@@ -21,7 +21,7 @@ public final class NeoForgeClient {
         //? if <26.1 {
         /*NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) -> {
             if (net.neoforged.neoforge.client.gui.VanillaGuiLayers.CROSSHAIR.equals(event.getName())
-                    && WorkshopTarget.rectangle().dragHandle(Minecraft.getInstance()) != null)
+                    && WorkshopTarget.dragHint(Minecraft.getInstance()) != null)
                 event.setCanceled(true);
         });
         *///?}

@@ -149,10 +149,13 @@ final class MalletHud {
         String cycle = switchSelection ? WorkshopTarget.selectionLabel()
                 : extrusion != null || hud.cycle() || move != null ? "cycle" : "";
         String useHint = unchanged && adjusting ? "no_change" : cutPaste && adjusting ? "move_blocks" : hud.useHint();
-        var editor = WorkshopTarget.rectangle();
+        var editor = WorkshopTarget.comparisonEditor();
+        var comparison = WorkshopTarget.comparisonKey();
         boolean rectangle = p.mode().equals("rectangle");
-        boolean compare = rectangle && editor.comparison != null && !editor.comparison.isUnbound();
-        boolean editing = rectangle && editor.active();
+        boolean compare = editor != null && comparison != null && !comparison.isUnbound();
+        boolean editing = editor != null && editor.active();
+        boolean scrollResize = editing && editor.scrollMode();
+        boolean shiftFill = scrollResize && p.mode().equals("cube");
         if (editing) {
             canAttack = true;
             toggle = switch (editor.gesture()) {
@@ -163,13 +166,14 @@ final class MalletHud {
             if (editor.grabbing()) useHint = "";
         }
         var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
-                editing && editor.gesture().equals("scroll") ? "scroll_rectangle"
+                shiftFill ? "scroll_cube_resize" : scrollResize ? "scroll_rectangle"
                         : extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
                         : move != null && move.direction() == null ? "scroll_setting" : hud.scroll());
         var settings = move != null ? moveSettings(p, move)
                 : extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
         if (compare) controlHeight += CONTROL_ROW;
+        if (shiftFill) controlHeight += CONTROL_ROW;
         var motion = WorkshopTarget.motionAxis();
         String stage = move != null && motion == null ? label("adjusting") : hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
@@ -215,11 +219,15 @@ final class MalletHud {
         boolean scaled = scalePanel(g, bottom);
         String modeName = cutPaste ? label("pending_cut") : mode(edit && roof != null ? "roof" : p.mode());
         if (editing && editor.grabbing()) stage = label("adjusting");
-        String stageHint = rectangle && hud.cancel() ? stage + "  ·  " + label("back") : status(stage, hud.cancel());
+        String stageHint = editor != null && hud.cancel() ? stage + "  ·  " + label("back") : status(stage, hud.cancel());
         int y = section(g, font, 6, modeName, stageHint, height);
         y = actions.draw(g, mc, y);
+        if (shiftFill) {
+            control(g, font, mc.options.keyShift, "cube_shift_fill", y, TEXT);
+            y += CONTROL_ROW;
+        }
         if (compare) {
-            control(g, font, editor.comparison, "rectangle_" + editor.gesture(), y, TEXT);
+            control(g, font, comparison, "rectangle_" + editor.gesture(), y, TEXT);
             y += CONTROL_ROW;
         }
         Setting modifier = null;
@@ -273,22 +281,19 @@ final class MalletHud {
             resources(g, font, y, changes(impact), impact, replaced, p.creative(), p.costs(), p.stock(), status);
         }
         if (scaled) RadialButton.pop(g);
-        if (editing) {
-            var handle = editor.dragHandle(mc);
-            if (handle != null) dragCursor(g, mc, editor, handle);
-        }
+        var hint = WorkshopTarget.dragHint(mc);
+        if (hint != null) dragCursor(g, mc, hint);
     }
 
-    private static void dragCursor(GuiGraphicsExtractor g, Minecraft mc, RectangleEditor editor, RectangleEditor.Handle handle) {
+    private static void dragCursor(GuiGraphicsExtractor g, Minecraft mc, ShapeEditor.Hint cursor) {
         int x = g.guiWidth()/2, y = g.guiHeight()/2;
-        boolean held = editor.grabbing();
+        boolean held = cursor.held();
         int accent = held ? 0xffbdffec : 0xffffce62;
-        RectangleCursor.draw(g,x,y,editor.cursorDirection(mc,handle),accent);
+        RectangleCursor.draw(g,x,y,cursor.direction(),accent);
 
         var binding = mc.options.keyAttack;
         int button = mouseButton(binding);
-        String key = held ? "rectangle_release" : handle == RectangleEditor.Handle.CENTER ? "drag_layer"
-                : handle.u != 0 && handle.v != 0 ? "drag_corner" : "drag_edge";
+        String key = held ? "rectangle_release" : cursor.key();
         String hint = label(key,button < 0 ? HudShortcut.label(binding) : "").stripLeading();
         int icon = button >= 0 ? 13 : 0;
         int width = Math.min(icon + mc.font.width(hint), x-21);

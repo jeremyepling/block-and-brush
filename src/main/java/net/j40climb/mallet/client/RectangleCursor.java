@@ -2,12 +2,22 @@ package net.j40climb.mallet.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** Four orientations of the same double-headed arrow, aligned to GUI pixels. */
+/** Shared directional cursor for shape handles. */
 final class RectangleCursor {
+    static final int BOTH = 4;
     private static final int OUTLINE = 0xff102022;
     private RectangleCursor() {}
 
+    static int direction(double x, double y) {
+        return Math.floorMod((int)Math.round(Math.atan2(y,x)*4/Math.PI),4);
+    }
+
     static void draw(GuiGraphicsExtractor g, int x, int y, int direction, int accent) {
+        if (direction == BOTH) {
+            draw(g,x,y,0,accent);
+            draw(g,x,y,2,accent);
+            return;
+        }
         // Stroke first, then the bright center. Leave a sighting dot at the exact pick point.
         for (int pad = 1; pad >= 0; pad--) {
             int color = pad == 1 ? OUTLINE : accent;

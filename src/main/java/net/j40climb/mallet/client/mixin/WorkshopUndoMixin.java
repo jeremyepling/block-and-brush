@@ -41,9 +41,9 @@ abstract class WorkshopUndoMixin {
         if (key == InputConstants.KEY_ESCAPE && WorkshopClicks.escape(mc)) ci.cancel();
         else if (z && controlOnly && WorkshopUndo.press(mc)) ci.cancel();
         //? if >=26.1 {
-        else WorkshopClicks.rectanglePress(mc, binding -> binding.matches(event));
+        else WorkshopClicks.shapePress(mc, binding -> binding.matches(event));
         //?} else {
-        /*else WorkshopClicks.rectanglePress(mc, binding -> binding.matches(key, scan));
+        /*else WorkshopClicks.shapePress(mc, binding -> binding.matches(key, scan));
         *///?}
     }
 }

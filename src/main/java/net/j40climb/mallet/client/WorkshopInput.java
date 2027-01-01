@@ -1,6 +1,7 @@
 package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.BrushPackets.Action;
+import net.j40climb.mallet.CubeFrame;
 import net.j40climb.mallet.MalletPreview;
 import net.j40climb.mallet.RectanglePlane;
 import net.j40climb.mallet.Tool;
@@ -83,8 +84,9 @@ final class WorkshopInput {
             return true;
         }
         if (!state.adjusting()) return false;
-        if (state.rectangle.active()) {
-            if (state.rectangle.back()) return true;
+        var editor = state.shapeEditor();
+        if (editor != null) {
+            if (editor.back()) return true;
             state.selection = state.anchored;
             state.release(Action.RELEASE);
             state.resetAim();
@@ -97,8 +99,9 @@ final class WorkshopInput {
 
     boolean toggleAnchor() {
         if (state.adjusting()) {
-            if (state.rectangle.active()) {
-                if (state.target.aimingMallet() && state.rectangle.active()) state.rectangle.attack(Minecraft.getInstance());
+            var editor = state.shapeEditor();
+            if (editor != null) {
+                if (state.target.aimingMallet() && editor.active()) editor.attack(Minecraft.getInstance());
                 return true;
             }
             if (state.anchor.adjustable() && state.target.placementRay(Minecraft.getInstance()) == null) return true;
@@ -125,6 +128,7 @@ final class WorkshopInput {
             boolean surfaceMode = Tool.usesSurface(state.preview.shape());
             boolean corners = state.corners(state.preview.mode());
             boolean first = corners && state.preview.vertices().isEmpty();
+            if (!first && state.preview.mode().equals("cube") && state.preview.extension().isEmpty()) return true;
             boolean select = surfaceMode && !first;
             if (surfaceMode && state.choice.box() && !state.preview.selected().isEmpty()) return true;
             if (first || select || state.preview.chisel() != null || !corners && state.preview.shape().equals("line")) {
@@ -160,6 +164,10 @@ final class WorkshopInput {
                     state.preview.mode().equals("roof") || state.preview.roof() != null);
             if (state.anchor.mode().equals("rectangle") && state.anchored.plane() != null)
                 state.rectangle.lock(state.anchored.plane(),state.aim.pos());
+            if (state.anchor.mode().equals("cube")) {
+                var cornersShown = state.preview.extension();
+                state.cube.lock(CubeFrame.between(cornersShown.getFirst(),cornersShown.getLast()));
+            }
             if (MalletControls.transforms(state.anchor.mode())) {
                 move = new MalletControls.MoveCycle(state.preview.arrows().values().iterator().next());
             }
@@ -170,7 +178,7 @@ final class WorkshopInput {
                     : MalletControls.Pivot.of(state.preview.selected(),state.aim.pos());
             state.queries.action(state.anchor.id(),Action.ANCHOR);
             // Pinning can leave the server preview identical while changing its presentation.
-            if (state.rectangle.active() || MalletControls.transforms(state.anchor.mode())
+            if (state.shapeEditor() != null || MalletControls.transforms(state.anchor.mode())
                     || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
         }
         return true;
@@ -272,7 +280,8 @@ final class WorkshopInput {
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (state.rectangle.grabbing() || !state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
+        var editor = state.shapeEditor();
+        if (editor != null && editor.grabbing() || !state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
                 state.preview.selected().size(), state.preview.height(), state.preview.stop(), state.choice.alternate())
                 || !state.preview.message().isBlank() && (state.preview.chisel() != null
                         || MalletControls.transforms(state.preview.mode()) || Tool.capturing(state.preview.mode())
@@ -345,8 +354,9 @@ final class WorkshopInput {
 
     boolean scroll(double delta) {
         if (delta == 0) return false;
-        if (state.rectangle.active() && state.adjusting()) {
-            if (state.target.aimingMallet() && state.rectangle.active()) state.rectangle.scroll(Minecraft.getInstance(),delta);
+        var editor = state.shapeEditor();
+        if (editor != null && state.adjusting()) {
+            if (state.target.aimingMallet() && editor.active()) editor.scroll(Minecraft.getInstance(),delta);
             return true;
         }
         if (state.selection != null && (state.sculpting() || state.selection.capturesScroll())) {
@@ -377,7 +387,6 @@ final class WorkshopInput {
         }
         if (!adjustInput()) return false;
         if (state.anchor.radiusOnly()) return enqueue("radius", delta);
-        if (state.anchor.mode().equals("cube")) return enqueue("fill",delta);
         consumeAxisInputs();
         if (MalletControls.transforms(state.anchor.mode())) {
             var positive = move.direction();

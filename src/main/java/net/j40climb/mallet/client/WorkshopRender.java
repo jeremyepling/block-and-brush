@@ -21,6 +21,7 @@ final class WorkshopRender {
     private final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
     private final FirstPoint cursor = new FirstPoint();
     private final RectangleGuides guides = new RectangleGuides();
+    private final CubeGuides cubeGuides = new CubeGuides();
     final MalletRuler ruler = new MalletRuler();
     Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
     private List<Line> combined = List.of();
@@ -33,6 +34,7 @@ final class WorkshopRender {
     void resetAim() {
         ruler.clear();
         guides.clear();
+        cubeGuides.clear();
         clearHover();
         brushOutline.clear();
         visual = null;
@@ -62,6 +64,8 @@ final class WorkshopRender {
         var screen = MalletWheelInput.screen(mc);
         if (screen != null && !(screen instanceof BrushScreen)) return List.of();
         if (locked.isEmpty()) {
+            if (state.cube.active() && visual != null && visual.mode().equals("cube") && !visual.extension().isEmpty())
+                return cubeGuides.overlay(hover,visual.extension(),state.cube.hover(mc),state.cube.grabbing(),mc.player.getEyePosition());
             var pin = state.anchored != null ? state.anchored : state.selection;
             if (pin != null && pin.plane() != null && visual != null && visual.mode().equals("rectangle")
                     && !visual.vertices().isEmpty())
@@ -164,7 +168,7 @@ final class WorkshopRender {
 
     void tick(Minecraft mc) {
         if (state.owner != null && state.owner.item().tool.usesMalletPreview() && state.level != null && MalletWheelInput.screen(mc) == null) {
-            if (state.rectangle.active() || state.selection != null && state.selection.plane() != null) {
+            if (state.shapeEditor() != null || state.selection != null && state.selection.plane() != null) {
                 ruler.clear();
                 return;
             }

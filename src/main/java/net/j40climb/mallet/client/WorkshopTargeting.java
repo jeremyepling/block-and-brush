@@ -23,7 +23,8 @@ final class WorkshopTargeting {
 
     boolean aimingAtBlock() {
         if (state.anchor == null) return state.aim != null && !state.aim.miss();
-        if (state.rectangle.active()) return state.rectangle.hover(Minecraft.getInstance()) != null;
+        var editor = state.shapeEditor();
+        if (editor != null) return editor.hover(Minecraft.getInstance()) != null;
         // The ruler checks the live block ray. Air can reposition only to a new empty target.
         return state.choice.air() || Tool.buildsBox(state.choice.mode())
                 ? placementRay(Minecraft.getInstance()) != null : state.view.ruler.hasHit();

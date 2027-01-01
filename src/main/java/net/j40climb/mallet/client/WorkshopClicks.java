@@ -11,15 +11,15 @@ public final class WorkshopClicks {
     private WorkshopClicks() {}
 
     /** Handle the initial keyboard press once, without swallowing any other key mappings. */
-    public static void rectanglePress(Minecraft mc, Predicate<KeyMapping> matches) {
+    public static void shapePress(Minecraft mc, Predicate<KeyMapping> matches) {
         //? if >=26.3 {
         /*if (mc.gui.overlay() != null) return;
         *///?} else {
         if (mc.getOverlay() != null) return;
         //?}
-        var editor = WorkshopTarget.rectangle();
-        var binding = editor.comparison;
-        if (binding == null || binding.isUnbound() || !matches.test(binding)) return;
+        var editor = WorkshopTarget.comparisonEditor();
+        var binding = WorkshopTarget.comparisonKey();
+        if (editor == null || binding == null || binding.isUnbound() || !matches.test(binding)) return;
         //? if neoforge {
         if (!binding.getKeyModifier().isActive(binding.getKeyConflictContext())) return;
         //?}
