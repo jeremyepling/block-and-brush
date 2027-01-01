@@ -50,6 +50,7 @@ final class ShapePlacementPlaytest {
     private final BrushPlaytest test;
     private int canceledDragReleaseTick;
     private int refusedScrollTick;
+    private int comparisonEventTick;
 
     ShapePlacementPlaytest(BrushPlaytest test) { this.test = test; }
 
@@ -121,6 +122,11 @@ final class ShapePlacementPlaytest {
         test.client("live Rectangle has nine XY cells and an internal positioning grid", mc ->
                 preview("rectangle", false, false, FIRST, last, wall) && wallGrid());
         test.frame("rectangle-wall-live-grid", image -> image.getWidth() > 0);
+        gesture("click");
+        test.client("an M tap keeps the nine live cells and the first pin", mc ->
+                preview("rectangle", false, false, FIRST, last, wall));
+        gesture("drag");
+        gesture("scroll");
 
         face("other support below the locked XY plane", FLOOR_SUPPORT, Direction.UP);
         test.client("aiming at an UP face changes the endpoint without turning the XY plane", mc -> {
@@ -159,6 +165,7 @@ final class ShapePlacementPlaytest {
         var corner = cells(FIRST, last.east(2).above());
         var wider = cells(FIRST, last.east(2));
         test.client("Rectangle defaults to Scroll handles", mc -> WorkshopTarget.rectangleGesture().equals("scroll"));
+        compareHeldKey(wall);
 
         wallHandle("center", 8.5, 163.5);
         scrollWall(wall);
@@ -354,11 +361,62 @@ final class ShapePlacementPlaytest {
     }
 
     private void gesture(String expected) {
-        test.client("cycle the Rectangle adjustment binding", mc -> {
-            KeyMapping.click(PlaytestInput.binding(InputConstants.KEY_M));
+        test.client("tap M through Minecraft's keyboard handler", mc -> {
+            comparisonKey(mc, InputConstants.PRESS);
+            comparisonKey(mc, InputConstants.RELEASE);
             return true;
         });
         test.client("Rectangle adjustment method is now " + expected, mc -> WorkshopTarget.rectangleGesture().equals(expected));
+    }
+
+    private void compareHeldKey(Set<BlockPos> wall) {
+        test.client("press and hold M on the locked Rectangle", mc -> {
+            if (!wallPreview(wall)) return false;
+            comparisonEventTick = mc.player.tickCount;
+            comparisonKey(mc, InputConstants.PRESS);
+            return true;
+        });
+        test.client("one M press selects Click on the same locked wall", mc ->
+                WorkshopTarget.rectangleGesture().equals("click") && wallPreview(wall));
+        test.frame("rectangle-m-click", image -> image.getWidth() > 0);
+        test.client("keep M held through the initial auto-repeat interval", mc -> {
+            requireClickOnWall(wall);
+            return mc.player.tickCount >= comparisonEventTick + 12;
+        });
+        for (int repeat = 0; repeat < 2; repeat++) {
+            test.client("send M auto-repeat through Minecraft's keyboard handler", mc -> {
+                comparisonEventTick = mc.player.tickCount;
+                comparisonKey(mc, InputConstants.REPEAT);
+                return true;
+            });
+            test.client("M auto-repeat leaves Click and the locked wall intact", mc -> {
+                requireClickOnWall(wall);
+                return mc.player.tickCount >= comparisonEventTick + 3;
+            });
+        }
+        test.client("release M through Minecraft's keyboard handler", mc -> {
+            comparisonEventTick = mc.player.tickCount;
+            comparisonKey(mc, InputConstants.RELEASE);
+            return true;
+        });
+        test.client("M release leaves Click and the locked wall intact", mc -> {
+            requireClickOnWall(wall);
+            return mc.player.tickCount >= comparisonEventTick + 3;
+        });
+        gesture("drag");
+        test.client("a fresh M tap selects Drag without changing either locked corner", mc -> wallPreview(wall));
+        test.frame("rectangle-m-drag", image -> image.getWidth() > 0);
+        gesture("scroll");
+    }
+
+    private static void requireClickOnWall(Set<BlockPos> wall) {
+        require(WorkshopTarget.rectangleGesture().equals("click") && wallPreview(wall),
+                "Holding or releasing M changed the selected gesture or the locked wall");
+    }
+
+    private static void comparisonKey(Minecraft mc, int action) {
+        require(screen(mc) == null, "Rectangle comparison key requires the in-game view");
+        PlaytestInput.key(mc, InputConstants.KEY_M, 0, action);
     }
 
     private void wallHandle(String name, double x, double y) {

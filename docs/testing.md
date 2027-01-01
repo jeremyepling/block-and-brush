@@ -83,6 +83,8 @@ Cube locks a 26-cell shell from one block face and one eight-block air target. A
 
 At the Overworld build limit, scrolling the center of a Y=319 Rectangle upward keeps the drawn nine-cell preview, both pins and its quote. Scroll the east edge, then aim and scroll west before the east resize reply. Only one east column should be added. Escape undoes that resize and returns through the two corner selections. Blocks and stock stay intact.
 
+The comparison binding is exercised through Minecraft's keyboard handler while a Rectangle is live and after it is locked. A held M press switches Scroll to Click once. Repeats and release keep Click, then a fresh tap selects Drag. Inspect `rectangle-m-click.png` and `rectangle-m-drag.png` for the corresponding HUD hints.
+
 For the shader comparison, run the full studio once with no scenario switch and once with `-Shaders`. The latter copies Iris, Sodium and Complementary Reimagined from the matching profile and enables the pack only in the disposable game. Check the purple Paintbrush stroke and white Mallet edge against both dark flanks. Use `-Ecosystem -Shaders` for the tool conflicts. When Wands is present, the test client supplies its held J input at the native keyboard read so the real binding still opens the palette. The production jar contains no keyboard adapter.
 
 ### Two-corner selection across targets
