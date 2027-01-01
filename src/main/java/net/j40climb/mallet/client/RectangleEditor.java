@@ -64,7 +64,6 @@ final class RectangleEditor {
     boolean active() { return current != null; }
     boolean grabbing() { return grab != null; }
     boolean changed() { return changed; }
-    RectangleFrame current() { return current; }
 
     void lock(RectanglePlane plane, BlockPos end) {
         clear();
@@ -87,6 +86,14 @@ final class RectangleEditor {
 
     private void show(RectangleFrame next) {
         if (next.equals(current) || !next.inRange(base)) return;
+        // Keep both pins and the last quote at the world limits. The server still
+        // checks the actual cells, permissions and cost for each accepted draft.
+        var low = next.corner(false,false);
+        var high = next.corner(true,true);
+        var level = state.level;
+        if (!level.isInWorldBounds(low) || !level.isInWorldBounds(high)
+                || !level.getWorldBorder().isWithinBounds(low) || !level.getWorldBorder().isWithinBounds(high)
+                || !level.hasChunksAt(low,high)) return;
         current = next;
         changed = true;
         state.withdraw();
@@ -124,7 +131,10 @@ final class RectangleEditor {
         if (grab != null) return grab.handle();
         if (scrollHandle != null && (scrollEye.distanceToSqr(mc.player.getEyePosition()) > .0025
                 || scrollRay.distanceToSqr(ToolTarget.look(mc.player)) > .0001)) scrollHandle = null;
-        return scrollHandle != null ? scrollHandle : Handle.at(current,cursor(mc,current));
+        // Continue one burst on the same handle. A different handle can only be
+        // picked once the new shape has actually been drawn.
+        if (scrollHandle != null) return scrollHandle;
+        return state.previewReady() ? Handle.at(current,cursor(mc,current)) : null;
     }
 
     void scroll(Minecraft mc, double delta) {

@@ -93,6 +93,10 @@ public final class WorkshopTarget {
     static void bindRectangle(KeyMapping key) { state.rectangle.comparison = key; }
     static String rectangleGesture() { return state.rectangle.gesture(); }
     static RectangleEditor rectangle() { return state.rectangle; }
+    static Direction.Axis rectangleNormal() {
+        var pin = state.anchored != null ? state.anchored : state.selection;
+        return pin == null || pin.plane() == null ? Direction.Axis.Y : pin.plane().normal();
+    }
     static KeyMapping axisKey() { return state.input.axisKey(); }
     static String chiselAxis() { return state.input.chiselAxis(); }
     static MalletControls.Axis axis() { return state.input.axis(); }

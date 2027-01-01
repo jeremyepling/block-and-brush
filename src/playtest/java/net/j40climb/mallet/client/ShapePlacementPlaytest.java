@@ -49,6 +49,7 @@ final class ShapePlacementPlaytest {
     private static final Set<BlockPos> CUBE_SUPPORTS = Set.of(FIRST_SUPPORT);
     private final BrushPlaytest test;
     private int canceledDragReleaseTick;
+    private int refusedScrollTick;
 
     ShapePlacementPlaytest(BrushPlaytest test) { this.test = test; }
 
@@ -71,6 +72,7 @@ final class ShapePlacementPlaytest {
         mode("rectangle");
         wallRectangle();
         floorRectangle();
+        ceilingRectangle();
         test.server("restore the original low platform and supports for Cube", p -> {
             p.level().removeBlock(FLOOR_FIRST_SUPPORT, false);
             p.level().removeBlock(FLOOR_SUPPORT, false);
@@ -241,6 +243,81 @@ final class ShapePlacementPlaytest {
         test.client("Escape leaves an unpinned Rectangle", mc -> screen(mc) == null && unpinned("rectangle"));
         test.server("the unbuilt XZ rectangle leaves world and stock intact", p ->
                 matches(p.level(), FLOOR_SUPPORTS, Set.of()) && balance(p, STOCK));
+    }
+
+    private void ceilingRectangle() {
+        var first = new BlockPos(7, 319, 11);
+        var last = new BlockPos(9, 319, 13);
+        var platform = new BlockPos(7, 319, 6);
+        var square = cells(first, last);
+        var expanded = cells(first, last.east());
+        test.server("prepare UP supports for Rectangle at the Overworld build limit", p -> {
+            var level = PlaytestWorld.level(p);
+            for (var pos : List.of(platform, first.below(), last.below()))
+                level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            PlaytestWorld.teleport(p, level, 7.5, 320, 6.5, 0);
+            return ceilingIntact(p, first, last, platform);
+        });
+        test.client("stand above the legal top layer and see both supports", mc ->
+                Math.abs(mc.player.getY() - 320) < .01 && mc.level.getBlockState(platform).is(Blocks.STONE)
+                        && mc.level.getBlockState(first.below()).is(Blocks.STONE)
+                        && mc.level.getBlockState(last.below()).is(Blocks.STONE));
+        gesture("scroll");
+        face("build-limit first corner", first.below(), Direction.UP);
+        pin("rectangle", first, "the first build-limit support's UP face");
+        // Aim at the backing UP face itself. From this shallow viewpoint the ray crosses y319.5 a cell early.
+        face("build-limit opposite corner", last.below(), Direction.UP);
+        lock("rectangle", first, last, square);
+
+        aim("center handle above the top legal layer", new Vec3(8.5, 320.005, 12.5));
+        test.client("scroll up on the center, which would move the Rectangle to illegal y320", mc -> {
+            if (!preview("rectangle", true, false, first, last, square)) return false;
+            require(WorkshopTarget.rectangle().hover(mc) == RectangleEditor.Handle.CENTER,
+                    "Build-limit test must actually target the center handle");
+            refusedScrollTick = mc.player.tickCount;
+            return ReachPlaytest.scroll(mc, 1, 0);
+        });
+        test.client("refused lift preserves the drawn square, both pins and nine-wool quote", mc -> {
+            require(preview("rectangle", true, false, first, last, square),
+                    "Build-limit refusal withdrew the locked Rectangle or changed its quote");
+            return mc.player.tickCount >= refusedScrollTick + 6;
+        });
+        test.server("the refused lift changed no blocks or stock", p -> ceilingIntact(p, first, last, platform));
+
+        aim("east edge handle for a legal top-layer resize", new Vec3(9.5, 320.005, 12.5));
+        test.client("scroll the east edge, then re-aim and scroll west before the first reply", mc -> {
+            if (!preview("rectangle", true, false, first, last, square)) return false;
+            require(WorkshopTarget.rectangle().hover(mc) == RectangleEditor.Handle.E,
+                    "Build-limit recovery must begin on the east handle");
+            if (!ReachPlaytest.scroll(mc, 1, 0)) return false;
+            lookAt(mc, new Vec3(7.5, 320.005, 12.5));
+            return ReachPlaytest.scroll(mc, 1, 0);
+        });
+        test.client("rapid re-aim leaves exactly one new east column and a twelve-wool quote", mc ->
+                preview("rectangle", true, false, first, last.east(), expanded));
+        escapeRectangle("undo only the legal east resize");
+        test.client("Escape restores the locked top-layer square", mc ->
+                preview("rectangle", true, false, first, last, square));
+        face("original build-limit opposite corner before unlocking", last.below(), Direction.UP);
+        escapeRectangle("unlock without a history step for the refused lift");
+        test.client("the second Escape retains the first corner and restores live selection", mc ->
+                preview("rectangle", false, false, first, last, square));
+        escapeRectangle("clear the build-limit first pin");
+        test.client("the third Escape returns to an unpinned Rectangle", mc -> unpinned("rectangle"));
+        test.server("check and remove the private build-limit fixture", p -> {
+            ceilingIntact(p, first, last, platform);
+            for (var pos : List.of(platform, first.below(), last.below())) p.level().removeBlock(pos, false);
+            return true;
+        });
+    }
+
+    private static boolean ceilingIntact(ServerPlayer p, BlockPos first, BlockPos last, BlockPos platform) {
+        require(p.level().getBlockState(platform).is(Blocks.STONE), "Build-limit viewing platform changed");
+        for (var pos : BlockPos.betweenClosed(first.below(), last.east())) {
+            var expected = pos.equals(first.below()) || pos.equals(last.below()) ? Blocks.STONE : Blocks.AIR;
+            require(p.level().getBlockState(pos).is(expected), "Build-limit fixture changed at " + pos);
+        }
+        return balance(p, STOCK);
     }
 
     private void airFirstRectangle() {
@@ -426,11 +503,15 @@ final class ShapePlacementPlaytest {
 
     private void aim(String name, Vec3 target) {
         test.client("aim at " + name, mc -> {
-            var ray = target.subtract(mc.player.getEyePosition());
-            mc.player.setYRot((float) Math.toDegrees(Math.atan2(-ray.x, ray.z)));
-            mc.player.setXRot((float) Math.toDegrees(Math.atan2(-ray.y, Math.hypot(ray.x, ray.z))));
+            lookAt(mc, target);
             return true;
         });
+    }
+
+    private static void lookAt(Minecraft mc, Vec3 target) {
+        var ray = target.subtract(mc.player.getEyePosition());
+        mc.player.setYRot((float) Math.toDegrees(Math.atan2(-ray.x, ray.z)));
+        mc.player.setXRot((float) Math.toDegrees(Math.atan2(-ray.y, Math.hypot(ray.x, ray.z))));
     }
 
     private void air(String name, float yaw, float pitch, BlockPos expected) {

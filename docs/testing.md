@@ -81,6 +81,8 @@ Use `-ShapesOnly` with `-Target 1.21.1 -Loader NeoForge` for Mallet Rectangle an
 
 Cube locks a 26-cell shell from one block face and one eight-block air target. A second Cube scrolls once after locking and adds the center for a 27-cell solid. The fixture then pins air first and a block face second, scrolls to Solid, and presses Escape. The next two air clicks must start a fresh 42-cell Hollow Cube with the same tool still equipped. Each build requires two separate Attack clicks and a Use click after the player aims elsewhere. The case compares exact client previews, affected and adjacent server cells, Survival wool debit and Undo refunds. Require `Mallet Rectangle and Cube complete` in the Brush Studio log.
 
+At the Overworld build limit, scrolling the center of a Y=319 Rectangle upward keeps the drawn nine-cell preview, both pins and its quote. Scroll the east edge, then aim and scroll west before the east resize reply. Only one east column should be added. Escape undoes that resize and returns through the two corner selections. Blocks and stock stay intact.
+
 For the shader comparison, run the full studio once with no scenario switch and once with `-Shaders`. The latter copies Iris, Sodium and Complementary Reimagined from the matching profile and enables the pack only in the disposable game. Check the purple Paintbrush stroke and white Mallet edge against both dark flanks. Use `-Ecosystem -Shaders` for the tool conflicts. When Wands is present, the test client supplies its held J input at the native keyboard read so the real binding still opens the palette. The production jar contains no keyboard adapter.
 
 ### Two-corner selection across targets

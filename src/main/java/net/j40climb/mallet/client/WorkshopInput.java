@@ -170,7 +170,8 @@ final class WorkshopInput {
                     : MalletControls.Pivot.of(state.preview.selected(),state.aim.pos());
             state.queries.action(state.anchor.id(),Action.ANCHOR);
             // Pinning can leave the server preview identical while changing its presentation.
-            if (MalletControls.transforms(state.anchor.mode()) || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
+            if (state.rectangle.active() || MalletControls.transforms(state.anchor.mode())
+                    || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
         }
         return true;
     }

@@ -187,6 +187,15 @@ final class MalletHud {
                 : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
                 : surfaceMode && !p.extension().isEmpty() ? label("open_columns",p.extension().size()) : "";
+        if (rectangle) {
+            if (points > 0 && !adjusting) stage = label("drawing");
+            // Only two extents can change on a locked plane.
+            detail = switch (WorkshopTarget.rectangleNormal()) {
+                case X -> p.length() + "×" + p.height();
+                case Y -> p.width() + "×" + p.length();
+                case Z -> p.width() + "×" + p.height();
+            };
+        }
         String active = modifiers ? WorkshopTarget.activeAxis(p.shape()) : "";
         if (adjustable && p.rise() > 0 && !active.equals("rise")) detail += "  " + label("rise") + " " + p.rise();
         boolean summary = !active.equals("preset") && (!title.isEmpty() || !detail.isEmpty());
