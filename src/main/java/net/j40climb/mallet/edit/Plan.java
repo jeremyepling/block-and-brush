@@ -38,6 +38,8 @@ public record Plan(String operation, List<Change> changes) {
         }
     }
     public static final String AIR = "minecraft:air";
+    /** History-only plant states displaced by Extrude. They never become inventory items. */
+    public static final String PLANT = "@plant/";
     /** The inventory trades items. A state-only change, such as turning a stair, costs nothing. */
     public static String item(String block) {
         int properties = block.indexOf('[');
@@ -105,6 +107,7 @@ public record Plan(String operation, List<Change> changes) {
     }
     // A path is shaped dirt. Undo returns dirt, never an unobtainable path item.
     private static String payment(String state) {
+        if (state.startsWith(PLANT)) return AIR;
         return state.equals("minecraft:dirt_path") ? "minecraft:dirt" : item(state);
     }
     public Map<String,Integer> costs() {

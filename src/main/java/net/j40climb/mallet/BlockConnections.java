@@ -74,7 +74,17 @@ final class BlockConnections {
                     if (!read(level,edits,p.relative(side)).getFluidState().isEmpty())
                         throw blocked(p,"Keep concrete powder dry at " + p);
             }
-            if (!state.isAir() && !WorkshopStates.buildingMaterial(state)
+            if (edits.get(p).after().block().startsWith(PLANT)) {
+                // Undo may restore both halves in one transaction. Check the projected
+                // pair, and require unchanged, live soil for the lower or single plant.
+                if (ExtrudePlants.upper(state)) {
+                    if (!ExtrudePlants.paired(read(level,edits,p.below()),state))
+                        throw blocked(p,"Check the tall plant at " + p);
+                } else if (edits.containsKey(p.below()) || !state.canSurvive(level,p)
+                        || ExtrudePlants.doublePlant(state) && !ExtrudePlants.paired(state,read(level,edits,p.above()))) {
+                    throw blocked(p,"Keep the plant supported at " + p);
+                }
+            } else if (!state.isAir() && !WorkshopStates.buildingMaterial(state)
                     && !(state.getBlock() instanceof FallingBlock)) {
                 var support = WorkshopStates.supportDirection(state);
                 if (!state.canSurvive(level,p) || support != null && edits.containsKey(p.relative(support)))

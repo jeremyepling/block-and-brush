@@ -23,6 +23,7 @@ public final class WorkshopStates {
 
     private static final Map<String, Block> BLOCKS = new TreeMap<>();
     private static final Map<BlockState, String> NAMES = new IdentityHashMap<>();
+    private static final Map<BlockState, String> PLANTS = new IdentityHashMap<>();
     private static final Map<String, BlockState> STATES = new HashMap<>();
     private static final Map<String, Map<String, BlockState>> ROTATIONS = new HashMap<>();
     private static final List<String> MATERIALS;
@@ -54,6 +55,13 @@ public final class WorkshopStates {
         for (Block block : BuiltInRegistries.BLOCK) {
             String id = BuiltInRegistries.BLOCK.getKey(block).toString();
             var base = block.defaultBlockState();
+            // A reversible snapshot does not make a plant a selectable building material.
+            for (var state : block.getStateDefinition().getPossibleStates()) {
+                if (!ExtrudePlants.replaceable(state)) continue;
+                String snapshot = Plan.PLANT + exactState(id,state,false);
+                PLANTS.put(state,snapshot);
+                STATES.put(snapshot,state);
+            }
             boolean shell = shell(block, base, id);
             // Item IDs and exact states must fit the same bounded packets as the preview.
             if (id.length() > 80 || (!shell && (base.hasBlockEntity() || base.isSignalSource())) || !base.getFluidState().isEmpty()
@@ -91,11 +99,7 @@ public final class WorkshopStates {
                         || block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE
                         || block instanceof CandleBlock && state.getValue(CandleBlock.CANDLES) != 1
                         || block instanceof SnowLayerBlock && state.getValue(SnowLayerBlock.LAYERS) != 1) continue;
-                var properties = new StringJoiner(",", "[", "]").setEmptyValue("");
-                state.getProperties().stream().filter(key -> !shell || orientation(key))
-                        .sorted(Comparator.comparing(Property::getName))
-                        .forEach(key -> properties.add(property(state, key)));
-                String exact = id + properties;
+                String exact = exactState(id,state,shell);
                 if (exact.length() > 256) continue;
                 // Preserve bare default IDs and the original fully qualified shaped states.
                 register(state, !shaped && state == base ? id : exact);
@@ -164,6 +168,16 @@ public final class WorkshopStates {
     private static void register(BlockState state, String name) {
         STATES.put(name, state);
         NAMES.put(state, name);
+    }
+
+    static String plantSnapshot(BlockState state) { return PLANTS.get(state); }
+
+    private static String exactState(String id, BlockState state, boolean shell) {
+        var properties = new StringJoiner(",", "[", "]").setEmptyValue("");
+        state.getProperties().stream().filter(key -> !shell || orientation(key))
+                .sorted(Comparator.comparing(Property::getName))
+                .forEach(key -> properties.add(property(state, key)));
+        return id + properties;
     }
 
     private static <T extends Comparable<T>> String property(BlockState state, Property<T> key) {

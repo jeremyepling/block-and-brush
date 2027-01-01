@@ -128,7 +128,11 @@ public final class ToolItem extends WorkshopItem {
         if (net.j40climb.mallet.storage.Networks.bind(ctx)) return InteractionResult.SUCCESS;
         if (ctx.getPlayer() instanceof ServerPlayer player
                 && player.getEyePosition().distanceToSqr(ctx.getClickLocation()) <= ToolTarget.REACH * ToolTarget.REACH) {
-            activate(player,ctx.getClickedPos(),ctx.getClickedFace());
+            if (tool == Tool.MALLET && Tool.usesSurface(mode(player))) {
+                // The vanilla use packet can hit the tuft in front of the displayed terrain.
+                var hit = ToolTarget.pick(player);
+                if (hit != null) activate(player,hit.getBlockPos(),hit.getDirection());
+            } else activate(player,ctx.getClickedPos(),ctx.getClickedFace());
         }
         return InteractionResult.SUCCESS;
     }

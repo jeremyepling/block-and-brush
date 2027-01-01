@@ -69,19 +69,22 @@ final class SurfaceFinder {
     private static Extrusion.Surface survey(BuildService.World world, Point hit, Point face) {
         var level = world.level();
         var engine = BuildService.engine(level);
+        boolean extruding = ToolItem.held(world.player()).tool == Tool.MALLET;
         // Material eligibility is stable within this synchronous scan. Membership still varies per position.
         var materials = new IdentityHashMap<BlockState,String>();
         return Extrusion.survey(hit,face,p -> {
             var at = pos(p);
             if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return EMPTY;
             var observed = level.getBlockState(at);
-            if (observed.isAir()) return EMPTY;
+            if (observed.isAir() || extruding && ExtrudePlants.replaceable(observed)) return EMPTY;
             var id = materials.computeIfAbsent(observed,
                     s -> WorkshopStates.supported(s) ? world.checkedMaterial(s) : AIR);
             return id.equals(AIR) ? EMPTY : engine.withMembership(p,id);
         },outside -> {
             var at = pos(outside);
-            return level.isInWorldBounds(at) && level.hasChunkAt(at) && level.getBlockState(at).isAir();
+            if (!level.isInWorldBounds(at) || !level.hasChunkAt(at)) return false;
+            var state = level.getBlockState(at);
+            return state.isAir() || extruding && ExtrudePlants.replaceable(state);
         });
     }
 }

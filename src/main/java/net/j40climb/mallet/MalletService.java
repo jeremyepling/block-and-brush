@@ -352,7 +352,8 @@ final class MalletService {
 
     private static Map<Point,Cell> boxSources(BuildService.World world, Offer first, BlockPos end) {
         var engine = BuildService.engine(world.level());
-        return SelectionBox.between(point(first.hit()),point(end)).front(normal(first.face()),p -> engine.read(world,p));
+        return SelectionBox.between(point(first.hit()),point(end)).front(normal(first.face()),
+                p -> world.extrudeSpace(p) ? EMPTY : engine.read(world,p));
     }
 
     /** In-process callers have no network round trip. Use the same one-shot offer and acceptance. */
@@ -753,7 +754,7 @@ final class MalletService {
             if (session.axis != null || !candidate.isEmpty())
                 arrows = Map.of(first == null ? hit : first.hit(),axis);
             if (session.stop.manualDistance()) {
-                geometry = Extrusion.placement(session.effective,normal(axis),session.height,world::occupied);
+                geometry = Extrusion.placement(session.effective,normal(axis),session.height,p -> !world.extrudeSpace(p));
             } else {
                 if (session.stop == ExtrudeStop.PLAYER)
                     playerPlane = ExtrudeStop.playerPlane(axis,player.getBoundingBox());
@@ -801,6 +802,7 @@ final class MalletService {
         rememberDraft(player,next);
         if (error.isEmpty()) error = geometry.error();
         Plan plan = geometry.plan();
+        if (surface && plan != null) plan = ExtrudePlants.capture(world,plan);
         // Only the historical wall, floor and edit fixtures still create legacy shape records.
         if (plan != null && (Tool.MALLET.modes.contains(mode) || paste)) plan = plan.roofsOnly();
         var quote = PreviewService.prepare(world,item,

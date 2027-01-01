@@ -3,6 +3,11 @@ package net.j40climb.mallet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -43,10 +48,20 @@ public final class ToolTarget {
     }
 
     public static BlockHitResult pick(Player player) {
+        return pick(player, player instanceof ServerPlayer server
+                && player.getMainHandItem().getItem() instanceof ToolItem tool && tool.tool == Tool.MALLET
+                && Tool.usesSurface(tool.mode(server)));
+    }
+
+    public static BlockHitResult pick(Player player, boolean extruding) {
         Vec3 eye = player.getEyePosition();
         // Include a face exactly on the endpoint, but never accept a further hit.
         Vec3 end = eye.add(look(player).scale(REACH + 1.0e-6));
-        var block = player.level().clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+        var block = player.level().clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player) {
+            @Override public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+                return extruding && ExtrudePlants.replaceable(state) ? Shapes.empty() : super.getBlockShape(state,level,pos);
+            }
+        });
         if (block.getType() != HitResult.Type.BLOCK
                 || eye.distanceToSqr(block.getLocation()) > REACH * REACH + 1.0e-8
                 || !player.level().getWorldBorder().isWithinBounds(block.getBlockPos())

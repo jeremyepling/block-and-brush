@@ -70,7 +70,10 @@ public final class BuildService {
             if (direction == Direction.UP && p.getY() >= level.getHeight(
                     net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,p.getX(),p.getZ()))
                 return Extrusion.Space.OUTSIDE;
-            return level.getBlockState(p).isAir() ? Extrusion.Space.AIR : Extrusion.Space.SOLID;
+            return ExtrudePlants.open(level.getBlockState(p)) ? Extrusion.Space.AIR : Extrusion.Space.SOLID;
+        }
+        boolean extrudeSpace(Point point) {
+            return ExtrudePlants.open(level.getBlockState(loaded(point)));
         }
         boolean occupied(Point point) {
             return !level.getBlockState(loaded(point)).isAir();
@@ -83,6 +86,7 @@ public final class BuildService {
         }
         public boolean matchesMember(Point point, String expected) {
             var state = level.getBlockState(loaded(point));
+            if (expected.startsWith(PLANT)) return expected.equals(WorkshopStates.plantSnapshot(state));
             return WorkshopStates.supported(state) && WorkshopStates.encode(state).equals(expected);
         }
         public void validate(Plan plan) {
@@ -180,12 +184,12 @@ public final class BuildService {
                 if (!level.getEntities(player, bounds, entity -> !(entity instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty()) throw new IllegalStateException("Occupied at " + p);
                 if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
             }
-            if (!stable(level, p, before, after))
+            if (!stable(level, p, before, after, change.after().block().startsWith(PLANT)))
                 throw new IllegalStateException("Check attachments, backing and nearby shapes at " + p);
         }
 
         // Only allow changes whose neighbors will keep their recorded states during sequential writes.
-        private static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after) {
+        private static boolean stable(ServerLevel level, BlockPos p, BlockState before, BlockState after, boolean restorePlant) {
             for (Direction d : Direction.values()) {
                 var neighbor = p.relative(d);
                 if (!level.hasChunkAt(neighbor)) return false;
@@ -193,6 +197,10 @@ public final class BuildService {
                 if (BlockConnections.connector(state) && state.getFluidState().isEmpty()) continue;
                 if (!compatible(before, after, state, d)) return false;
                 if (state.isAir() || WorkshopStates.kind(state.getBlock()) != 0) continue;
+                // A nearby tuft depends on its soil, not the column beside it. Both halves
+                // of a tall plant are guarded together and written without shape updates.
+                if (ExtrudePlants.replaceable(state) && (d != Direction.UP
+                        || ExtrudePlants.paired(before,state))) continue;
                 // A falling block depends only on the block directly below it. Glass
                 // has no support requirement. Keep unknown attachments conservative.
                 if (state.is(Blocks.DIRT_PATH)) {
@@ -208,7 +216,7 @@ public final class BuildService {
                         && !(state.getBlock() instanceof StainedGlassBlock) && !state.is(Blocks.TINTED_GLASS)) return false;
             }
             return Block.updateFromNeighbourShapes(before, level, p) == before
-                    && (BlockConnections.connector(after)
+                    && (restorePlant || BlockConnections.connector(after)
                         || Block.updateFromNeighbourShapes(after, level, p) == after);
         }
 
@@ -281,7 +289,8 @@ public final class BuildService {
                 flags = BlockContents.writeFlags();
             }
             // The journal writes connected shapes itself, including neighboring wall heights.
-            if (BlockConnections.touchesConnector(level,p,state)) flags |= Block.UPDATE_KNOWN_SHAPE;
+            if (BlockConnections.touchesConnector(level,p,state) || ExtrudePlants.doublePlant(state)
+                    || ExtrudePlants.doublePlant(live)) flags |= Block.UPDATE_KNOWN_SHAPE;
             if (!BlockContents.write(level, p, live, state, flags))
                 throw new IllegalStateException("Rejected at " + point);
         }

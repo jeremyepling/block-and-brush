@@ -36,6 +36,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -43,6 +44,7 @@ import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -131,9 +133,11 @@ final class MaterialFreedomTests {
                     checkShelf.run();
                     checkCactus.run();
                     checkAttachments.run();
+                    var checkRaisedGround = test.extrudeThroughVegetation();
                     var checkMushrooms = test.repaintConnectedMushrooms();
                     helper.runAfterDelay(1, () -> {
                         try (fixture) {
+                            checkRaisedGround.run();
                             checkMushrooms.run();
                             helper.succeed();
                         }
@@ -487,6 +491,143 @@ final class MaterialFreedomTests {
         for (var p : BlockPos.betweenClosed(FIRST.south(), LAST.south()))
             helper.assertBlockPresent(p.equals(FRONT) ? Blocks.STONE : Blocks.AIR, p);
         balance(8, 8, 1);
+    }
+
+    private Runnable extrudeThroughVegetation() {
+        var dirt = CENTER.south(4).above(2);
+        var coarseDirt = dirt.east();
+        var step = coarseDirt.east().below();
+        var capped = dirt.west();
+        var tallGround = coarseDirt.north();
+        helper.setBlock(dirt, Blocks.DIRT);
+        helper.setBlock(dirt.above(), Blocks.SHORT_GRASS);
+        helper.setBlock(coarseDirt, Blocks.COARSE_DIRT);
+        helper.setBlock(coarseDirt.above(), Blocks.FERN);
+        helper.setBlock(step, Blocks.DIRT);
+        helper.setBlock(step.above(), Blocks.SHORT_GRASS);
+        helper.setBlock(capped, Blocks.DIRT);
+        helper.setBlock(capped.above(), Blocks.STONE);
+        helper.setBlock(tallGround, Blocks.DIRT);
+        var tallGrass = Blocks.TALL_GRASS.defaultBlockState();
+        helper.setBlock(tallGround.above(), tallGrass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER));
+        helper.setBlock(tallGround.above(2), tallGrass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+
+        var inventory = player.getInventory();
+        helper.assertTrue(inventory.add(new ItemStack(Items.DIRT, 2))
+                        && inventory.add(new ItemStack(Items.COARSE_DIRT, 1)), "Could not fund the terrain extrusion");
+        equip("mallet");
+        ToolItem.setMode(player, "extrude");
+        var level = helper.getLevel();
+        var journal = BuildService.journal(level);
+        var before = journal.load().timelines().get(player.getUUID());
+        var target = helper.absolutePos(dirt);
+        var other = helper.absolutePos(coarseDirt);
+        var third = helper.absolutePos(tallGround);
+        var home = player.position();
+        player.setPos(target.getX() + .5, target.getY() + 2, target.getZ() + .5);
+        try {
+            var aim = Vec3.atCenterOf(target);
+            player.lookAt(Anchor.EYES, aim);
+            var vanilla = level.clip(new ClipContext(player.getEyePosition(), aim,
+                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+            helper.assertTrue(vanilla.getBlockPos().equals(target.above()), "The test ray should hit short grass first");
+            var ray = ToolTarget.pick(player);
+            helper.assertTrue(ray != null && ray.getBlockPos().equals(target) && ray.getDirection() == Direction.UP,
+                    "Extrude should aim through short grass to the dirt's top face");
+
+            offerRaisedGround(target, other, third);
+            helper.setBlock(coarseDirt.above(), Blocks.STONE);
+            // Keep the exact displayed offer. A fresh preview would hide the stale destination.
+            action(Action.BUILD);
+            checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.SHORT_GRASS, Blocks.STONE, 1);
+            checkTallGrass(tallGround, false);
+            helper.assertTrue(before.equals(journal.load().timelines().get(player.getUUID())),
+                    "Refusing the changed Extrude destination altered history");
+
+            helper.setBlock(coarseDirt.above(), Blocks.FERN);
+            offerRaisedGround(target, other, third);
+            action(Action.BUILD);
+            checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
+            checkTallGrass(tallGround, true);
+            replay(false);
+            checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.SHORT_GRASS, Blocks.FERN, 1);
+            checkTallGrass(tallGround, false);
+            replay(true);
+            checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
+            checkTallGrass(tallGround, true);
+        } finally {
+            player.setPos(home.x, home.y, home.z);
+        }
+        return () -> {
+            checkRaisedGround(dirt, coarseDirt, step, capped, Blocks.DIRT, Blocks.COARSE_DIRT, 0);
+            checkTallGrass(tallGround, true);
+        };
+    }
+
+    private void offerRaisedGround(BlockPos first, BlockPos second, BlockPos third) {
+        var selection = Set.of(first, second, third);
+        var hover = requestGroundExtrude(first, 0, List.of());
+        helper.assertTrue(hover.message().isEmpty() && Set.copyOf(hover.candidate()).equals(selection),
+                "Expected only the three exposed ground blocks beneath the vegetation: " + hover);
+        long pin = id;
+        action(Action.SELECT);
+        var preview = requestGroundExtrude(first, pin,
+                List.of(new Step("stop", ExtrudeStop.MANUAL.choice()), new Step("height", 1)));
+        helper.assertTrue(preview.message().isEmpty() && preview.blocked().isEmpty() && !preview.creative()
+                        && Set.copyOf(preview.selected()).equals(selection)
+                        && preview.placements().equals(Map.of(
+                                new Point(first.getX(), first.getY() + 1, first.getZ()), "minecraft:dirt",
+                                new Point(second.getX(), second.getY() + 1, second.getZ()), "minecraft:coarse_dirt",
+                                new Point(third.getX(), third.getY() + 1, third.getZ()), "minecraft:dirt"))
+                        && preview.costs().equals(Map.of("minecraft:dirt", 2, "minecraft:coarse_dirt", 1)),
+                "Expected a paid one-layer Extrude through all three plants: " + preview);
+    }
+
+    private MalletPreview requestGroundExtrude(BlockPos target, long pin, List<Step> steps) {
+        MalletService.packet(player, new BrushPackets.Adjust(++id, target, Direction.UP, steps, pin));
+        for (Object message : fixture.channel().outboundMessages()) {
+            if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof BrushPackets.Scoped<?> body
+                    && body.body() instanceof BrushPackets.Ghost reply && reply.id() == id && reply.preview() != null) {
+                action(Action.DISPLAY);
+                return reply.preview();
+            }
+        }
+        //? if >=26.1 {
+        throw helper.assertionException("No terrain Extrude preview for request " + id);
+        //?} else {
+        /*throw new net.minecraft.gametest.framework.GameTestAssertException("No terrain Extrude preview for request " + id);
+        *///?}
+    }
+
+    private void checkRaisedGround(BlockPos dirt, BlockPos coarseDirt, BlockPos step, BlockPos capped,
+                                   Block dirtTop, Block coarseDirtTop, int stock) {
+        helper.assertBlockPresent(dirtTop, dirt.above());
+        helper.assertBlockPresent(coarseDirtTop, coarseDirt.above());
+        helper.assertBlockPresent(Blocks.DIRT, dirt);
+        helper.assertBlockPresent(Blocks.COARSE_DIRT, coarseDirt);
+        helper.assertBlockPresent(Blocks.DIRT, step);
+        helper.assertBlockPresent(Blocks.SHORT_GRASS, step.above());
+        helper.assertBlockPresent(Blocks.AIR, step.above(2));
+        helper.assertBlockPresent(Blocks.STONE, capped.above());
+        var inventory = player.getInventory();
+        helper.assertTrue(inventory.countItem(Items.DIRT) == stock * 2 && inventory.countItem(Items.COARSE_DIRT) == stock
+                        && inventory.countItem(Blocks.SHORT_GRASS.asItem()) == 0 && inventory.countItem(Blocks.FERN.asItem()) == 0
+                        && inventory.countItem(Blocks.TALL_GRASS.asItem()) == 0,
+                "Terrain Extrude or replay charged the wrong materials or refunded a plant");
+        helper.assertEntityNotPresent(BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse("minecraft:item")).orElseThrow());
+    }
+
+    private void checkTallGrass(BlockPos ground, boolean raised) {
+        helper.assertBlockPresent(Blocks.DIRT, ground);
+        if (raised) {
+            helper.assertBlockPresent(Blocks.DIRT, ground.above());
+            helper.assertBlockPresent(Blocks.AIR, ground.above(2));
+        } else {
+            var tallGrass = Blocks.TALL_GRASS.defaultBlockState();
+            helper.assertTrue(helper.getBlockState(ground.above()) == tallGrass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER)
+                            && helper.getBlockState(ground.above(2)) == tallGrass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER),
+                    "Expected both tall grass halves over the original terrain");
+        }
     }
 
     private BrushPackets.Result brushCorner(String action, long first, BlockPos at, Direction face) {

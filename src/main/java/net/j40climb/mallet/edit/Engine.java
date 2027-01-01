@@ -181,7 +181,7 @@ public final class Engine {
                     world.set(change.point(), change.after().block());
             }
             for (Change change : attempted) {
-                if (!world.block(change.point()).equals(change.after().block())) {
+                if (!world.matchesMember(change.point(), change.after().block())) {
                     throw new IllegalStateException("World rejected the change at " + change.point());
                 }
             }
@@ -191,7 +191,7 @@ public final class Engine {
             // Restore the world while the material sources are still isolated. Then unwind the exchange.
             for (Change change : attempted.reversed()) {
                 try {
-                    if (!world.block(change.point()).equals(change.before().block())) {
+                    if (!world.matchesMember(change.point(), change.before().block())) {
                         world.set(change.point(), change.before().block());
                     }
                     check(world, change);
@@ -232,7 +232,9 @@ public final class Engine {
     }
 
     private void check(World world, Change change) {
-        if (!read(world, change.point()).equals(change.before())) {
+        String expected = change.before().block();
+        if (!world.matchesMember(change.point(), expected)
+                || !withMembership(change.point(),expected).equals(change.before())) {
             throw new IllegalStateException("Block or structure changed at " + change.point());
         }
     }
