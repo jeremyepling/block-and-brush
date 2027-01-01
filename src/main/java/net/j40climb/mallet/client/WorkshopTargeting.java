@@ -68,8 +68,7 @@ final class WorkshopTargeting {
             state.resetAim();
         }
         var hit = state.choice.air() ? ToolTarget.air(mc.player)
-                : state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player)
-                : ToolTarget.pick(mc.player, Tool.usesSurface(state.choice.mode()));
+                : state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player) : ToolTarget.pick(mc.player);
         if (MalletWheelInput.screen(mc) == null && state.selection != null) {
             if (hit == null && state.selection.surface() != null) {
                 if (state.aim != state.selection.surface().aim() || !matches(mc.player.getOffhandItem())) {
