@@ -2,8 +2,8 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
-    [ValidateSet('1.21.1', '26.1.2', '26.3', '26.4.1')][string]$Target = '26.3',
-    [ValidateSet('NeoForge','Fabric')][string]$Loader = 'Fabric',
+    [ValidateSet('1.21.1', '26.1.2', '26.3', '26.4.1')][string]$Target = '1.21.1',
+    [ValidateSet('NeoForge','Fabric')][string]$Loader = 'NeoForge',
     [switch]$Ecosystem,
     [switch]$AirOnly,
     [switch]$CreativeAirOnly,
