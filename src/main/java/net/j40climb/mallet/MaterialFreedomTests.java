@@ -138,13 +138,22 @@ final class MaterialFreedomTests {
                     var checkRaisedGround = test.extrudeThroughVegetation();
                     var checkMushrooms = test.repaintConnectedMushrooms();
                     helper.runAfterDelay(1, () -> {
-                        try (fixture) {
+                        try {
                             checkRaisedGround.run();
                             checkMushrooms.run();
                             test.buildThroughClearance();
                             test.refuseTrappedAnimal();
                             test.moveWallBesideAnimal();
-                            helper.succeed();
+                            var checkRootsAndVine = test.protectRootsAndVine();
+                            helper.runAfterDelay(1, () -> {
+                                try (fixture) {
+                                    checkRootsAndVine.run();
+                                    helper.succeed();
+                                }
+                            });
+                        } catch (RuntimeException | Error failure) {
+                            fixture.close();
+                            throw failure;
                         }
                     });
                 } catch (RuntimeException | Error failure) {
@@ -1385,23 +1394,6 @@ final class MaterialFreedomTests {
         helper.assertTrue(before.equals(journal.load()), "Refused ceiling Break changed history");
         balance(8, 8, 1);
 
-        var rootSupport = ceiling.east();
-        var roots = rootSupport.below();
-        helper.setBlock(rootSupport, Blocks.STONE);
-        helper.setBlock(roots, Blocks.HANGING_ROOTS);
-        helper.assertBlockPresent(Blocks.HANGING_ROOTS, roots);
-        assertAttachmentBreakRefused(rootSupport, "hanging roots");
-
-        var vineSupport = CENTER.south(3);
-        var vinePos = vineSupport.west();
-        var vine = Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.EAST, true);
-        // Keep this full support out of the ladder backing's connected stone selection.
-        helper.setBlock(vineSupport, Blocks.POLISHED_ANDESITE);
-        helper.setBlock(vinePos, vine);
-        helper.assertTrue(helper.getBlockState(vinePos) == vine, "Expected a vine attached to the side of the andesite");
-        assertAttachmentBreakRefused(vineSupport, "side-attached vine");
-        helper.assertTrue(before.equals(journal.load()), "Refused roots or vine Break changed history");
-
         // The ladder is behind the backing stone, outside the selected south face.
         var backing = CENTER.south(3).above();
         var ladder = Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
@@ -1427,10 +1419,6 @@ final class MaterialFreedomTests {
         Runnable intact = () -> {
             helper.assertBlockPresent(Blocks.STONE, ceiling);
             helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
-            helper.assertBlockPresent(Blocks.STONE, rootSupport);
-            helper.assertBlockPresent(Blocks.HANGING_ROOTS, roots);
-            helper.assertBlockPresent(Blocks.POLISHED_ANDESITE, vineSupport);
-            helper.assertTrue(helper.getBlockState(vinePos) == vine, "Refused Break detached or reshaped the vine");
             helper.assertBlockPresent(Blocks.STONE, backing);
             helper.assertTrue(helper.getBlockState(backing.north()) == ladder, "Refused paint changed the ladder state");
             helper.assertTrue(inventory.countItem(Items.OAK_LEAVES) == 1 && inventory.countItem(Items.BRICKS) == 1,
@@ -1463,9 +1451,43 @@ final class MaterialFreedomTests {
         };
     }
 
+    private Runnable protectRootsAndVine() {
+        var rootSupport = CENTER.south(2).west();
+        var roots = rootSupport.below();
+        var vineSupport = CENTER.south(2).east();
+        var vinePos = vineSupport.west();
+        var vine = Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.EAST, true);
+        for (var support : List.of(rootSupport, vineSupport)) {
+            prepareSouthApproach(support);
+            helper.setBlock(support, Blocks.STONE);
+        }
+        helper.setBlock(roots, Blocks.HANGING_ROOTS);
+        helper.setBlock(vinePos, vine);
+        var journal = BuildService.journal(helper.getLevel());
+        var owner = player.getUUID();
+        var before = journal.load().timelines().get(owner);
+        var stock = PlayerMaterials.resolve(player).stock();
+        Runnable intact = () -> {
+            helper.assertBlockPresent(Blocks.STONE, rootSupport);
+            helper.assertBlockPresent(Blocks.HANGING_ROOTS, roots);
+            helper.assertBlockPresent(Blocks.STONE, vineSupport);
+            helper.assertTrue(helper.getBlockState(vinePos) == vine, "Refused Break detached or reshaped the vine");
+            helper.assertTrue(before.equals(journal.load().timelines().get(owner))
+                            && stock.equals(PlayerMaterials.resolve(player).stock()),
+                    "Refused roots or vine Break changed history or materials");
+        };
+        intact.run();
+        ToolItem.setMode(player, "break");
+        assertAttachmentBreakRefused(rootSupport, "hanging roots");
+        assertAttachmentBreakRefused(vineSupport, "side-attached vine");
+        intact.run();
+        return intact;
+    }
+
     private void assertAttachmentBreakRefused(BlockPos support, String attachment) {
-        var offer = offer(support);
         var hit = helper.absolutePos(support);
+        player.setPos(hit.getX() + .5, hit.getY(), hit.getZ() + 2.5);
+        var offer = offer(support);
         var result = MalletService.click(player, hit, Direction.SOUTH);
         helper.assertTrue(!offer.message().isEmpty() && offer.blocked().contains(hit) && result.equals(offer.message()),
                 "Break accepted the support for " + attachment + ": " + offer + " / " + result);
