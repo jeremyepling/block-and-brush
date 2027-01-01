@@ -1395,9 +1395,10 @@ final class MaterialFreedomTests {
         var vineSupport = CENTER.south(3);
         var vinePos = vineSupport.west();
         var vine = Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.EAST, true);
-        helper.setBlock(vineSupport, Blocks.STONE);
+        // Keep this full support out of the ladder backing's connected stone selection.
+        helper.setBlock(vineSupport, Blocks.POLISHED_ANDESITE);
         helper.setBlock(vinePos, vine);
-        helper.assertTrue(helper.getBlockState(vinePos) == vine, "Expected a vine attached to the side of the stone");
+        helper.assertTrue(helper.getBlockState(vinePos) == vine, "Expected a vine attached to the side of the andesite");
         assertAttachmentBreakRefused(vineSupport, "side-attached vine");
         helper.assertTrue(before.equals(journal.load()), "Refused roots or vine Break changed history");
 
@@ -1428,7 +1429,7 @@ final class MaterialFreedomTests {
             helper.assertBlockPresent(Blocks.SPORE_BLOSSOM, ceiling.below());
             helper.assertBlockPresent(Blocks.STONE, rootSupport);
             helper.assertBlockPresent(Blocks.HANGING_ROOTS, roots);
-            helper.assertBlockPresent(Blocks.STONE, vineSupport);
+            helper.assertBlockPresent(Blocks.POLISHED_ANDESITE, vineSupport);
             helper.assertTrue(helper.getBlockState(vinePos) == vine, "Refused Break detached or reshaped the vine");
             helper.assertBlockPresent(Blocks.STONE, backing);
             helper.assertTrue(helper.getBlockState(backing.north()) == ladder, "Refused paint changed the ladder state");

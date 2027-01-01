@@ -285,6 +285,10 @@ public final class BuildService {
             for (var change : plan.changes()) {
                 var before = WorkshopStates.decode(change.before().block());
                 var after = WorkshopStates.decode(change.after().block());
+                // Restoring fire skips onPlace to avoid creating a portal outside the plan.
+                // Resume normal fire ticks only after a successful transaction.
+                if (after.is(Blocks.FIRE) && before != after)
+                    level.scheduleTick(pos(change.point()), Blocks.FIRE, 30);
                 if (before == after || !(WorkshopStates.shell(before) || WorkshopStates.shell(after))) continue;
                 var p = pos(change.point());
                 if (before.isSignalSource() || after.isSignalSource()) {
@@ -320,7 +324,8 @@ public final class BuildService {
             int flags = Block.UPDATE_ALL;
             // A tool edit must not fire a dispenser, absorb water, assemble a golem or
             // prime TNT as a side effect of a speculative write. Stage inventory separately.
-            if (WorkshopStates.shell(state) || WorkshopStates.shell(live) || reactiveNeighbor(p)) {
+            if (state.getBlock() instanceof BaseFireBlock || WorkshopStates.shell(state)
+                    || WorkshopStates.shell(live) || reactiveNeighbor(p)) {
                 flags = BlockContents.writeFlags();
             }
             // The journal writes connected shapes itself, including neighboring wall heights.
