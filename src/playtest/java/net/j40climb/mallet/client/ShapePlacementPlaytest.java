@@ -634,6 +634,31 @@ final class ShapePlacementPlaytest {
         test.client("the final Solid resize is locked and ready for Use", mc ->
                 !WorkshopTarget.cube().grabbing() && preview("cube", true, true, cornerFirst, cornerLast, cornerSolid));
         commitAndUndo("cube", true, cornerFirst, cornerLast, CUBE_SUPPORTS, cornerSolid);
+        reEquipCubeRefund();
+    }
+
+    private void reEquipCubeRefund() {
+        // The full-stack payment empties offhand, so Undo fills the first empty inventory slot.
+        int refundSlot = 1;
+        var expected = new ItemStack(PlaytestWorld.RED_WOOL, STOCK);
+        test.client("Undo places the full Cube refund in slot one and leaves offhand empty", mc ->
+                mc.player.getOffhandItem().isEmpty()
+                        && ItemStack.matches(mc.player.getInventory().getItem(refundSlot), expected));
+        test.server("move the exact refunded stack from slot one to offhand", p -> {
+            var inventory = p.getInventory();
+            var refund = inventory.getItem(refundSlot);
+            require(p.getOffhandItem().isEmpty() && ItemStack.matches(refund, expected),
+                    "Expected the complete Cube refund in slot one before re-equipping it");
+            balance(p, STOCK);
+            inventory.setItem(refundSlot, ItemStack.EMPTY);
+            p.setItemInHand(InteractionHand.OFF_HAND, refund);
+            inventory.setChanged();
+            p.inventoryMenu.broadcastChanges();
+            return balance(p, STOCK);
+        });
+        test.client("the refunded wool reaches the offhand before the next Cube", mc ->
+                ItemStack.matches(mc.player.getOffhandItem(), expected)
+                        && mc.player.getInventory().getItem(refundSlot).isEmpty());
     }
 
     private void captureObliqueCubeArrow(Set<BlockPos> originalHollow) {
