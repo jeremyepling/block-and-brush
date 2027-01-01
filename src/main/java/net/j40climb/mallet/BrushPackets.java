@@ -230,8 +230,11 @@ public final class BrushPackets {
             this(id,target,face,steps,0);
         }
         public Adjust {
-            if (air && (alternate || anchor != 0 || !steps.isEmpty()))
-                throw new IllegalArgumentException("Air is an unanchored Outline target");
+            // Only a pinned Circle can adjust an Air preview. The server validates
+            // the active mode and the anchor ticket, including a refresh with no steps.
+            if (air && (alternate || anchor < 0 || anchor == 0 && !steps.isEmpty()
+                    || steps.stream().anyMatch(step -> !step.axis().equals("radius"))))
+                throw new IllegalArgumentException("Air accepts only a pinned Circle radius adjustment");
             steps = List.copyOf(steps);
             if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
         }
