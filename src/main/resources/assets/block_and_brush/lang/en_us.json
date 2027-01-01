@@ -79,6 +79,8 @@
   "mallet.block_and_brush.rectangle_hold": "%s Hold to drag",
   "mallet.block_and_brush.drag_edge": "%s Hold to drag edge",
   "mallet.block_and_brush.drag_face": "%s Hold to drag face",
+  "mallet.block_and_brush.pull_face": "%s Hold · Drag down to expand",
+  "mallet.block_and_brush.scale_cube": "%s Hold to scale Cube",
   "mallet.block_and_brush.drag_corner": "%s Hold to drag corner",
   "mallet.block_and_brush.drag_layer": "%s Drag up or down to shift",
   "mallet.block_and_brush.rectangle_release": "%s Release to set",

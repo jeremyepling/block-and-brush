@@ -13,7 +13,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Draw on the visible surfaces of the last confirmed Cube, never a speculative resize. */
 final class CubeGuides {
-    private static final int MINT = 0xffbdffee, GOLD = 0xffffce62, SEAM = 0x96bdffee;
+    private static final int MINT = 0xffbdffee, GOLD = 0xffffce62, ARROW = 0xffffdf85, PULL = 0xff90ffe0;
     private List<Line> source, combined;
     private CubeFrame frame;
     private int visible;
@@ -49,25 +49,47 @@ final class CubeGuides {
             var grid = new RectangleGuides.Grid(result,plane,frame.boundary(face)+sign*.008);
             int u0 = frame.low().get(plane.u()), u1 = frame.high().get(plane.u())+1;
             int v0 = frame.low().get(plane.v()), v1 = frame.high().get(plane.v())+1;
-            boolean active = hot != null && !hot.edge() && hot.face() == face;
+            double u = (u0+u1)*.5, v = (v0+v1)*.5;
+            boolean active = hot != null && !hot.corner() && hot.face() == face;
             int accent = held ? MINT : GOLD;
-            grid.marker((u0+u1)*.5,(v0+v1)*.5,active ? .20 : .15,false,active ? accent : MINT);
-            for (var side : Direction.values()) {
-                if (side.getAxis() == face.getAxis()) continue;
-                boolean edge = hot != null && (hot.face() == face && hot.adjacent() == side
-                        || hot.adjacent() == face && hot.face() == side);
-                int color = active || edge ? accent : SEAM;
-                double at = frame.boundary(side);
-                double inside = at - side.getAxisDirection().getStep() * .045;
-                if (side.getAxis() == plane.u()) {
-                    grid.line(at,v0,at,v1,color);
-                    if (edge || active) grid.line(inside,v0,inside,v1,color);
-                } else {
-                    grid.line(u0,at,u1,at,color);
-                    if (edge || active) grid.line(u0,inside,u1,inside,color);
-                }
+            // The ghost already traces the perimeter. Only add grips to its visible faces.
+            double r = active ? .13 : .10;
+            int color = active ? accent : MINT;
+            grid.line(u-r,v-r,u+r,v-r,color);
+            grid.line(u+r,v-r,u+r,v+r,color);
+            grid.line(u+r,v+r,u-r,v+r,color);
+            grid.line(u-r,v+r,u-r,v-r,color);
+            if (active) arrow(result,plane,u,v,frame.boundary(face),held ? PULL : ARROW);
+
+            for (var du : Direction.AxisDirection.values()) for (var dv : Direction.AxisDirection.values()) {
+                var a = Direction.fromAxisAndDirection(plane.u(),du);
+                var b = Direction.fromAxisAndDirection(plane.v(),dv);
+                double x = frame.boundary(a)-du.getStep()*CubeDrag.CORNER_INSET;
+                double y = frame.boundary(b)-dv.getStep()*CubeDrag.CORNER_INSET;
+                boolean selected = hot != null && hot.face() == face && hot.u() == a && hot.v() == b;
+                double radius = selected ? .15 : .105;
+                int stroke = selected ? accent : MINT;
+                grid.line(x-radius,y,x,y+radius,stroke);
+                grid.line(x,y+radius,x+radius,y,stroke);
+                grid.line(x+radius,y,x,y-radius,stroke);
+                grid.line(x,y-radius,x-radius,y,stroke);
             }
         }
         return combined = List.copyOf(result);
+    }
+
+    /** A one-block shaft follows the confirmed face. Two crossed fins read from either side. */
+    private static void arrow(List<Line> lines, RectanglePlane plane, double u, double v, int depth, int color) {
+        double tipDepth = depth+plane.sign(), shoulder = depth+.65*plane.sign();
+        var tip = plane.point(u,v,tipDepth);
+        stroke(lines,plane.point(u,v,depth+.016*plane.sign()),tip,color);
+        for (int sign : new int[]{-1,1}) {
+            stroke(lines,tip,plane.point(u+sign*.18,v,shoulder),color);
+            stroke(lines,tip,plane.point(u,v+sign*.18,shoulder),color);
+        }
+    }
+
+    private static void stroke(List<Line> lines, Vec3 a, Vec3 b, int color) {
+        lines.add(new Line(a.x,a.y,a.z,b.x,b.y,b.z,color));
     }
 }

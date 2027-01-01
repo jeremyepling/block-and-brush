@@ -54,18 +54,19 @@ final class CubeEditor extends ShapeEditor<CubeFrame,Handle> {
         var drag = grabbing() ? new CubeDrag(handle,grab.cursor()) : pick(mc);
         if (drag == null) return null;
         var eye = grabbing() ? grab.eye() : mc.player.getEyePosition();
-        return new Hint(drag.direction(eye,right(mc),up(mc)),handle.edge() ? "drag_edge" : "drag_face",grabbing());
+        String key = handle.corner() ? "scale_cube" : drag.pullToExpand(eye) ? "pull_face" : "drag_face";
+        return new Hint(drag.direction(grabbing() ? grab.start() : current,eye,right(mc),up(mc)),key,grabbing());
     }
 
     @Override CubeFrame resize(Minecraft mc) {
         var drag = new CubeDrag(grab.handle(),grab.cursor());
-        var target = drag.resize(grab.start(),grab.eye(),mc.player.getEyePosition(),ToolTarget.look(mc.player),right(mc),up(mc));
+        var target = drag.resize(grab.start(),grab.eye(),mc.player.getEyePosition(),ToolTarget.look(mc.player),up(mc));
         return target != null && target.inRange(base) ? target : null;
     }
 
     @Override CubeFrame nudge(Handle handle, int count) {
-        var next = current.move(handle.face(),count * handle.face().getAxisDirection().getStep());
-        return handle.edge() ? next.move(handle.adjacent(),count * handle.adjacent().getAxisDirection().getStep()) : next;
+        if (handle.corner()) return scrollStart.scale(handle,current.longest()+count);
+        return current.move(handle.face(),count * handle.face().getAxisDirection().getStep());
     }
 
     @Override void scroll(Minecraft mc, double delta) {

@@ -21,8 +21,28 @@ public record CubeFrame(BlockPos low, BlockPos high) {
                 new BlockPos(Math.max(a.getX(),b.getX()),Math.max(a.getY(),b.getY()),Math.max(a.getZ(),b.getZ())));
     }
 
-    public record Handle(Direction face, Direction adjacent) {
-        public boolean edge() { return adjacent != null; }
+    public record Handle(Direction face, Direction u, Direction v) {
+        public static Handle faceOnly(Direction face) { return new Handle(face,null,null); }
+        public boolean corner() { return u != null && v != null; }
+        public Direction side(Axis axis) {
+            return face.getAxis() == axis ? face : u.getAxis() == axis ? u : v;
+        }
+    }
+
+    public int size(Axis axis) { return high.get(axis)-low.get(axis)+1; }
+
+    public int longest() { return Math.max(size(Axis.X),Math.max(size(Axis.Y),size(Axis.Z))); }
+
+    /** Scale from one fixed opposite corner. Round only the final block counts. */
+    public CubeFrame scale(Handle corner, int longestSide) {
+        double factor = (double)Math.max(1,longestSide)/longest();
+        var result = this;
+        for (var axis : Axis.values()) {
+            var side = corner.side(axis);
+            int length = Math.max(1,(int)Math.round(size(axis)*factor));
+            result = result.move(side,(length-size(axis))*side.getAxisDirection().getStep());
+        }
+        return result;
     }
 
     public int boundary(Direction face) {

@@ -24,6 +24,7 @@ abstract class ShapeEditor<F,H> {
     private Gesture gesture = Gesture.DRAG;
     private Vec3 scrollRay, scrollEye;
     private H scrollHandle;
+    F scrollStart;
 
     ShapeEditor(WorkshopSelection state) { this.state = state; }
 
@@ -78,7 +79,8 @@ abstract class ShapeEditor<F,H> {
         if (handle == null) return;
         int count = wheel.steps(handle.toString(),delta);
         if (count == 0) return;
-        // The edge moves out from under the pointer. Continue a scroll burst until the player re-aims.
+        // Keep one origin for a scroll burst so repeated proportional resizes don't accumulate rounding.
+        if (scrollHandle == null) scrollStart = current;
         scrollHandle = handle;
         scrollEye = mc.player.getEyePosition();
         scrollRay = ToolTarget.look(mc.player);
@@ -113,6 +115,7 @@ abstract class ShapeEditor<F,H> {
 
     void clear() {
         scrollHandle = null;
+        scrollStart = null;
         history.clear();
         base = current = null;
         grab = null;

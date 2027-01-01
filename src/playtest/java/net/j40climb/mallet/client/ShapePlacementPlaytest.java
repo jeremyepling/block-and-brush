@@ -44,6 +44,8 @@ final class ShapePlacementPlaytest {
     private static final int STOCK = 64;
     private static final int CURSOR_GOLD = 0xffffce62;
     private static final int CURSOR_MINT = 0xffbdffec;
+    private static final int CUBE_ARROW_GOLD = 0xffffdf85;
+    private static final int CUBE_ARROW_MINT = 0xff90ffe0;
     private static final String RED = "minecraft:red_wool";
     private static final Identifier MALLET = Identifier.parse("block_and_brush:mallet");
     private static final Set<BlockPos> WALL_SUPPORTS = Set.of(WALL_FIRST_SUPPORT, WALL_SUPPORT, FLOOR_SUPPORT);
@@ -517,48 +519,73 @@ final class ShapePlacementPlaytest {
 
     private void dragCube(Set<BlockPos> originalHollow) {
         var faceFirst = FIRST.north();
-        var edgeFirst = FIRST.north(2);
-        var edgeLast = CUBE_LAST.east();
         var faceSolid = cells(faceFirst, CUBE_LAST);
         var faceHollow = new HashSet<>(faceSolid);
         faceHollow.removeAll(cells(new BlockPos(8, 163, 11), new BlockPos(8, 163, 12)));
-        var edgeSolid = cells(edgeFirst, edgeLast);
-        var edgeHollow = new HashSet<>(edgeSolid);
-        edgeHollow.removeAll(cells(new BlockPos(8, 163, 10), new BlockPos(9, 163, 12)));
+        var originalSolid = cells(FIRST, CUBE_LAST);
+        var cornerFirst = FIRST.north();
+        var cornerLast = CUBE_LAST.east().above();
+        var cornerSolid = cells(cornerFirst, cornerLast);
+        var cornerHollow = new HashSet<>(cornerSolid);
+        cornerHollow.removeAll(cells(new BlockPos(8, 163, 11), new BlockPos(9, 164, 12)));
 
         cubeCorners(originalHollow);
         compareCubeGestures(originalHollow, faceFirst, faceHollow, faceSolid);
+        captureObliqueCubeArrow(originalHollow);
         aim("center of the Cube's north face", new Vec3(8.5, 163.5, 11));
-        test.client("hover the Cube's north face", mc -> cubeHandle(mc, null)
-                && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+        test.client("hover the Cube's north face", mc -> cubeHandle(mc, false)
+                && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
+                && northArrow(11, CUBE_ARROW_GOLD));
         test.frame("cube-drag-face", image -> cursorPixels(image, CURSOR_GOLD, 10));
-        grabCube(null);
+        grabCube(false);
         aim("one cell upward on the north face", new Vec3(8.5, 164.5, 11));
+        var shrunkFirst = FIRST.south();
+        var shrunk = cells(shrunkFirst, CUBE_LAST);
+        test.client("aiming up pushes the held north face inward without moving the south face", mc ->
+                mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing() && cubeHandle(mc, false)
+                        && preview("cube", true, false, shrunkFirst, CUBE_LAST, shrunk)
+                        && northArrow(12, CUBE_ARROW_MINT));
+        aim("one cell downward from the original north face grab", new Vec3(8.5, 162.5, 11));
+        test.client("aiming down pulls the same held face outward and the mint arrow follows it", mc ->
+                mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing() && cubeHandle(mc, false)
+                        && preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow)
+                        && northArrow(10, CUBE_ARROW_MINT));
+        test.frame("cube-depth-arrow-held", image -> image.getWidth() > 0);
         releaseCube(false, faceFirst, CUBE_LAST, faceHollow);
         test.client("released face resize adds a north layer to the Hollow Cube", mc ->
                 !WorkshopTarget.cube().grabbing() && preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow));
 
-        aim("the Cube's north-east edge", new Vec3(9.95, 163.5, 10));
-        test.client("hover the Cube's north-east edge", mc -> cubeHandle(mc, Direction.EAST)
+        aim("the border between the Cube's north and east faces, away from a corner", new Vec3(9.95, 163.5, 10));
+        test.client("a border hover still selects the north face and its outward arrow", mc -> cubeHandle(mc, false)
+                && !WorkshopTarget.cube().grabbing() && northArrow(10, CUBE_ARROW_GOLD));
+        test.client("Escape returns the released face resize to the original Cube", mc -> {
+            tapEscape(mc);
+            return true;
+        });
+        test.client("the original 26-cell Hollow Cube stays locked", mc ->
+                preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+
+        aimCubeCorner("the Cube's upper north-east corner");
+        test.client("hover the corner joining NORTH, EAST and UP", mc -> cubeHandle(mc, true)
                 && !WorkshopTarget.cube().grabbing());
-        test.frame("cube-drag-edge", image -> cursorPixels(image, CURSOR_GOLD, 10));
-        resizeCubeEdge();
-        test.client("held edge resize changes two sides and quotes 54 Hollow cells", mc ->
-                WorkshopTarget.cube().grabbing() && preview("cube", true, false, edgeFirst, edgeLast, edgeHollow));
+        test.frame("cube-drag-corner", image -> cursorPixels(image, CURSOR_GOLD, 10));
+        resizeCubeCorner();
+        test.client("held corner resize grows all three sides and quotes 56 Hollow cells", mc ->
+                WorkshopTarget.cube().grabbing() && preview("cube", true, false, cornerFirst, cornerLast, cornerHollow));
         test.frame("cube-drag-held", image -> cursorPixels(image, CURSOR_MINT, 10));
-        test.client("scroll the resized Cube to Solid while the edge is still held", mc ->
+        test.client("scroll the resized Cube to Solid while the corner is still held", mc ->
                 mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing()
-                        && preview("cube", true, false, edgeFirst, edgeLast, edgeHollow)
+                        && preview("cube", true, false, cornerFirst, cornerLast, cornerHollow)
                         && ReachPlaytest.scroll(mc, 1, 0));
-        test.client("Escape cancels a visible 60-cell Solid draft with Attack still held", mc -> {
+        test.client("Escape cancels a visible 64-cell Solid draft with Attack still held", mc -> {
             if (!mc.options.keyAttack.isDown() || !WorkshopTarget.cube().grabbing()
-                    || !preview("cube", true, true, edgeFirst, edgeLast, edgeSolid)) return false;
+                    || !preview("cube", true, true, cornerFirst, cornerLast, cornerSolid)) return false;
             tapEscape(mc);
             require(mc.options.keyAttack.isDown(), "Escape released Attack before the canceled Cube drag could be checked");
             return true;
         });
-        test.client("the canceled Cube returns to 36 Solid cells before releasing Attack", mc -> {
-            if (WorkshopTarget.cube().grabbing() || !preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid))
+        test.client("the canceled Cube returns to 27 Solid cells before releasing Attack", mc -> {
+            if (WorkshopTarget.cube().grabbing() || !preview("cube", true, true, FIRST, CUBE_LAST, originalSolid))
                 return false;
             require(mc.options.keyAttack.isDown(), "Attack released while waiting for the canceled Cube resize");
             mc.options.keyAttack.setDown(false);
@@ -566,7 +593,7 @@ final class ShapePlacementPlaytest {
             return true;
         });
         test.client("the delayed release and stock refresh preserve the restored Solid Cube", mc -> {
-            require(!WorkshopTarget.cube().grabbing() && preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid)
+            require(!WorkshopTarget.cube().grabbing() && preview("cube", true, true, FIRST, CUBE_LAST, originalSolid)
                             && WorkshopTarget.preview().stock().getOrDefault(RED, 0) == STOCK,
                     "Releasing the canceled Cube drag changed its Solid draft or stock quote");
             return mc.player.tickCount >= cubeReleaseTick + 12;
@@ -578,8 +605,8 @@ final class ShapePlacementPlaytest {
             p.inventoryMenu.broadcastChanges();
             return balance(p, STOCK + 1);
         });
-        test.client("fresh stock changes to 65 while the exact Solid quote stays at 36", mc ->
-                preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid)
+        test.client("fresh stock changes to 65 while the exact Solid quote stays at 27", mc ->
+                preview("cube", true, true, FIRST, CUBE_LAST, originalSolid)
                         && WorkshopTarget.preview().stock().getOrDefault(RED, 0) == STOCK + 1);
         test.server("remove the spare test wool before retrying the drag", p -> {
             p.getInventory().setItem(10, ItemStack.EMPTY);
@@ -587,26 +614,74 @@ final class ShapePlacementPlaytest {
             return balance(p, STOCK);
         });
         test.client("the stock quote returns to 64 without changing the Solid draft", mc ->
-                preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid)
+                preview("cube", true, true, FIRST, CUBE_LAST, originalSolid)
                         && WorkshopTarget.preview().stock().getOrDefault(RED, 0) == STOCK);
 
-        aim("the restored north-east edge for the retry", new Vec3(9.95, 163.5, 10));
-        resizeCubeEdge();
-        releaseCube(true, edgeFirst, edgeLast, edgeSolid);
-        test.client("the retried edge resize locks all sixty Solid cells", mc ->
-                !WorkshopTarget.cube().grabbing() && preview("cube", true, true, edgeFirst, edgeLast, edgeSolid));
-        test.client("Escape backs out the completed edge resize", mc -> {
+        aimCubeCorner("the restored upper north-east corner for the retry");
+        resizeCubeCorner();
+        releaseCube(true, cornerFirst, cornerLast, cornerSolid);
+        test.client("the retried corner resize locks all 64 Solid cells", mc ->
+                !WorkshopTarget.cube().grabbing() && preview("cube", true, true, cornerFirst, cornerLast, cornerSolid));
+        test.client("Escape backs out the completed corner resize", mc -> {
             tapEscape(mc);
             return true;
         });
         test.client("a completed resize unwinds without losing Solid", mc ->
-                !WorkshopTarget.cube().grabbing() && preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid));
-        aim("the restored north-east edge before building", new Vec3(9.95, 163.5, 10));
-        resizeCubeEdge();
-        releaseCube(true, edgeFirst, edgeLast, edgeSolid);
+                !WorkshopTarget.cube().grabbing() && preview("cube", true, true, FIRST, CUBE_LAST, originalSolid));
+        aimCubeCorner("the restored upper north-east corner before building");
+        resizeCubeCorner();
+        releaseCube(true, cornerFirst, cornerLast, cornerSolid);
         test.client("the final Solid resize is locked and ready for Use", mc ->
-                !WorkshopTarget.cube().grabbing() && preview("cube", true, true, edgeFirst, edgeLast, edgeSolid));
-        commitAndUndo("cube", true, edgeFirst, edgeLast, CUBE_SUPPORTS, edgeSolid);
+                !WorkshopTarget.cube().grabbing() && preview("cube", true, true, cornerFirst, cornerLast, cornerSolid));
+        commitAndUndo("cube", true, cornerFirst, cornerLast, CUBE_SUPPORTS, cornerSolid);
+    }
+
+    private void captureObliqueCubeArrow(Set<BlockPos> originalHollow) {
+        var platform = new BlockPos(3, 160, 9);
+        test.server("move to a side platform for an oblique view of the locked Cube", p -> {
+            var level = PlaytestWorld.level(p);
+            level.setBlockAndUpdate(platform, Blocks.STONE.defaultBlockState());
+            return PlaytestWorld.teleport(p, level, 3.5, 161, 9.5, 0);
+        });
+        test.client("reach the oblique viewpoint with the Cube still locked", mc ->
+                mc.player.position().distanceTo(new Vec3(3.5, 161, 9.5)) < .01
+                        && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+        aim("the north face from the side platform", new Vec3(8.5, 163.5, 11));
+        test.client("the gold arrow extends straight out of the north face", mc -> cubeHandle(mc, false)
+                && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
+                && northArrow(11, CUBE_ARROW_GOLD));
+        test.frame("cube-depth-arrow-oblique", image -> image.getWidth() > 0);
+        test.server("restore the original viewpoint and remove the side platform", p -> {
+            var level = PlaytestWorld.level(p);
+            if (!PlaytestWorld.teleport(p, level, 7.5, 161, 6.5, 0)) return false;
+            level.removeBlock(platform, false);
+            return true;
+        });
+        test.client("restore the original pose without changing the locked Cube", mc ->
+                mc.player.position().distanceTo(new Vec3(7.5, 161, 6.5)) < .01
+                        && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+    }
+
+    private static boolean northArrow(int boundary, int color) {
+        var base = new Vec3(8.5, 163.5, boundary - .016);
+        var tip = new Vec3(8.5, 163.5, boundary - 1);
+        var arrow = WorkshopTarget.lines().stream().filter(line -> line.color() == color).toList();
+        boolean shaft = arrow.stream().anyMatch(line ->
+                near(line.x1(), line.y1(), line.z1(), base) && near(line.x2(), line.y2(), line.z2(), tip)
+                        || near(line.x1(), line.y1(), line.z1(), tip) && near(line.x2(), line.y2(), line.z2(), base));
+        long head = arrow.stream().filter(line ->
+                near(line.x1(), line.y1(), line.z1(), tip) && behindTip(line.x2(), line.y2(), line.z2(), tip)
+                        || near(line.x2(), line.y2(), line.z2(), tip) && behindTip(line.x1(), line.y1(), line.z1(), tip))
+                .count();
+        return shaft && head >= 2;
+    }
+
+    private static boolean near(double x, double y, double z, Vec3 point) {
+        return Math.abs(x - point.x) < 1e-4 && Math.abs(y - point.y) < 1e-4 && Math.abs(z - point.z) < 1e-4;
+    }
+
+    private static boolean behindTip(double x, double y, double z, Vec3 tip) {
+        return z > tip.z + 1e-4 && (Math.abs(x - tip.x) > 1e-4 || Math.abs(y - tip.y) > 1e-4);
     }
 
     private void compareCubeGestures(Set<BlockPos> originalHollow, BlockPos faceFirst,
@@ -618,7 +693,7 @@ final class ShapePlacementPlaytest {
         cubeGesture("scroll");
         aim("center of the Cube's north face in Scroll", new Vec3(8.5, 163.5, 11));
         test.client("plain scroll grows the Cube's north face without changing Hollow", mc ->
-                cubeHandle(mc, null) && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
+                cubeHandle(mc, false) && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
                         && ReachPlaytest.scroll(mc, 1, 0));
         test.client("Shift-scroll changes the 34-cell shell to Solid at the same bounds", mc -> {
             if (!preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow)) return false;
@@ -641,11 +716,11 @@ final class ShapePlacementPlaytest {
         cubeGesture("click");
         aim("center of the Cube's north face in Click", new Vec3(8.5, 163.5, 11));
         test.client("one Attack grabs the Cube face in Click mode", mc ->
-                cubeHandle(mc, null) && preview("cube", true, true, FIRST, CUBE_LAST, originalSolid)
+                cubeHandle(mc, false) && preview("cube", true, true, FIRST, CUBE_LAST, originalSolid)
                         && attack(mc.options.keyAttack));
         test.client("Click keeps its grab after Attack is released", mc ->
                 !mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing());
-        aim("one cell upward for the Cube Click resize", new Vec3(8.5, 164.5, 11));
+        aim("one cell downward for the Cube Click resize", new Vec3(8.5, 162.5, 11));
         test.client("a second Attack accepts the 36-cell Solid Cube", mc ->
                 WorkshopTarget.cube().grabbing() && preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid)
                         && attack(mc.options.keyAttack));
@@ -675,14 +750,15 @@ final class ShapePlacementPlaytest {
                 WorkshopTarget.adjusting() && WorkshopTarget.cube().gesture().equals(expected));
     }
 
-    private static boolean cubeHandle(Minecraft mc, Direction adjacent) {
+    private static boolean cubeHandle(Minecraft mc, boolean corner) {
         var handle = WorkshopTarget.cube().hover(mc);
-        return handle != null && handle.face() == Direction.NORTH && handle.adjacent() == adjacent;
+        return handle != null && handle.face() == Direction.NORTH && handle.corner() == corner
+                && (!corner || handle.u() == Direction.EAST && handle.v() == Direction.UP);
     }
 
-    private void grabCube(Direction adjacent) {
+    private void grabCube(boolean corner) {
         test.client("hold Attack on the hovered Cube handle", mc -> {
-            if (!WorkshopTarget.previewReady() || !cubeHandle(mc, adjacent)) return false;
+            if (!WorkshopTarget.previewReady() || !cubeHandle(mc, corner)) return false;
             attack(mc.options.keyAttack);
             mc.options.keyAttack.setDown(true);
             return true;
@@ -691,9 +767,13 @@ final class ShapePlacementPlaytest {
                 mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing());
     }
 
-    private void resizeCubeEdge() {
-        grabCube(Direction.EAST);
-        aim("one cell east and up from the north-east Cube edge", new Vec3(10.95, 164.5, 10));
+    private void aimCubeCorner(String name) {
+        aim(name, new Vec3(9.82, 164.82, 11));
+    }
+
+    private void resizeCubeCorner() {
+        grabCube(true);
+        aim("outward from the Cube's upper north-east corner", new Vec3(10.82, 165.82, 11));
     }
 
     private void releaseCube(boolean solid, BlockPos first, BlockPos last, Set<BlockPos> expected) {
@@ -861,7 +941,7 @@ final class ShapePlacementPlaytest {
 
     private static boolean matches(Level level, Set<BlockPos> supports, Set<BlockPos> placed) {
         // Include both original supports, the inside of Hollow, the full alternative aim and a margin.
-        for (var p : BlockPos.betweenClosed(5, 161, 8, 12, 165, 15)) {
+        for (var p : BlockPos.betweenClosed(5, 161, 8, 12, 166, 15)) {
             var expected = supports.contains(p) ? Blocks.STONE : placed.contains(p) ? PlaytestWorld.RED_WOOL : Blocks.AIR;
             if (!level.getBlockState(p).is(expected)) return false;
         }

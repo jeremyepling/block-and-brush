@@ -4,7 +4,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Shared directional cursor for shape handles. */
 final class RectangleCursor {
-    static final int BOTH = 4;
     private static final int OUTLINE = 0xff102022;
     private RectangleCursor() {}
 
@@ -13,11 +12,6 @@ final class RectangleCursor {
     }
 
     static void draw(GuiGraphicsExtractor g, int x, int y, int direction, int accent) {
-        if (direction == BOTH) {
-            draw(g,x,y,0,accent);
-            draw(g,x,y,2,accent);
-            return;
-        }
         // Stroke first, then the bright center. Leave a sighting dot at the exact pick point.
         for (int pad = 1; pad >= 0; pad--) {
             int color = pad == 1 ? OUTLINE : accent;

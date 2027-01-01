@@ -82,17 +82,17 @@ In **Circle**, left-click the center of a horizontal ring in Air, or switch to *
 Hold your building material in the offhand. **Left-click** the first corner, aim to preview the shape, then **left-click** the opposite corner to lock it. Both corners count. Aim at a block to build against its face, or into open air to start eight blocks away. You can mix the two in one selection.
 
 * **Rectangle** fills one layer. The first face fixes the plane. Start on top for a floor, underneath for a ceiling or on a side for a wall. An air start faces you along the nearest axis. The grid stays on that plane as you aim through air or across another face. Aim just inside an obstruction to snap to the last open cell next to it.
-* **Cube** starts **Hollow**. It builds all six faces and leaves the inside untouched. The sides can have different lengths. Aim inside a face to move that side, or at an edge to move both adjoining sides. A double arrow shows one direction of movement. A four-way arrow lets you adjust two sides at once.
+* **Cube** starts **Hollow**. It builds all six faces and leaves the inside untouched. Aim at a face to move just that side. The arrow sticking out of the face shows where it expands. Aim at a corner diamond to scale all three dimensions together. The opposite corner stays fixed. The sides keep their proportions to the nearest whole block.
 
 With both corners locked, aim at the part you want to adjust. It turns gold. On a Rectangle, the square handles move an edge or corner. The center diamond moves the whole layer parallel to itself.
 
 Press **M** to compare three controls on the same preview. Each shape remembers its own setting for the session. Switching during a grab keeps the current size and ends the grab. You can rebind **Cycle shape controls (preview)** in Controls.
 
 * **Drag** starts active. Aim at a handle to turn the crosshair into a gold arrow. Hold left-click and move in the direction of the arrow. When the arrow turns mint, release to set the adjustment.
-* **Scroll** lets you scroll up to expand or down to shrink, one block per notch. On a Cube edge, both sides move together. On the Rectangle diamond, scroll up to move outward from the starting face.
+* **Scroll** lets you scroll up to expand or down to shrink, one block per notch. At a Cube corner each notch changes the longest side by one block and scales the others to match. On the Rectangle diamond, scroll up to move outward from the starting face.
 * **Click** lets you left-click a handle, aim, then left-click again to set it.
 
-In Drag or Click, aim higher or lower to adjust a face directly in front of you or the Rectangle diamond. To switch a locked Cube between **Hollow** and **Solid**, use **scroll** in Drag or Click and **Shift + scroll** in Scroll mode.
+When facing a Cube wall in Drag or Click, aim **up to push it away** or **down to pull it toward you**. Aim higher or lower to adjust the Rectangle diamond. To switch a locked Cube between **Hollow** and **Solid**, use **scroll** in Drag or Click and **Shift + scroll** in Scroll mode.
 
 Press **Escape** to cancel a grab or undo one resize. The fill stays the same. Once the resizes are undone, Escape frees the second corner, then the first. Check the material count and **right-click** to build. Existing blocks stay in place. **U** undoes the whole build.
 
