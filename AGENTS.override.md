@@ -4,6 +4,8 @@ Keep Jeremy's mouse free during automated tests. Start with headless checks. For
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 
-For a build requested for Jeremy's manual testing, follow C:/code/minecraft/workspace/skills/minecraft-playtest-profile/SKILL.md and verify the Gradle sync output for the separate 1.21.1 NeoForge preview profile. Use explicit targets for other profiles and keep Riverside on verified updates. Use -PskipPlaytestSync for disposable package checks.
+For manual testing, follow C:/code/minecraft/workspace/skills/minecraft-playtest-profile/SKILL.md. Use the Workbench handoff in C:/code/minecraft/workspace/docs/dashboard.md to prepare an isolated **Feature Playtest**. Verify the Playtest button and its launch target for the exact feature revision. Use `-PskipPlaytestSync` for disposable package checks.
+
+Reserve **Integration Preview** for testing verified main builds together on 1.21.1 NeoForge. Keep feature builds out of this profile. Use **Practice Worlds** for standalone main exercises. Keep Riverside on its own verified pack updates.
 
 Follow the shared GitHub publishing rules. The publishing owner commits and pushes completed changes to the verified Jeremy-owned remote before reporting completion.
