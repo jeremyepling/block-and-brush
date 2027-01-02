@@ -41,8 +41,8 @@ import static net.minecraft.world.entity.EntityType.SHEEP;
 /** Headless Survival coverage for the displayed plan, first commit, retry and undo. */
 final class MalletObstructionTests {
     private static final String COBBLE = "minecraft:cobblestone";
-    private static final String WOOL = "minecraft:white_wool";
-    private static final BlockPos STAND = new BlockPos(4, 1, 7);
+    private static final String TUFF = "minecraft:tuff";
+    private static final BlockPos STAND = new BlockPos(4, 1, 6);
     private final GameTestHelper helper;
     private final ServerPlayer player;
     private long id;
@@ -71,18 +71,16 @@ final class MalletObstructionTests {
     }
 
     private void cubeAcrossHill() {
+        // Leave a clear margin inside Fabric's 8-block test plot for shape validation.
         var first = new BlockPos(1, 1, 3);
         var left = first.east();
         var right = left.east();
         var hill = right.east();
-        var slab = hill.east();
-        var water = slab.east();
+        var water = hill.east();
         var last = water.east();
         prepareRow(first, last);
         set(hill, Blocks.STONE);
         set(hill.above(), Blocks.STONE);
-        var wet = Blocks.COBBLESTONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
-        helper.setBlock(slab, wet);
         set(water, Blocks.WATER);
         var grass = Blocks.TALL_GRASS.defaultBlockState();
         var lower = grass.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER);
@@ -123,7 +121,7 @@ final class MalletObstructionTests {
                     "The same safe sheep must cross the seam of both empty target cells");
             tool("cube", new ItemStack(Items.COBBLESTONE, 12));
             var quote = cube(first, last);
-            checkQuote(quote, Set.of(left, right, hill, slab), Set.of(first, water, last), Map.of(COBBLE, 3));
+            checkQuote(quote, Set.of(left, right, hill), Set.of(first, water, last), Map.of(COBBLE, 3));
             helper.assertTrue(quote.removed().equals(List.of(helper.absolutePos(first.above())))
                             && drop.position().equals(dropStart) && free.position().equals(openStand)
                             && trapped.position().equals(seam), "Preview must only advertise clearing the paired plant");
@@ -133,7 +131,6 @@ final class MalletObstructionTests {
             for (var p : List.of(first, water, last)) helper.assertBlockPresent(Blocks.COBBLESTONE, p);
             for (var p : List.of(left, right, first.above())) helper.assertBlockPresent(Blocks.AIR, p);
             helper.assertBlockPresent(Blocks.STONE, hill);
-            state(slab, wet);
             helper.assertTrue(trapped.isAlive() && trapped.position().equals(seam)
                             && trapped.getHealth() == trapped.getMaxHealth(), "The trapped sheep must stay unharmed");
             helper.assertTrue(free.isAlive() && free.position().distanceTo(openStand.add(0, 1, 0)) < .01
@@ -149,7 +146,6 @@ final class MalletObstructionTests {
             for (var p : List.of(left, right, last)) helper.assertBlockPresent(Blocks.AIR, p);
             helper.assertBlockPresent(Blocks.WATER, water);
             helper.assertBlockPresent(Blocks.ANDESITE, hill);
-            state(slab, wet);
             state(first, lower);
             state(first.above(), upper);
             checkDrop(first, drop, keepsake);
@@ -162,17 +158,21 @@ final class MalletObstructionTests {
     }
 
     private void cubeAroundPlayers(ServerPlayer visitor) {
-        var first = new BlockPos(2, 1, 6);
+        var first = new BlockPos(1, 1, 5);
         var self = first.east();
         var other = self.east();
-        var last = other.east();
+        var slab = other.east();
+        var last = slab.east(2);
+        var free = Set.of(first, slab.east(), last);
         prepareRow(first, last);
+        var wetSlab = Blocks.COBBLESTONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
+        helper.setBlock(slab, wetSlab);
         tool("cube", new ItemStack(Items.COBBLESTONE, 12));
         cube(first, last);
         Vec3 builderSpace = moveTo(player, self);
         Vec3 visitorSpace = moveTo(visitor, other);
         var quote = offer(last.north(), Direction.SOUTH, Vec3.atCenterOf(helper.absolutePos(last.north())));
-        checkQuote(quote, Set.of(self, other), Set.of(first, last), Map.of(COBBLE, 2));
+        checkQuote(quote, Set.of(self, other, slab), free, Map.of(COBBLE, 3));
 
         // Move the builder into an advertised placement before confirming. The
         // original offer must be refused in full. A refreshed offer can skip it.
@@ -183,19 +183,24 @@ final class MalletObstructionTests {
         checkStock(Items.COBBLESTONE, 12);
         helper.assertTrue(before.equals(journal.load().timelines().get(player.getUUID())),
                 "Entering an advertised cell before confirmation changed Undo history");
-        for (var p : List.of(first, self, other, last)) helper.assertBlockPresent(Blocks.AIR, p);
+        for (var p : free) helper.assertBlockPresent(Blocks.AIR, p);
+        for (var p : List.of(self, other)) helper.assertBlockPresent(Blocks.AIR, p);
+        state(slab, wetSlab);
 
         cube(first, last);
         moveTo(player, self);
         quote = offer(last.north(), Direction.SOUTH, Vec3.atCenterOf(helper.absolutePos(last.north())));
-        checkQuote(quote, Set.of(self, other), Set.of(first, last), Map.of(COBBLE, 2));
+        checkQuote(quote, Set.of(self, other, slab), free, Map.of(COBBLE, 3));
         action(Action.BUILD);
         helper.assertTrue(player.position().equals(builderSpace) && visitor.position().equals(visitorSpace),
                 "Construction moved a player");
-        for (var p : List.of(first, last)) helper.assertBlockPresent(Blocks.COBBLESTONE, p);
+        for (var p : free) helper.assertBlockPresent(Blocks.COBBLESTONE, p);
         for (var p : List.of(self, other)) helper.assertBlockPresent(Blocks.AIR, p);
-        checkStock(Items.COBBLESTONE, 10);
+        state(slab, wetSlab);
+        checkStock(Items.COBBLESTONE, 9);
         undo();
+        for (var p : free) helper.assertBlockPresent(Blocks.AIR, p);
+        state(slab, wetSlab);
         checkStock(Items.COBBLESTONE, 12);
 
         // Both corners are targetable through the backing blocks even though the
@@ -210,15 +215,15 @@ final class MalletObstructionTests {
         action(Action.BUILD);
         helper.assertTrue(before.equals(journal.load().timelines().get(player.getUUID())),
                 "An entirely occupied Cube created an Undo entry");
-        for (var p : List.of(first, self, other, last)) helper.assertBlockPresent(Blocks.AIR, p);
+        for (var p : List.of(self, other)) helper.assertBlockPresent(Blocks.AIR, p);
         checkStock(Items.COBBLESTONE, 12);
         moveTo(visitor, STAND.east(2));
     }
 
     private void preserveOccupiedSeagrassAndWetFence(ServerPlayer visitor) {
-        var first = new BlockPos(1, 1, 6);
+        var first = new BlockPos(1, 1, 5);
         var grass = first.east();
-        var fence = first.east(4);
+        var fence = first.east(3);
         var last = fence.east(2);
         prepareRow(first, last);
         set(fence.north(), Blocks.AIR);
@@ -235,9 +240,9 @@ final class MalletObstructionTests {
 
         tool("cube", new ItemStack(Items.COBBLESTONE, 12));
         var blockedByFence = Set.of(fence.west(), fence, fence.east());
-        var free = Set.of(first, grass.east(), last);
+        var free = Set.of(first, last);
         var quote = cube(first, last);
-        checkQuote(quote, Set.of(grass, fence.west(), fence, fence.east()), free, Map.of(COBBLE, 3));
+        checkQuote(quote, Set.of(grass, fence.west(), fence, fence.east()), free, Map.of(COBBLE, 2));
         helper.assertTrue(quote.removed().isEmpty(), "A skipped seagrass cell must keep both halves out of the clearing plan");
         action(Action.BUILD);
         for (var p : free) helper.assertBlockPresent(Blocks.COBBLESTONE, p);
@@ -246,7 +251,7 @@ final class MalletObstructionTests {
         state(grass, lower);
         state(grass.above(), upper);
         helper.assertTrue(visitor.position().equals(occupied), "Clearing cover pushed the visiting player");
-        checkStock(Items.COBBLESTONE, 9);
+        checkStock(Items.COBBLESTONE, 10);
         undo();
         for (var p : free) helper.assertBlockPresent(Blocks.AIR, p);
         state(fence, wetFence);
@@ -256,12 +261,12 @@ final class MalletObstructionTests {
 
         moveTo(visitor, STAND.east(2));
         quote = cube(first, last);
-        checkQuote(quote, blockedByFence, Set.of(first, grass, grass.east(), last), Map.of(COBBLE, 4));
+        checkQuote(quote, blockedByFence, Set.of(first, grass, last), Map.of(COBBLE, 3));
         action(Action.BUILD);
         helper.assertBlockPresent(Blocks.COBBLESTONE, grass);
         helper.assertBlockPresent(Blocks.WATER, grass.above());
         state(fence, wetFence);
-        checkStock(Items.COBBLESTONE, 8);
+        checkStock(Items.COBBLESTONE, 9);
         undo();
         state(grass, lower);
         state(grass.above(), upper);
@@ -276,33 +281,33 @@ final class MalletObstructionTests {
         var level = helper.getLevel();
         var engine = BuildService.engine(level);
         var world = new BuildService.World(level, player);
-        tool("roof", new ItemStack(Items.WHITE_WOOL, 12));
+        tool("roof", new ItemStack(Items.TUFF, 12));
         var flat = new Roof(Roof.Style.FLAT, 0, 0, 0, 0);
-        var seed = flat.preview(point(first.below()), point(last.below()), WOOL,
+        var seed = flat.preview(point(first.below()), point(last.below()), TUFF,
                 Tool.Tier.BASIC, world::occupied).requirePlan();
         engine.apply(player.getUUID(), player.isCreative(), world, PlayerMaterials.resolve(player), seed);
         var old = engine.roofAt(world, point(center));
         helper.assertTrue(old != null && engine.members(world, old).size() == 3, "Expected a saved flat roof");
         set(center.above(), Blocks.STONE);
-        moveTo(player, center.south(2).below());
+        moveTo(player, center.south().below());
         var hover = aim(center, Direction.SOUTH, false);
         helper.assertTrue(hover.mode().equals("edit") && flat.equals(hover.roof()), "Expected to select the saved roof");
         action(Action.ANCHOR);
         var quote = offer(center, Direction.SOUTH, Vec3.atCenterOf(helper.absolutePos(center)), new Step("rise", 1));
-        checkQuote(quote, Set.of(center.above()), Set.of(first.above(), last.above()), Map.of(WOOL, 2));
+        checkQuote(quote, Set.of(center.above()), Set.of(first.above(), last.above()), Map.of(TUFF, 2));
         action(Action.BUILD);
-        for (var p : List.of(first, last)) helper.assertBlockPresent(Blocks.WHITE_WOOL, p.above());
+        for (var p : List.of(first, last)) helper.assertBlockPresent(Blocks.TUFF, p.above());
         helper.assertBlockPresent(Blocks.STONE, center.above());
         var edited = engine.roofAt(world, point(center));
         helper.assertTrue(edited != null && edited.id().equals(old.id()) && edited.roof().roof().rise() == 1
                         && engine.members(world, edited).size() == 5, "Partial adjustment must keep one saved roof");
-        checkStock(Items.WHITE_WOOL, 7);
+        checkStock(Items.TUFF, 7);
         undo();
         for (var p : List.of(first, last)) helper.assertBlockPresent(Blocks.AIR, p.above());
         helper.assertBlockPresent(Blocks.STONE, center.above());
         helper.assertTrue(old.equals(engine.roofAt(world, point(center))) && engine.members(world, old).size() == 3,
                 "Undo must restore the original roof and its metadata");
-        checkStock(Items.WHITE_WOOL, 9);
+        checkStock(Items.TUFF, 9);
     }
 
     private void extrudePastObstacle() {
@@ -314,7 +319,7 @@ final class MalletObstructionTests {
         set(first, Blocks.AIR);
         set(obstacle, Blocks.ANDESITE);
         set(last, Blocks.AIR);
-        moveTo(player, first.east().below());
+        moveTo(player, first.west().below());
         tool("extrude", new ItemStack(Items.DIORITE, 8));
         aim(source, Direction.SOUTH, false);
         long pin = id;
@@ -350,11 +355,11 @@ final class MalletObstructionTests {
     }
 
     private void moveReplacesAndRefunds() {
-        var source = new BlockPos(1, 3, 6);
+        var source = new BlockPos(5, 3, 5);
         var destination = source.east();
         set(source, Blocks.DIORITE);
         set(destination, Blocks.ANDESITE);
-        moveTo(player, source.south(2).below());
+        moveTo(player, source.south().below());
         tool("move", ItemStack.EMPTY);
         aim(source, Direction.SOUTH, false);
         action(Action.POINT);
@@ -398,10 +403,10 @@ final class MalletObstructionTests {
     }
 
     private MalletPreview cube(BlockPos first, BlockPos last) {
-        moveTo(player, first.south(2));
+        moveTo(player, first.south());
         aim(first.north(), Direction.SOUTH, true);
         action(Action.POINT);
-        moveTo(player, last.south(2));
+        moveTo(player, last.south());
         var quote = aim(last.north(), Direction.SOUTH, true);
         action(Action.ANCHOR);
         return quote;
