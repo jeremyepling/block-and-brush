@@ -689,17 +689,21 @@ final class ShapePlacementPlaytest {
         reEquipCubeRefund();
     }
 
+    private static boolean isFullWoolRefund(ItemStack stack) {
+        // The scenario is assembled before item components bind on modern clients.
+        return ItemStack.matches(stack, new ItemStack(PlaytestWorld.RED_WOOL, STOCK));
+    }
+
     private void reEquipCubeRefund() {
         // The full-stack payment empties offhand, so Undo fills the first empty inventory slot.
         int refundSlot = 1;
-        var expected = new ItemStack(PlaytestWorld.RED_WOOL, STOCK);
         test.client("Undo places the full Cube refund in slot one and leaves offhand empty", mc ->
                 mc.player.getOffhandItem().isEmpty()
-                        && ItemStack.matches(mc.player.getInventory().getItem(refundSlot), expected));
+                        && isFullWoolRefund(mc.player.getInventory().getItem(refundSlot)));
         test.server("move the exact refunded stack from slot one to offhand", p -> {
             var inventory = p.getInventory();
             var refund = inventory.getItem(refundSlot);
-            require(p.getOffhandItem().isEmpty() && ItemStack.matches(refund, expected),
+            require(p.getOffhandItem().isEmpty() && isFullWoolRefund(refund),
                     "Expected the complete Cube refund in slot one before re-equipping it");
             balance(p, STOCK);
             inventory.setItem(refundSlot, ItemStack.EMPTY);
@@ -709,7 +713,7 @@ final class ShapePlacementPlaytest {
             return balance(p, STOCK);
         });
         test.client("the refunded wool reaches the offhand before the next Cube", mc ->
-                ItemStack.matches(mc.player.getOffhandItem(), expected)
+                isFullWoolRefund(mc.player.getOffhandItem())
                         && mc.player.getInventory().getItem(refundSlot).isEmpty());
     }
 
