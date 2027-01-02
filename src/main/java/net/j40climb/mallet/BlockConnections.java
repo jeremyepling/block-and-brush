@@ -82,6 +82,16 @@ final class BlockConnections {
                         throw blocked(p,"Check the tall plant at " + p);
                 } else if (state.is(Blocks.WATER)) {
                     // Both halves of seagrass and a cut kelp column leave free water behind.
+                } else if (state.is(Blocks.TALL_SEAGRASS)) {
+                    // Vanilla checks the fluid at the lower half. During undo the live
+                    // cell is still the built block, so check the restored water instead.
+                    var below = p.below();
+                    var floor = read(level,edits,below);
+                    var water = state.getFluidState();
+                    if (!water.is(net.minecraft.tags.FluidTags.WATER) || !water.isSource()
+                            || edits.containsKey(below) || !floor.isFaceSturdy(level,below,Direction.UP)
+                            || floor.is(Blocks.MAGMA_BLOCK) || !PlacementCover.paired(state,read(level,edits,p.above())))
+                        throw blocked(p,"Keep the plant supported at " + p);
                 } else if (PlacementCover.kelp(state) && PlacementCover.kelp(read(level,edits,p.below()))) {
                     // The lower stem may be part of this same undo.
                 } else if (state.is(Blocks.VINE) && read(level,edits,p.above()).is(Blocks.VINE)) {
