@@ -17,18 +17,18 @@ class CubeDragTest {
 
     @Test void everyBorderStillSelectsItsFaceAndOnlyTheCornersScale() {
         for (var side : Direction.values()) {
-            var normal = Vec3.atLowerCornerOf(side.getNormal());
+            var normal = MalletArrows.vector(side);
             var eye = CENTER.add(normal.scale(6));
             var face = CubeDrag.pick(BOX,eye,CENTER.subtract(eye));
             assertEquals(Handle.faceOnly(side),face.handle());
             assertEquals(BOX.boundary(side),face.point().get(side.getAxis()),1e-6);
             for (var adjacent : Direction.values()) {
                 if (adjacent.getAxis() == side.getAxis()) continue;
-                var edge = face.point().add(Vec3.atLowerCornerOf(adjacent.getNormal()).scale(1.4));
+                var edge = face.point().add(MalletArrows.vector(adjacent).scale(1.4));
                 assertEquals(face.handle(),CubeDrag.pick(BOX,eye,edge.subtract(eye)).handle());
                 for (var last : Direction.values()) {
                     if (last.getAxis() == side.getAxis() || last.getAxis() == adjacent.getAxis()) continue;
-                    var point = edge.add(Vec3.atLowerCornerOf(last.getNormal()).scale(1.4));
+                    var point = edge.add(MalletArrows.vector(last).scale(1.4));
                     var handle = CubeDrag.pick(BOX,eye,point.subtract(eye)).handle();
                     assertTrue(handle.corner());
                     for (var dir : List.of(side,adjacent,last)) assertEquals(dir,handle.side(dir.getAxis()));
@@ -41,7 +41,7 @@ class CubeDragTest {
 
     @Test void aimingUpPushesAndDownPullsFromAllSixSides() {
         for (var side : Direction.values()) {
-            var normal = Vec3.atLowerCornerOf(side.getNormal());
+            var normal = MalletArrows.vector(side);
             var eye = CENTER.add(normal.scale(6));
             var up = side.getAxis() == Direction.Axis.Y ? new Vec3(0,0,1) : UP;
             var face = CubeDrag.pick(BOX,eye,CENTER.subtract(eye));
@@ -143,7 +143,7 @@ class CubeDragTest {
         var border = new WorkshopTarget.Line(7,162,11,10,162,11);
         var corners = List.of(BOX.low(),BOX.high());
         for (var side : Direction.values()) {
-            var normal = Vec3.atLowerCornerOf(side.getNormal());
+            var normal = MalletArrows.vector(side);
             var eye = CENTER.add(normal.scale(6));
             var tip = CENTER.add(normal.scale(2.5));
             var base = CENTER.add(normal.scale(1.516));

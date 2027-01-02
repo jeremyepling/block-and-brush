@@ -11,7 +11,7 @@ final class MalletArrows {
     static final Vec3 UP = new Vec3(0,1,0);
     private MalletArrows() {}
 
-    static Vec3 vector(Direction side) { return Vec3.atLowerCornerOf(side.getNormal()); }
+    static Vec3 vector(Direction side) { return new Vec3(side.getStepX(),side.getStepY(),side.getStepZ()); }
 
     static void arrow(List<Line> lines, Vec3 origin, Vec3 direction, int color) {
         Vec3 axis = direction.normalize();
