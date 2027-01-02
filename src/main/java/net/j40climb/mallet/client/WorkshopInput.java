@@ -70,6 +70,9 @@ final class WorkshopInput {
     MalletControls.RoofAxis nextRoofAxis() { return roofAxis.next(roofStyle); }
 
     Direction arrowDirection(MalletPreview value) {
+        // Direct Move draws its own grips. Advanced axis and Paste still need
+        // the two arrows rooted at the server-confirmed destination.
+        if (value.mode().equals("move") && !state.handles.usingSettings()) return null;
         if (MalletControls.transforms(value.mode()) && move != null) return move.direction();
         return moving() ? state.facing : value.facing();
     }

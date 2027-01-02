@@ -63,7 +63,7 @@ With **Box**, left-click two opposite corners. Both endpoints count. A one-block
 
 ## Mallet
 
-**Left-click** to select. Aim at a handle and **hold left** to drag. Gold marks the handle under your crosshair. Mint shows the one you�re holding. Release to keep the preview. **Right-click** applies it to the world. **Escape** backs up. For precise changes, scroll over a handle. Use Backtick or middle-click for advanced settings. Dragging a handle returns to direct adjustment.
+**Left-click** to select. Aim at a handle and **hold left** to drag. Gold marks the handle under your crosshair. Mint shows the one you're holding. Release to keep the preview. **Right-click** applies it to the world. **Escape** backs up. For precise changes, scroll over a handle. Use Backtick or middle-click for advanced settings. Dragging a handle returns to direct adjustment.
 
 In any Mallet mode, aim at a straight row of exposed blocks. **Measuring** shows its length and whether it’s odd or even. Guides cross at the center of a wall or floor. They switch between dark teal on bright surfaces and pale mint on dark surfaces based on the block you aim at and the light on its face. They span the full width and height measured through your target. For odd counts the guide passes through the middle block, and for even counts it follows the seam between the middle blocks. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
 

@@ -171,7 +171,9 @@ final class DirectHandles {
         var grip = pick(mc);
         if (grip == null) return false;
         if (!mc.options.keyAttack.isDown() || !state.previewReady()) return true;
+        boolean redraw = advanced;
         advanced = manual = false;
+        if (redraw) state.view.refreshGhost();
         sent = across = 0;
         var eye = mc.player.getEyePosition();
         var delta = grip.point().subtract(eye);
@@ -364,7 +366,8 @@ final class DirectHandles {
                 edge = g.point().add(b.scale(sign));
                 MalletArrows.stroke(lines,edge.add(a),edge.subtract(a),color);
             }
-            if ((active || g.field().equals("height")) && !planar(g)) MalletArrows.arrow(lines,g.point(),g.outward(),color);
+            if ((active && !advanced || g.field().equals("height")) && !planar(g))
+                MalletArrows.arrow(lines,g.point(),g.outward(),color);
         }
         return lines;
     }

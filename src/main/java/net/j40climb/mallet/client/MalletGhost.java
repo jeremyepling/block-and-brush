@@ -92,7 +92,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         }
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
-            if (preview.mode().equals("move") && anchored || preview.mode().equals("extrude") && !preview.selected().isEmpty()) return;
+            if (preview.mode().equals("extrude") && !preview.selected().isEmpty()) return;
             if (movingBox) {
                 if (!anchored || arrowDirection == null) return;
                 var end = destination(preview,source);
