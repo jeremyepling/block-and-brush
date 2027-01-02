@@ -13,8 +13,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 //?}
 
-final class FabricChiselTests {
-    static void register() {
+public final class FabricChiselTests {
+    public static void register() {
+        if (System.getProperty("fabric-api.gametest") == null) return;
         //? if >=26.1.2 {
         var id = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_chisel");
         Registry.register(BuiltInRegistries.TEST_FUNCTION, id, ChiselTests::run);

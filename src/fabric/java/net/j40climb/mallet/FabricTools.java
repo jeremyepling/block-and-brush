@@ -26,7 +26,6 @@ public final class FabricTools implements ModInitializer {
                 (oldPlayer, player, alive) -> ToolItem.leaveLevel(oldPlayer));
         net.j40climb.mallet.storage.Networks.initialize(net.fabricmc.loader.api.FabricLoader.getInstance()::isModLoaded);
         BrushTransport.init();
-        if (System.getProperty("fabric-api.gametest") != null) FabricChiselTests.register();
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
                 server.getPlayerList().getPlayers().forEach(ToolItem::tick));
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(

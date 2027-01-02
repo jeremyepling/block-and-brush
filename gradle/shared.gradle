@@ -114,3 +114,5 @@ if (requestedCase && requestedCase.contains(':survival_') && !requestedCase.cont
         }
     }
 }
+
+apply from: rootProject.file('gradle/game-tests.gradle')

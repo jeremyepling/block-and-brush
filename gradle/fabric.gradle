@@ -70,3 +70,16 @@ processResources {
         }
     }
 }
+
+// Keep the extra Fabric initializer on the development classpath and in combined test runs.
+def testInitializer = ', "net.j40climb.mallet.FabricChiselTests::register"'
+tasks.named('processResources') {
+    inputs.property 'testInitializer', testInitializer
+    filesMatching('fabric.mod.json') {
+        filter { line -> line.replace('"net.j40climb.mallet.FabricTools"', '"net.j40climb.mallet.FabricTools"' + testInitializer) }
+    }
+}
+tasks.named('jar') {
+    inputs.property 'testInitializer', testInitializer
+    filesMatching('fabric.mod.json') { filter { line -> line.replace(testInitializer, '') } }
+}

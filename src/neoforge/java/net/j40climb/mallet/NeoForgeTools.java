@@ -56,7 +56,6 @@ public final class NeoForgeTools {
                 event.enqueueWork(() -> net.j40climb.mallet.storage.Networks.initialize(
                         net.neoforged.fml.ModList.get()::isLoaded)));
         BrushTransport.init(bus);
-        MalletTests.register(bus);
         if (FMLLoader.getCurrent().getDist().isClient()) NeoForgeClient.init(bus);
     }
 }

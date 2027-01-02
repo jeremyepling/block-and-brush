@@ -1,6 +1,5 @@
 package net.j40climb.mallet;
 
-import net.neoforged.bus.api.IEventBus;
 //? if >=26.1.2 {
 import com.mojang.serialization.MapCodec;
 import net.j40climb.mallet.BrushPackets.Request;
@@ -55,22 +54,10 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 //?}
-import java.util.Arrays;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
 public final class MalletTests {
     private MalletTests() {}
-
-    public static void register(IEventBus bus) {
-        String[] namespaces = System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",");
-        if (Arrays.asList(namespaces).contains(ToolItem.MOD_ID)) {
-            //? if >=26.1.2 {
-            bus.addListener(MalletTests::registerTests);
-            //?} else {
-            /*bus.addListener((RegisterGameTestsEvent event) -> event.register(LegacyGameTests.class));
-            *///?}
-        }
-    }
 
     //? if >=26.1.2 {
     private static final BlockPos WALL = new BlockPos(4, 1, 6);
@@ -80,7 +67,7 @@ public final class MalletTests {
     private static final Block WHITE_WOOL = BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:white_wool"));
     private static final Block RED_WOOL = BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:red_wool"));
 
-    private static void registerTests(RegisterGameTestsEvent event) {
+    static void registerTests(RegisterGameTestsEvent event) {
         var environment = event.registerEnvironment(id("default"), new TestEnvironmentDefinition.AllOf());
         StorageCases.tests().forEach((name, run) -> event.registerTest(id(name),
                 new SurvivalTest(new TestData<>(environment, id("edit_plot"), 200, 0, true), name, run)));

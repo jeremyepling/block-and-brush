@@ -1,0 +1,26 @@
+// GameTests compile beside the mod for package access and Stonecutter's loader adapters.
+// Keep the development classpath intact. Loom remaps this same production jar.
+tasks.named('jar', Jar) {
+    exclude 'net/j40climb/mallet/test/**'
+    exclude 'net/j40climb/mallet/**/*Tests.class',
+            'net/j40climb/mallet/**/*Tests$*.class'
+    exclude 'net/j40climb/mallet/GameTestRegistration.class',
+            'net/j40climb/mallet/GameTestRegistration$*.class'
+    exclude 'net/j40climb/mallet/StorageCases.class',
+            'net/j40climb/mallet/StorageCases$*.class'
+    exclude 'net/j40climb/mallet/SurvivalPlayer.class',
+            'net/j40climb/mallet/SurvivalPlayer$*.class'
+}
+
+// FloraFauna's combined development runtime also runs this mod's tests.
+// Never put this local, named-mapping artifact in libs or a publication.
+def gameTestJar = tasks.register('gameTestJar', Jar) {
+    archiveClassifier = 'gametest'
+    destinationDirectory = layout.buildDirectory.dir('gametest')
+    from sourceSets.main.output
+}
+configurations.create('gameTestElements') {
+    canBeResolved = false
+    canBeConsumed = true
+    outgoing.artifact(gameTestJar)
+}
