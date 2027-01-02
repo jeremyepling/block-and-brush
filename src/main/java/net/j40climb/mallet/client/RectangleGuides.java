@@ -17,7 +17,7 @@ final class RectangleGuides {
     private RectangleFrame frame;
     private double depth;
     private Handle hot;
-    private boolean locked;
+    private boolean locked, held;
 
     void clear() {
         source = combined = null;
@@ -34,8 +34,9 @@ final class RectangleGuides {
         }
         var next = editor.hover(mc);
         double face = RectangleEditor.front(frame,mc.player.getEyePosition());
-        if (!changed && hot == next && depth == face && locked == editor.active()) return combined;
+        if (!changed && hot == next && depth == face && locked == editor.active() && held == editor.grabbing()) return combined;
         hot = next;
+        held = editor.grabbing();
         depth = face;
         locked = editor.active();
         var result = new ArrayList<>(lines);
@@ -46,15 +47,16 @@ final class RectangleGuides {
             grid.guide(frame.u0(),v,frame.u1()+1,v,1,0,locked);
         if (locked) {
             if (hot != null) {
-                int u = hot.u < 0 ? frame.u0() : frame.u1()+1;
-                int v = hot.v < 0 ? frame.v0() : frame.v1()+1;
-                if (hot.u != 0) grid.line(u,frame.v0(),u,frame.v1()+1,GOLD);
-                if (hot.v != 0) grid.line(frame.u0(),v,frame.u1()+1,v,GOLD);
+                var center = plane.point(hot.x(frame),hot.y(frame),depth);
+                var direction = hot == Handle.CENTER
+                        ? MalletArrows.vector(plane.face()).scale(depth > frame.depth()+.5 ? plane.sign() : -plane.sign())
+                        : plane.point(hot.u,hot.v,0);
+                MalletArrows.arrow(result,center,direction,held ? MalletArrows.GRAB : MalletArrows.GOLD);
             }
             boolean thin = frame.u0() == frame.u1() || frame.v0() == frame.v1();
             for (var h : Handle.values()) {
                 double radius = (thin ? .09 : .16) * (h == hot ? 1.3 : 1);
-                grid.marker(h.x(frame),h.y(frame),radius,h == Handle.CENTER,h == hot ? GOLD : MINT);
+                grid.marker(h.x(frame),h.y(frame),radius,h.u != 0 && h.v != 0,h == hot ? held ? MalletArrows.GRAB : GOLD : MINT);
             }
         }
         return combined = List.copyOf(result);

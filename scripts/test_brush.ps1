@@ -253,6 +253,9 @@ try {
     if ($ShapesOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Mallet Rectangle and Cube complete' -Quiet)) {
         throw "Missing Mallet Rectangle and Cube assertions in $log"
     }
+    if ($ShapesOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Mallet Extrude drag complete' -Quiet)) {
+        throw "Missing Mallet Extrude drag assertions in $log"
+    }
     if ($SketchbookOnly -and !(Select-String -LiteralPath $log -SimpleMatch 'Brush Studio OK: Sketchbook scenario restored every block and Survival material' -Quiet)) {
         throw "Missing Sketchbook block and Survival material assertions in $log"
     }

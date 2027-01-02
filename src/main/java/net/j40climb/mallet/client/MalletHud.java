@@ -154,8 +154,17 @@ final class MalletHud {
         boolean rectangle = p.mode().equals("rectangle");
         boolean compare = editor != null && comparison != null && !comparison.isUnbound();
         boolean editing = editor != null && editor.active();
-        boolean scrollResize = editing && editor.scrollMode();
+        boolean scrollResize = editing;
         boolean shiftFill = scrollResize && p.mode().equals("cube");
+        String secondary = shiftFill ? "cube_shift_fill" : selected ? "direct_stop"
+                : adjusting && roof!=null ? "direct_style" : adjusting && p.mode().equals("move") ? "direct_turn" : "";
+        var direct = !editing ? WorkshopTarget.dragHint(mc) : null;
+        if (adjusting && (p.mode().equals("move") || roof!=null)) canAttack = false;
+        if (direct != null) {
+            canAttack = true;
+            toggle = direct.held() ? "rectangle_release" : "rectangle_hold";
+            if (direct.held()) useHint = "";
+        }
         if (editing) {
             canAttack = true;
             toggle = switch (editor.gesture()) {
@@ -167,13 +176,14 @@ final class MalletHud {
         }
         var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
                 shiftFill ? "scroll_cube_resize" : scrollResize ? "scroll_rectangle"
+                        : direct != null && !drawing && !WorkshopTarget.advancedSettings() ? "direct_nudge"
                         : extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
                         : move != null && move.direction() == null ? "scroll_setting" : hud.scroll());
         var settings = move != null ? moveSettings(p, move)
                 : extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
         if (compare) controlHeight += CONTROL_ROW;
-        if (shiftFill) controlHeight += CONTROL_ROW;
+        if (!secondary.isEmpty()) controlHeight += CONTROL_ROW;
         var motion = WorkshopTarget.motionAxis();
         String stage = move != null && motion == null ? label("adjusting") : hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
@@ -222,8 +232,8 @@ final class MalletHud {
         String stageHint = editor != null && hud.cancel() ? stage + "  ·  " + label("back") : status(stage, hud.cancel());
         int y = section(g, font, 6, modeName, stageHint, height);
         y = actions.draw(g, mc, y);
-        if (shiftFill) {
-            control(g, font, mc.options.keyShift, "cube_shift_fill", y, TEXT);
+        if (!secondary.isEmpty()) {
+            control(g, font, mc.options.keyShift, secondary, y, TEXT);
             y += CONTROL_ROW;
         }
         if (compare) {
@@ -293,7 +303,7 @@ final class MalletHud {
 
         var binding = mc.options.keyAttack;
         int button = mouseButton(binding);
-        String key = held ? "rectangle_release" : cursor.key();
+        String key = held && WorkshopTarget.cube().limited() ? "drag_limit" : held ? "rectangle_release" : cursor.key();
         String hint = label(key,button < 0 ? HudShortcut.label(binding) : "").stripLeading();
         int icon = button >= 0 ? 13 : 0;
         int width = Math.min(icon + mc.font.width(hint), x-21);

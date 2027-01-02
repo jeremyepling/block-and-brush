@@ -11,12 +11,14 @@ import net.minecraft.world.phys.Vec3;
 /** Resizing and stepping back preserve the chosen fill. */
 final class CubeEditor extends ShapeEditor<CubeFrame,Handle> {
     private boolean solid;
+    private boolean limited;
 
     CubeEditor(WorkshopSelection state) { super(state); }
 
     @Override void clear() {
         super.clear();
         solid = false;
+        limited = false;
     }
 
     @Override List<Step> offsets() { return current.offsets(base,solid); }
@@ -36,31 +38,42 @@ final class CubeEditor extends ShapeEditor<CubeFrame,Handle> {
 
     @Override void grabAtCursor(Minecraft mc) {
         var hit = pick(mc);
-        if (hit != null) begin(mc,hit.handle(),hit.point());
+        if (hit != null) {
+            limited = false;
+            begin(mc,hit.handle(),hit.point());
+        }
     }
 
-    private Vec3 right(Minecraft mc) {
-        float yaw = grabbing() ? grab.yaw() : mc.player.getYRot();
-        return mc.player.calculateViewVector(0,yaw+90);
-    }
+    boolean limited() { return grabbing() && limited; }
 
-    private Vec3 up(Minecraft mc) {
-        float yaw = grabbing() ? grab.yaw() : mc.player.getYRot();
-        float pitch = grabbing() ? grab.pitch() : mc.player.getXRot();
-        return mc.player.calculateViewVector(pitch-90,yaw);
+    CubeDrag.Tether tether(Minecraft mc, CubeFrame visible) {
+        if (!grabbing() || !grab.handle().corner()) return null;
+        return new CubeDrag(grab.handle(),grab.cursor()).tether(visible,mc.player.getEyePosition(),ToolTarget.look(mc.player));
     }
 
     @Override Hint hint(Minecraft mc, Handle handle) {
         var drag = grabbing() ? new CubeDrag(handle,grab.cursor()) : pick(mc);
         if (drag == null) return null;
-        var eye = grabbing() ? grab.eye() : mc.player.getEyePosition();
+        boolean fixed = grabbing() && !handle.corner();
+        var eye = fixed ? grab.eye() : mc.player.getEyePosition();
+        float yaw = fixed ? grab.yaw() : mc.player.getYRot();
+        float pitch = fixed ? grab.pitch() : mc.player.getXRot();
+        var right = mc.player.calculateViewVector(0,yaw+90);
+        var up = mc.player.calculateViewVector(pitch-90,yaw);
         String key = handle.corner() ? "scale_cube" : drag.pullToExpand(eye) ? "pull_face" : "drag_face";
-        return new Hint(drag.direction(grabbing() ? grab.start() : current,eye,right(mc),up(mc)),key,grabbing());
+        return new Hint(drag.direction(grabbing() ? grab.start() : current,eye,right,up),key,grabbing());
     }
 
     @Override CubeFrame resize(Minecraft mc) {
         var drag = new CubeDrag(grab.handle(),grab.cursor());
-        var target = drag.resize(grab.start(),grab.eye(),mc.player.getEyePosition(),ToolTarget.look(mc.player),up(mc));
+        var up = mc.player.calculateViewVector(grab.pitch()-90,grab.yaw());
+        if (grab.handle().corner()) {
+            var projection = drag.project(grab.start(),current,grab.eye(),mc.player.getEyePosition(),
+                    ToolTarget.look(mc.player),up,this::valid);
+            limited = projection.limited();
+            return projection.frame();
+        }
+        var target = drag.resize(grab.start(),grab.eye(),mc.player.getEyePosition(),ToolTarget.look(mc.player),up);
         return target != null && target.inRange(base) ? target : null;
     }
 
@@ -70,7 +83,7 @@ final class CubeEditor extends ShapeEditor<CubeFrame,Handle> {
     }
 
     @Override void scroll(Minecraft mc, double delta) {
-        if (scrollMode() && !mc.options.keyShift.isDown()) {
+        if (!mc.options.keyShift.isDown()) {
             super.scroll(mc,delta);
             return;
         }

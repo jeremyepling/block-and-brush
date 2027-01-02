@@ -59,7 +59,7 @@ final class CubeGuides {
             grid.line(u+r,v-r,u+r,v+r,color);
             grid.line(u+r,v+r,u-r,v+r,color);
             grid.line(u-r,v+r,u-r,v-r,color);
-            if (active) arrow(result,plane,u,v,frame.boundary(face),held ? PULL : ARROW);
+            if (active) MalletArrows.arrow(result,plane.point(u,v,frame.boundary(face)),MalletArrows.vector(face),held ? PULL : ARROW);
 
             for (var du : Direction.AxisDirection.values()) for (var dv : Direction.AxisDirection.values()) {
                 var a = Direction.fromAxisAndDirection(plane.u(),du);
@@ -75,21 +75,15 @@ final class CubeGuides {
                 grid.line(x,y-radius,x-radius,y,stroke);
             }
         }
-        return combined = List.copyOf(result);
-    }
-
-    /** A one-block shaft follows the confirmed face. Two crossed fins read from either side. */
-    private static void arrow(List<Line> lines, RectanglePlane plane, double u, double v, int depth, int color) {
-        double tipDepth = depth+plane.sign(), shoulder = depth+.65*plane.sign();
-        var tip = plane.point(u,v,tipDepth);
-        stroke(lines,plane.point(u,v,depth+.016*plane.sign()),tip,color);
-        for (int sign : new int[]{-1,1}) {
-            stroke(lines,tip,plane.point(u+sign*.18,v,shoulder),color);
-            stroke(lines,tip,plane.point(u,v+sign*.18,shoulder),color);
+        if (hot != null && hot.corner()) {
+            var x = hot.side(Direction.Axis.X);
+            var y = hot.side(Direction.Axis.Y);
+            var z = hot.side(Direction.Axis.Z);
+            Vec3 corner = new Vec3(frame.boundary(x),frame.boundary(y),frame.boundary(z));
+            Vec3 diagonal = new Vec3(frame.size(Direction.Axis.X)*x.getStepX(),
+                    frame.size(Direction.Axis.Y)*y.getStepY(),frame.size(Direction.Axis.Z)*z.getStepZ());
+            MalletArrows.arrow(result,corner,diagonal,held ? PULL : ARROW);
         }
-    }
-
-    private static void stroke(List<Line> lines, Vec3 a, Vec3 b, int color) {
-        lines.add(new Line(a.x,a.y,a.z,b.x,b.y,b.z,color));
+        return combined = List.copyOf(result);
     }
 }

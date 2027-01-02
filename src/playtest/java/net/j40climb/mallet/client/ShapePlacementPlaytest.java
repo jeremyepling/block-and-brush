@@ -5,10 +5,12 @@ import static net.j40climb.mallet.client.MalletWheelInput.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.j40climb.mallet.ExtrudeStop;
 import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.client.KeyMapping;
@@ -40,6 +42,9 @@ final class ShapePlacementPlaytest {
     private static final BlockPos AIR_LAST = new BlockPos(11, 164, 12);
     private static final BlockPos AWAY = new BlockPos(11, 164, 13);
     private static final BlockPos HOLLOW_CENTER = FIRST.offset(1, 1, 1);
+    private static final BlockPos EXTRUDE_SOURCE = new BlockPos(8, 163, 12);
+    private static final Vec3 EXTRUDE_GRAB = new Vec3(8.5, 163.5, 12);
+    private static final Vec3 EXTRUDE_PULL = new Vec3(8.5, 162.4, 12);
     private static final Direction FIRST_FACE = Direction.EAST;
     private static final int STOCK = 64;
     private static final int CURSOR_GOLD = 0xffffce62;
@@ -57,6 +62,10 @@ final class ShapePlacementPlaytest {
     private int refusedScrollTick;
     private int comparisonEventTick;
     private int cubeReleaseTick;
+    private int extrudeDistance;
+    private int extrudeReleaseTick;
+    private long extrudeReleasedServerTick;
+    private ExtrudeStop initialExtrudeStop;
 
     ShapePlacementPlaytest(BrushPlaytest test) { this.test = test; }
 
@@ -99,14 +108,15 @@ final class ShapePlacementPlaytest {
         commitAndUndo("cube", false, FIRST, CUBE_LAST, CUBE_SUPPORTS, hollow);
 
         cubeCorners(hollow);
-        test.client("scroll once to switch the locked Cube from Hollow to Solid", mc ->
-                preview("cube", true, false, FIRST, CUBE_LAST, hollow) && ReachPlaytest.scroll(mc, 1, 0));
+        test.client("Shift-scroll once to switch the locked Cube from Hollow to Solid", mc ->
+                preview("cube", true, false, FIRST, CUBE_LAST, hollow) && shiftScroll(mc));
         test.client("Solid fills the same Cube and adds its center to the 27-wool cost", mc ->
                 preview("cube", true, true, FIRST, CUBE_LAST, solid));
         commitAndUndo("cube", true, FIRST, CUBE_LAST, CUBE_SUPPORTS, solid);
         dragCube(hollow);
         cancelAndRestartCube(hollow, solid);
 
+        dragExtrude();
         test.server("Mallet Rectangle and Cube complete", p ->
                 balance(p, STOCK) && matches(p.level(), CUBE_SUPPORTS, Set.of()));
     }
@@ -178,6 +188,11 @@ final class ShapePlacementPlaytest {
         dragCursor("rectangle-drag-edge", "east edge in Drag", 9.5, 163.5, RectangleEditor.Handle.E);
         dragCursor("rectangle-drag-corner", "upper east corner in Drag", 9.5, 164.5, RectangleEditor.Handle.NE);
         dragCursor("rectangle-drag-center", "center in Drag", 8.5, 163.5, RectangleEditor.Handle.CENTER);
+        for (var handle : RectangleEditor.Handle.values()) {
+            wallHandle(handle.name() + " Rectangle handle in Drag", 8.5 + handle.u, 163.5 + handle.v);
+            test.client("the locked Rectangle exposes handle " + handle, mc ->
+                    WorkshopTarget.rectangle().hover(mc) == handle && wallPreview(wall));
+        }
         gesture("scroll");
         compareHeldKey(wall, last);
 
@@ -192,6 +207,38 @@ final class ShapePlacementPlaytest {
                 && !cursorPixels(image, CURSOR_MINT, 6));
         scrollWall(wall);
         expectWall("east edge scroll adds one column", edge);
+        wallHandle("the broad Rectangle face, one block off center", 8.05, 163.5);
+        test.client("the broad face exposes the depth handle even away from its center", mc ->
+                WorkshopTarget.rectangle().hover(mc) == RectangleEditor.Handle.CENTER && wallPreview(edge));
+        var widenedAndShifted = cells(FIRST.north(), last.east().north());
+        scrollWall(edge);
+        expectWall("scroll on the broad face moves the widened sheet out one layer", widenedAndShifted);
+        escapeRectangle("undo only the broad-face depth adjustment");
+        expectWall("the widened Rectangle stays locked", edge);
+        gesture("click");
+        gesture("drag");
+        wallHandle("the off-center broad face in Drag", 8.05, 163.5);
+        test.client("hold Attack on the broad face", mc -> {
+            if (!wallPreview(edge) || WorkshopTarget.rectangle().hover(mc) != RectangleEditor.Handle.CENTER) return false;
+            attack(mc.options.keyAttack);
+            mc.options.keyAttack.setDown(true);
+            return true;
+        });
+        test.client("aim downward four degrees with the broad face grabbed", mc -> {
+            if (!mc.options.keyAttack.isDown() || !WorkshopTarget.rectangle().grabbing()) return false;
+            mc.player.setXRot(mc.player.getXRot() + 4);
+            return true;
+        });
+        test.client("aiming down pulls the whole widened sheet toward the player, then release", mc -> {
+            if (!WorkshopTarget.rectangle().grabbing() || !wallPreview(widenedAndShifted)) return false;
+            mc.options.keyAttack.setDown(false);
+            return true;
+        });
+        test.client("release keeps the shifted draft", mc ->
+                !WorkshopTarget.rectangle().grabbing() && wallPreview(widenedAndShifted));
+        escapeRectangle("undo the released broad-face drag");
+        expectWall("the widened Rectangle stays locked at its original depth", edge);
+        gesture("scroll");
         wallHandle("upper east corner", 10.5, 164.5);
         scrollWall(edge);
         expectWall("corner scroll adds both adjoining sides", corner);
@@ -573,10 +620,15 @@ final class ShapePlacementPlaytest {
         test.client("held corner resize grows all three sides and quotes 56 Hollow cells", mc ->
                 WorkshopTarget.cube().grabbing() && preview("cube", true, false, cornerFirst, cornerLast, cornerHollow));
         test.frame("cube-drag-held", image -> cursorPixels(image, CURSOR_MINT, 10));
-        test.client("scroll the resized Cube to Solid while the corner is still held", mc ->
+        aimCubeCorner("the original off-corner grab point with Attack still held");
+        test.client("returning along the diagonal shrinks all three sides to their original bounds", mc ->
+                mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing()
+                        && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+        aimCubeCornerOutward();
+        test.client("Shift-scroll the resized Cube to Solid while the corner is still held", mc ->
                 mc.options.keyAttack.isDown() && WorkshopTarget.cube().grabbing()
                         && preview("cube", true, false, cornerFirst, cornerLast, cornerHollow)
-                        && ReachPlaytest.scroll(mc, 1, 0));
+                        && shiftScroll(mc));
         test.client("Escape cancels a visible 64-cell Solid draft with Attack still held", mc -> {
             if (!mc.options.keyAttack.isDown() || !WorkshopTarget.cube().grabbing()
                     || !preview("cube", true, true, cornerFirst, cornerLast, cornerSolid)) return false;
@@ -715,21 +767,24 @@ final class ShapePlacementPlaytest {
         test.client("Cube defaults to Drag independently of Rectangle's Scroll setting", mc ->
                 WorkshopTarget.cube().gesture().equals("drag") && WorkshopTarget.rectangleGesture().equals("scroll")
                         && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+        aim("center of the Cube's north face in Drag", new Vec3(8.5, 163.5, 11));
+        test.client("plain scroll grows the hovered north face even in Drag", mc ->
+                cubeHandle(mc, false) && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
+                        && ReachPlaytest.scroll(mc, 1, 0));
+        test.client("the Drag wheel nudge adds just the north layer, then Escape", mc -> {
+            if (!preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow)) return false;
+            tapEscape(mc);
+            return true;
+        });
+        test.client("the Drag wheel nudge is reversible", mc ->
+                preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
         cubeGesture("scroll");
         aim("center of the Cube's north face in Scroll", new Vec3(8.5, 163.5, 11));
         test.client("plain scroll grows the Cube's north face without changing Hollow", mc ->
                 cubeHandle(mc, false) && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
                         && ReachPlaytest.scroll(mc, 1, 0));
-        test.client("Shift-scroll changes the 34-cell shell to Solid at the same bounds", mc -> {
-            if (!preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow)) return false;
-            require(!mc.options.keyShift.isDown(), "Expected a fresh Shift press");
-            mc.options.keyShift.setDown(true);
-            try {
-                return ReachPlaytest.scroll(mc, 1, 0);
-            } finally {
-                mc.options.keyShift.setDown(false);
-            }
-        });
+        test.client("Shift-scroll changes the 34-cell shell to Solid at the same bounds", mc ->
+                preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow) && shiftScroll(mc));
         test.client("Shift-scroll fills all 36 cells without resizing the Cube", mc ->
                 preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid));
         test.client("Escape backs out the Scroll resize while retaining Solid", mc -> {
@@ -749,15 +804,27 @@ final class ShapePlacementPlaytest {
         test.client("a second Attack accepts the 36-cell Solid Cube", mc ->
                 WorkshopTarget.cube().grabbing() && preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid)
                         && attack(mc.options.keyAttack));
-        test.client("plain scroll in Click restores Hollow without changing the resized bounds", mc ->
+        test.client("Shift-scroll in Click restores Hollow without changing the resized bounds", mc ->
                 !WorkshopTarget.cube().grabbing() && preview("cube", true, true, faceFirst, CUBE_LAST, faceSolid)
-                        && ReachPlaytest.scroll(mc, 1, 0));
+                        && shiftScroll(mc));
         test.client("the Click resize remains 34-cell Hollow until Escape", mc -> {
             if (!preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow)) return false;
             tapEscape(mc);
             return true;
         });
         test.client("Escape restores the original locked Hollow Cube", mc ->
+                preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
+        aim("center of the restored Cube north face in Click", new Vec3(8.5, 163.5, 11));
+        test.client("plain scroll nudges the hovered face even in Click", mc ->
+                cubeHandle(mc, false) && !WorkshopTarget.cube().grabbing()
+                        && preview("cube", true, false, FIRST, CUBE_LAST, originalHollow)
+                        && ReachPlaytest.scroll(mc, 1, 0));
+        test.client("the Click wheel nudge adds just the north layer, then Escape", mc -> {
+            if (!preview("cube", true, false, faceFirst, CUBE_LAST, faceHollow)) return false;
+            tapEscape(mc);
+            return true;
+        });
+        test.client("the Click wheel nudge is reversible", mc ->
                 preview("cube", true, false, FIRST, CUBE_LAST, originalHollow));
         cubeGesture("drag");
         test.client("comparison leaves Cube in Drag and Rectangle in Scroll", mc ->
@@ -798,7 +865,11 @@ final class ShapePlacementPlaytest {
 
     private void resizeCubeCorner() {
         grabCube(true);
-        aim("outward from the Cube's upper north-east corner", new Vec3(10.82, 165.82, 11));
+        aimCubeCornerOutward();
+    }
+
+    private void aimCubeCornerOutward() {
+        aim("one block along the Cube's upper north-east diagonal", new Vec3(10.82, 165.82, 10));
     }
 
     private void releaseCube(boolean solid, BlockPos first, BlockPos last, Set<BlockPos> expected) {
@@ -815,8 +886,8 @@ final class ShapePlacementPlaytest {
         pin("cube", CUBE_LAST, "the unsupported air point");
         face("Cube second corner after starting in air", FIRST_SUPPORT, FIRST_FACE);
         lock("cube", CUBE_LAST, FIRST, hollow);
-        test.client("scroll the air-to-face Cube from Hollow to Solid", mc ->
-                preview("cube", true, false, CUBE_LAST, FIRST, hollow) && ReachPlaytest.scroll(mc, 1, 0));
+        test.client("Shift-scroll the air-to-face Cube from Hollow to Solid", mc ->
+                preview("cube", true, false, CUBE_LAST, FIRST, hollow) && shiftScroll(mc));
         test.client("Escape unlocks the exact 27-cell air-to-face Cube", mc -> {
             if (!preview("cube", true, true, CUBE_LAST, FIRST, solid)) return false;
             tapEscape(mc);
@@ -843,6 +914,135 @@ final class ShapePlacementPlaytest {
         freshHollow.removeAll(cells(new BlockPos(8, 163, 13), new BlockPos(10, 163, 13)));
         lock("cube", AIR_FIRST, AIR_LAST, freshHollow);
         commitAndUndo("cube", false, AIR_FIRST, AIR_LAST, CUBE_SUPPORTS, freshHollow);
+    }
+
+    private static boolean shiftScroll(Minecraft mc) {
+        require(!mc.options.keyShift.isDown(), "Expected a fresh Shift press");
+        mc.options.keyShift.setDown(true);
+        try {
+            return ReachPlaytest.scroll(mc, 1, 0);
+        } finally {
+            mc.options.keyShift.setDown(false);
+        }
+    }
+
+    private void dragExtrude() {
+        var sourceOnly = Set.of(EXTRUDE_SOURCE);
+        test.server("place an isolated red wool source for a direct Extrude drag", p ->
+                p.level().setBlockAndUpdate(EXTRUDE_SOURCE, PlaytestWorld.RED_WOOL.defaultBlockState()));
+        mode("extrude");
+        face("the Extrude source", EXTRUDE_SOURCE, Direction.NORTH);
+        test.client("left-click the live Extrude surface to select it", mc -> {
+            var ghost = WorkshopTarget.preview();
+            return WorkshopTarget.previewReady() && ghost != null && ghost.mode().equals("extrude")
+                    && ghost.selected().isEmpty() && ghost.candidate().equals(List.of(EXTRUDE_SOURCE))
+                    && attack(mc.options.keyAttack);
+        });
+        test.client("a plain left-click selects the north face with distance zero", mc -> {
+            if (!extrudeSelection() || WorkshopTarget.preview().height() != 0) return false;
+            initialExtrudeStop = WorkshopTarget.preview().stop();
+            return true;
+        });
+        pullExtrude(sourceOnly, false);
+        test.client("Escape reverts the released Extrude distance on its original selection", mc -> {
+            tapEscape(mc);
+            return true;
+        });
+        test.client("the same Extrude source stays selected at distance zero", mc ->
+                screen(mc) == null && extrudeSelection() && WorkshopTarget.preview().height() == 0
+                        && WorkshopTarget.preview().stop() == initialExtrudeStop);
+        test.server("Escape leaves the Extrude source, nearby cells and stock intact", p ->
+                extrudeUnedited(p, sourceOnly));
+
+        pullExtrude(sourceOnly, true);
+        test.client("right-click once to commit the exact released Extrude draft", mc -> {
+            if (!extrudeDraft(extrudeDistance)) return false;
+            require(matches(mc.level, CUBE_SUPPORTS, sourceOnly), "Extrude edited before the right-click");
+            KeyMapping.click(mc.options.keyUse.getDefaultKey());
+            return true;
+        });
+        test.server("right-click builds only the planned Extrude layer cells and pays for each", p -> {
+            if (!p.level().getBlockState(EXTRUDE_SOURCE.north()).is(PlaytestWorld.RED_WOOL)) return false;
+            require(matches(p.level(), CUBE_SUPPORTS, cells(EXTRUDE_SOURCE, EXTRUDE_SOURCE.north(extrudeDistance))),
+                    "Extrude did not apply the exact forward cells");
+            return balance(p, STOCK - extrudeDistance);
+        });
+        test.client("the Extrude commit reaches the client, then Undo", mc -> {
+            if (!matches(mc.level, CUBE_SUPPORTS, cells(EXTRUDE_SOURCE, EXTRUDE_SOURCE.north(extrudeDistance))))
+                return false;
+            MalletWheelInput.send(mc, "mallet undo");
+            return true;
+        });
+        test.feedback("undo · OK");
+        test.server("one Undo restores the entire Extrude draft and its stock", p -> extrudeUnedited(p, sourceOnly));
+        test.server("restore the empty test scene after Extrude drag", p ->
+                p.level().removeBlock(EXTRUDE_SOURCE, false));
+        test.server("Mallet Extrude drag complete", p ->
+                matches(p.level(), CUBE_SUPPORTS, Set.of()) && balance(p, STOCK));
+    }
+
+    private void pullExtrude(Set<BlockPos> sourceOnly, boolean retry) {
+        aim("the selected north Extrude face", EXTRUDE_GRAB);
+        test.client("press and hold Attack on the highlighted source face", mc -> {
+            if (!extrudeSelection() || !faceHit(mc.player, EXTRUDE_SOURCE, Direction.NORTH)) return false;
+            attack(mc.options.keyAttack);
+            mc.options.keyAttack.setDown(true);
+            return true;
+        });
+        test.client("the held Extrude press leaves the distance at zero before any aim movement", mc ->
+                mc.options.keyAttack.isDown() && extrudeSelection() && WorkshopTarget.preview().height() == 0);
+        aim("down from the grabbed north face to pull it toward the player", EXTRUDE_PULL);
+        test.client("holding Attack while aiming down creates a positive manual Extrude distance", mc -> {
+            if (!mc.options.keyAttack.isDown() || !extrudeSelection()) return false;
+            int distance = WorkshopTarget.preview().height();
+            if (distance < 1 || distance > 4 || !extrudeDraft(distance)) return false;
+            if (retry) require(distance == extrudeDistance, "Same drag after Escape produced a different distance");
+            else extrudeDistance = distance;
+            return true;
+        });
+        test.server("the held Extrude preview has changed no blocks and spent no wool", p -> extrudeUnedited(p, sourceOnly));
+        test.client("release Attack without moving aim or using the Mallet", mc -> {
+            if (!mc.options.keyAttack.isDown() || !extrudeDraft(extrudeDistance)) return false;
+            require(matches(mc.level, CUBE_SUPPORTS, sourceOnly), "Extrude edited while Attack was held");
+            mc.options.keyAttack.setDown(false);
+            extrudeReleaseTick = mc.player.tickCount;
+            return true;
+        });
+        test.client("Attack release keeps the selected face and manual preview without updating blocks", mc -> {
+            require(matches(mc.level, CUBE_SUPPORTS, sourceOnly), "Extrude applied cells on Attack release");
+            return !mc.options.keyAttack.isDown() && extrudeDraft(extrudeDistance);
+        });
+        test.server("the server still has the source alone after Attack release", p -> {
+            extrudeReleasedServerTick = p.level().getGameTime();
+            return extrudeUnedited(p, sourceOnly);
+        });
+        test.client("the released Extrude preview remains visible across client ticks without Use", mc ->
+                mc.player.tickCount >= extrudeReleaseTick + 6 && extrudeDraft(extrudeDistance));
+        test.server("Attack release leaves Extrude cells and stock unchanged across server ticks", p ->
+                extrudeUnedited(p, sourceOnly) && p.level().getGameTime() >= extrudeReleasedServerTick + 3);
+    }
+
+    private static boolean extrudeSelection() {
+        var ghost = WorkshopTarget.preview();
+        return WorkshopTarget.previewReady() && ghost != null && ghost.mode().equals("extrude")
+                && ghost.selected().equals(List.of(EXTRUDE_SOURCE)) && WorkshopTarget.extrusion() != null;
+    }
+
+    private static boolean extrudeDraft(int distance) {
+        if (!extrudeSelection()) return false;
+        var ghost = WorkshopTarget.preview();
+        if (ghost.stop() != ExtrudeStop.MANUAL || ghost.height() != distance) return false;
+        var expected = new HashMap<Point, String>();
+        for (int i = 1; i <= distance; i++) expected.put(point(EXTRUDE_SOURCE.north(i)), RED);
+        require(ghost.placements().equals(expected) && ghost.costs().equals(Map.of(RED, distance))
+                        && ghost.blocked().isEmpty() && ghost.removed().isEmpty() && ghost.message().isBlank(),
+                "Wrong forward Extrude preview: " + ghost);
+        return true;
+    }
+
+    private static boolean extrudeUnedited(ServerPlayer player, Set<BlockPos> sourceOnly) {
+        require(matches(player.level(), CUBE_SUPPORTS, sourceOnly), "Extrude changed the world before Use");
+        return balance(player, STOCK);
     }
 
     private void lock(String mode, BlockPos first, BlockPos last, Set<BlockPos> expected) {

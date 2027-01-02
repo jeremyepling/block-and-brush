@@ -28,7 +28,6 @@ final class RectangleEditor extends ShapeEditor<RectangleFrame, RectangleEditor.
             double x = hit.get(box.plane().u()), y = hit.get(box.plane().v());
             if (x < box.u0()-.15 || x > box.u1()+1.15 || y < box.v0()-.15 || y > box.v1()+1.15) return null;
             int u = side(x,box.u0(),box.u1()), v = side(y,box.v0(),box.v1());
-            if (u == 0 && v == 0 && (Math.abs(x-CENTER.x(box)) > .55 || Math.abs(y-CENTER.y(box)) > .55)) return null;
             for (Handle h : values()) if (h.u == u && h.v == v) return h;
             return null;
         }
@@ -46,7 +45,7 @@ final class RectangleEditor extends ShapeEditor<RectangleFrame, RectangleEditor.
     RectangleEditor(WorkshopSelection state) { super(state); }
 
     @Override Hint hint(Minecraft mc, Handle handle) {
-        String key = handle == Handle.CENTER ? "drag_layer" : handle.u != 0 && handle.v != 0 ? "drag_corner" : "drag_edge";
+        String key = handle == Handle.CENTER ? "drag_layer" : handle.u != 0 && handle.v != 0 ? "drag_corner" : "drag_face";
         return new Hint(cursorDirection(mc,handle),key,grabbing());
     }
 
@@ -97,7 +96,8 @@ final class RectangleEditor extends ShapeEditor<RectangleFrame, RectangleEditor.
         var h = grab.handle();
         if (h == Handle.CENTER) {
             // The normal can point straight into the camera. Vertical motion still adjusts depth.
-            return h.nudge(start,Math.round((grab.pitch()-mc.player.getXRot())/4));
+            int towardEye = grab.eye().get(start.plane().normal()) > start.depth()+.5 ? 1 : -1;
+            return h.nudge(start,Math.round((mc.player.getXRot()-grab.pitch())/4)*towardEye*start.plane().sign());
         }
         Vec3 hit = cursor(mc,start);
         if (hit == null) return null;

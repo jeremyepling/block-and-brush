@@ -3,7 +3,7 @@
 ## Try a wall and roof
 
 1. Hold a **Mallet** in your main hand and 55 white wool in your offhand. Face the direction you want the roof to run.
-2. In **Outline**, middle-click to switch from Air to Path. Left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, scroll to +3 and right-click to make a four-block-high wall.
+2. In **Outline**, middle-click to switch from Air to Path. Left-click the ground at the start of a five-block row and right-click its end. Choose **Extrude**, left-click the top face of the row, drag the selected face up three blocks and right-click to make a four-block-high wall.
 3. Face along the planned ridge. Select **Roof** and left-click each end of the top row. The default gable extends one block beyond the wall on each side. Right-click to build.
 4. With a Paintbrush and 20 red wool in your inventory, choose **Paint**. Aim at the broad face of the wall and press **J**. Click the first swatch, search for Red Wool, select it and return to the sidebar. Check that all 20 blocks preview red, then click **Apply** to receive 20 white wool back.
 5. Press **U** to turn the entire wall white again. **Redo** repeats the same edit.
@@ -17,7 +17,7 @@ The inventory and hotbar use 16×16 icons for each Mallet, Paintbrush and Chisel
 Take a basic Mallet and two stacks of wool to a flat area. Keep wool in your offhand while placing blocks. Use **C** to choose each mode, then right-click once the preview looks right.
 
 1. In **Outline**, switch to Path, then left-click the four corners of a 5×5 square on the ground. Right-click the first point to close and build the perimeter.
-2. Choose **Extrude**. Left-click a top face on the perimeter, scroll to **+3** and right-click to build all four walls together.
+2. Choose **Extrude**. Left-click a top face on the perimeter, drag the selected faces up to **+3** and right-click to build all four walls together.
 3. Face the front wall. Choose **Break**. Left-click the bottom center block, then the block directly above it. Check the two red X marks and right-click to cut the doorway.
 4. From above the front wall, face toward the back. Choose **Roof** and left-click opposite top corners of the hut. Check the 7×7 gable, including its one-block overhang, then right-click.
 5. Double-tap **C** for **Outline**, then switch to Path. Fill the triangular gaps under each end of the roof one row at a time. Use **U** to undo a misplaced piece.
@@ -63,6 +63,8 @@ With **Box**, left-click two opposite corners. Both endpoints count. A one-block
 
 ## Mallet
 
+**Left-click** to select. Aim at a handle and **hold left** to drag. Gold marks the handle under your crosshair. Mint shows the one you�re holding. Release to keep the preview. **Right-click** applies it to the world. **Escape** backs up. For precise changes, scroll over a handle. Use Backtick or middle-click for advanced settings. Dragging a handle returns to direct adjustment.
+
 In any Mallet mode, aim at a straight row of exposed blocks. **Measuring** shows its length and whether it’s odd or even. Guides cross at the center of a wall or floor. They switch between dark teal on bright surfaces and pale mint on dark surfaces based on the block you aim at and the light on its face. They span the full width and height measured through your target. For odd counts the guide passes through the middle block, and for even counts it follows the seam between the middle blocks. Aim at a corner to see both runs, including the shared corner in each count. X runs east–west, Y runs vertically and Z runs north–south.
 
 Each axis counts exposed blocks of any material touching face to face in a straight line through your target. Side connections leave the count and center unchanged, so a pillar under a beam won’t split the beam’s measurement. The Mallet shows runs of 2 to 256 blocks when both ends are loaded. Look into the sky to clear the markers.
@@ -71,11 +73,12 @@ Each axis counts exposed blocks of any material touching face to face in a strai
 
 * The HUD updates the **Segment** count as you aim. It counts both the last corner and the block under the cursor.
 * Left-click additional corners before finishing. Right-click any new endpoint for an open path, or an earlier point to form a hollow loop. Right-click the last point to finish without extending. For one block, left-click and right-click the same spot.
-* Press Escape to discard an unfinished outline. Switching tools or dimensions also clears it.
+* Drag a point to move it or grab the middle of a segment to move both ends. In Path, both ends need supports. Release to preview and right-click to build the edited path. Left-click another point to keep drawing.
+* Press Escape to cancel the drag or go back one step. Switching tools or dimensions clears the outline.
 
 In **Air**, the preview follows your crosshair at a fixed distance of **8 blocks** from your eyes. Move to change where it lands. A solid block in the way hides the target. With blocks in your offhand, left-click to start, add corners just like Path, then right-click to build. For one floating block, left-click and right-click the same cell. Scroll still changes your hotbar slot. You can use **U** to undo the build.
 
-In **Circle**, left-click the center of a horizontal ring in Air, or switch to **Block face** to set it against a block. The honey square marks the center and stays empty. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
+In **Circle**, left-click the center of a horizontal ring in Air, or switch to **Block face** to set it against a block. Drag the center square to move the ring or grab its rim to resize it. Scroll to adjust radius. Left-click a different spot to move the center without losing the radius. Right-click to place a one-block-high ring.
 
 ### Rectangle and Cube
 
@@ -84,15 +87,17 @@ Hold your building material in the offhand. **Left-click** the first corner, aim
 * **Rectangle** fills one layer. The first face fixes the plane. Start on top for a floor, underneath for a ceiling or on a side for a wall. An air start faces you along the nearest axis. The grid stays on that plane as you aim through air or across another face. Aim just inside an obstruction to snap to the last open cell next to it.
 * **Cube** starts **Hollow**. It builds all six faces and leaves the inside untouched. Aim at a face to move just that side. The arrow sticking out of the face shows where it expands. Aim at a corner diamond to scale all three dimensions together. The opposite corner stays fixed. The sides keep their proportions to the nearest whole block.
 
-With both corners locked, aim at the part you want to adjust. It turns gold. On a Rectangle, the square handles move an edge or corner. The center diamond moves the whole layer parallel to itself.
+Square handles move faces. Diamond handles move corners. On Rectangle, grab near a side to resize just that side, even when looking straight at the wall. Grab the broad face to move the whole layer. On Cube, the corner arrow shows the scaling diagonal. A dotted line connects the corner to your aim if you drift away from that diagonal. The limit hint tells you when the preview can grow no farther.
+
+These same face and corner controls resize a two-point **Break** selection. Check the red X marks before right-clicking.
 
 Press **M** to compare three controls on the same preview. Each shape remembers its own setting for the session. Switching during a grab keeps the current size and ends the grab. You can rebind **Cycle shape controls (preview)** in Controls.
 
 * **Drag** starts active. Aim at a handle to turn the crosshair into a gold arrow. Hold left-click and move in the direction of the arrow. When the arrow turns mint, release to set the adjustment.
-* **Scroll** lets you scroll up to expand or down to shrink, one block per notch. At a Cube corner each notch changes the longest side by one block and scales the others to match. On the Rectangle diamond, scroll up to move outward from the starting face.
+* **Scroll** lets you scroll up to expand or down to shrink, one block per notch. At a Cube corner each notch changes the longest side by one block and scales the others to match. On the broad Rectangle face, scroll up to move outward from the starting face.
 * **Click** lets you left-click a handle, aim, then left-click again to set it.
 
-When facing a Cube wall in Drag or Click, aim **up to push it away** or **down to pull it toward you**. Aim higher or lower to adjust the Rectangle diamond. To switch a locked Cube between **Hollow** and **Solid**, use **scroll** in Drag or Click and **Shift + scroll** in Scroll mode.
+When facing a Cube wall in Drag or Click, aim **up to push it away** or **down to pull it toward you**. The same gesture moves the broad face of a Rectangle. In all three control styles, scroll to nudge the highlighted handle and **Shift + scroll** to switch a Cube between **Hollow** and **Solid**.
 
 Press **Escape** to cancel a grab or undo one resize. The fill stays the same. Once the resizes are undone, Escape frees the second corner, then the first. Check the material count and **right-click** to build. Existing blocks stay in place. **U** undoes the whole build.
 
@@ -108,7 +113,7 @@ After you select a surface, **Total height** shows the projected vertical size, 
 
 1. Left-click the face pointing in the direction you want to extend. The arrow shows the direction. Click the top to build up, the underside to build down, or a side to extend horizontally. Each click selects connected exposed faces on that plane across all materials. Faces can touch along an edge or diagonally at a corner. Selection stops at covered faces and never wraps around a corner or climbs a step.
 2. Left-click more groups to add them. Each group uses the block type you clicked. Purple shows the selection and honey shows what the next click would add.
-3. Check the preview up to the first obstacle. To set a distance or carve instead, scroll down once to **Manual**, then middle-click twice to reach **Distance**. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward your side of the selection and up to push away. For example, scroll down to extend a wall toward you or extend a ceiling downward. The arrow indicates positive extrusion distance. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks. At deeper settings, a purple wireframe shows empty space on the final layer. Only red Xs mark removals.
+3. Drag the selected face or arrow to set the distance. When you face the wall, aim down to pull it toward you or up to push it away. Release to keep the draft. Scroll over the face for one-block adjustments. **Shift + scroll** switches between Manual, Obstacle and Player. Press Escape to undo a drag. At **+1**, each exposed end gains a copy of its block if the destination is free. **0** makes no change. At **−1**, a red X marks the outermost selected layer for removal. Carving stops at gaps and never removes unselected blocks. At deeper settings, a purple wireframe shows empty space on the final layer. Only red Xs mark removals.
 4. Right-click to apply everything in one undo step, or press Escape to cancel. Survival uses matching inventory materials and refunds carved blocks. A single layer can be carved away entirely.
 
 ### Extrude settings
@@ -124,15 +129,15 @@ Middle-click or tap Backtick to cycle through **Distance**, **Rows**, **Stop** a
 ### Move
 
 1. Left-click the first corner, then the opposite corner, just as in Break. The purple outline marks the original selection and stays in place as you move the preview. The box includes hidden blocks. Air stays empty and the first face sets the initial axis.
-2. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to cycle through the three axes, then **Rotation** and **Flip**. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
+2. Drag a square handle to move on one axis or grab a block to slide the selection across your view. **Shift + scroll** rotates it. The advanced settings below are available separately. On Y, scroll up to raise and down to lower. On X or Z, scroll down to pull toward you and up to push away. Move and Extrude use your position relative to the original selection center. At an exact tie, scroll up goes east (+X) or south (+Z). Middle-click or tap Backtick to cycle through the three axes, then **Rotation** and **Flip**. Each axis keeps its offset, so you can slide a wall and then raise it before committing.
    Scroll on **Rotation** for 90° turns around the vertical axis. Scroll on **Flip** to choose None, X (east–west), Z (north–south) or Y (upside down). The mirror follows rotation. The lowest X, Y and Z corner stays fixed before offsets, even when width and depth swap.
-3. Left-click again to change the end and reset the offsets, or press Escape to cancel. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
+3. Press Escape to back up one adjustment or release the second corner. Right-click to move the entire selection. Red X marks show which existing blocks will be replaced. The HUD counts them. Overlapping the starting box does not create extra refunds.
 4. Survival returns the displaced materials immediately. One undo restores both areas and requires those materials back. Protected or unsupported blocks, unloaded destinations and insufficient refund space still stop the move. A complete roof keeps its controls through horizontal turns and flips. Fragments and upside-down roofs become ordinary blocks. Undo restores the original controls.
 
 ### Roof
 
 1. Hold a building block in your offhand. Left-click the first wall-top corner, then the diagonally opposite corner. The first click sets the base height. The eaves start one block above it. The second click locks the footprint.
-2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. Cone fits the same opposite corners and overhang as the other styles. It’s round on a square and oval on a rectangle. Left-click again to change the end point.
+2. Scroll through **Gable** (two slopes), **Hip** (four slopes meeting at a ridge or point), **Cone** (round tower), **Shed** (one slope) and **Flat**. Cone fits the same opposite corners and overhang as the other styles. It’s round on a square and oval on a rectangle. Drag the ridge for height, an eave for overhang or the far end of the ridge for length. **Shift + scroll** changes style. Escape backs up.
 3. Middle-click or tap Backtick to cycle **Style → Rise → Overhang → Rotation → Elevation**. The highlighted row shows what scrolling will change. For example, when it shows **Style Flat**, scroll to choose another roof style. Switch to **Rise** to adjust the rim of a flat roof. Only Gable and Shed offer rotation. Elevation moves the entire roof vertically. Scroll up to raise it and down to lower it.
 4. Right-click to build or press Escape to cancel. In **Roof**, hover over a saved roof before picking a start. The purple outline shows the blocks that still belong to it. Left-click to adjust the roof. Scroll to adjust, then right-click to apply. If you already picked a start, the next click always sets the opposite corner. Older roofs without saved settings cannot be reopened.
 

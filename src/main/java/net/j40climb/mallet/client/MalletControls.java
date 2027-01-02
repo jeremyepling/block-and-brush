@@ -273,6 +273,10 @@ final class MalletControls {
         translate("height",delta);
     }
 
+    void manual(ExtrudeStop stop) {
+        queue.addLast(new Step("stop",stop.choice()));
+    }
+
     /** Merge only unsent steps on the same axis. Reversals matter at world bounds. */
     void translate(String field, double delta) {
         int amount = steps(field, delta);

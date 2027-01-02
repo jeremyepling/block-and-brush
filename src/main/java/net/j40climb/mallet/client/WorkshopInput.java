@@ -75,6 +75,7 @@ final class WorkshopInput {
     }
 
     boolean cancelAnchor() {
+        if (state.handles.back() || state.outline.back()) return true;
         if (state.recenter != null) {
             state.resetAim();
             return true;
@@ -85,8 +86,8 @@ final class WorkshopInput {
         }
         if (!state.adjusting()) return false;
         var editor = state.shapeEditor();
-        if (editor != null) {
-            if (editor.back()) return true;
+        if (editor != null || state.anchor.mode().equals("move") || state.anchor.mode().equals("roof")) {
+            if (editor != null && editor.back()) return true;
             state.selection = state.anchored;
             state.release(Action.RELEASE);
             state.resetAim();
@@ -98,12 +99,18 @@ final class WorkshopInput {
     }
 
     boolean toggleAnchor() {
+        var client = Minecraft.getInstance();
+        if (state.handles.grabbing() || state.outline.grabbing()) return true;
+        if ((state.extruding() || state.adjusting() && state.shapeEditor() == null)
+                && state.target.aimingMallet() && state.handles.attack(client)) return true;
         if (state.adjusting()) {
             var editor = state.shapeEditor();
             if (editor != null) {
                 if (state.target.aimingMallet() && editor.active()) editor.attack(Minecraft.getInstance());
                 return true;
             }
+            // The empty space around a pinned Mallet preview is not a release control.
+            if (state.anchor.mode().equals("move") || state.anchor.roofControls()) return true;
             if (state.anchor.adjustable() && state.target.placementRay(Minecraft.getInstance()) == null) return true;
             if (state.corners(state.anchor.mode())) {
                 state.selection = state.anchored;
@@ -122,6 +129,7 @@ final class WorkshopInput {
             return true;
         }
         if (!state.target.aimingMallet()) return false;
+        if (state.outline.attack(client)) return true;
         if (state.previewReady()) {
             state.recenter = null;
             long displayed = state.queries.acknowledge();
@@ -129,6 +137,7 @@ final class WorkshopInput {
             boolean corners = state.corners(state.preview.mode());
             boolean first = corners && state.preview.vertices().isEmpty();
             if (!first && state.preview.mode().equals("cube") && state.preview.extension().isEmpty()) return true;
+            if (!first && state.preview.mode().equals("break") && state.preview.extension().size()!=2) return true;
             boolean select = surfaceMode && !first;
             if (surfaceMode && state.choice.box() && !state.preview.selected().isEmpty()) return true;
             if (first || select || state.preview.chisel() != null || !corners && state.preview.shape().equals("line")) {
@@ -164,7 +173,7 @@ final class WorkshopInput {
                     state.preview.mode().equals("roof") || state.preview.roof() != null);
             if (state.anchor.mode().equals("rectangle") && state.anchored.plane() != null)
                 state.rectangle.lock(state.anchored.plane(),state.aim.pos());
-            if (state.anchor.mode().equals("cube")) {
+            if (state.anchor.mode().equals("cube") || state.anchor.mode().equals("break")) {
                 var cornersShown = state.preview.extension();
                 state.cube.lock(CubeFrame.between(cornersShown.getFirst(),cornersShown.getLast()));
             }
@@ -217,6 +226,8 @@ final class WorkshopInput {
     Direction extrusionFace() { return extrusionFace; }
 
     private void advanceAxis() {
+        if (state.handles.grabbing()) return;
+        state.handles.advanced();
         if (state.sculpting()) {
             state.chisel.cycle();
             return;
@@ -281,7 +292,8 @@ final class WorkshopInput {
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
         var editor = state.shapeEditor();
-        if (editor != null && editor.grabbing() || !state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
+        if (state.handles.grabbing() || state.outline.grabbing()
+                || editor != null && editor.grabbing() || !state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
                 state.preview.selected().size(), state.preview.height(), state.preview.stop(), state.choice.alternate())
                 || !state.preview.message().isBlank() && (state.preview.chisel() != null
                         || MalletControls.transforms(state.preview.mode()) || Tool.capturing(state.preview.mode())
@@ -354,9 +366,12 @@ final class WorkshopInput {
 
     boolean scroll(double delta) {
         if (delta == 0) return false;
+        if (state.outline.scroll(Minecraft.getInstance(),delta)) return true;
         var editor = state.shapeEditor();
         if (editor != null && state.adjusting()) {
-            if (state.target.aimingMallet() && editor.active()) editor.scroll(Minecraft.getInstance(),delta);
+            var mc = Minecraft.getInstance();
+            if (state.target.aimingMallet() && editor.active() && (!mc.options.keyShift.isDown()
+                    || state.anchor.mode().equals("cube"))) editor.scroll(mc,delta);
             return true;
         }
         if (state.selection != null && (state.sculpting() || state.selection.capturesScroll())) {
@@ -381,13 +396,15 @@ final class WorkshopInput {
             }
             if (!state.extruding()) return true;
             consumeAxisInputs();
+            if (state.handles.scroll(mc,delta)) return true;
             extrusionFace = state.selection.surface().cycle().scroll(state.controls,extrusionFace,delta,movement(extrusionFace,delta));
             if (state.controls.adjusting() && state.preview != null) state.withdraw();
             return true;
         }
         if (!adjustInput()) return false;
+        if (!state.anchor.radiusOnly()) consumeAxisInputs();
+        if (state.handles.scroll(Minecraft.getInstance(),delta)) return true;
         if (state.anchor.radiusOnly()) return enqueue("radius", delta);
-        consumeAxisInputs();
         if (MalletControls.transforms(state.anchor.mode())) {
             var positive = move.direction();
             state.controls.translate(move.active().action,positive == null ? delta : movement(positive,delta));

@@ -64,13 +64,23 @@ final class WorkshopRender {
         var screen = MalletWheelInput.screen(mc);
         if (screen != null && !(screen instanceof BrushScreen)) return List.of();
         if (locked.isEmpty()) {
-            if (state.cube.active() && visual != null && visual.mode().equals("cube") && !visual.extension().isEmpty())
-                return cubeGuides.overlay(hover,visual.extension(),state.cube.hover(mc),state.cube.grabbing(),mc.player.getEyePosition());
+            if (state.cube.active() && visual != null && (visual.mode().equals("cube") || visual.mode().equals("break"))
+                    && !visual.extension().isEmpty()) {
+                var eye = mc.player.getEyePosition();
+                var lines = cubeGuides.overlay(hover,visual.extension(),state.cube.hover(mc),state.cube.grabbing(),eye);
+                if (!state.cube.grabbing()) return lines;
+                var ends = visual.extension();
+                var t = state.cube.tether(mc,net.j40climb.mallet.CubeFrame.between(ends.getFirst(),ends.getLast()));
+                if (t == null) return lines;
+                var overlay = new ArrayList<>(lines);
+                MalletArrows.tether(overlay,t,eye);
+                return overlay;
+            }
             var pin = state.anchored != null ? state.anchored : state.selection;
             if (pin != null && pin.plane() != null && visual != null && visual.mode().equals("rectangle")
                     && !visual.vertices().isEmpty())
                 return guides.overlay(hover,visual,pin.plane(),state.rectangle,mc);
-            return hover;
+            return state.outline.lines(mc,state.handles.lines(mc,hover));
         }
         if (screen != null || hover.isEmpty()) return locked;
         if (combined.isEmpty()) {

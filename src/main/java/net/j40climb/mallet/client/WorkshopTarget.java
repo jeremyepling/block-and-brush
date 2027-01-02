@@ -38,6 +38,8 @@ public final class WorkshopTarget {
         }
         state.rectangle.tick(mc);
         state.cube.tick(mc);
+        state.handles.tick(mc);
+        state.outline.tick(mc);
         state.input.updateAxis();
         state.view.tick(mc);
         state.queries.tick();
@@ -104,7 +106,7 @@ public final class WorkshopTarget {
     static ShapeEditor<?,?> comparisonEditor() {
         return switch (state.choice.mode()) {
             case "rectangle" -> state.rectangle;
-            case "cube" -> state.cube;
+            case "cube", "break" -> state.cube;
             default -> null;
         };
     }
@@ -112,9 +114,12 @@ public final class WorkshopTarget {
     static RectangleEditor rectangle() { return state.rectangle; }
     static CubeEditor cube() { return state.cube; }
     static ShapeEditor<?,?> shapeEditor() { return state.shapeEditor(); }
+    static boolean advancedSettings() { return state.handles.usingSettings(); }
     static ShapeEditor.Hint dragHint(Minecraft mc) {
         var editor = state.shapeEditor();
-        return editor == null ? null : editor.dragHint(mc);
+        if (editor != null) return editor.dragHint(mc);
+        var handle = state.handles.hint(mc);
+        return handle != null ? handle : state.outline.hint(mc);
     }
     static Direction.Axis rectangleNormal() {
         var pin = state.anchored != null ? state.anchored : state.selection;

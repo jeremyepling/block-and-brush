@@ -1,5 +1,6 @@
 package net.j40climb.mallet.client;
 
+import java.util.function.Predicate;
 import net.j40climb.mallet.CubeFrame;
 import net.j40climb.mallet.CubeFrame.Handle;
 import net.j40climb.mallet.RectanglePlane;
@@ -8,10 +9,15 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.world.phys.Vec3;
 
-/** Pick the first surface reached, then keep one projection plane for the entire gesture. */
+/** Pick the first surface reached. Faces slide on the grab plane, corners follow a body diagonal. */
 record CubeDrag(Handle handle, Vec3 point) {
+    record Tether(Vec3 corner, Vec3 aim) {}
+    record Projection(CubeFrame frame, boolean limited) {}
+
     static final double CORNER_INSET = .18;
     private static final double CORNER_RANGE = .36;
+    // One beyond a face's full travel between opposite reach limits.
+    private static final int OVERSHOOT = (int)(2*ToolTarget.REACH)+1;
 
     static CubeDrag pick(CubeFrame frame, Vec3 eye, Vec3 look) {
         Vec3 ray = look.normalize();
@@ -51,13 +57,20 @@ record CubeDrag(Handle handle, Vec3 point) {
         return handle.face() == RectanglePlane.towardEye(point.subtract(eye));
     }
 
-    // Project the body diagonal into the screen at grab time. Looking down the
-    // diagonal itself has no projected direction, so use vertical movement then.
-    private Vec3 scaleDirection(CubeFrame start, Vec3 eye, Vec3 up) {
-        Vec3 diagonal = new Vec3(extent(start,Axis.X),extent(start,Axis.Y),extent(start,Axis.Z));
-        Vec3 view = point.subtract(eye).normalize();
-        Vec3 projected = diagonal.subtract(view.scale(diagonal.dot(view)));
-        return projected.lengthSqr() < .04*diagonal.lengthSqr() ? up : projected.normalize();
+    Tether tether(CubeFrame visible, Vec3 eye, Vec3 look) {
+        Vec3 corner = new Vec3(visible.boundary(handle.side(Axis.X)),visible.boundary(handle.side(Axis.Y)),
+                visible.boundary(handle.side(Axis.Z)));
+        Vec3 ray = look.normalize();
+        double depth = corner.subtract(eye).dot(ray);
+        return depth > 0 ? new Tether(corner,eye.add(ray.scale(depth))) : null;
+    }
+
+    private Vec3 diagonal(CubeFrame start) {
+        return new Vec3(extent(start,Axis.X),extent(start,Axis.Y),extent(start,Axis.Z));
+    }
+
+    private static boolean endOn(Vec3 offset, Vec3 diagonal) {
+        return offset.cross(diagonal).lengthSqr() <= .01*offset.lengthSqr()*diagonal.lengthSqr();
     }
 
     private int extent(CubeFrame frame, Axis axis) {
@@ -66,8 +79,11 @@ record CubeDrag(Handle handle, Vec3 point) {
 
     int direction(CubeFrame start, Vec3 eye, Vec3 right, Vec3 up) {
         if (handle.corner()) {
-            Vec3 outward = scaleDirection(start,eye,up);
-            return RectangleCursor.direction(outward.dot(right),-outward.dot(up));
+            Vec3 offset = point.subtract(eye), diagonal = diagonal(start);
+            if (endOn(offset,diagonal)) return 2;
+            // Intersect the plane through the eye and the diagonal with the current screen.
+            Vec3 normal = offset.cross(diagonal);
+            return RectangleCursor.direction(normal.dot(up),normal.dot(right));
         }
         var axis = handle.face().getAxis();
         if (axis == RectanglePlane.towardEye(point.subtract(eye)).getAxis()) return 2;
@@ -75,6 +91,7 @@ record CubeDrag(Handle handle, Vec3 point) {
     }
 
     CubeFrame resize(CubeFrame start, Vec3 startEye, Vec3 eye, Vec3 look, Vec3 up) {
+        if (handle.corner()) return project(start,start,startEye,eye,look,up,f -> f.inRange(start)).frame();
         Direction toward = RectanglePlane.towardEye(point.subtract(startEye));
         Axis depth = toward.getAxis();
         Vec3 ray = look.normalize();
@@ -82,15 +99,50 @@ record CubeDrag(Handle handle, Vec3 point) {
         double distance = (point.get(depth)-eye.get(depth))/ray.get(depth);
         if (distance <= 0 || distance > ToolTarget.REACH) return null;
         Vec3 delta = eye.add(ray.scale(distance)).subtract(point);
-        if (handle.corner()) {
-            // One diagonal block of pointer travel changes the longest side by one.
-            double travel = delta.dot(scaleDirection(start,startEye,up))/Math.sqrt(2);
-            return start.scale(handle,start.longest()+(int)Math.round(travel));
-        }
         // Push up and away or pull down and toward the viewer. Keep the original
         // camera basis even when the face passes the player during the gesture.
         Axis axis = handle.face().getAxis();
         double amount = axis == depth ? -delta.dot(up)*toward.getAxisDirection().getStep() : delta.get(axis);
         return start.move(handle.face(),(int)Math.round(amount));
+    }
+
+    Projection project(CubeFrame start, CubeFrame current, Vec3 startEye, Vec3 eye, Vec3 look, Vec3 up,
+                       Predicate<CubeFrame> valid) {
+        // Moving the actual hit by one diagonal step preserves its offset from the grip.
+        Vec3 step = diagonal(start).scale(1.0/start.longest());
+        Vec3 offset = point.subtract(eye), ray = look.normalize();
+        double travel;
+        if (endOn(offset,step)) {
+            // A diagonal seen head-on collapses to a dot. Use a vertical drag from an
+            // end-on grab, or hold the last size when flying across that sightline.
+            if (!endOn(point.subtract(startEye),step)) return new Projection(current,false);
+            double depth = offset.dot(ray);
+            if (depth <= 0) return new Projection(current,true);
+            travel = ray.scale(offset.lengthSqr()/depth).subtract(offset).dot(up)/Math.sqrt(2);
+        } else {
+            // The screen line runs along the intersection of the view plane and
+            // the plane containing the eye and diagonal. Its closest point to the
+            // crosshair is where that screen direction has zero component.
+            Vec3 screen = offset.cross(step).cross(ray);
+            double slope = screen.dot(step);
+            // Past the vanishing point the unconstrained solution is behind the
+            // camera. Continue to the visible end instead of reversing direction.
+            travel = slope > 1e-8 ? -screen.dot(offset)/slope : Math.copySign(OVERSHOOT,step.dot(ray));
+        }
+
+        int length = start.longest() + (int)Math.round(Math.clamp(travel,-OVERSHOOT,OVERSHOOT));
+        CubeFrame target = start.scale(handle,length);
+        if (!valid.test(target)) {
+            // Nested proportional boxes hit range, cell count or loaded bounds only once.
+            int good = start.longest(), bad = target.longest();
+            while (Math.abs(good-bad) > 1) {
+                int mid = (good+bad)/2;
+                if (valid.test(start.scale(handle,mid))) good = mid;
+                else bad = mid;
+            }
+            target = start.scale(handle,good);
+        }
+        if (offset.add(step.scale(target.longest()-start.longest())).dot(ray) <= 0) return new Projection(current,true);
+        return new Projection(target,target.longest() != length);
     }
 }

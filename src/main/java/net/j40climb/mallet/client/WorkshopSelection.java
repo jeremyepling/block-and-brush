@@ -19,6 +19,8 @@ final class WorkshopSelection {
     final WorkshopInput input = new WorkshopInput(this);
     final RectangleEditor rectangle = new RectangleEditor(this);
     final CubeEditor cube = new CubeEditor(this);
+    final DirectHandles handles = new DirectHandles(this);
+    final OutlineHandles outline = new OutlineHandles(this);
     final WorkshopQueries queries = new WorkshopQueries(this);
     final WorkshopTargeting target = new WorkshopTargeting(this);
     final RenderedRevision revision = new RenderedRevision();
@@ -41,6 +43,8 @@ final class WorkshopSelection {
     MalletControls.Anchor anchor;
 
     void bind(Minecraft mc, MalletWheelInput.Context next) {
+        outline.clear();
+        handles.clear();
         level = mc.level;
         owner = next;
         choice.mode("");
@@ -117,6 +121,7 @@ final class WorkshopSelection {
     }
 
     void invalidateMallet() {
+        outline.clear();
         if (owner != null && owner.item().tool != Tool.BRUSH) {
             selection = null;
             forgetAnchor();
@@ -137,6 +142,7 @@ final class WorkshopSelection {
     }
 
     void forgetAnchor() {
+        handles.clear();
         rectangle.clear();
         cube.clear();
         anchor = null;
@@ -153,6 +159,8 @@ final class WorkshopSelection {
     }
 
     void discardSelection() {
+        handles.clear();
+        outline.clear();
         queries.action(0,Action.DISCARD);
         selection = null;
         chisel.reset();

@@ -74,7 +74,7 @@ abstract class ShapeEditor<F,H> {
     }
 
     void scroll(Minecraft mc, double delta) {
-        if (gesture != Gesture.SCROLL) return;
+        if (grabbing()) return;
         var handle = hover(mc);
         if (handle == null) return;
         int count = wheel.steps(handle.toString(),delta);
@@ -98,6 +98,7 @@ abstract class ShapeEditor<F,H> {
             return;
         }
         if (!state.previewReady() || gesture == Gesture.DRAG && !mc.options.keyAttack.isDown()) return;
+        scrollHandle = null;
         grabAtCursor(mc);
     }
 
@@ -165,6 +166,8 @@ abstract class ShapeEditor<F,H> {
     }
 
     void begin(Minecraft mc, H handle, Vec3 cursor) {
+        scrollHandle = null;
+        wheel.reset();
         grab = new Grab<>(handle,current,cursor,mc.player.getEyePosition(),mc.player.getXRot(),
                 mc.player.getYRot(),mc.isWindowActive());
     }

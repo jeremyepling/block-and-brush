@@ -138,14 +138,14 @@ class MalletGhostTest {
                 MalletGhost.extrusionArrow(lines,source,normal,distance,Set.of(outer));
                 var shaft = lines.getFirst();
                 var face = distance > 0 ? outer : source;
-                assertEquals(face.getX() + .5 + .51 * normal.getStepX(),shaft.x1(),1e-6);
-                assertEquals(face.getY() + .5 + .51 * normal.getStepY(),shaft.y1(),1e-6);
-                assertEquals(face.getZ() + .5 + .51 * normal.getStepZ(),shaft.z1(),1e-6);
-                assertEquals(normal.getStepX(),shaft.x2()-shaft.x1(),1e-6);
-                assertEquals(normal.getStepY(),shaft.y2()-shaft.y1(),1e-6);
-                assertEquals(normal.getStepZ(),shaft.z2()-shaft.z1(),1e-6);
+                assertEquals(face.getX() + .5 + .516 * normal.getStepX(),shaft.x1(),1e-6);
+                assertEquals(face.getY() + .5 + .516 * normal.getStepY(),shaft.y1(),1e-6);
+                assertEquals(face.getZ() + .5 + .516 * normal.getStepZ(),shaft.z1(),1e-6);
+                assertEquals(.984*normal.getStepX(),shaft.x2()-shaft.x1(),1e-6);
+                assertEquals(.984*normal.getStepY(),shaft.y2()-shaft.y1(),1e-6);
+                assertEquals(.984*normal.getStepZ(),shaft.z2()-shaft.z1(),1e-6);
                 assertEquals(5,lines.stream().distinct().count());
-                assertEquals(distance < 0 ? WheelPalette.HONEY : 0xff38f5ff,shaft.color());
+                assertEquals(MalletArrows.GOLD,shaft.color());
             }
         }
     }

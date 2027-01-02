@@ -48,6 +48,19 @@ public final class PathPlanner {
         return Collections.unmodifiableSet(cells);
     }
 
+    // Every step advances a longest axis by exactly one cell. Test the one possible
+    // step with the planner's rounding instead of walking the entire line per frame.
+    static boolean onSegment(Point a, Point b, Point target) {
+        int steps = segmentBlocks(a,b) - 1;
+        if (steps == 0) return a.equals(target);
+        long distance = Math.max(Math.abs((long)target.x() - a.x()),
+                Math.max(Math.abs((long)target.y() - a.y()),Math.abs((long)target.z() - a.z())));
+        if (distance > steps) return false;
+        int step = (int)distance;
+        return a.offset(interpolate(b.x()-a.x(),step,steps),interpolate(b.y()-a.y(),step,steps),
+                interpolate(b.z()-a.z(),step,steps)).equals(target);
+    }
+
     // Round half-block ties toward positive world coordinates, even when walking backwards.
     private static int interpolate(long delta, int step, long steps) {
         return (int) Math.floorDiv(delta * step + steps / 2,steps);
