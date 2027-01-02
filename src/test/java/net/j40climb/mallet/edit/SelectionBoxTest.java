@@ -50,6 +50,48 @@ class SelectionBoxTest {
         assertEquals(Set.of(START),SelectionBox.between(START,START).frame());
     }
 
+    @Test void rectangleFillsAllThreePlanesInEitherDirectionAndSkipsExistingCells() {
+        for (Point d : List.of(new Point(2,0,-4),new Point(0,-2,4),new Point(-4,2,0))) {
+            var end = START.offset(d.x(),d.y(),d.z());
+            var middle = START.offset(d.x()/2,d.y()/2,d.z()/2);
+            for (var box : List.of(SelectionBox.between(START,end),SelectionBox.between(end,START))) {
+                var preview = MalletPlanner.rectangle(box,WOOL.block(),Tier.BASIC,START::equals);
+                assertEquals(15,preview.footprint().size());
+                assertEquals(Set.of(START),preview.blocked());
+                assertEquals(WOOL.block(),preview.placements().get(middle));
+                assertEquals(WOOL.block(),preview.placements().get(end));
+                assertEquals(Map.of(WOOL.block(),14),preview.requirePlan().costs());
+            }
+        }
+        assertThrows(IllegalArgumentException.class,() -> MalletPlanner.rectangle(
+                SelectionBox.between(START,START.offset(2,2,2)),WOOL.block(),Tier.BASIC,p -> false));
+    }
+
+    @Test void hollowNeverReadsTheInteriorAndSolidChargesOnlyForOpenCells() {
+        var box = SelectionBox.between(START.offset(3,2,4),START);
+        var inside = START.offset(1,1,1);
+        var shell = MalletPlanner.cube(box,false,STONE.block(),Tier.BASIC,p -> {
+            assertTrue(p.x() == START.x() || p.x() == START.x()+3 || p.y() == START.y() || p.y() == START.y()+2
+                    || p.z() == START.z() || p.z() == START.z()+4, "Read interior " + p);
+            return false;
+        });
+        assertEquals(54,shell.placements().size());
+        assertEquals(Map.of(STONE.block(),-54),shell.requirePlan().inverse().costs());
+        var solid = MalletPlanner.cube(box,true,STONE.block(),Tier.BASIC,inside::equals);
+        assertEquals(60,solid.footprint().size());
+        assertEquals(Set.of(inside),solid.blocked());
+        assertEquals(Map.of(STONE.block(),59),solid.requirePlan().costs());
+        assertEquals("cube",solid.requirePlan().operation());
+    }
+
+    @Test void thinCubesAndSingleRowsHaveNoMissingCells() {
+        for (var end : List.of(START, START.offset(-5,0,0), START.offset(0,4,3), START.offset(4,1,3))) {
+            var box = SelectionBox.between(START,end);
+            assertEquals(box.filled(),box.shell());
+            assertEquals(box.width()*box.height()*box.length(),box.shell().size());
+        }
+    }
+
     @Test void outlineBuildsTwelveEdgesOnceAndNeverChargesForAnOccupiedCorner() {
         var box = SelectionBox.between(START,START.offset(2,2,2));
         var preview = MalletPlanner.outline(box,STONE.block(),Tier.BASIC,START::equals);

@@ -60,4 +60,48 @@ class LineDraftTest {
         assertEquals(207,draft.add(c.offset(200,0,0),BASIC).base(c.offset(200,0,0),BASIC).size());
         assertEquals(List.of(a,b,c),draft.vertices());
     }
+
+    @Test void cornerDragReconnectsBothNeighborsAndDropsTheLiveEndpointUntilAnotherClick() {
+        var corner = draft.pick(b);
+        assertTrue(corner.vertex());
+        var next = a.offset(2,0,1);
+        var moved = draft.drag(corner,next);
+        assertEquals(List.of(a,next,c),moved.vertices());
+        var far = c.offset(8,0,2);
+        assertEquals(Set.of(a,a.offset(1,0,1),next,a.offset(3,0,2),c),moved.base(far,BASIC));
+        assertFalse(moved.closes(a));
+        assertEquals(3,moved.segmentBlocks(far));
+        assertEquals(List.of(a,b,c),draft.vertices());
+        var extended = moved.add(far,BASIC);
+        assertFalse(extended.settled());
+        assertTrue(extended.base(far.offset(0,0,1),BASIC).contains(far.offset(0,0,1)));
+    }
+
+    @Test void grabbingTheInteriorMovesExactlyTwoEndpointsByTheSameDelta() {
+        var from = a.offset(1,0,0);
+        var edge = draft.pick(from);
+        assertFalse(edge.vertex());
+        var moved = draft.drag(edge,from.offset(0,0,1));
+        assertEquals(List.of(a.offset(0,0,1),b.offset(0,0,1),c),moved.vertices());
+        assertEquals(Set.of(a.offset(0,0,1),a.offset(1,0,1),a.offset(2,0,1),
+                b.offset(0,0,1),b.offset(0,0,2),c),moved.base(a,BASIC));
+        assertThrows(IllegalStateException.class,() -> draft.drag(edge,from.offset(0,0,3)));
+        assertThrows(IllegalStateException.class,() -> draft.drag(draft.pick(c),b));
+        assertNull(draft.pick(a.offset(0,0,2)));
+    }
+
+    @Test void handlePickingAgreesWithRasterizationInBothDirectionsAndPrefersVerticesAtCrossings() {
+        var end = a.offset(-4,-2,1);
+        for (var path : List.of(new LineDraft(List.of(a,end)),new LineDraft(List.of(end,a)))) {
+            var cells = path.base(path.vertices().getLast(),BASIC);
+            for (int x=-4; x<=0; x++) for (int y=-2; y<=0; y++) for (int z=0; z<=1; z++) {
+                var p = a.offset(x,y,z);
+                assertEquals(cells.contains(p),path.pick(p) != null,p.toString());
+            }
+        }
+        var center = a.offset(1,0,0);
+        var crossing = new LineDraft(List.of(a,b,center.offset(0,0,-1),center.offset(0,0,1)));
+        assertEquals(2,crossing.pick(center).first());
+        assertTrue(crossing.add(center,BASIC).pick(center).vertex());
+    }
 }

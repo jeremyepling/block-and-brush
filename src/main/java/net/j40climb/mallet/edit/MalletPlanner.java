@@ -232,6 +232,16 @@ public final class MalletPlanner {
         return construction("line",dimensions(box),tier,box.frame(),null,material,occupied,Map.of(),p -> 0);
     }
 
+    public static Preview rectangle(SelectionBox box, String material, Tier tier, Predicate<Point> occupied) {
+        if (box.width() > 1 && box.height() > 1 && box.length() > 1)
+            throw new IllegalArgumentException("Rectangle corners must share a plane");
+        return construction("rectangle",dimensions(box),tier,box.filled(),null,material,occupied,Map.of(),p -> 0);
+    }
+
+    public static Preview cube(SelectionBox box, boolean solid, String material, Tier tier, Predicate<Point> occupied) {
+        return construction("cube",dimensions(box),tier,solid ? box.filled() : box.shell(),null,material,occupied,Map.of(),p -> 0);
+    }
+
     private static Settings dimensions(SelectionBox box) {
         return new Settings(box.width(),box.height(),box.length(),0,0,0,0);
     }

@@ -4,9 +4,11 @@ import java.util.*;
 import net.j40climb.mallet.Tool.Tier;
 import net.j40climb.mallet.edit.Plan.Point;
 
-/** Only clicked vertices persist. The rendered path always includes the current endpoint. */
-public record LineDraft(List<Point> vertices) {
+/** Clicks extend a live path. Dragging an existing handle leaves just the edited path selected. */
+public record LineDraft(List<Point> vertices, boolean settled) {
     public static final LineDraft EMPTY = new LineDraft(List.of());
+
+    public LineDraft(List<Point> vertices) { this(vertices,false); }
 
     public LineDraft {
         vertices = List.copyOf(vertices);
@@ -25,15 +27,42 @@ public record LineDraft(List<Point> vertices) {
         return new LineDraft(points);
     }
 
+    public record Handle(int first, int last, Point cell) {
+        public boolean vertex() { return first == last; }
+    }
+
+    /** Corners win over any crossing segment. At a crossing pick the latest segment. */
+    public Handle pick(Point cell) {
+        int index = vertices.indexOf(cell);
+        if (index >= 0) return new Handle(index,index,cell);
+        for (int i = vertices.size()-1; i > 0; i--)
+            if (PathPlanner.onSegment(vertices.get(i-1),vertices.get(i),cell))
+                return new Handle(i-1,i,cell);
+        return null;
+    }
+
+    public LineDraft drag(Handle handle, Point target) {
+        var points = new ArrayList<>(vertices);
+        var from = handle.cell();
+        for (int i = handle.first(); i <= handle.last(); i++)
+            points.set(i,points.get(i).offset(target.x()-from.x(),target.y()-from.y(),target.z()-from.z()));
+        if (new HashSet<>(points).size() != points.size())
+            throw new IllegalStateException("Choose a different point");
+        return new LineDraft(points,true);
+    }
+
     public boolean closes(Point target) {
-        return vertices.size() > 1 && !vertices.getLast().equals(target) && vertices.contains(target);
+        return !settled && vertices.size() > 1 && !vertices.getLast().equals(target) && vertices.contains(target);
     }
 
     public int segmentBlocks(Point target) {
-        return vertices.isEmpty() ? 0 : PathPlanner.segmentBlocks(vertices.getLast(),target);
+        if (vertices.isEmpty()) return 0;
+        if (settled) return vertices.size() < 2 ? 1
+                : PathPlanner.segmentBlocks(vertices.get(vertices.size()-2),vertices.getLast());
+        return PathPlanner.segmentBlocks(vertices.getLast(),target);
     }
 
     public Set<Point> base(Point target, Tier tier) {
-        return PathPlanner.line(withEnd(target),tier);
+        return PathPlanner.line(settled ? vertices : withEnd(target),tier);
     }
 }

@@ -133,6 +133,10 @@ public final class BrushPlaytest {
             new BoxPlaytest(this).steps();
             return;
         }
+        if (Files.exists(game.resolve("shapes-only"))) {
+            new ShapePlacementPlaytest(this).steps();
+            return;
+        }
         if (Files.exists(game.resolve("sketchbook-only"))) {
             new SketchbookPlaytest(this).steps();
             return;

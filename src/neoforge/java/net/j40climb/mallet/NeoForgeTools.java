@@ -25,8 +25,7 @@ public final class NeoForgeTools {
         ToolItem.register(items::registerItem);
         items.register(bus);
         java.util.function.Consumer<CreativeModeTab.Output> showTools = output ->
-                items.getEntries().stream().map(item -> item.get())
-                        .filter(WorkshopCreativeTab::visible).forEach(output::accept);
+                items.getEntries().forEach(item -> output.accept(item.get()));
         var tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ToolItem.MOD_ID);
         tabs.register(WorkshopCreativeTab.ID.getPath(), () ->
                 WorkshopCreativeTab.build(CreativeModeTab.builder(), showTools));

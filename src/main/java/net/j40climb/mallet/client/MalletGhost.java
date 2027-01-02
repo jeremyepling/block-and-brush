@@ -74,7 +74,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
             var replacements = new HashSet<>(preview.moveReplacements());
             OutlineEdges.trace(lines, replacements, CUT);
             crosses(lines,replacements);
-        } else OutlineEdges.trace(lines, preview.extension(), WheelPalette.HONEY);
+        } else if (!anchored || !(net.j40climb.mallet.Tool.buildsBox(preview.mode()) || preview.mode().equals("break")))
+            OutlineEdges.trace(lines, preview.extension(), WheelPalette.HONEY);
         OutlineEdges.trace(lines, cutting, CUT);
         crosses(lines, cutting);
         OutlineEdges.trace(lines, blocked, BLOCKED);
@@ -91,6 +92,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         }
         var faces = mesh.update(preview, cutting);
         preview.arrows().forEach((source,normal) -> {
+            if (preview.mode().equals("extrude") && !preview.selected().isEmpty()) return;
             if (movingBox) {
                 if (!anchored || arrowDirection == null) return;
                 var end = destination(preview,source);
@@ -106,7 +108,7 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         if (!placing.isEmpty() && MalletControls.adjustable(preview.shape())) {
             var roof = preview.roof();
             if (roof == null) arrow(lines, preview.footprint(), preview.removed(), arrowDirection);
-            else if (roof.style().rotates())
+            else if (!anchored && roof.style().rotates())
                 arrow(lines, preview.footprint(), preview.removed(), preview.facing());
         }
         return new MalletGhost(List.copyOf(lines), faces);
@@ -141,18 +143,8 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
     static void extrusionArrow(List<Line> lines, BlockPos source, Direction normal, int distance, Set<BlockPos> placing) {
         BlockPos outer = distance > 0 ? source.relative(normal,distance) : source;
         BlockPos face = placing.contains(outer) ? outer : source;
-        int color = distance < 0 ? WheelPalette.HONEY : 0xff38f5ff;
-        int dx = normal.getStepX(), dy = normal.getStepY(), dz = normal.getStepZ();
-        double x = face.getX() + .5 + .51 * dx;
-        double y = face.getY() + .5 + .51 * dy;
-        double z = face.getZ() + .5 + .51 * dz;
-        double tx = x + dx, ty = y + dy, tz = z + dz;
-        lines.add(new Line(x,y,z,tx,ty,tz,color));
-        for (var side : DIRECTIONS) {
-            if (side.getAxis() == normal.getAxis()) continue;
-            lines.add(new Line(tx,ty,tz,tx - .4 * dx + .25 * side.getStepX(),
-                    ty - .4 * dy + .25 * side.getStepY(),tz - .4 * dz + .25 * side.getStepZ(),color));
-        }
+        var axis = MalletArrows.vector(normal);
+        MalletArrows.arrow(lines,Vec3.atCenterOf(face).add(axis.scale(.5)),axis,MalletArrows.GOLD);
     }
 
     // Offset the X beyond both the block and the red tint to prevent depth flicker.
@@ -328,11 +320,6 @@ public record MalletGhost(List<Line> lines, List<Face> faces) {
         double y = java.util.stream.Stream.concat(cells.stream(), removed.stream())
                 .mapToInt(BlockPos::getY).max().orElseThrow() + 1.45;
         int dx = direction.getStepX(), dz = direction.getStepZ();
-        double tx = cx + .8 * dx, tz = cz + .8 * dz;
-        lines.add(new Line(cx - .8 * dx, y, cz - .8 * dz, tx, y, tz, WheelPalette.HONEY));
-        for (int sign = -1; sign <= 1; sign += 2) {
-            lines.add(new Line(tx, y, tz, cx + .3 * dx + sign * .35 * dz, y,
-                    cz + .3 * dz - sign * .35 * dx, WheelPalette.HONEY));
-        }
+        MalletArrows.arrow(lines,new Vec3(cx-.5*dx,y,cz-.5*dz),MalletArrows.vector(direction),MalletArrows.GOLD);
     }
 }

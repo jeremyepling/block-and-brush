@@ -19,13 +19,27 @@ public final class WorkshopTarget {
 
     static final String AXIS = "key.block_and_brush.axis";
     static final int DEFAULT_AXIS = com.mojang.blaze3d.platform.InputConstants.KEY_GRAVE;
+    // Keep the original key ID so existing comparison keybindings carry over to Cube.
+    static final String RECTANGLE = "key.block_and_brush.rectangle_gesture";
+    static final int DEFAULT_RECTANGLE = com.mojang.blaze3d.platform.InputConstants.KEY_M;
     private static final WorkshopSelection state = new WorkshopSelection();
+    private static KeyMapping comparison;
 
     private WorkshopTarget() {}
 
     static void tick(Minecraft mc) {
         if (!mc.options.keyUse.isDown()) state.input.waitForRelease = false;
         state.target.updateAim(mc, MalletWheelInput.Context.capture(mc.player));
+        // Keyboard presses are handled once by the key event. Drain repeats here,
+        // and use the queued clicks only if the player bound a mouse button.
+        while (comparison != null && comparison.consumeClick()) {
+            var editor = comparisonEditor();
+            if (editor != null && comparison.saveString().startsWith("key.mouse.")) editor.cycle(mc);
+        }
+        state.rectangle.tick(mc);
+        state.cube.tick(mc);
+        state.handles.tick(mc);
+        state.outline.tick(mc);
         state.input.updateAxis();
         state.view.tick(mc);
         state.queries.tick();
@@ -87,6 +101,30 @@ public final class WorkshopTarget {
     public static void lock(List<BlockPos> blocks) { state.lock(blocks); }
 
     static void bindAdjustment(KeyMapping axis) { state.input.bindAdjustment(axis); }
+    static void bindRectangle(KeyMapping key) { comparison = key; }
+    static KeyMapping comparisonKey() { return comparison; }
+    static ShapeEditor<?,?> comparisonEditor() {
+        return switch (state.choice.mode()) {
+            case "rectangle" -> state.rectangle;
+            case "cube", "break" -> state.cube;
+            default -> null;
+        };
+    }
+    static String rectangleGesture() { return state.rectangle.gesture(); }
+    static RectangleEditor rectangle() { return state.rectangle; }
+    static CubeEditor cube() { return state.cube; }
+    static ShapeEditor<?,?> shapeEditor() { return state.shapeEditor(); }
+    static boolean advancedSettings() { return state.handles.usingSettings(); }
+    static ShapeEditor.Hint dragHint(Minecraft mc) {
+        var editor = state.shapeEditor();
+        if (editor != null) return editor.dragHint(mc);
+        var handle = state.handles.hint(mc);
+        return handle != null ? handle : state.outline.hint(mc);
+    }
+    static Direction.Axis rectangleNormal() {
+        var pin = state.anchored != null ? state.anchored : state.selection;
+        return pin == null || pin.plane() == null ? Direction.Axis.Y : pin.plane().normal();
+    }
     static KeyMapping axisKey() { return state.input.axisKey(); }
     static String chiselAxis() { return state.input.chiselAxis(); }
     static MalletControls.Axis axis() { return state.input.axis(); }

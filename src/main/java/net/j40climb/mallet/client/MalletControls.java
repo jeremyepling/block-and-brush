@@ -43,7 +43,7 @@ final class MalletControls {
     static boolean canUse(String mode, boolean anchored, int points, int selected, int height, ExtrudeStop stop, boolean alternate) {
         return switch (mode) {
             case "line" -> alternate ? anchored : points > 0;
-            case "circle", "roof", "move", "copy", "cut", "paste" -> anchored;
+            case "circle", "rectangle", "cube", "roof", "move", "copy", "cut", "paste" -> anchored;
             case "break" -> points == 0 || points == 1;
             case "extrude" -> selected > 0 && (!stop.manualDistance() || height != 0);
             default -> true;
@@ -53,7 +53,8 @@ final class MalletControls {
     /** Keep the resolved shape for Edit even while a replacement preview is in flight. */
     record Anchor(long id, String mode, String shape, boolean roofControls) {
         boolean radiusOnly() { return shape.equals("circle"); }
-        boolean adjustable() { return transforms(mode) || roofControls || radiusOnly() || MalletControls.adjustable(shape); }
+        boolean singleSetting() { return radiusOnly() || mode.equals("cube"); }
+        boolean adjustable() { return transforms(mode) || roofControls || singleSetting() || MalletControls.adjustable(shape); }
     }
 
     static boolean transforms(String mode) {
@@ -270,6 +271,10 @@ final class MalletControls {
 
     void extrude(double delta) {
         translate("height",delta);
+    }
+
+    void manual(ExtrudeStop stop) {
+        queue.addLast(new Step("stop",stop.choice()));
     }
 
     /** Merge only unsent steps on the same axis. Reversals matter at world bounds. */

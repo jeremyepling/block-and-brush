@@ -23,11 +23,17 @@ final class WorkshopTargeting {
 
     boolean aimingAtBlock() {
         if (state.anchor == null) return state.aim != null && !state.aim.miss();
+        var editor = state.shapeEditor();
+        if (editor != null) return editor.hover(Minecraft.getInstance()) != null;
         // The ruler checks the live block ray. Air can reposition only to a new empty target.
-        return state.choice.air() ? placementRay(Minecraft.getInstance()) != null : state.view.ruler.hasHit();
+        return state.choice.air() || Tool.buildsBox(state.choice.mode())
+                ? placementRay(Minecraft.getInstance()) != null : state.view.ruler.hasHit();
     }
 
     BlockHitResult placementRay(Minecraft mc) {
+        if (Tool.buildsBox(state.choice.mode()))
+            return ToolTarget.corner(mc.player,state.choice.mode().equals("rectangle"),
+                    state.selection == null ? null : state.selection.plane());
         return state.choice.air() ? ToolTarget.air(mc.player)
                 : ToolTarget.pick(mc.player, Tool.aimsThroughCover(state.choice.mode()));
     }
@@ -76,6 +82,12 @@ final class WorkshopTargeting {
         }
         var hit = state.owner.item().tool == Tool.CHISEL ? ChiselService.pick(mc.player,state.chisel.settings()) : placementRay(mc);
         if (MalletWheelInput.screen(mc) == null && state.selection != null) {
+            if (hit == null && state.selection.plane() != null) {
+                // No reachable plane. Keep the first marker and withdraw the previous offer.
+                if (state.aim != null) state.resetAim();
+                state.view.firstCorner(state.selection.plane().first());
+                return;
+            }
             if (hit == null && state.selection.surface() != null) {
                 if (state.aim != state.selection.surface().aim() || !matches(mc.player.getOffhandItem())) {
                     state.retarget();

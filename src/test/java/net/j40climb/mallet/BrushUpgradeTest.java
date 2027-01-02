@@ -233,7 +233,9 @@ class BrushUpgradeTest {
         assertThrows(IllegalStateException.class, () -> Tool.MALLET.select("extrude", "fill"));
         assertEquals("break", Tool.MALLET.select("roof", "next"));
         assertEquals("move", Tool.MALLET.select("break", "next"));
-        assertEquals("line", Tool.MALLET.select("move", "next"));
+        assertEquals("rectangle", Tool.MALLET.select("move", "next"));
+        assertEquals("cube", Tool.MALLET.select("rectangle", "next"));
+        assertEquals("line", Tool.MALLET.select("cube", "next"));
     }
 
     @Test void shortcutsReturnToTheFirstModeAndBrushCyclingSkipsActionsAndPatterns() {

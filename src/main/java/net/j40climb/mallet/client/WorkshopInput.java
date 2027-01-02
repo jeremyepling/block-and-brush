@@ -1,8 +1,11 @@
 package net.j40climb.mallet.client;
 
 import net.j40climb.mallet.BrushPackets.Action;
+import net.j40climb.mallet.CubeFrame;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.RectanglePlane;
 import net.j40climb.mallet.Tool;
+import net.j40climb.mallet.ToolTarget;
 import net.j40climb.mallet.client.WorkshopSelection.Selection;
 import net.j40climb.mallet.client.WorkshopSelection.SurfacePin;
 import net.j40climb.mallet.client.WorkshopTargeting.Aim;
@@ -67,11 +70,15 @@ final class WorkshopInput {
     MalletControls.RoofAxis nextRoofAxis() { return roofAxis.next(roofStyle); }
 
     Direction arrowDirection(MalletPreview value) {
+        // Direct Move draws its own grips. Advanced axis and Paste still need
+        // the two arrows rooted at the server-confirmed destination.
+        if (value.mode().equals("move") && !state.handles.usingSettings()) return null;
         if (MalletControls.transforms(value.mode()) && move != null) return move.direction();
         return moving() ? state.facing : value.facing();
     }
 
     boolean cancelAnchor() {
+        if (state.handles.back() || state.outline.back()) return true;
         if (state.recenter != null) {
             state.resetAim();
             return true;
@@ -81,16 +88,35 @@ final class WorkshopInput {
             return true;
         }
         if (!state.adjusting()) return false;
+        var editor = state.shapeEditor();
+        if (editor != null || state.anchor.mode().equals("move") || state.anchor.mode().equals("roof")) {
+            if (editor != null && editor.back()) return true;
+            state.selection = state.anchored;
+            state.release(Action.RELEASE);
+            state.resetAim();
+            return true;
+        }
         state.release(Action.CANCEL);
         state.resetAim();
         return true;
     }
 
     boolean toggleAnchor() {
+        var client = Minecraft.getInstance();
+        if (state.handles.grabbing() || state.outline.grabbing()) return true;
+        if ((state.extruding() || state.adjusting() && state.shapeEditor() == null)
+                && state.target.aimingMallet() && state.handles.attack(client)) return true;
         if (state.adjusting()) {
+            var editor = state.shapeEditor();
+            if (editor != null) {
+                if (state.target.aimingMallet() && editor.active()) editor.attack(Minecraft.getInstance());
+                return true;
+            }
+            // The empty space around a pinned Mallet preview is not a release control.
+            if (state.anchor.mode().equals("move") || state.anchor.roofControls()) return true;
             if (state.anchor.adjustable() && state.target.placementRay(Minecraft.getInstance()) == null) return true;
             if (state.corners(state.anchor.mode())) {
-                state.selection = new Selection(state.anchorStack,state.anchor.mode(),null);
+                state.selection = state.anchored;
                 state.release(Action.RELEASE);
                 state.resetAim();
                 return true;
@@ -106,12 +132,15 @@ final class WorkshopInput {
             return true;
         }
         if (!state.target.aimingMallet()) return false;
+        if (state.outline.attack(client)) return true;
         if (state.previewReady()) {
             state.recenter = null;
             long displayed = state.queries.acknowledge();
             boolean surfaceMode = Tool.usesSurface(state.preview.shape());
             boolean corners = state.corners(state.preview.mode());
             boolean first = corners && state.preview.vertices().isEmpty();
+            if (!first && state.preview.mode().equals("cube") && state.preview.extension().isEmpty()) return true;
+            if (!first && state.preview.mode().equals("break") && state.preview.extension().size()!=2) return true;
             boolean select = surfaceMode && !first;
             if (surfaceMode && state.choice.box() && !state.preview.selected().isEmpty()) return true;
             if (first || select || state.preview.chisel() != null || !corners && state.preview.shape().equals("line")) {
@@ -129,17 +158,28 @@ final class WorkshopInput {
                     } else pin = state.selection.surface();
                 }
                 state.queries.action(displayed,select ? Action.SELECT : Action.POINT);
-                state.selection = new Selection(Minecraft.getInstance().player.getMainHandItem(),state.preview.mode(),pin);
+                var plane = first && state.preview.mode().equals("rectangle")
+                        ? new RectanglePlane(ToolTarget.cornerCell(state.aim.pos(),state.aim.side(),state.aim.state()),state.aim.side())
+                        : null;
+                state.selection = new Selection(Minecraft.getInstance().player.getMainHandItem(),state.preview.mode(),pin,plane);
                 state.revision.clear();
                 state.retarget();
                 return true;
             }
             if (MalletControls.transforms(state.preview.mode()) && state.preview.arrows().isEmpty()) return true;
+            state.anchored = corners && state.selection != null ? state.selection
+                    : new Selection(Minecraft.getInstance().player.getMainHandItem(),state.preview.mode(),null,null);
             if (corners) state.selection = null; // The anchor now owns both points and Escape.
             // Ignore an older periodic refresh in flight when the player pins the displayed revision.
             state.controls.clear();
             state.anchor = new MalletControls.Anchor(displayed,state.preview.mode(),state.preview.shape(),
                     state.preview.mode().equals("roof") || state.preview.roof() != null);
+            if (state.anchor.mode().equals("rectangle") && state.anchored.plane() != null)
+                state.rectangle.lock(state.anchored.plane(),state.aim.pos());
+            if (state.anchor.mode().equals("cube") || state.anchor.mode().equals("break")) {
+                var cornersShown = state.preview.extension();
+                state.cube.lock(CubeFrame.between(cornersShown.getFirst(),cornersShown.getLast()));
+            }
             if (MalletControls.transforms(state.anchor.mode())) {
                 move = new MalletControls.MoveCycle(state.preview.arrows().values().iterator().next());
             }
@@ -148,10 +188,10 @@ final class WorkshopInput {
             pivot = state.anchor.mode().equals("paste")
                     ? MalletControls.Pivot.of(state.preview.footprint(),state.preview.arrows().keySet().iterator().next())
                     : MalletControls.Pivot.of(state.preview.selected(),state.aim.pos());
-            state.anchorStack = Minecraft.getInstance().player.getMainHandItem();
             state.queries.action(state.anchor.id(),Action.ANCHOR);
             // Pinning can leave the server preview identical while changing its presentation.
-            if (MalletControls.transforms(state.anchor.mode()) || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
+            if (state.shapeEditor() != null || MalletControls.transforms(state.anchor.mode())
+                    || MalletGhost.roofHover(state.preview,false)) state.view.refreshGhost();
         }
         return true;
     }
@@ -189,6 +229,8 @@ final class WorkshopInput {
     Direction extrusionFace() { return extrusionFace; }
 
     private void advanceAxis() {
+        if (state.handles.grabbing()) return;
+        state.handles.advanced();
         if (state.sculpting()) {
             state.chisel.cycle();
             return;
@@ -226,7 +268,7 @@ final class WorkshopInput {
     void updateAxis() {
         int taps = axisTaps();
         if (taps == 0) return;
-        if (state.sculpting() || state.extruding() || canAdjust() && !state.anchor.radiusOnly()) {
+        if (state.sculpting() || state.extruding() || canAdjust() && !state.anchor.singleSetting()) {
             for (int i = 0; i < taps; i++) advanceAxis();
         } else {
             for (int i = 0; i < taps; i++) cycleSelectionOrBrush();
@@ -242,7 +284,8 @@ final class WorkshopInput {
         boolean anchored = state.adjusting();
         if (!state.target.aimingMallet()) {
             var mc = Minecraft.getInstance();
-            if (!state.choice.air() || state.owner == null || !state.owner.equals(MalletWheelInput.Context.capture(mc.player)))
+            if (!(state.choice.air() || Tool.buildsBox(state.choice.mode()))
+                    || state.owner == null || !state.owner.equals(MalletWheelInput.Context.capture(mc.player)))
                 return anchored;
             // A blocked projection owns Use. Holding it as the obstruction clears must not build.
             waitForRelease = mc.options.keyUse.isDown();
@@ -251,11 +294,13 @@ final class WorkshopInput {
         // Cancelling startUseItem skips vanilla's repeat delay. A held rejected click must not
         // silently turn into a build when the reply arrives on a later frame.
         if (waitForRelease) return true;
-        if (!state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
+        var editor = state.shapeEditor();
+        if (state.handles.grabbing() || state.outline.grabbing()
+                || editor != null && editor.grabbing() || !state.previewReady() || !MalletControls.canUse(state.preview.mode(), anchored, state.preview.vertices().size(),
                 state.preview.selected().size(), state.preview.height(), state.preview.stop(), state.choice.alternate())
                 || !state.preview.message().isBlank() && (state.preview.chisel() != null
                         || MalletControls.transforms(state.preview.mode()) || Tool.capturing(state.preview.mode())
-                        || state.preview.mode().equals("line")
+                        || state.preview.mode().equals("line") || Tool.buildsBox(state.preview.mode())
                         || state.preview.mode().equals("circle") || Tool.usesSurface(state.preview.mode())
                         || state.preview.mode().equals("roof") || state.preview.mode().equals("break"))) {
             waitForRelease = Minecraft.getInstance().options.keyUse.isDown();
@@ -285,7 +330,7 @@ final class WorkshopInput {
     }
 
     boolean cycleAxis() {
-        if (!state.sculpting() && !state.extruding() && (!adjustInput() || state.anchor.radiusOnly()))
+        if (!state.sculpting() && !state.extruding() && (!adjustInput() || state.anchor.singleSetting()))
             return cycleSelectionOrBrush();
         updateAxis();
         advanceAxis();
@@ -324,6 +369,14 @@ final class WorkshopInput {
 
     boolean scroll(double delta) {
         if (delta == 0) return false;
+        if (state.outline.scroll(Minecraft.getInstance(),delta)) return true;
+        var editor = state.shapeEditor();
+        if (editor != null && state.adjusting()) {
+            var mc = Minecraft.getInstance();
+            if (state.target.aimingMallet() && editor.active() && (!mc.options.keyShift.isDown()
+                    || state.anchor.mode().equals("cube"))) editor.scroll(mc,delta);
+            return true;
+        }
         if (state.selection != null && (state.sculpting() || state.selection.capturesScroll())) {
             var mc = Minecraft.getInstance();
             if (MalletWheelInput.screen(mc) != null) return false;
@@ -346,13 +399,15 @@ final class WorkshopInput {
             }
             if (!state.extruding()) return true;
             consumeAxisInputs();
+            if (state.handles.scroll(mc,delta)) return true;
             extrusionFace = state.selection.surface().cycle().scroll(state.controls,extrusionFace,delta,movement(extrusionFace,delta));
             if (state.controls.adjusting() && state.preview != null) state.withdraw();
             return true;
         }
         if (!adjustInput()) return false;
+        if (!state.anchor.radiusOnly()) consumeAxisInputs();
+        if (state.handles.scroll(Minecraft.getInstance(),delta)) return true;
         if (state.anchor.radiusOnly()) return enqueue("radius", delta);
-        consumeAxisInputs();
         if (MalletControls.transforms(state.anchor.mode())) {
             var positive = move.direction();
             state.controls.translate(move.active().action,positive == null ? delta : movement(positive,delta));

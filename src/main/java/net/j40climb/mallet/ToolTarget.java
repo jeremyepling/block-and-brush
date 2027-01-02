@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.BlockGetter;
@@ -25,7 +26,7 @@ public final class ToolTarget {
         return player.getEyePosition().distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) <= radius * radius;
     }
 
-    static Vec3 look(Player player) {
+    public static Vec3 look(Player player) {
         // A movement packet updates yaw before the server ticks head rotation. Match the
         // local player's camera immediately, retaining vanilla head tracking while riding.
         return player.isPassenger() ? player.getViewVector(1.0f)
@@ -34,17 +35,55 @@ public final class ToolTarget {
 
     public static final int AIR_DISTANCE = 8;
 
+    /** A first corner prefers a real face. An unsupported Rectangle faces the player. */
+    public static BlockHitResult corner(Player player, boolean rectangle, RectanglePlane plane) {
+        var hit = pick(player,true);
+        if (plane == null) {
+            if (hit != null) return hit;
+            var floating = air(player);
+            return floating == null || !rectangle ? floating
+                    : floating.withDirection(RectanglePlane.towardEye(look(player)));
+        }
+        Vec3 eye = player.getEyePosition();
+        // Follow the backing surface right up to its edge. Other faces cannot rotate the sheet.
+        if (hit != null && hit.getDirection() == plane.face()) {
+            var adjacent = hit.getBlockPos().relative(plane.face());
+            if (adjacent.get(plane.normal()) == plane.first().get(plane.normal()) && available(player,adjacent))
+                return new BlockHitResult(hit.getLocation(),plane.face(),adjacent,false);
+        }
+        Vec3 end = plane.project(eye,look(player));
+        if (end == null) return null;
+        var target = plane.snap(end,pos -> available(player,pos) && PlacementCover.open(player.level().getBlockState(pos)));
+        if (!available(player,target)) return null;
+        if (hit != null && eye.distanceToSqr(hit.getLocation()) < eye.distanceToSqr(end)
+                && !hit.getBlockPos().equals(BlockPos.containing(end))
+                && !hit.getBlockPos().relative(hit.getDirection()).equals(target)) return null;
+        return new BlockHitResult(end,plane.face(),target,false);
+    }
+
+    private static boolean available(Player player, BlockPos cell) {
+        var level = player.level();
+        return level.getWorldBorder().isWithinBounds(cell) && level.hasChunkAt(cell) && !level.isOutsideBuildHeight(cell);
+    }
+
+    public static BlockPos cornerCell(BlockPos hit, Direction face, BlockState support) {
+        return PlacementCover.open(support) ? hit : hit.relative(face);
+    }
+
     /** Air targets the cell itself. UP is a stable orientation, not an adjacent support face. */
     public static BlockHitResult air(Player player) {
-        var level = player.level();
         Vec3 eye = player.getEyePosition();
-        Vec3 end = eye.add(look(player).scale(AIR_DISTANCE));
+        return air(player,eye,eye.add(look(player).scale(AIR_DISTANCE)));
+    }
+
+    private static BlockHitResult air(Player player, Vec3 eye, Vec3 end) {
+        var level = player.level();
         BlockPos cell = BlockPos.containing(end);
         if (!level.getWorldBorder().isWithinBounds(cell) || !level.hasChunkAt(cell)
                 || level.isOutsideBuildHeight(cell) || !PlacementCover.open(level.getBlockState(cell))) return null;
         var ray = clip(player,eye,end,true);
         if (ray.getType() != HitResult.Type.MISS) return null;
-        return new BlockHitResult(end, net.minecraft.core.Direction.UP, cell, false);
+        return new BlockHitResult(end, Direction.UP, cell, false);
     }
 
     public static BlockHitResult pick(Player player) {

@@ -233,13 +233,13 @@ public final class BrushPackets {
             // Only a pinned Circle can adjust an Air preview. The server validates
             // the active mode and the anchor ticket, including a refresh with no steps.
             if (air && (alternate || anchor < 0 || anchor == 0 && !steps.isEmpty()
-                    || steps.stream().anyMatch(step -> !step.axis().equals("radius"))))
-                throw new IllegalArgumentException("Air accepts only a pinned Circle radius adjustment");
+                    || steps.stream().anyMatch(step -> !List.of("radius","circleX","circleZ").contains(step.axis()))))
+                throw new IllegalArgumentException("Air accepts only pinned Circle adjustments");
             steps = List.copyOf(steps);
             if (steps.size() > LIMIT) throw new IllegalArgumentException("Too many adjustments");
         }
         static final CustomPacketPayload.Type<Scoped<Adjust>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v8"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_adjust_v9"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Adjust>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);
@@ -296,12 +296,13 @@ public final class BrushPackets {
     }
 
     /** Anchor and build refer to displayed revisions. Release and cancel refer to the original anchor. */
-    public enum Action { DISPLAY, ANCHOR, RELEASE, CANCEL, BUILD, POINT, DISCARD, SELECT }
+    public enum Action { DISPLAY, ANCHOR, RELEASE, CANCEL, BUILD, POINT, DISCARD, SELECT,
+        LINE_GRAB, LINE_DROP, LINE_CANCEL, LINE_BACK }
 
     public record Seen(long id, Action action) {
         public Seen(long id) { this(id,Action.DISPLAY); }
         static final CustomPacketPayload.Type<Scoped<Seen>> TYPE = new CustomPacketPayload.Type<>(
-                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v11"));
+                Identifier.fromNamespaceAndPath(ToolItem.MOD_ID,"mallet_seen_v12"));
         static final StreamCodec<RegistryFriendlyByteBuf,Scoped<Seen>> CODEC = scoped(TYPE,StreamCodec.of(
                 (b,r) -> {
                     b.writeVarLong(r.id);

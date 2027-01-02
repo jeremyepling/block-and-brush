@@ -23,7 +23,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
-/** Aiming never opens a screen. Keep the crosshair, hotbar and vanilla action bar clear. */
+/** In-world tool hints. Only an actionable drag handle replaces the ordinary crosshair. */
 final class MalletHud {
     static final Identifier ID = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "mallet_preview");
     private static final int LEFT = 12, RIGHT = 210, HALF = 112;
@@ -149,26 +149,67 @@ final class MalletHud {
         String cycle = switchSelection ? WorkshopTarget.selectionLabel()
                 : extrusion != null || hud.cycle() || move != null ? "cycle" : "";
         String useHint = unchanged && adjusting ? "no_change" : cutPaste && adjusting ? "move_blocks" : hud.useHint();
+        var editor = WorkshopTarget.comparisonEditor();
+        var comparison = WorkshopTarget.comparisonKey();
+        boolean rectangle = p.mode().equals("rectangle");
+        boolean compare = editor != null && comparison != null && !comparison.isUnbound();
+        boolean editing = editor != null && editor.active();
+        boolean scrollResize = editing;
+        boolean shiftFill = scrollResize && p.mode().equals("cube");
+        String secondary = shiftFill ? "cube_shift_fill" : selected ? "direct_stop"
+                : adjusting && roof!=null ? "direct_style" : adjusting && p.mode().equals("move") ? "direct_turn" : "";
+        var direct = !editing ? WorkshopTarget.dragHint(mc) : null;
+        if (adjusting && (p.mode().equals("move") || roof!=null)) canAttack = false;
+        if (direct != null) {
+            canAttack = true;
+            toggle = direct.held() ? "rectangle_release" : "rectangle_hold";
+            if (direct.held()) useHint = "";
+        }
+        if (editing) {
+            canAttack = true;
+            toggle = switch (editor.gesture()) {
+                case "click" -> editor.grabbing() ? "rectangle_set" : "rectangle_grab";
+                case "drag" -> editor.grabbing() ? "rectangle_release" : "rectangle_hold";
+                default -> "";
+            };
+            if (editor.grabbing()) useHint = "";
+        }
         var actions = Actions.of(mc, canAttack ? toggle : "", useHint, cycle,
-                extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
+                shiftFill ? "scroll_cube_resize" : scrollResize ? "scroll_rectangle"
+                        : direct != null && !drawing && !WorkshopTarget.advancedSettings() ? "direct_nudge"
+                        : extrusion != null ? extrusion.active().scroll(p.fillRows()) : surfaceMode ? ""
                         : move != null && move.direction() == null ? "scroll_setting" : hud.scroll());
         var settings = move != null ? moveSettings(p, move)
                 : extrusion != null ? extrusionSettings(p, extrusion) : hud.cycle() ? malletSettings(p, depth) : Settings.NONE;
         int controlHeight = actions.height() + CONTROL_ROW * ((modifiers ? 1 : 0) + (coneHint ? 1 : 0));
+        if (compare) controlHeight += CONTROL_ROW;
+        if (!secondary.isEmpty()) controlHeight += CONTROL_ROW;
         var motion = WorkshopTarget.motionAxis();
         String stage = move != null && motion == null ? label("adjusting") : hud.stage().equals("moving")
                 ? label("moving", (motion != null ? motion : p.facing().getAxis()).name())
                 : label(hud.stage());
         String title = roof != null && !hud.cycle() ? roofStyle(roof)
+                : p.mode().equals("cube") ? label(p.solidCube() ? "chisel_solid" : "chisel_hollow")
+                : p.mode().equals("rectangle") ? label("selected",p.footprint().size())
                 : line && box ? label("selected", p.footprint().size())
                 : line ? label(points == 1 ? "one_point" : "points", points)
                 : selected || hud.cornerBox() ? label("selected", breaking ? p.removed().size() : p.selected().size()) : "";
         String detail = roof != null || adjustable ? p.width() + "×" + (depth ? p.length() : p.height())
                 : surfaceMode && box && points > 0 && !selected ? WorkshopTarget.boxDimensions(p.vertices().getFirst())
-                : hud.cornerBox() || line && box || paste && p.width() > 0 ? p.width() + "×" + p.height() + "×" + p.length()
+                : hud.cornerBox() || line && box || net.j40climb.mallet.Tool.buildsBox(p.mode()) || paste && p.width() > 0
+                        ? p.width() + "×" + p.height() + "×" + p.length()
                 : drawing && p.length() > 0 ? label(p.length() == 1 ? "one_segment_block" : "segment_blocks", p.length())
                 : circle ? label("radius") + " " + p.width()
                 : surfaceMode && !p.extension().isEmpty() ? label("open_columns",p.extension().size()) : "";
+        if (rectangle) {
+            if (points > 0 && !adjusting) stage = label("drawing");
+            // Only two extents can change on a locked plane.
+            detail = switch (WorkshopTarget.rectangleNormal()) {
+                case X -> p.length() + "×" + p.height();
+                case Y -> p.width() + "×" + p.length();
+                case Z -> p.width() + "×" + p.height();
+            };
+        }
         String active = modifiers ? WorkshopTarget.activeAxis(p.shape()) : "";
         if (adjustable && p.rise() > 0 && !active.equals("rise")) detail += "  " + label("rise") + " " + p.rise();
         boolean summary = !active.equals("preset") && (!title.isEmpty() || !detail.isEmpty());
@@ -187,8 +228,18 @@ final class MalletHud {
         }
         boolean scaled = scalePanel(g, bottom);
         String modeName = cutPaste ? label("pending_cut") : mode(edit && roof != null ? "roof" : p.mode());
-        int y = section(g, font, 6, modeName, status(stage, hud.cancel()), height);
+        if (editing && editor.grabbing()) stage = label("adjusting");
+        String stageHint = editor != null && hud.cancel() ? stage + "  ·  " + label("back") : status(stage, hud.cancel());
+        int y = section(g, font, 6, modeName, stageHint, height);
         y = actions.draw(g, mc, y);
+        if (!secondary.isEmpty()) {
+            control(g, font, mc.options.keyShift, secondary, y, TEXT);
+            y += CONTROL_ROW;
+        }
+        if (compare) {
+            control(g, font, comparison, "rectangle_" + editor.gesture(), y, TEXT);
+            y += CONTROL_ROW;
+        }
         Setting modifier = null;
         if (modifiers) {
             if (moving) {
@@ -240,6 +291,27 @@ final class MalletHud {
             resources(g, font, y, changes(impact), impact, replaced, p.creative(), p.costs(), p.stock(), status);
         }
         if (scaled) RadialButton.pop(g);
+        var hint = WorkshopTarget.dragHint(mc);
+        if (hint != null) dragCursor(g, mc, hint);
+    }
+
+    private static void dragCursor(GuiGraphicsExtractor g, Minecraft mc, ShapeEditor.Hint cursor) {
+        int x = g.guiWidth()/2, y = g.guiHeight()/2;
+        boolean held = cursor.held();
+        int accent = held ? 0xffbdffec : 0xffffce62;
+        RectangleCursor.draw(g,x,y,cursor.direction(),accent);
+
+        var binding = mc.options.keyAttack;
+        int button = mouseButton(binding);
+        String key = held && WorkshopTarget.cube().limited() ? "drag_limit" : held ? "rectangle_release" : cursor.key();
+        String hint = label(key,button < 0 ? HudShortcut.label(binding) : "").stripLeading();
+        int icon = button >= 0 ? 13 : 0;
+        int width = Math.min(icon + mc.font.width(hint), x-21);
+        int left = x+12, top = y+12;
+        g.fill(left-5,top-4,left+width+5,top+13,0xe6171c20);
+        g.fill(left-5,top-4,left-4,top+13,accent);
+        if (button >= 0) mouse(g,left,top-1,button);
+        text(g,mc.font,hint,left+icon,top+1,width-icon,held ? accent : TEXT);
     }
 
     // Fit the actual rows, warnings and supplies above the hotbar and left of the crosshair.
@@ -694,15 +766,19 @@ final class MalletHud {
         control(g, font, pick.isUnbound() ? axis : pick, key, y, TEXT, alternate);
     }
 
-    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
-    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
-                                int y, int color, Object... suffix) {
-        int button = switch (binding.saveString()) {
+    private static int mouseButton(KeyMapping binding) {
+        return switch (binding.saveString()) {
             case "key.mouse.left" -> 0;
             case "key.mouse.middle" -> 1;
             case "key.mouse.right" -> 2;
             default -> -1;
         };
+    }
+
+    // Resolve the actual binding so swapped mouse buttons and keyboard remaps stay accurate.
+    private static void control(GuiGraphicsExtractor g, Font font, KeyMapping binding, String key,
+                                int y, int color, Object... suffix) {
+        int button = mouseButton(binding);
         Object[] args = new Object[suffix.length + 1];
         args[0] = button < 0 ? HudShortcut.label(binding) : "";
         System.arraycopy(suffix, 0, args, 1, suffix.length);

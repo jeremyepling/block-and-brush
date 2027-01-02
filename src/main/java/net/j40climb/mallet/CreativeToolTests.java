@@ -29,7 +29,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.phys.Vec3;
 
-/** Exercise the shared edit handlers with give-only items and a real Survival player. */
+/** Exercise the shared edit handlers with Creative variants and a real Survival player. */
 final class CreativeToolTests {
     private static final BlockPos TARGET = new BlockPos(3, 2, 1);
     private static final Direction FACE = Direction.SOUTH;
@@ -72,8 +72,7 @@ final class CreativeToolTests {
             var creative = equip("creative_" + tool.id);
             var item = ToolItem.held(player);
             helper.assertTrue(item.tool == tool && ToolItem.creativeBuilding(player), "Wrong creative variant for " + tool);
-            helper.assertTrue(!WorkshopCreativeTab.visible(creative.getItem()) && WorkshopCreativeTab.visible(basic.getItem()),
-                    "Wrong tab visibility for " + tool);
+            assertVariantGlint(creative, basic, tool.id);
             if (tool.usesMalletPreview()) {
                 var ordinary = (ToolItem) stack(tool == Tool.MALLET ? "masterwork_mallet" : tool.id).getItem();
                 helper.assertTrue(item.tier == ordinary.tier, "Creative " + tool + " should use the existing tier geometry");
@@ -86,11 +85,16 @@ final class CreativeToolTests {
         }
         var camera = equip("creative_architects_camera");
         var ordinary = stack("architects_camera");
+        assertVariantGlint(camera, ordinary, "architects_camera");
         helper.assertTrue(CameraItems.isCamera(camera) && CameraItems.hasGrayscale(player, camera)
-                        && !CameraItems.hasGrayscale(player, ordinary) && !ToolItem.creativeBuilding(player)
-                        && !WorkshopCreativeTab.visible(camera.getItem()) && WorkshopCreativeTab.visible(ordinary.getItem()),
+                        && !CameraItems.hasGrayscale(player, ordinary) && !ToolItem.creativeBuilding(player),
                 "Creative camera should offer grayscale with no lens and leave ordinary camera and building unchanged");
         assertSurvival();
+    }
+
+    private void assertVariantGlint(ItemStack creative, ItemStack ordinary, String name) {
+        helper.assertTrue(creative.getItem() != ordinary.getItem() && creative.hasFoil() && !ordinary.hasFoil(),
+                "Expected a distinct Creative " + name + " with glint");
     }
 
     private void assertRefusedSize(Tool tool, Tool.Tier tier, boolean free, int size) {
@@ -314,7 +318,7 @@ final class CreativeToolTests {
         var abilities = player.getAbilities();
         helper.assertTrue(!player.isCreative() && !player.isSpectator() && !abilities.instabuild
                         && !abilities.mayfly && !abilities.flying && !abilities.invulnerable && abilities.mayBuild,
-                "A give-only item changed the player's Survival abilities");
+                "A Creative variant changed the player's Survival abilities");
     }
 
     private ItemStack equip(String name) {

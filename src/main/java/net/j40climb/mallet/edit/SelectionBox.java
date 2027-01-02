@@ -56,19 +56,24 @@ public record SelectionBox(Point min, int width, int height, int length) {
         return Collections.unmodifiableMap(front);
     }
 
-    /** A point is on an edge when at least two axes are at a boundary, even on a flat box. */
-    public Set<Point> frame() {
-        var edges = new LinkedHashSet<Point>();
+    /** Count each boundary axis once, including on one-block-thick selections. */
+    public Set<Point> frame() { return points(2); }
+    public Set<Point> shell() { return points(1); }
+    public Set<Point> filled() { return points(0); }
+
+    private Set<Point> points(int boundaries) {
+        var points = new LinkedHashSet<Point>();
         for (int x = 0; x < width; x++) {
             boolean side = x == 0 || x == width - 1;
             for (int y = 0; y < height; y++) {
                 boolean cap = y == 0 || y == height - 1;
-                if (!side && !cap) continue;
+                int count = (side ? 1 : 0) + (cap ? 1 : 0);
+                if (count + 1 < boundaries) continue;
                 for (int z = 0; z < length; z++) {
-                    if (side && cap || z == 0 || z == length - 1) edges.add(min.offset(x,y,z));
+                    if (count >= boundaries || z == 0 || z == length - 1) points.add(min.offset(x,y,z));
                 }
             }
         }
-        return Collections.unmodifiableSet(edges);
+        return Collections.unmodifiableSet(points);
     }
 }

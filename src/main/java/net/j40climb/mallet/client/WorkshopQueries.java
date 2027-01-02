@@ -62,6 +62,9 @@ final class WorkshopQueries {
         boolean aimed = state.target.aimingMallet();
         // Even after a miss, retire height changes that the server processed before the ray moved.
         if (!state.controls.complete(id, value != null) || !aimed) return;
+        // A drag, scroll or Escape can supersede a request before its reply arrives.
+        var editor = state.shapeEditor();
+        if (editor != null && editor.changed()) return;
         if (value == null) {
             // The server still has an older ray or was busy. Only retry a rejected batch.
             state.withdraw();
@@ -110,6 +113,8 @@ final class WorkshopQueries {
                     : delay == 0 && (state.preview == null || state.revision.ready() && age >= 10))) {
                 long id = ++serial;
                 var steps = state.controls.begin(id);
+                var editor = state.shapeEditor();
+                if (editor != null) steps = editor.request();
                 if (state.owner.item().tool == Tool.CHISEL) {
                     chiselRequest = state.aim;
                     BrushNetwork.chisel(id,state.aim.pos(),state.aim.side(),state.chisel.settings());

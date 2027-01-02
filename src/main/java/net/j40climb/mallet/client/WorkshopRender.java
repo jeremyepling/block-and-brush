@@ -20,6 +20,8 @@ final class WorkshopRender {
     private List<Line> hover = List.of(), locked = List.of();
     private final OutlineEdges.Cache brushOutline = new OutlineEdges.Cache();
     private final FirstPoint cursor = new FirstPoint();
+    private final RectangleGuides guides = new RectangleGuides();
+    private final CubeGuides cubeGuides = new CubeGuides();
     final MalletRuler ruler = new MalletRuler();
     Set<BlockPos> surface = Set.of(), brushSelection = Set.of();
     private List<Line> combined = List.of();
@@ -31,6 +33,8 @@ final class WorkshopRender {
 
     void resetAim() {
         ruler.clear();
+        guides.clear();
+        cubeGuides.clear();
         clearHover();
         brushOutline.clear();
         visual = null;
@@ -41,6 +45,10 @@ final class WorkshopRender {
     void clearHover() {
         surface = Set.of();
         hover = combined = List.of();
+    }
+
+    void firstCorner(BlockPos pos) {
+        hover = cursor.lines(pos);
     }
 
     void clearLocked() {
@@ -55,7 +63,25 @@ final class WorkshopRender {
             return List.of();
         var screen = MalletWheelInput.screen(mc);
         if (screen != null && !(screen instanceof BrushScreen)) return List.of();
-        if (locked.isEmpty()) return hover;
+        if (locked.isEmpty()) {
+            if (state.cube.active() && visual != null && (visual.mode().equals("cube") || visual.mode().equals("break"))
+                    && !visual.extension().isEmpty()) {
+                var eye = mc.player.getEyePosition();
+                var lines = cubeGuides.overlay(hover,visual.extension(),state.cube.hover(mc),state.cube.grabbing(),eye);
+                if (!state.cube.grabbing()) return lines;
+                var ends = visual.extension();
+                var t = state.cube.tether(mc,net.j40climb.mallet.CubeFrame.between(ends.getFirst(),ends.getLast()));
+                if (t == null) return lines;
+                var overlay = new ArrayList<>(lines);
+                MalletArrows.tether(overlay,t,eye);
+                return overlay;
+            }
+            var pin = state.anchored != null ? state.anchored : state.selection;
+            if (pin != null && pin.plane() != null && visual != null && visual.mode().equals("rectangle")
+                    && !visual.vertices().isEmpty())
+                return guides.overlay(hover,visual,pin.plane(),state.rectangle,mc);
+            return state.outline.lines(mc,state.handles.lines(mc,hover));
+        }
         if (screen != null || hover.isEmpty()) return locked;
         if (combined.isEmpty()) {
             var both = new ArrayList<>(locked);
@@ -152,6 +178,10 @@ final class WorkshopRender {
 
     void tick(Minecraft mc) {
         if (state.owner != null && state.owner.item().tool.usesMalletPreview() && state.level != null && MalletWheelInput.screen(mc) == null) {
+            if (state.shapeEditor() != null || state.selection != null && state.selection.plane() != null) {
+                ruler.clear();
+                return;
+            }
             // A pinned edit keeps its original aim. The ruler still follows the crosshair.
             var pos = state.aim == null || state.aim.miss() || state.choice.air() ? null : state.aim.pos();
             var side = pos == null ? null : state.aim.side();

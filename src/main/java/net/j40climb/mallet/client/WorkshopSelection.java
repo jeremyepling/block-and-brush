@@ -3,6 +3,7 @@ package net.j40climb.mallet.client;
 import java.util.*;
 import net.j40climb.mallet.BrushPackets.Action;
 import net.j40climb.mallet.MalletPreview;
+import net.j40climb.mallet.RectanglePlane;
 import net.j40climb.mallet.Tool;
 import net.j40climb.mallet.client.WorkshopTargeting.Aim;
 import net.minecraft.client.Minecraft;
@@ -16,6 +17,10 @@ final class WorkshopSelection {
     final SelectionChoice choice = new SelectionChoice();
     final WorkshopRender view = new WorkshopRender(this);
     final WorkshopInput input = new WorkshopInput(this);
+    final RectangleEditor rectangle = new RectangleEditor(this);
+    final CubeEditor cube = new CubeEditor(this);
+    final DirectHandles handles = new DirectHandles(this);
+    final OutlineHandles outline = new OutlineHandles(this);
     final WorkshopQueries queries = new WorkshopQueries(this);
     final WorkshopTargeting target = new WorkshopTargeting(this);
     final RenderedRevision revision = new RenderedRevision();
@@ -27,10 +32,10 @@ final class WorkshopSelection {
     Aim aim;
     MalletPreview preview;
     Direction facing;
-    ItemStack anchorStack;
+    Selection anchored;
     // Queue input immediately after SELECT. Only a fresh server reply can arm Use.
     record SurfacePin(long id, Aim aim, MalletControls.ExtrudeCycle cycle) {}
-    record Selection(ItemStack stack, String mode, SurfacePin surface) {
+    record Selection(ItemStack stack, String mode, SurfacePin surface, RectanglePlane plane) {
         boolean capturesScroll() { return surface != null; }
     }
     Selection selection;
@@ -38,6 +43,8 @@ final class WorkshopSelection {
     MalletControls.Anchor anchor;
 
     void bind(Minecraft mc, MalletWheelInput.Context next) {
+        outline.clear();
+        handles.clear();
         level = mc.level;
         owner = next;
         choice.mode("");
@@ -67,7 +74,8 @@ final class WorkshopSelection {
             return;
         }
         selection = confirmed || firstBoxPoint ? new Selection(Minecraft.getInstance().player.getMainHandItem(),value.mode(),
-                surfaceMode && confirmed ? selection.surface() : null) : null;
+                surfaceMode && confirmed ? selection.surface() : null,
+                selection == null ? null : selection.plane()) : null;
         input.confirm(value,confirmed && surfaceMode);
         if (controls.adjusting()) {
             // Show progress during continuous scrolling, without granting Use on an intermediate offer.
@@ -113,6 +121,7 @@ final class WorkshopSelection {
     }
 
     void invalidateMallet() {
+        outline.clear();
         if (owner != null && owner.item().tool != Tool.BRUSH) {
             selection = null;
             forgetAnchor();
@@ -125,13 +134,20 @@ final class WorkshopSelection {
         if (anchor == null) return false;
         var mc = Minecraft.getInstance();
         return owner != null && level == mc.level && owner.equals(MalletWheelInput.Context.capture(mc.player))
-                && anchorStack == mc.player.getMainHandItem() && MalletWheelInput.screen(mc) == null;
+                && anchored.stack() == mc.player.getMainHandItem() && MalletWheelInput.screen(mc) == null;
+    }
+
+    ShapeEditor<?,?> shapeEditor() {
+        return rectangle.active() ? rectangle : cube.active() ? cube : null;
     }
 
     void forgetAnchor() {
+        handles.clear();
+        rectangle.clear();
+        cube.clear();
         anchor = null;
         revision.clear();
-        anchorStack = null;
+        anchored = null;
         input.move = null;
         input.resetAxis();
     }
@@ -143,6 +159,8 @@ final class WorkshopSelection {
     }
 
     void discardSelection() {
+        handles.clear();
+        outline.clear();
         queries.action(0,Action.DISCARD);
         selection = null;
         chisel.reset();

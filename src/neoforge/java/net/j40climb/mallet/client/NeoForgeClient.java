@@ -18,6 +18,13 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class NeoForgeClient {
     public static void init(IEventBus bus) {
         net.j40climb.mallet.BrushNetwork.initClient(bus);
+        //? if <26.1 {
+        /*NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) -> {
+            if (net.neoforged.neoforge.client.gui.VanillaGuiLayers.CROSSHAIR.equals(event.getName())
+                    && WorkshopTarget.dragHint(Minecraft.getInstance()) != null)
+                event.setCanceled(true);
+        });
+        *///?}
         //? if <26.4 {
         bus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(MalletHud.ID, MalletHud::draw));
         //?} else {
@@ -41,6 +48,9 @@ public final class NeoForgeClient {
         var axis = new KeyMapping(WorkshopTarget.AXIS, KeyConflictContext.IN_GAME, type,
                 WorkshopTarget.DEFAULT_AXIS, category);
         WorkshopTarget.bindAdjustment(axis);
+        var rectangle = new KeyMapping(WorkshopTarget.RECTANGLE, KeyConflictContext.IN_GAME, type,
+                WorkshopTarget.DEFAULT_RECTANGLE, category);
+        WorkshopTarget.bindRectangle(rectangle);
         var undo = new KeyMapping(MalletWheelInput.UNDO, KeyConflictContext.IN_GAME, type,
                 InputConstants.KEY_U, category);
         var edit = new KeyMapping(BrushClient.EDIT, KeyConflictContext.IN_GAME, type,
@@ -54,6 +64,7 @@ public final class NeoForgeClient {
             event.register(edit);
             event.register(undo);
             event.register(axis);
+            event.register(rectangle);
         });
         var wheel = new MalletWheelInput(key, undo);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> wheel.tick(Minecraft.getInstance()));
