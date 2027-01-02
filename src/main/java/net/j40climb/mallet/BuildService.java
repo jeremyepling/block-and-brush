@@ -10,7 +10,6 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.phys.AABB;
 import static net.j40climb.mallet.edit.Plan.*;
 
 public final class BuildService {
@@ -103,6 +102,33 @@ public final class BuildService {
 
         private Set<BlockPos> changedCover = Set.of();
 
+        @Override public Plan resolveConstruction(Plan plan, Set<Point> skipped) {
+            // Always restart from the remaining intended blocks. A rejected destination must
+            // not leave behind a cleared plant mate, a new fence link or a reserved landing.
+            while (true) {
+                var projected = resolveConnections(PlacementCover.capture(this,plan));
+                var occupied = PlacementDisplacement.obstructions(level,player,projected);
+                if (occupied.isEmpty()) return projected;
+                var remaining = new ArrayList<Change>();
+                boolean places = false;
+                for (var change : plan.changes()) {
+                    if (occupied.contains(change.point()) && !change.after().equals(EMPTY)) {
+                        validateAccess(pos(change.point()));
+                        skipped.add(change.point());
+                        continue;
+                    }
+                    remaining.add(change);
+                    if (!change.after().equals(EMPTY) && !change.after().block().equals(change.before().block()))
+                        places = true;
+                }
+                // Effects on neighbors cannot be dropped independently of their source.
+                // Leave an unresolved conflict for strict validation instead of retrying forever.
+                if (remaining.size() == plan.changes().size()) return projected;
+                if (!places) return null;
+                plan = new Plan(plan.operation(),remaining);
+            }
+        }
+
         public Plan resolveConnections(Plan plan) {
             var resolved = BlockConnections.resolve(this,plan.changes());
             var cleared = new HashSet<BlockPos>();
@@ -163,12 +189,16 @@ public final class BuildService {
             PlacementDisplacement.plan(level,player,plan);
         }
 
-        public void validateCell(Change change) {
-            var p = pos(change.point());
+        private void validateAccess(BlockPos p) {
             if (!level.isInWorldBounds(p) || !level.hasChunkAt(p)
                     || !level.getWorldBorder().isWithinBounds(p) || !level.mayInteract(player,p)
                     || player.blockActionRestricted(level, p, player.gameMode.getGameModeForPlayer()))
                 throw new IllegalStateException("Protected or distant block " + p);
+        }
+
+        public void validateCell(Change change) {
+            var p = pos(change.point());
+            validateAccess(p);
             var before = WorkshopStates.decode(change.before().block());
             var after = WorkshopStates.decode(change.after().block());
             if (before.hasBlockEntity() && before != after)
@@ -194,13 +224,8 @@ public final class BuildService {
                 }
                 return;
             }
-            if (!after.isAir()) {
-                var bounds = new AABB(p);
-                if (after.getBlock() instanceof FenceBlock || after.getBlock() instanceof WallBlock
-                        || after.getBlock() instanceof FenceGateBlock)
-                    bounds = bounds.expandTowards(0, .5, 0);
-                if (player.getBoundingBox().intersects(bounds)) throw new IllegalStateException("Step out of the build");
-            }
+            if (!after.isAir() && player.getBoundingBox().intersects(PlacementDisplacement.bounds(p,after)))
+                throw new IllegalStateException("Step out of the build");
             if (!stable(level, p, before, after, change.after().block().startsWith(PLANT)))
                 throw new IllegalStateException("Check attachments, backing and nearby shapes at " + p);
         }

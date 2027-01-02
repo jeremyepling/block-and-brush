@@ -51,10 +51,15 @@ public final class RoofEdit {
             if (retained == null && source != null && previous.contains(source)) continue;
             String material = retained == null ? fill : retained.block();
             if (material == null) return MalletPlanner.invalid("roof",size,List.of(p),"No full block to extend");
-            if (!original.containsKey(p) && occupied.test(p)) blocked.add(p);
+            if (!original.containsKey(p) && occupied.test(p)) {
+                blocked.add(p);
+                continue;
+            }
             target.put(p,new Cell(material,updated));
         }
-        if (target.isEmpty()) return MalletPlanner.invalid("roof",size,original.keySet(),"Roof would be empty");
+        var footprint = new LinkedHashSet<>(target.keySet());
+        footprint.addAll(blocked);
+        if (footprint.isEmpty()) return MalletPlanner.invalid("roof",size,original.keySet(),"Roof would be empty");
         var removed = new LinkedHashSet<>(original.keySet());
         removed.removeAll(target.keySet());
         if (target.size()+removed.size() > MAX_CELLS)
@@ -66,8 +71,10 @@ public final class RoofEdit {
             changes.add(new Change(p,before,cell));
             if (!before.block().equals(cell.block())) placements.put(p,cell.block());
         });
+        // If every new destination is occupied, don't tear off the old roof or retag its survivors.
+        if (!blocked.isEmpty() && placements.isEmpty())
+            return new Preview("roof",size,footprint,Set.of(),blocked,Map.of(),Map.of(),null,"All destinations occupied");
         var plan = new Plan("edit",changes);
-        return new Preview("roof",size,target.keySet(),removed,blocked,placements,plan.costs(),
-                blocked.isEmpty() ? plan : null,blocked.isEmpty() ? "" : "Clear the highlighted blocks");
+        return new Preview("roof",size,footprint,removed,blocked,placements,plan.costs(),plan,"");
     }
 }

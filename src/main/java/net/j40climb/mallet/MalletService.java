@@ -983,14 +983,27 @@ final class MalletService {
         rememberDraft(player,next);
         if (error.isEmpty()) error = geometry.error();
         Plan plan = geometry.plan();
-        if (plan != null) plan = PlacementCover.capture(world,plan);
+        boolean construction = item.tool == Tool.MALLET && !moving && !cutting && !geometry.placements().isEmpty();
+        if (plan != null && !construction) plan = PlacementCover.capture(world,plan);
         // Only the historical wall, floor and edit fixtures still create legacy shape records.
         if (plan != null && (Tool.MALLET.modes.contains(mode) || paste)) plan = plan.roofsOnly();
         var quote = PreviewService.prepare(world,item,
-                new PreviewService.Proposal(plan,geometry.blocked(),geometry.costs(),error));
+                new PreviewService.Proposal(plan,geometry.blocked(),geometry.costs(),error,construction));
         Map<Point,String> placements = geometry.placements();
         var removed = new LinkedHashSet<>(geometry.removed());
-        if (quote.plan() != null && quote.plan() != geometry.plan()) {
+        if (construction && plan != null) {
+            // Display only accepted destinations. A cleared plant mate is a removal,
+            // but connection changes and retained roof tags are not new placements.
+            placements = new LinkedHashMap<>();
+            if (quote.plan() == null) removed.clear();
+            else for (var change : quote.plan().changes()) {
+                if (change.after().equals(EMPTY) || change.after().block().startsWith(PLANT))
+                    removed.add(change.point());
+                else if (geometry.placements().containsKey(change.point())
+                        && !change.before().block().equals(change.after().block()))
+                    placements.put(change.point(),change.after().block());
+            }
+        } else if (quote.plan() != null && quote.plan() != geometry.plan()) {
             // Include any reshaped neighbors without losing the planner's obstructed destinations.
             placements = new LinkedHashMap<>(placements);
             for (var change : quote.plan().changes()) {

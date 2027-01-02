@@ -22,6 +22,7 @@ class MalletImpactTest {
     }
 
     @Test void movingAPieceCanAddAndRemoveAtZeroCost() {
+        assertEquals(new MalletImpact(3, 4, 1, 12, 0), MalletImpact.of("edit", 16, 3, 4, 1, ""));
         assertEquals(new MalletImpact(4, 4, 0, 12, 0), MalletImpact.of("edit", 16, 4, 4, 0, ""));
         assertEquals(new MalletImpact(0, 0, 0, 16, 0), MalletImpact.of("edit", 16, 0, 0, 0, "Nothing to change"));
     }

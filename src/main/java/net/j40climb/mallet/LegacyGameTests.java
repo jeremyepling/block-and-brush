@@ -16,6 +16,7 @@ public final class LegacyGameTests {
         var cases = Stream.of(test("survival_barrel_viewers", BarrelViewerTests::run),
                          test("survival_chisel", ChiselTests::run),
                          test("survival_creative_tools", CreativeToolTests::run),
+                         test("survival_mallet_obstructions", MalletObstructionTests::run),
                          test("survival_material_freedom", MaterialFreedomTests::run));
         cases = Stream.concat(cases, StorageCases.tests().entrySet().stream()
                 .map(entry -> test(entry.getKey(), entry.getValue())));

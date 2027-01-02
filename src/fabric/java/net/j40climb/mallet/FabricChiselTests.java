@@ -26,6 +26,9 @@ public final class FabricChiselTests {
         var creativeTools = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_creative_tools");
         Registry.register(BuiltInRegistries.TEST_FUNCTION, creativeTools, CreativeToolTests::run);
         var cases = new java.util.ArrayList<>(java.util.List.of(id, materials, barrel, creativeTools));
+        var obstructions = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, "survival_mallet_obstructions");
+        Registry.register(BuiltInRegistries.TEST_FUNCTION, obstructions, MalletObstructionTests::run);
+        cases.add(obstructions);
         StorageCases.tests().forEach((name, run) -> {
             var test = Identifier.fromNamespaceAndPath(ToolItem.MOD_ID, name);
             Registry.register(BuiltInRegistries.TEST_FUNCTION, test, run);

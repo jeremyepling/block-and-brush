@@ -149,7 +149,7 @@ final class MaterialFreedomTests {
                             checkRaisedGround.run();
                             checkMushrooms.run();
                             test.buildThroughClearance();
-                            test.refuseTrappedAnimal();
+                            test.buildAroundTrappedAnimal();
                             test.moveWallBesideAnimal();
                             var checkRootsAndVine = test.protectRootsAndVine();
                             helper.runAfterDelay(1, () -> {
@@ -789,7 +789,7 @@ final class MaterialFreedomTests {
         assertClearanceRow(row, List.of(wetSlab, Blocks.COBBLESTONE.defaultBlockState(), wheat));
     }
 
-    private void refuseTrappedAnimal() {
+    private void buildAroundTrappedAnimal() {
         var middle = FIRST.east().south(2);
         var left = middle.west();
         var right = middle.east();
@@ -819,16 +819,23 @@ final class MaterialFreedomTests {
         var journal = BuildService.journal(level);
         var before = journal.load().timelines().get(player.getUUID());
         try {
-            clearanceLine(left, right, "sealed sheep pen");
+            var sealed = clearanceLine(left, right, "sealed sheep pen");
+            helper.assertTrue(sealed.message().isEmpty() && sealed.blocked().equals(List.of(helper.absolutePos(middle)))
+                            && sealed.costs().equals(Map.of("minecraft:cobblestone", 2)),
+                    "The sealed pen should skip the sheep's cell and quote the other two: " + sealed);
             helper.assertTrue(sheep.position().equals(origin), "Preview moved the sheep before confirmation");
-            var result = MalletService.click(player, helper.absolutePos(right.north()), Direction.SOUTH);
-            helper.assertTrue(result.startsWith("No safe place to move") && sheep.position().equals(origin)
-                            && sheep.getHealth() == sheep.getMaxHealth(), "The sealed pen should refuse the whole line: " + result);
-            for (var cell : row) helper.assertBlockPresent(Blocks.AIR, cell);
-            helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == stock
-                            && before.equals(journal.load().timelines().get(player.getUUID()))
+            finishClearanceLine(right);
+            helper.assertTrue(sheep.position().equals(origin) && sheep.getHealth() == sheep.getMaxHealth(),
+                    "The partial line must keep the sheep where it was");
+            assertClearanceRow(row, List.of(Blocks.COBBLESTONE.defaultBlockState(), Blocks.AIR.defaultBlockState(),
+                    Blocks.COBBLESTONE.defaultBlockState()));
+            helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == stock - 2
+                            && journal.load().timelines().get(player.getUUID()).undo().size() == before.undo().size() + 1
                             && level.getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(middle)).inflate(3)).isEmpty(),
-                    "The refused line must leave materials, history and drops untouched");
+                    "The partial line must charge its two placements, record one undo and produce no drops");
+            replay(false);
+            for (var cell : row) helper.assertBlockPresent(Blocks.AIR, cell);
+            helper.assertTrue(inventory.countItem(Items.COBBLESTONE) == stock, "Undo must refund both placements");
 
             helper.setBlock(middle.above(2), Blocks.AIR);
             var open = clearanceLine(left, right, "opened sheep pen");

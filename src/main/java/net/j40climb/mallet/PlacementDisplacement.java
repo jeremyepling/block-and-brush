@@ -2,6 +2,7 @@ package net.j40climb.mallet;
 
 import java.util.*;
 import net.j40climb.mallet.edit.Plan;
+import net.j40climb.mallet.edit.Plan.Point;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -37,8 +38,24 @@ final class PlacementDisplacement {
     }
 
     static PlacementDisplacement plan(ServerLevel level, ServerPlayer player, Plan plan) {
+        return plan(level,player,plan,null);
+    }
+
+    /** Only an unquoted build can shrink. Confirmation, staging and history use the strict path. */
+    static Set<Point> obstructions(ServerLevel level, ServerPlayer player, Plan plan) {
+        var blocked = new LinkedHashSet<Point>();
+        plan(level,player,plan,blocked);
+        return blocked;
+    }
+
+    static AABB bounds(BlockPos pos, BlockState state) {
+        var box = new AABB(pos);
+        return barrier(state) ? box.expandTowards(0, .5, 0) : box;
+    }
+
+    private static PlacementDisplacement plan(ServerLevel level, ServerPlayer player, Plan plan, Set<Point> blocked) {
         var result = new PlacementDisplacement(level);
-        var affected = new LinkedHashMap<Entity, Plan.Point>();
+        var affected = new LinkedHashMap<Entity, List<Point>>();
         for (var change : plan.changes()) {
             var pos = BuildService.World.pos(change.point());
             var before = WorkshopStates.decode(change.before().block());
@@ -46,27 +63,41 @@ final class PlacementDisplacement {
             if (after.isAir() || before == after
                     || before.getBlock() == after.getBlock() && before.getBlock() instanceof HugeMushroomBlock
                     || BuildService.World.sameGeometry(level, pos, before, after)) continue;
-            var bounds = new AABB(pos);
-            if (barrier(after)) bounds = bounds.expandTowards(0, .5, 0);
+            var bounds = bounds(pos,after);
+            if (blocked != null && player.getBoundingBox().intersects(bounds)) {
+                blocked.add(change.point());
+                continue;
+            }
             for (var entity : level.getEntities(player, bounds, e -> true)) {
-                if (!movable(entity))
+                if (!movable(entity)) {
+                    if (blocked != null) {
+                        blocked.add(change.point());
+                        break;
+                    }
                     throw new PreviewService.BlockedCell(change.point(), "Occupied by " + entity.getName().getString() + " at " + pos.toShortString());
-                if (affected.containsKey(entity)) continue;
+                }
+                if (blocked == null && affected.containsKey(entity)) continue;
                 var shape = after.getCollisionShape(level, pos, CollisionContext.of(entity));
                 if (dangerous(entity, after) || shape.toAabbs().stream().anyMatch(b -> b.move(pos).intersects(entity.getBoundingBox())))
-                    affected.put(entity, change.point());
+                    affected.computeIfAbsent(entity, ignored -> new ArrayList<>()).add(change.point());
             }
         }
-        if (affected.isEmpty()) return result;
+        // Remove fixed obstructions before looking for exits. A skipped cell may be a safe exit.
+        if (affected.isEmpty() || blocked != null && !blocked.isEmpty()) return result;
         // Include removals and unchanged guard cells too. A later write could take the floor away.
         for (var change : plan.changes())
             result.finished.put(BuildService.World.pos(change.point()), WorkshopStates.decode(change.after().block()));
         for (var entry : affected.entrySet()) {
             var entity = entry.getKey();
             var delta = result.destination(entity);
-            if (delta == null)
-                throw new PreviewService.BlockedCell(entry.getValue(), "No safe place to move " + entity.getName().getString()
+            if (delta == null) {
+                if (blocked != null) {
+                    blocked.addAll(entry.getValue());
+                    continue;
+                }
+                throw new PreviewService.BlockedCell(entry.getValue().getFirst(), "No safe place to move " + entity.getName().getString()
                         + " near " + entity.blockPosition().toShortString());
+            }
             result.moves.add(new Move(entity, entity.position(), entity.position().add(delta), entity.getBoundingBox().move(delta)));
         }
         return result;

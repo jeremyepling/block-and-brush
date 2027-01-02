@@ -4,6 +4,7 @@
       "block_and_brush:survival_barrel_viewers",
       "block_and_brush:survival_chisel",
       "block_and_brush:survival_creative_tools",
+      "block_and_brush:survival_mallet_obstructions",
       "block_and_brush:survival_material_freedom"
     ],
     "extended": [
@@ -21,6 +22,7 @@
       "block_and_brush:survival_mallet_move",
       "block_and_brush:survival_mallet_multiplayer",
       "block_and_brush:survival_mallet_neighbors",
+      "block_and_brush:survival_mallet_obstructions",
       "block_and_brush:survival_material_freedom",
       "block_and_brush:survival_structure_history"
     ]

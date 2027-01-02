@@ -14,13 +14,18 @@ final class PreviewService {
 
     interface World {
         Plan resolveConnections(Plan plan);
+        /** Project a fresh build, or return null when every placement is occupied. */
+        default Plan resolveConstruction(Plan plan, Set<Point> skipped) { return resolveConnections(plan); }
         void validateReach(Plan plan);
         void validateCell(Change change);
         default void validateEntities(Plan plan) {}
     }
 
     /** Warnings mark cells skipped by a planner. A non-empty message prevents submission. */
-    record Proposal(Plan plan, Set<Point> warnings, Map<String,Integer> estimate, String message) {
+    record Proposal(Plan plan, Set<Point> warnings, Map<String,Integer> estimate, String message, boolean construction) {
+        Proposal(Plan plan, Set<Point> warnings, Map<String,Integer> estimate, String message) {
+            this(plan,warnings,estimate,message,false);
+        }
         Proposal(Plan plan) { this(plan,Set.of(),Map.of(),""); }
     }
 
@@ -47,7 +52,10 @@ final class PreviewService {
         var blocked = new LinkedHashSet<>(proposal.warnings());
         if (plan != null) {
             try {
-                plan = world.resolveConnections(plan);
+                plan = proposal.construction() ? world.resolveConstruction(plan,blocked) : world.resolveConnections(plan);
+                if (plan == null)
+                    return new Quote(null,Map.of(),Map.of(),Set.copyOf(blocked),
+                            message.isEmpty() ? "All destinations occupied" : message,false);
                 checkSize(tool,tier,creative,plan.changes().size());
                 String validation = validate(world,plan,blocked,false);
                 if (message.isEmpty()) message = validation;

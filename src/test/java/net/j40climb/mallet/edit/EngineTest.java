@@ -145,7 +145,16 @@ class EngineTest {
         var original = engine.memberCells(world,piece);
         var flat = new Roof(Roof.Style.FLAT,0,1,0,0);
         var center = START.offset(2,1,2);
-        assertFalse(RoofEdit.preview(piece,original,flat,center::equals).valid());
+        var partial = RoofEdit.preview(piece,original,flat,center::equals);
+        assertEquals(Set.of(center),partial.blocked());
+        assertTrue(partial.footprint().contains(center));
+        assertFalse(partial.placements().containsKey(center));
+        assertEquals(Map.of(RED,-1),partial.requirePlan().costs());
+        assertTrue(partial.plan().changes().stream().noneMatch(c -> c.point().equals(center)));
+        var covered = RoofEdit.preview(piece,original,flat,p -> true);
+        assertFalse(covered.valid());
+        assertTrue(covered.removed().isEmpty());
+        assertTrue(covered.costs().isEmpty());
         var edit = RoofEdit.preview(piece,original,flat,world.blocks::containsKey).requirePlan();
         assertTrue(edit.costs().isEmpty());
         apply(edit);
