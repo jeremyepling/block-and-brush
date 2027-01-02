@@ -53,6 +53,10 @@ public final class PlacementCover {
     /** Bind the exact plants to the displayed plan. A one-layer placement still clears
      * both halves. Never remove plants in a column with no actual placement. */
     static Plan capture(BuildService.World world, Plan plan) {
+        return capture(world,plan,null);
+    }
+
+    static Plan capture(BuildService.World world, Plan plan, PlacementObstructions obstructions) {
         var level = world.level();
         LinkedHashMap<Point,Change> edits = null;
         for (var change : plan.changes()) {
@@ -78,6 +82,7 @@ public final class PlacementCover {
                     var above = level.getBlockState(BuildService.World.pos(next));
                     if (!kelp(above)) break;
                     edits.put(next,new Change(next,snapshot(above),water()));
+                    if (obstructions != null) obstructions.dependsOn(next,point);
                     checkSize(edits.size());
                 }
             }
@@ -87,7 +92,8 @@ public final class PlacementCover {
             var mate = level.getBlockState(pos.offset(0,dy,0));
             if (!(dy == 1 ? paired(state,mate) : paired(mate,state)))
                 throw new IllegalStateException("Check the tall plant at " + pos);
-            edits.putIfAbsent(other,new Change(other,snapshot(mate),mate.getFluidState().isEmpty() ? EMPTY : water()));
+            if (edits.putIfAbsent(other,new Change(other,snapshot(mate),mate.getFluidState().isEmpty() ? EMPTY : water())) == null
+                    && obstructions != null) obstructions.dependsOn(other,point);
             checkSize(edits.size());
         }
         return edits == null ? plan : new Plan(plan.operation(),List.copyOf(edits.values()));

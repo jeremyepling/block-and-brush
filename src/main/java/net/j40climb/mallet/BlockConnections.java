@@ -39,7 +39,7 @@ final class BlockConnections {
         return new PreviewService.BlockedCell(new Point(p.getX(),p.getY(),p.getZ()),message);
     }
 
-    static List<Change> resolve(BuildService.World world, List<Change> changes) {
+    static List<Change> resolve(BuildService.World world, List<Change> changes, PlacementObstructions obstructions) {
         var level = world.level();
         var edits = new LinkedHashMap<BlockPos,Change>();
         var pending = new TreeSet<BlockPos>(Comparator.<BlockPos>comparingInt(BlockPos::getY).reversed()
@@ -107,21 +107,28 @@ final class BlockConnections {
         while (!pending.isEmpty()) {
             var p = pending.pollFirst();
             var original = read(level,edits,p);
+            var change = edits.get(p);
+            var point = new Point(p.getX(),p.getY(),p.getZ());
             boolean wet = !original.getFluidState().isEmpty();
             var state = original;
             for (var side : original.getBlock() instanceof HugeMushroomBlock ? ALL_SIDES : SIDES) {
                 var q = p.relative(side);
                 var neighbor = read(level,edits,q);
+                var previous = state;
                 //? if >=26.1 {
                 state = state.updateShape(level,level,p,side,q,neighbor,level.getRandom());
                 //?} else {
                 /*state = state.updateShape(side,neighbor,level,p,q);
                 *///?}
+                if (obstructions != null && change == null && previous != state && edits.containsKey(q))
+                    obstructions.dependsOn(point,edits.get(q).point());
             }
             if (state == original) continue;
-            var change = edits.get(p);
-            var point = new Point(p.getX(),p.getY(),p.getZ());
-            if (wet && change == null) throw blocked(p,"Waterlogged connection at " + p);
+            if (wet && change == null) {
+                if (obstructions == null || !obstructions.exclude(point))
+                    throw blocked(p,"Waterlogged connection at " + p);
+                continue;
+            }
             var before = change == null ? BuildService.engine(level).read(world,point) : change.before();
             var after = (change == null ? before : change.after()).painted(wet ? WorkshopStates.wetName(state) : WorkshopStates.encode(state));
             edits.put(p,new Change(point,before,after));
